@@ -63,6 +63,8 @@ public sealed class Settings
     public bool WatchClipboard { get; set; }
     /// <summary>Put downloads in Video, Music, Documents, ... folders inside the download folder.</summary>
     public bool SortByType { get; set; }
+    /// <summary>Android: downloads wait while the phone is on mobile data, and carry on on Wi-Fi.</summary>
+    public bool WifiOnly { get; set; }
     /// <summary>When paused downloads start by themselves (see Schedule); null when nothing is scheduled.</summary>
     public DateTime? ScheduledStart { get; set; }
     /// <summary>The "Vireo Downloads stays here" message has been shown once.</summary>

@@ -25,6 +25,7 @@ namespace Vireo.Mobile;
 public sealed partial class BrowserActivity : Activity
 {
     public const string ShowDownloadsAction = "com.reforatech.vireo.SHOW_DOWNLOADS";
+    public const string PrivateTabAction = "com.reforatech.vireo.NEW_PRIVATE_TAB";
     private readonly List<Tab> _tabs = [];
     private Tab? _active;
     private Timer? _tick;
@@ -39,13 +40,17 @@ public sealed partial class BrowserActivity : Activity
     {
         base.OnCreate(savedInstanceState);
         Dialogs = new Dialogs(this);
+        App.Activity = this;
         if (OperatingSystem.IsAndroidVersionAtLeast(26) && Build.Type == "userdebug") AWebView.SetWebContentsDebuggingEnabled(true);
         BuildScreen();
         Filters.Changed += () => RunOnUiThread(() => { if (_active is not null) UpdateShield(); });
         if (!HandleIntent(Intent, starting: true)) RestoreSession();
+        if (App.Settings.WelcomeSeen == 0) { App.Settings.WelcomeSeen = 1; App.Settings.Commit(); NewTab(PageAssets.Welcome); }
         if (_tabs.Count == 0) NewTab(null);
+        AddShortcuts();
         _tick = new Timer(_ => RunOnUiThread(Tick), null, 1000, 1000);
-        if (App.Settings.WelcomeSeen == 0) { App.Settings.WelcomeSeen = 1; App.Settings.Commit(); }
+        StartNetworkWatch();
+        App.Downloads.ItemAdded += _ => RunOnUiThread(ApplyWifiOnly);
     }
 
     protected override void OnNewIntent(Intent? intent)
@@ -54,17 +59,24 @@ public sealed partial class BrowserActivity : Activity
         HandleIntent(intent, starting: false);
     }
 
+    private bool _onScreen;
+
     protected override void OnResume()
     {
         base.OnResume();
+        _onScreen = true;
+        MediaKeeper.Stop(this);
         _active?.View?.OnResume();
         Filters.EnsureFresh(this);
         BackgroundDownloads.Kick(this);
         _ = CheckRulesAsync();
+        _ = Updater.CheckAsync(this);
     }
 
     protected override void OnPause()
     {
+        _onScreen = false;
+        if (_tabs.FirstOrDefault(t => t.Playing) is { } playing) StartBackgroundPlay(playing);
         SaveSession();
         App.Library.Flush();
         base.OnPause();
@@ -83,7 +95,7 @@ public sealed partial class BrowserActivity : Activity
     {
         base.OnTrimMemory(level);
         // The phone is short of memory: hidden tabs give theirs back first.
-        if (level >= TrimMemory.RunningLow) foreach (var t in _tabs.Where(t => t != _active && !t.Pinned)) t.Sleep();
+        if (level >= TrimMemory.RunningLow) foreach (var t in _tabs.Where(t => t != _active && !t.Pinned && !t.Playing)) t.Sleep();
     }
 
     /// <summary>A link from another app, a search, a shared link (downloaded), or a notification's "show downloads".</summary>
@@ -106,6 +118,10 @@ public sealed partial class BrowserActivity : Activity
                 if (link is null) { NewTab(UrlInput.Resolve(text, App.Settings.SearchTemplate)); return true; }
                 _ = QuickDownloadAsync(link).ContinueWith(r => RunOnUiThread(() => Say(r.IsCompletedSuccessfully ? r.Result.Text : "That link could not be read.")));
                 if (_tabs.Count == 0) NewTab(PageAssets.DownloadsPage); else Open(PageAssets.DownloadsPage);
+                return true;
+            case PrivateTabAction:
+                if (starting) RestoreSession();
+                NewTab(null, isPrivate: true);
                 return true;
             case ShowDownloadsAction:
                 if (starting) RestoreSession();
@@ -348,13 +364,28 @@ public sealed partial class BrowserActivity : Activity
         _lastSleepCheck = DateTime.Now;
         var low = ((ActivityManager)GetSystemService(ActivityService)!).IsLowRamDevice;
         var after = TimeSpan.FromMinutes(low ? 2 : 10);
-        foreach (var t in _tabs.Where(t => t != _active && t.View is not null && !t.Pinned && DateTime.Now - t.LastShown > after)) t.Sleep();
+        foreach (var t in _tabs.Where(t => t != _active && t.View is not null && !t.Pinned && !t.Playing && DateTime.Now - t.LastShown > after)) t.Sleep();
     }
 
     public void FreeMemory()
     {
-        foreach (var t in _tabs.Where(t => t != _active)) t.Sleep();
+        foreach (var t in _tabs.Where(t => t != _active && !t.Playing)) t.Sleep();
         Say("Hidden tabs are asleep: they use no memory until you open them");
+    }
+
+    // ---- Sound that keeps playing with Vireo in the background ----
+
+    private void StartBackgroundPlay(Tab tab)
+    {
+        MediaKeeper.Control = play => RunOnUiThread(() => { if (tab.View is { } v) Push(v, new { t = play ? "media-play" : "media-pause" }); });
+        MediaKeeper.Start(this, tab.Title.Length > 0 ? tab.Title : Sites.Short(tab.Url));
+    }
+
+    public void PlayingChanged(Tab tab)
+    {
+        if (_onScreen) return;
+        if (tab.Playing) StartBackgroundPlay(tab);
+        else if (!_tabs.Any(t => t.Playing) && !MediaKeeper.Paused) MediaKeeper.Stop(this);
     }
 
     // ---- Tabs kept for the next start ----
@@ -459,6 +490,22 @@ public sealed partial class BrowserActivity : Activity
             StartActivity(new Intent(Android.Provider.Settings.ActionManageDefaultAppsSettings));
         }
         catch (Exception e) { Crash.Log("default browser", e); }
+    }
+
+    /// <summary>Long-press Vireo's icon: "Vireo Downloads" and "Private tab".</summary>
+    private void AddShortcuts()
+    {
+        try
+        {
+            var sm = (Android.Content.PM.ShortcutManager?)GetSystemService(Java.Lang.Class.FromType(typeof(Android.Content.PM.ShortcutManager)));
+            if (sm is null) return;
+            Android.Content.PM.ShortcutInfo Make(string id, string label, string action) =>
+                new Android.Content.PM.ShortcutInfo.Builder(this, id).SetShortLabel(label)
+                    .SetIcon(Android.Graphics.Drawables.Icon.CreateWithResource(this, Resource.Mipmap.appicon))
+                    .SetIntent(new Intent(action).SetClass(this, typeof(BrowserActivity))).Build();
+            sm.SetDynamicShortcuts([Make("downloads", "Vireo Downloads", ShowDownloadsAction), Make("private", "Private tab", PrivateTabAction)]);
+        }
+        catch (Exception e) { Crash.Log("shortcuts", e); }
     }
 
     public void ShareLog()

@@ -44,6 +44,22 @@
     };
   }
 
+  // Sound playing or stopped (for the "playing in the background" notification and its pause button).
+  const playing = () => [...document.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended && !m.muted && m.volume > 0);
+  let wasPlaying = false;
+  const tell = () => {
+    const now = playing();
+    if (now === wasPlaying) return;
+    wasPlaying = now;
+    wv.postMessage({ t: 'playing', on: now, title: document.title });
+  };
+  for (const ev of ['play', 'playing', 'pause', 'ended', 'volumechange', 'emptied']) document.addEventListener(ev, tell, true);
+  wv.addEventListener('message', e => {
+    const m = e.data;
+    if (m && m.t === 'media-pause') document.querySelectorAll('video,audio').forEach(v => { try { v.pause(); } catch (_) { } });
+    if (m && m.t === 'media-play') { const v = document.querySelector('video,audio'); if (v) v.play().catch(() => { }); }
+  });
+
   const X = window.XMLHttpRequest && window.XMLHttpRequest.prototype;
   if (X) {
     const open = X.open, send = X.send;

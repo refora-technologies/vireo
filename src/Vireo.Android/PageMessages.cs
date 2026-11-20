@@ -41,6 +41,10 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                 case "popup-blocked":
                     if (VireoApp.Instance.Settings.BlockPopups) { tab.CountPopup(); owner.ShieldChanged(tab); }
                     return;
+                case "playing":
+                    tab.Playing = root.TryGetProperty("on", out var on) && on.GetBoolean();
+                    owner.PlayingChanged(tab);
+                    return;
                 case "yt-ad":
                     tab.CountBlocked("youtube-ad:" + Guid.NewGuid().ToString("N"), 0);
                     owner.ShieldChanged(tab);

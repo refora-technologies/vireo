@@ -490,6 +490,7 @@ public sealed partial class BrowserActivity
     protected override void OnActivityResult(int requestCode, Android.App.Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode == 46 && resultCode == Android.App.Result.Ok && data?.Data is { } picked) { FinishImport(picked); return; }
         if (requestCode == 42)
         {
             var result = WebChromeClient.FileChooserParams.ParseResult((int)resultCode, data);

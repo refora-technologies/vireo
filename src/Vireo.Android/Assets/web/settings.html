@@ -68,11 +68,14 @@
     $('downloads').innerHTML = choice('connections', 'Connections per download', 'Automatic adds connections only while it makes a download faster.', [[0, 'Automatic'], [1, '1'], [2, '2'], [4, '4'], [8, '8'], [16, '16']])
       + choice('maxActive', 'Downloads at the same time', '', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [6, '6']])
       + choice('speedLimit', 'Speed limit', '', [[0, 'None'], [256, '256 KB/s'], [1024, '1 MB/s'], [5120, '5 MB/s']])
+      + toggle('wifiOnly', 'Only on Wi-Fi', 'On mobile data, downloads wait, and carry on by themselves on Wi-Fi.')
       + toggle('sortByType', 'Sort into folders', 'Video, Music, Pictures, Documents, Programs and Compressed, inside Download/Vireo.')
       + toggle('downloadButtons', 'Download button on video players', '');
     $('tabs').innerHTML = toggle('restoreTabs', 'Bring tabs back on the next start', 'Only the tab you were on loads; the others wait until tapped.')
       + toggle('sleepTabs', 'Put unused tabs to sleep', 'A tab you have not looked at for ten minutes gives its memory back.');
     $('browser').innerHTML = action('default-browser', 'Default browser', 'Links from other apps open in Vireo.', 'Set')
+      + action('import', 'Bring bookmarks', 'Export them from your other browser as a bookmarks file (bookmarks.html), then pick it here.', 'Pick file')
+      + action('update', 'Updates', 'Vireo checks once a day and asks before installing.', 'Check now')
       + action('share-log', 'Problem log', 'What went wrong, if anything, to send with a report.', 'Share');
     $('about').innerHTML = `<div class="set"><div class="grow"><b>Vireo ${esc(s.version)}</b><small>A fast, private browser and download manager by Refora Technologies. Free and open source (GPL-3.0).</small></div></div>`
       + action('source', 'Source code', '', 'Open') + action('licenses', 'Licences of the parts Vireo uses', '', 'Open');

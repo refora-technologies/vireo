@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Welcome to Vireo</title>
+<link rel="stylesheet" href="vireo.css">
+<style>
+  .hero { text-align: center; padding: 34px 16px 6px; }
+  .hero img { width: 64px; height: 64px; }
+  .hero h1 { font-size: 26px; margin: 14px 0 6px; }
+  .hero p { color: var(--t2); margin: 0 auto; max-width: 340px; }
+  .what { display: grid; gap: 10px; margin: 18px 0; }
+  .what div { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+  .what b { display: block; font-size: 14px; } .what small { color: var(--t3); font-size: 12.5px; }
+  .step { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .step:first-child { border-top: 0; }
+  .step b { display: block; font-size: 14px; } .step small { display: block; color: var(--t3); font-size: 12px; margin-top: 2px; }
+</style>
+</head><body>
+<div class="hero">
+  <img src="vireo-mark.svg" alt="">
+  <h1>Welcome to Vireo</h1>
+  <p>A fast, private browser that blocks ads and trackers, and saves the videos and files you want.</p>
+</div>
+<main>
+  <div class="what">
+    <div><b>Ads, trackers and video ads blocked</b><small>The shield at the bottom left shows what was stopped on each page.</small></div>
+    <div><b>Save video and audio</b><small>A Download button on players, or Videos in the menu. Streams come as one MP4.</small></div>
+    <div><b>A download manager of its own</b><small>Big files over several connections, carrying on after breaks. Share a link from any app to Vireo to download it.</small></div>
+  </div>
+  <div class="card">
+    <div class="step"><div class="grow"><b>Make Vireo your browser</b><small>Links from other apps open here.</small></div><button class="btn ghost" data-a="default-browser">Set</button></div>
+    <div class="step"><div class="grow"><b>Bring your bookmarks</b><small>From a bookmarks file your other browser exports.</small></div><button class="btn ghost" data-a="import">Pick file</button></div>
+  </div>
+  <div style="text-align:center;margin-top:18px"><button class="btn" data-a="welcome-done">Start browsing</button></div>
+</main>
+<script>
+  const wv = window.chrome && window.chrome.webview;
+  document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && wv) wv.postMessage({ t: 'set-act', a: b.dataset.a }); });
+</script>
+</body></html>

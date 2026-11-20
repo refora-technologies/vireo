@@ -77,7 +77,7 @@
     const id = b.dataset.id, a = b.dataset.a;
     if (a !== 'more') { wv.postMessage({ t: 'dls-act', id, a }); return; }
     const item = items.find(i => i.id === id); if (!item) return;
-    const acts = item.state === 'done' ? [['share', 'Share'], ['link', 'Copy link'], ['remove', 'Remove from list'], ['delete', 'Delete file']]
+    const acts = item.state === 'done' ? [['share', 'Share'], ['checksum', 'Check checksum'], ['link', 'Copy link'], ['remove', 'Remove from list'], ['delete', 'Delete file']]
       : item.state === 'failed' ? [['retry', 'Try again'], ['link', 'Copy link'], ['remove', 'Remove']]
       : [['cancel', 'Cancel download'], ['link', 'Copy link']];
     menu(b, acts.map(([act, label]) => [label, () => wv.postMessage({ t: 'dls-act', id, a: act })]));

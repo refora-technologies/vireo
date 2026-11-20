@@ -20,6 +20,8 @@ public sealed class VireoApp : AApplication
     public DownloadEngine Downloads { get; private set; } = null!;
     public YouTubeRulesStore Rules { get; private set; } = null!;
     public bool IsMainProcess { get; private set; }
+    /// <summary>The browser screen while it exists (for things only it knows, such as downloads waiting for Wi-Fi).</summary>
+    public BrowserActivity? Activity { get; set; }
 
     /// <summary>Private tabs' downloads: a list kept in memory only (the files themselves are saved as usual).</summary>
     public DownloadEngine? PrivateDownloads { get; private set; }

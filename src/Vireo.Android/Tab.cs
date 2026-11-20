@@ -25,6 +25,8 @@ public sealed class Tab
     public Bitmap? Picture { get; set; }
     public bool Pinned { get; set; }
     public bool DesktopSite { get; set; }
+    /// <summary>Sound is playing in the page (it reports play and pause): the tab never sleeps then.</summary>
+    public bool Playing { get; set; }
     public int Progress { get; set; } = 100;
     public bool Loading { get; set; }
     public DateTime LastShown { get; set; } = DateTime.Now;

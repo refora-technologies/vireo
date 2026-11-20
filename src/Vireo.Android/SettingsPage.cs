@@ -18,7 +18,7 @@ public static class SettingsPage
             blockAds = s.BlockAds, communityLists = s.UseCommunityLists, blockPopups = s.BlockPopups,
             httpsOnly = s.HttpsOnly, stripTracking = s.StripTrackingParams, clearOnExit = s.ClearDataOnExit,
             search = s.SearchTemplate, suggestions = s.SearchSuggestions, restoreTabs = s.RestoreTabs,
-            connections = s.DownloadConnections, maxActive = s.MaxActiveDownloads, sortByType = s.SortByType, speedLimit = s.SpeedLimitKBps,
+            connections = s.DownloadConnections, maxActive = s.MaxActiveDownloads, sortByType = s.SortByType, speedLimit = s.SpeedLimitKBps, wifiOnly = s.WifiOnly,
             downloadButtons = s.ShowDownloadButtons, sleepTabs = s.SleepHiddenTabs,
             allowSites = s.AdAllowSites,
             engines = SearchEngines.All.Select(e => new { name = e.Name, template = e.Template }),
@@ -43,6 +43,7 @@ public static class SettingsPage
             case "suggestions": s.SearchSuggestions = B(); break;
             case "restoreTabs": s.RestoreTabs = B(); break;
             case "sortByType": s.SortByType = B(); break;
+            case "wifiOnly": s.WifiOnly = B(); owner.ApplyWifiOnly(); break;
             case "downloadButtons": s.ShowDownloadButtons = B(); break;
             case "sleepTabs": s.SleepHiddenTabs = B(); break;
             case "connections": s.DownloadConnections = I(0, 16); break;
@@ -73,6 +74,9 @@ public static class SettingsPage
                 break;
             case "clear-cache": owner.ClearCache(); owner.Say("Cache cleared"); break;
             case "default-browser": owner.AskDefaultBrowser(); break;
+            case "import": owner.ImportBookmarks(); break;
+            case "update": _ = Updater.CheckAsync(owner, now: true); if (!Updater.Enabled(owner)) owner.Say("This preview does not update itself"); break;
+            case "welcome-done": owner.Navigate(PageAssets.Start); break;
             case "share-log": owner.ShareLog(); break;
             case "licenses": owner.Open("https://github.com/refora-technologies/vireo/blob/main/THIRD-PARTY-NOTICES.txt"); break;
             case "source": owner.Open("https://github.com/refora-technologies/vireo"); break;

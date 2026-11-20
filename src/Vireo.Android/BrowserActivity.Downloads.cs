@@ -65,7 +65,7 @@ public sealed partial class BrowserActivity
     {
         DownloadState.Completed => $"{Format.Bytes(i.Total > 0 ? i.Total : i.Downloaded)} · {Format.When(i.CompletedAt ?? i.CreatedAt)}",
         DownloadState.Failed => i.Error ?? "Failed",
-        DownloadState.Paused => $"Paused · {Format.Bytes(i.Downloaded)}" + (i.Total > 0 ? $" of {Format.Bytes(i.Total)}" : ""),
+        DownloadState.Paused => (VireoApp.Instance.Activity?.WaitingForWifi(i) == true ? "Waiting for Wi-Fi · " : "Paused · ") + Format.Bytes(i.Downloaded) + (i.Total > 0 ? $" of {Format.Bytes(i.Total)}" : ""),
         DownloadState.Queued => "Waiting for a free slot",
         DownloadState.Cancelled => "Cancelled",
         _ => string.Join(" · ", new[]
@@ -149,6 +149,7 @@ public sealed partial class BrowserActivity
                 StartActivity(Intent.CreateChooser(share, "Share"));
                 break;
             case "link": Copy(item.Url); break;
+            case "checksum": CheckChecksum(item); break;
         }
     }
 

@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Vireo Preview</string>
+    <string name="shortcut_downloads">Vireo Downloads</string>
+    <string name="shortcut_private">Private tab</string>
 </resources>

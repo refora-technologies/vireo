@@ -121,6 +121,20 @@ public sealed class PageClient(BrowserActivity owner, Tab tab) : WebViewClient
         return true;
     }
 
+    public override void OnReceivedError(AWebView? view, IWebResourceRequest? request, WebResourceError? error)
+    {
+        if (view is null || request is null || !request.IsForMainFrame) return;
+        var url = request.Url?.ToString() ?? "";
+        var (title, text) = (error?.ErrorCode ?? ClientError.Unknown) switch
+        {
+            ClientError.HostLookup => ("This site can't be found", "Check the address, or your connection. The name could not be looked up."),
+            ClientError.Connect or ClientError.Timeout => ("This site isn't answering", "It may be down, or your connection may be slow or offline."),
+            ClientError.FailedSslHandshake => ("This site isn't available securely", "Vireo could not set up a secure connection to it."),
+            _ => ("This page couldn't be opened", error?.Description ?? "Something went wrong while loading it."),
+        };
+        view.LoadDataWithBaseURL(url, ErrorPage.Html(title, text, url), "text/html", "utf-8", url);
+    }
+
     public override void OnReceivedSslError(AWebView? view, SslErrorHandler? handler, SslError? error)
     {
         handler?.Cancel(); // never continue over a bad certificate
@@ -217,10 +231,28 @@ public sealed class PageChrome(BrowserActivity owner, Tab tab) : WebChromeClient
     public override bool OnShowFileChooser(AWebView? webView, IValueCallback? filePathCallback, FileChooserParams? fileChooserParams) =>
         owner.PickFiles(filePathCallback, fileChooserParams);
 
-    // ---- Location, camera and microphone: refused for now (asked for in a later version) ----
+    // ---- Location, camera and microphone: asked, per site, each time; protected-video playback is allowed (never saving it) ----
 
-    public override void OnGeolocationPermissionsShowPrompt(string? origin, GeolocationPermissions.ICallback? callback) => callback?.Invoke(origin, false, false);
-    public override void OnPermissionRequest(PermissionRequest? request) => request?.Deny();
+    public override void OnGeolocationPermissionsShowPrompt(string? origin, GeolocationPermissions.ICallback? callback)
+    {
+        if (tab.Private) { callback?.Invoke(origin, false, false); return; }
+        owner.AskSitePermission(Sites.Short(origin), "know your location", [Android.Manifest.Permission.AccessFineLocation, Android.Manifest.Permission.AccessCoarseLocation],
+            ok => callback?.Invoke(origin, ok, false));
+    }
+
+    public override void OnPermissionRequest(PermissionRequest? request)
+    {
+        if (request?.GetResources() is not { } wanted) { request?.Deny(); return; }
+        if (wanted.All(r => r == PermissionRequest.ResourceProtectedMediaId)) { request.Grant(wanted); return; }
+        var camera = wanted.Contains(PermissionRequest.ResourceVideoCapture);
+        var mic = wanted.Contains(PermissionRequest.ResourceAudioCapture);
+        if (!camera && !mic) { request.Deny(); return; }
+        var what = camera && mic ? "use your camera and microphone" : camera ? "use your camera" : "use your microphone";
+        var android = new List<string>();
+        if (camera) android.Add(Android.Manifest.Permission.Camera);
+        if (mic) { android.Add(Android.Manifest.Permission.RecordAudio); android.Add(Android.Manifest.Permission.ModifyAudioSettings); }
+        owner.AskSitePermission(Sites.Short(request.Origin?.ToString()), what, [.. android], ok => { if (ok) request.Grant(wanted); else request.Deny(); });
+    }
 
     public override bool OnConsoleMessage(ConsoleMessage? consoleMessage) => true;
 }

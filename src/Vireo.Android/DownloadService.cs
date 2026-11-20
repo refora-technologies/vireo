@@ -67,10 +67,22 @@ public sealed class BackgroundDownloads : AService
         _foreground = true;
     }
 
+    /// <summary>
+    /// Called by the download engine, inside its own work: nothing here may throw, or the engine would take it for the
+    /// download failing.
+    /// </summary>
     private void OnChanged(DownloadItem item)
     {
-        if (item.State == DownloadState.Completed && item.Parent is null && _announced.Add(item.Id)) Finished(item);
-        else if (item.State == DownloadState.Failed && item.Parent is null && _announced.Add(item.Id + ":failed")) Failed(item);
+        try
+        {
+            if (item.State == DownloadState.Completed && item.Parent is null && _announced.Add(item.Id)) Finished(item);
+            else if (item.State == DownloadState.Failed && item.Parent is null && _announced.Add(item.Id + ":failed")) Failed(item);
+        }
+        catch (Exception e)
+        {
+            Android.Util.Log.Warn("Vireo", $"download notice for {item.Folder} / {item.FileName}: {e}");
+            Crash.Log("download notice", e);
+        }
     }
 
     /// <summary>The progress notification, once a second; the service ends when nothing is left to do.</summary>

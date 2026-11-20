@@ -50,6 +50,7 @@ public sealed partial class BrowserActivity
             cell.SetPadding(0, Ui.Dp(this, 8), 0, Ui.Dp(this, 8));
             cell.SetBackgroundDrawable(Ui.Pressable(this, new ColorDrawable(Color.Transparent)));
             var icon = new ImageView(this);
+            icon.SetScaleType(ImageView.ScaleType.Center);
             icon.SetImageDrawable(Ui.Glyph(this, glyph, accent ? Ui.Accent : Ui.Icon, 21));
             icon.SetBackgroundDrawable(Ui.Round(this, accent ? Ui.AccentSoft : Ui.Card2, 16));
             cell.AddView(icon, new LinearLayout.LayoutParams(Ui.Dp(this, 50), Ui.Dp(this, 50)) { BottomMargin = Ui.Dp(this, 7) });

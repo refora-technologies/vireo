@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>History</title>
+<link rel="stylesheet" href="vireo.css">
+<style>
+  .seg { display: flex; background: var(--card); border-radius: 14px; padding: 3px; gap: 2px; margin-top: 12px; }
+  .seg button { flex: 1; border: 0; background: none; border-radius: 11px; padding: 9px; font-weight: 600; font-size: 13px; color: var(--t3); }
+  .seg button.on { background: var(--soft); color: var(--accent); }
+  .fav { width: 34px; height: 34px; flex: none; border-radius: 10px; background: var(--card2); display: grid; place-items: center; font-weight: 700; color: #AFC4BF; font-size: 14px; }
+  .day { color: var(--t3); font-size: 12px; font-weight: 600; padding: 14px 4px 4px; }
+  .x { border: 0; background: none; color: var(--t3); font-size: 18px; padding: 4px 6px; }
+</style>
+</head><body>
+<header>
+  <h1 id="title">History</h1>
+  <div class="field" style="margin-top:10px"><input id="q" placeholder="Search" autocomplete="off" aria-label="Search"></div>
+  <div class="seg"><button id="tabB">Bookmarks</button><button id="tabH">History</button></div>
+</header>
+<main><div id="list"></div><div style="text-align:center;margin-top:14px"><button class="btn ghost" id="clear" hidden>Clear all history</button></div></main>
+<script>
+  const wv = window.chrome && window.chrome.webview;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let which = location.hash === '#bookmarks' ? 'bookmarks' : 'history', data = { bookmarks: [], history: [] };
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return u; } };
+  function setWhich(w) { which = w; location.hash = w; draw(); }
+  $('tabB').onclick = () => setWhich('bookmarks');
+  $('tabH').onclick = () => setWhich('history');
+  $('q').oninput = draw;
+  function draw() {
+    $('title').textContent = which === 'bookmarks' ? 'Bookmarks' : 'History';
+    document.title = $('title').textContent;
+    $('tabB').classList.toggle('on', which === 'bookmarks'); $('tabH').classList.toggle('on', which === 'history');
+    $('clear').hidden = which !== 'history' || !data.history.length;
+    const q = $('q').value.trim().toLowerCase();
+    const list = (data[which] || []).filter(i => !q || i.title.toLowerCase().includes(q) || i.url.toLowerCase().includes(q));
+    if (!list.length) { $('list').innerHTML = `<div class="empty">${q ? 'Nothing matches.' : which === 'bookmarks' ? 'Bookmark a page from the menu (the star) and it shows here.' : 'Pages you visit show here. Private tabs leave nothing.'}</div>`; return; }
+    let html = '', day = '';
+    for (const i of list) {
+      if (which === 'history' && i.day !== day) { day = i.day; html += `<div class="day">${esc(i.when.split(' ')[0] === 'Today' || i.when.startsWith('Yesterday') ? i.when.split(' ')[0] : i.day)}</div>`; }
+      html += `<div class="card" style="padding:0 12px;margin-bottom:6px"><div class="row" style="border:0">
+        <div class="fav">${esc(host(i.url).slice(0, 1).toUpperCase())}</div>
+        <a class="grow" data-open="${esc(i.url)}"><div class="name">${esc(i.title)}</div><div class="meta">${esc(host(i.url))} · ${esc(i.when)}</div></a>
+        <button class="x" data-remove="${esc(i.url)}" aria-label="Remove">×</button></div></div>`;
+    }
+    $('list').innerHTML = html;
+  }
+  document.addEventListener('click', e => {
+    const o = e.target.closest('[data-open]'); if (o && wv) { wv.postMessage({ t: 'lib-open', url: o.dataset.open }); return; }
+    const r = e.target.closest('[data-remove]'); if (r && wv) wv.postMessage({ t: 'lib-remove', which, url: r.dataset.remove });
+  });
+  $('clear').onclick = () => { if (wv && confirm('Clear all history?')) wv.postMessage({ t: 'lib-clear' }); };
+  if (wv) {
+    wv.addEventListener('message', e => { if (e.data.t === 'lib') { data = e.data; draw(); } });
+    wv.postMessage({ t: 'lib-hello' });
+  }
+  draw();
+</script>
+</body></html>

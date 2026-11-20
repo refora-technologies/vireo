@@ -75,6 +75,7 @@ public sealed partial class BrowserActivity
         var f = new FrameLayout(this) { Clickable = true, Focusable = true, ContentDescription = description };
         f.SetBackgroundDrawable(Ui.Pressable(this, new Android.Graphics.Drawables.ColorDrawable(Color.Transparent), round: true));
         icon = new ImageView(this);
+        icon.SetScaleType(ImageView.ScaleType.Center); // drawn at its own size, not stretched to the button
         icon.SetImageDrawable(Ui.Glyph(this, glyph, Ui.Icon, 22));
         f.AddView(icon, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent, GravityFlags.Center));
         badge = Ui.Label(this, "", 10, Ui.AccentInk, Ui.Bold(this));

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Settings</title>
+<link rel="stylesheet" href="vireo.css">
+<style>
+  .set { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); }
+  .set:first-child { border-top: 0; }
+  .set .grow b { display: block; font-weight: 600; font-size: 14px; }
+  .set .grow small { display: block; color: var(--t3); font-size: 12px; margin-top: 2px; line-height: 1.4; }
+  .link { color: var(--accent); font-weight: 600; font-size: 13px; border: 0; background: none; padding: 6px 0; }
+  .site { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+</style>
+</head><body>
+<header><h1>Settings</h1><div class="sub" id="ver"></div></header>
+<main>
+  <h2>Blocking</h2>
+  <div class="card" id="blocking"></div>
+  <h2>Privacy</h2>
+  <div class="card" id="privacy"></div>
+  <h2>Search</h2>
+  <div class="card" id="search"></div>
+  <h2>Downloads</h2>
+  <div class="card" id="downloads"></div>
+  <h2>Tabs</h2>
+  <div class="card" id="tabs"></div>
+  <h2>Your browser</h2>
+  <div class="card" id="browser"></div>
+  <h2>About</h2>
+  <div class="card" id="about"></div>
+</main>
+<script>
+  const wv = window.chrome && window.chrome.webview;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let s = null;
+  const send = (k, v) => wv && wv.postMessage({ t: 'set', k, v });
+  const act = a => wv && wv.postMessage({ t: 'set-act', a });
+
+  function toggle(key, title, help) {
+    return `<label class="set"><div class="grow"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</div>
+      <span class="sw"><input type="checkbox" data-k="${key}" ${s[key] ? 'checked' : ''}><span></span></span></label>`;
+  }
+  function choice(key, title, help, options) {
+    return `<div class="set"><div class="grow"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</div>
+      <select data-k="${key}">${options.map(([v, l]) => `<option value="${esc(v)}" ${String(s[key]) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+  }
+  function action(a, title, help, label) {
+    return `<div class="set"><div class="grow"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</div><button class="link" data-a="${a}">${label}</button></div>`;
+  }
+
+  function draw() {
+    $('ver').textContent = `Vireo ${s.version} · ${s.filters}`;
+    $('blocking').innerHTML = toggle('blockAds', 'Block ads and trackers', 'Every request is checked before it leaves the phone.')
+      + toggle('communityLists', 'Use the community lists', 'EasyList, EasyPrivacy, Peter Lowe\'s list and the AdGuard DNS filter, refreshed once a day. Off: Vireo\'s own small list only.')
+      + toggle('blockPopups', 'Block pop-ups', 'Windows nobody tapped for, and pages that open them in a loop.')
+      + action('update-lists', 'Filter lists', s.filters, 'Update now')
+      + (s.allowSites.length ? `<div style="padding:8px 0 4px"><small class="sub">Ads allowed on</small>${s.allowSites.map(d => `<div class="site"><span>${esc(d)}</span><button class="link" data-remove="${esc(d)}">Block again</button></div>`).join('')}</div>` : '');
+    $('privacy').innerHTML = toggle('stripTracking', 'Remove tracking tags from links', 'utm_, fbclid, gclid and the like.')
+      + toggle('httpsOnly', 'HTTPS only', 'Plain http pages are asked for over HTTPS.')
+      + toggle('clearOnExit', 'Forget everything when Vireo closes', 'History, cookies and the cache.')
+      + action('clear-history', 'History', '', 'Clear')
+      + action('clear-cookies', 'Cookies and site data', 'You will be signed out of sites.', 'Clear')
+      + action('clear-cache', 'Cached files', '', 'Clear')
+      + (s.privateSupported ? '' : '<div class="set"><div class="grow"><small class="warn">This phone\'s page engine is too old for private tabs. Updating "Android System WebView" in the Play Store brings them.</small></div></div>');
+    $('search').innerHTML = choice('search', 'Search with', '', s.engines.map(e => [e.template, e.name]))
+      + toggle('suggestions', 'Search ideas while typing', 'From the engine you picked; never in private tabs.');
+    $('downloads').innerHTML = choice('connections', 'Connections per download', 'Automatic adds connections only while it makes a download faster.', [[0, 'Automatic'], [1, '1'], [2, '2'], [4, '4'], [8, '8'], [16, '16']])
+      + choice('maxActive', 'Downloads at the same time', '', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [6, '6']])
+      + choice('speedLimit', 'Speed limit', '', [[0, 'None'], [256, '256 KB/s'], [1024, '1 MB/s'], [5120, '5 MB/s']])
+      + toggle('sortByType', 'Sort into folders', 'Video, Music, Pictures, Documents, Programs and Compressed, inside Download/Vireo.')
+      + toggle('downloadButtons', 'Download button on video players', '');
+    $('tabs').innerHTML = toggle('restoreTabs', 'Bring tabs back on the next start', 'Only the tab you were on loads; the others wait until tapped.')
+      + toggle('sleepTabs', 'Put unused tabs to sleep', 'A tab you have not looked at for ten minutes gives its memory back.');
+    $('browser').innerHTML = action('default-browser', 'Default browser', 'Links from other apps open in Vireo.', 'Set')
+      + action('share-log', 'Problem log', 'What went wrong, if anything, to send with a report.', 'Share');
+    $('about').innerHTML = `<div class="set"><div class="grow"><b>Vireo ${esc(s.version)}</b><small>A fast, private browser and download manager by Refora Technologies. Free and open source (GPL-3.0).</small></div></div>`
+      + action('source', 'Source code', '', 'Open') + action('licenses', 'Licences of the parts Vireo uses', '', 'Open');
+  }
+
+  document.addEventListener('change', e => {
+    const k = e.target.dataset.k; if (!k) return;
+    if (e.target.type === 'checkbox') send(k, e.target.checked);
+    else send(k, /^\d+$/.test(e.target.value) ? Number(e.target.value) : e.target.value);
+  });
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-a]'); if (a) act(a.dataset.a);
+    const r = e.target.closest('[data-remove]'); if (r) send('allowRemove', r.dataset.remove);
+  });
+  if (wv) {
+    wv.addEventListener('message', e => { if (e.data.t === 'settings') { s = e.data; draw(); } });
+    wv.postMessage({ t: 'set-hello' });
+  }
+</script>
+</body></html>

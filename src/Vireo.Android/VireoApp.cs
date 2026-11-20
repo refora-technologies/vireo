@@ -78,7 +78,10 @@ public sealed class VireoApp : AApplication
     private void FirstRunDefaults()
     {
         if (Settings.DownloadButtonMode == "hover") Settings.DownloadButtonMode = "always";
-        if (Settings.DownloadFolder.Length == 0) Settings.DownloadFolder = DownloadRoot;
+        // The shared settings fill in a desktop-style default (a Downloads folder in the profile), which on a phone is
+        // inside the app where nobody can see it: anything outside the phone's shared storage becomes Download/Vireo.
+        var shared = Android.OS.Environment.ExternalStorageDirectory!.AbsolutePath;
+        if (!Settings.DownloadFolder.StartsWith(shared, StringComparison.Ordinal)) Settings.DownloadFolder = DownloadRoot;
         Settings.Commit();
     }
 

@@ -1,0 +1,457 @@
+using System.Text.Json;
+using Android.App;
+using Android.Content;
+using Android.Content.PM;
+using Android.OS;
+using Android.Runtime;
+using Android.Views;
+using Android.Webkit;
+using AndroidX.WebKit;
+using Vireo.Services;
+using AWebView = Android.Webkit.WebView;
+
+namespace Vireo.Mobile;
+
+/// <summary>
+/// The browser: tabs, each with its page, the bar at the bottom (shield, address, tabs, menu), and everything a page asks
+/// for. Links from other apps open here; "Share to Vireo" downloads a shared link.
+/// </summary>
+[Activity(Name = "com.reforatech.vireo.BrowserActivity", Label = "@string/app_name", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask,
+    Theme = "@style/VireoTheme", WindowSoftInputMode = SoftInput.AdjustResize,
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.UiMode | ConfigChanges.Density)]
+[IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable], DataSchemes = ["http", "https"])]
+[IntentFilter([Intent.ActionWebSearch], Categories = [Intent.CategoryDefault])]
+[IntentFilter([Intent.ActionSend], Categories = [Intent.CategoryDefault], DataMimeType = "text/plain")]
+public sealed partial class BrowserActivity : Activity
+{
+    public const string ShowDownloadsAction = "com.reforatech.vireo.SHOW_DOWNLOADS";
+    private readonly List<Tab> _tabs = [];
+    private Tab? _active;
+    private Timer? _tick;
+    private readonly List<double> _speeds = [];
+    public Dialogs Dialogs { get; private set; } = null!;
+
+    public Tab? Active => _active;
+    public IReadOnlyList<Tab> Tabs => _tabs;
+    private static VireoApp App => VireoApp.Instance;
+
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        base.OnCreate(savedInstanceState);
+        Dialogs = new Dialogs(this);
+        if (OperatingSystem.IsAndroidVersionAtLeast(26) && Build.Type == "userdebug") AWebView.SetWebContentsDebuggingEnabled(true);
+        BuildScreen();
+        Filters.Changed += () => RunOnUiThread(() => { if (_active is not null) UpdateShield(); });
+        if (!HandleIntent(Intent, starting: true)) RestoreSession();
+        if (_tabs.Count == 0) NewTab(null);
+        _tick = new Timer(_ => RunOnUiThread(Tick), null, 1000, 1000);
+        if (App.Settings.WelcomeSeen == 0) { App.Settings.WelcomeSeen = 1; App.Settings.Commit(); }
+    }
+
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        HandleIntent(intent, starting: false);
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        _active?.View?.OnResume();
+        Filters.EnsureFresh(this);
+        BackgroundDownloads.Kick(this);
+        _ = CheckRulesAsync();
+    }
+
+    protected override void OnPause()
+    {
+        SaveSession();
+        App.Library.Flush();
+        base.OnPause();
+    }
+
+    protected override void OnDestroy()
+    {
+        _tick?.Dispose();
+        if (App.Settings.ClearDataOnExit && IsFinishing) ClearEverything();
+        foreach (var t in _tabs) { try { t.View?.Destroy(); } catch { } }
+        if (_tabs.Any(t => t.Private)) PrivateProfile.Forget();
+        base.OnDestroy();
+    }
+
+    public override void OnTrimMemory([GeneratedEnum] TrimMemory level)
+    {
+        base.OnTrimMemory(level);
+        // The phone is short of memory: hidden tabs give theirs back first.
+        if (level >= TrimMemory.RunningLow) foreach (var t in _tabs.Where(t => t != _active && !t.Pinned)) t.Sleep();
+    }
+
+    /// <summary>A link from another app, a search, a shared link (downloaded), or a notification's "show downloads".</summary>
+    private bool HandleIntent(Intent? intent, bool starting)
+    {
+        if (intent is null) return false;
+        switch (intent.Action)
+        {
+            case Intent.ActionView when intent.DataString is { } url:
+                if (starting) RestoreSession();
+                NewTab(url);
+                return true;
+            case Intent.ActionWebSearch when intent.GetStringExtra(SearchManager.Query) is { } q:
+                if (starting) RestoreSession();
+                NewTab(UrlInput.Resolve(q, App.Settings.SearchTemplate));
+                return true;
+            case Intent.ActionSend when intent.GetStringExtra(Intent.ExtraText) is { } text:
+                if (starting) RestoreSession();
+                var link = FirstLink(text);
+                if (link is null) { NewTab(UrlInput.Resolve(text, App.Settings.SearchTemplate)); return true; }
+                _ = QuickDownloadAsync(link).ContinueWith(r => RunOnUiThread(() => Say(r.IsCompletedSuccessfully ? r.Result.Text : "That link could not be read.")));
+                if (_tabs.Count == 0) NewTab(PageAssets.DownloadsPage); else Open(PageAssets.DownloadsPage);
+                return true;
+            case ShowDownloadsAction:
+                if (starting) RestoreSession();
+                Open(PageAssets.DownloadsPage);
+                return true;
+        }
+        return false;
+    }
+
+    private static string? FirstLink(string text) =>
+        text.Split([' ', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(w => w.StartsWith("http://") || w.StartsWith("https://"));
+
+    // ---- Tabs ----
+
+    public Tab NewTab(string? url, bool isPrivate = false, Tab? opener = null, bool front = true)
+    {
+        var tab = new Tab { Private = isPrivate, Opener = opener, Url = url ?? PageAssets.Start };
+        var at = opener is not null ? _tabs.IndexOf(opener) + 1 : _tabs.Count;
+        _tabs.Insert(Math.Clamp(at, 0, _tabs.Count), tab);
+        Wake(tab, load: url ?? PageAssets.Start);
+        if (front) Show(tab);
+        UpdateTabCount();
+        return tab;
+    }
+
+    /// <summary>A window a page opened by a tap: a tab in front, its WebView handed to the page that asked.</summary>
+    public Tab OpenPopup(Tab opener)
+    {
+        var tab = new Tab { Private = opener.Private, Opener = opener, Url = "" };
+        _tabs.Insert(_tabs.IndexOf(opener) + 1, tab);
+        Wake(tab, load: null);
+        Show(tab);
+        UpdateTabCount();
+        return tab;
+    }
+
+    /// <summary>Gives a tab its WebView: a new page, or the one it had before it slept.</summary>
+    private void Wake(Tab tab, string? load)
+    {
+        if (tab.View is not null) return;
+        var view = new AWebView(this);
+        if (tab.Private) PrivateProfile.Use(view); // before anything else touches it
+        Configure(view, tab);
+        tab.View = view;
+        if (tab.Saved is { } saved && view.RestoreState(saved) is not null) { tab.Saved = null; return; }
+        tab.Saved = null;
+        if (load is not null) view.LoadUrl(load);
+        else if (tab.Url.Length > 0) view.LoadUrl(tab.Url);
+    }
+
+    private void Configure(AWebView view, Tab tab)
+    {
+        var s = view.Settings;
+        s.JavaScriptEnabled = true;
+        s.DomStorageEnabled = true;
+        s.DatabaseEnabled = true;
+        s.SetSupportMultipleWindows(true);
+        s.JavaScriptCanOpenWindowsAutomatically = true; // windows a page opens are judged in OnCreateWindow (tap or not)
+        s.BuiltInZoomControls = true;
+        s.DisplayZoomControls = false;
+        s.UseWideViewPort = true;
+        s.LoadWithOverviewMode = true;
+        s.MediaPlaybackRequiresUserGesture = true;
+        s.MixedContentMode = MixedContentHandling.NeverAllow;
+        s.AllowFileAccess = false;
+        s.AllowContentAccess = false;
+        s.SaveFormData = !tab.Private;
+        if (WebViewFeature.IsFeatureSupported(WebViewFeature.SafeBrowsingEnable)) WebSettingsCompat.SetSafeBrowsingEnabled(s, true);
+        if (tab.DesktopSite) s.UserAgentString = DesktopAgent(s.UserAgentString);
+        CookieManager.Instance!.SetAcceptThirdPartyCookies(view, false);
+        view.SetBackgroundColor(Ui.Page);
+        view.SetWebViewClient(new PageClient(this, tab));
+        view.SetWebChromeClient(new PageChrome(this, tab));
+        view.SetDownloadListener(new DownloadHandler(this, tab));
+        view.ScrollChange += (_, e) => OnPageScrolled(e.ScrollY - e.OldScrollY);
+        view.LongClick += (_, e) => e.Handled = OnLongPress(view);
+
+        // Vireo's page scripts, the same files as desktop, in place before any page script runs.
+        if (WebViewFeature.IsFeatureSupported(WebViewFeature.WebMessageListener))
+            WebViewCompat.AddWebMessageListener(view, "vireoHost", new HashSet<string> { "*" }, new PageMessages(this, tab));
+        if (WebViewFeature.IsFeatureSupported(WebViewFeature.DocumentStartScript))
+        {
+            var all = new HashSet<string> { "*" };
+            WebViewCompat.AddDocumentStartJavaScript(view, Script("bridge.js"), all);
+            WebViewCompat.AddDocumentStartJavaScript(view, Script("cosmetic.js"), all);
+            if (System.Environment.GetEnvironmentVariable("VIREO_NOGUARD") != "1") WebViewCompat.AddDocumentStartJavaScript(view, Script("guard.js"), all);
+            if (App.Settings.BlockAds && !Sites.AdsAllowed("https://www.youtube.com/") && YouTubeScript() is { Length: > 0 } yt)
+                WebViewCompat.AddDocumentStartJavaScript(view, yt, new HashSet<string> { "https://*.youtube.com", "https://*.youtube-nocookie.com" });
+        }
+    }
+
+    private static readonly Dictionary<string, string> s_scripts = [];
+    private static string Script(string name)
+    {
+        lock (s_scripts)
+        {
+            if (!s_scripts.TryGetValue(name, out var text)) s_scripts[name] = text = App.ReadAsset("web/" + name);
+            return text;
+        }
+    }
+
+    private static string YouTubeScript()
+    {
+        var template = Script("youtube.js");
+        return template.Length == 0 ? "" : template.Replace("/*TEST*/false", "false").Replace("/*RULES*/null", App.Rules.Current.ToScriptJson());
+    }
+
+    private static readonly HttpClient s_rulesHttp = new();
+    private DateTime _rulesChecked = DateTime.MinValue;
+    private async Task CheckRulesAsync()
+    {
+        if (DateTime.Now - _rulesChecked < YouTubeRulesStore.CheckEvery) return;
+        _rulesChecked = DateTime.Now;
+        await Task.Delay(TimeSpan.FromSeconds(30));
+        try { await App.Rules.CheckAsync(s_rulesHttp); } catch { /* next time */ }
+    }
+
+    private static string DesktopAgent(string mobile) =>
+        System.Text.RegularExpressions.Regex.Replace(mobile.Replace("; wv", ""), @"\(Linux; Android [^)]*\)", "(X11; Linux x86_64)").Replace(" Mobile", "");
+
+    public void Show(Tab tab)
+    {
+        if (_active == tab && tab.View?.Parent == _webHost) return;
+        if (_active is { } old && old != tab)
+        {
+            old.TakePicture();
+            old.View?.OnPause();
+            if (old.View?.Parent is ViewGroup g) g.RemoveView(old.View);
+        }
+        _active = tab;
+        tab.LastShown = DateTime.Now;
+        Wake(tab, load: null);
+        if (tab.View is { } v)
+        {
+            (v.Parent as ViewGroup)?.RemoveView(v);
+            _webHost.AddView(v, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+            v.OnResume();
+        }
+        ApplyPrivateLook(tab.Private);
+        TabChanged(tab);
+        UpdateShield();
+        ShowBar();
+    }
+
+    public void CloseTab(Tab tab)
+    {
+        var at = _tabs.IndexOf(tab);
+        if (at < 0) return;
+        _tabs.RemoveAt(at);
+        if (tab.View is { } v) { (v.Parent as ViewGroup)?.RemoveView(v); try { v.Destroy(); } catch { } }
+        tab.View = null;
+        if (tab.Private && !_tabs.Any(t => t.Private)) PrivateProfile.Forget(); // the last private tab: nothing of them is kept
+        if (_active == tab)
+        {
+            _active = null;
+            var next = tab.Opener is { } o && _tabs.Contains(o) ? o : _tabs.Count > 0 ? _tabs[Math.Clamp(at - 1, 0, _tabs.Count - 1)] : null;
+            if (next is null) NewTab(null); else Show(next);
+        }
+        UpdateTabCount();
+        if (_tabsOpen) RefreshTabGrid();
+    }
+
+    /// <summary>Opens Vireo's own page or a site: in the tab on screen when it is a start page, otherwise in a new tab.</summary>
+    public void Open(string url)
+    {
+        if (_active is { } t && (t.IsStartPage || t.Url == url)) { t.View?.LoadUrl(url); t.Url = url; TabChanged(t); }
+        else NewTab(url, isPrivate: _active?.Private ?? false);
+    }
+
+    /// <summary>What was typed or picked: an address, or a search with the engine chosen in Settings.</summary>
+    public void Navigate(string typed)
+    {
+        var url = UrlInput.Resolve(typed, App.Settings.SearchTemplate);
+        if (url is null) return;
+        if (_active is not { } tab) { NewTab(url); return; }
+        Wake(tab, load: null);
+        tab.View?.LoadUrl(url);
+        tab.Url = url;
+        TabChanged(tab);
+    }
+
+    /// <summary>The page engine's process ended: every page went with it. The tab on screen comes back; the rest sleep.</summary>
+    public void RecoverEngine()
+    {
+        foreach (var t in _tabs)
+        {
+            if (t.View is { } v) { (v.Parent as ViewGroup)?.RemoveView(v); try { v.Destroy(); } catch { } }
+            t.View = null;
+            t.Saved = null;
+        }
+        if (_active is { } a) { _active = null; Show(a); }
+        Say("The page engine restarted");
+    }
+
+    /// <summary>Links meant for other apps: an app's own link, a map, a phone number, a store page.</summary>
+    public void OpenElsewhere(string url)
+    {
+        try
+        {
+            Intent intent;
+            if (url.StartsWith("intent:", StringComparison.OrdinalIgnoreCase))
+            {
+                intent = Intent.ParseUri(url, IntentUriType.Scheme)!;
+                intent.AddCategory(Intent.CategoryBrowsable);
+                intent.SetComponent(null);
+                intent.Selector = null;
+                if (intent.ResolveActivity(PackageManager!) is null)
+                {
+                    var fallback = intent.GetStringExtra("browser_fallback_url");
+                    if (fallback is not null && fallback.StartsWith("http")) _active?.View?.LoadUrl(fallback);
+                    return;
+                }
+            }
+            else intent = new Intent(Intent.ActionView, Android.Net.Uri.Parse(url)).AddCategory(Intent.CategoryBrowsable);
+            StartActivity(intent);
+        }
+        catch (ActivityNotFoundException) { Say("No app here opens that link"); }
+        catch (Exception e) { Crash.Log("opening a link elsewhere", e); }
+    }
+
+    // ---- Keeping memory low ----
+
+    private DateTime _lastSleepCheck = DateTime.Now;
+    private void SleepIdleTabs()
+    {
+        if (!App.Settings.SleepHiddenTabs || DateTime.Now - _lastSleepCheck < TimeSpan.FromSeconds(30)) return;
+        _lastSleepCheck = DateTime.Now;
+        var low = ((ActivityManager)GetSystemService(ActivityService)!).IsLowRamDevice;
+        var after = TimeSpan.FromMinutes(low ? 2 : 10);
+        foreach (var t in _tabs.Where(t => t != _active && t.View is not null && !t.Pinned && DateTime.Now - t.LastShown > after)) t.Sleep();
+    }
+
+    public void FreeMemory()
+    {
+        foreach (var t in _tabs.Where(t => t != _active)) t.Sleep();
+        Say("Hidden tabs are asleep: they use no memory until you open them");
+    }
+
+    // ---- Tabs kept for the next start ----
+
+    private string SessionPath => Path.Combine(App.Profile, "session-android.json");
+    private bool _restored;
+
+    private void SaveSession()
+    {
+        try
+        {
+            if (!App.Settings.RestoreTabs) { File.Delete(SessionPath); return; }
+            var list = _tabs.Where(t => !t.Private && !string.IsNullOrEmpty(t.Url)).Select(t => new SavedTab(t.Url, t.Title, t == _active, t.Pinned)).ToList();
+            File.WriteAllText(SessionPath, JsonSerializer.Serialize(list));
+        }
+        catch (Exception e) { Crash.Log("saving the tabs", e); }
+    }
+
+    private void RestoreSession()
+    {
+        if (_restored) return;
+        _restored = true;
+        if (!App.Settings.RestoreTabs) return;
+        try
+        {
+            if (!File.Exists(SessionPath)) return;
+            var list = JsonSerializer.Deserialize<List<SavedTab>>(File.ReadAllText(SessionPath)) ?? [];
+            Tab? front = null;
+            foreach (var s in list)
+            {
+                // Only the tab you were on loads; the others wait, using no memory, under their old title.
+                var tab = new Tab { Url = s.Url, Title = s.Title, Pinned = s.Pinned };
+                _tabs.Add(tab);
+                if (s.Active) front = tab;
+            }
+            if (_tabs.Count > 0) Show(front ?? _tabs[^1]);
+            UpdateTabCount();
+        }
+        catch (Exception e) { Crash.Log("bringing the tabs back", e); }
+    }
+
+    private sealed record SavedTab(string Url, string Title, bool Active, bool Pinned);
+
+    // ---- Once a second ----
+
+    private void Tick()
+    {
+        var items = App.AllDownloads().Where(i => i.Parent is null).ToList();
+        _speeds.Add(items.Where(i => i.State == Vireo.Downloads.DownloadState.Downloading).Sum(i => i.Speed));
+        if (_speeds.Count > 30) _speeds.RemoveAt(0);
+        UpdateDownloadDot(items);
+        if (_active is { IsInternal: true } t && t.View is { } v)
+        {
+            if (t.IsStartPage) Push(v, HomeData());
+            else if (t.Url.StartsWith(PageAssets.DownloadsPage, StringComparison.Ordinal)) Push(v, DownloadsData());
+        }
+        SleepIdleTabs();
+    }
+
+    /// <summary>Sends a message to the page in a tab, the way the page's own requests are answered.</summary>
+    public static void Push(AWebView view, object message)
+    {
+        var json = JsonSerializer.Serialize(JsonSerializer.Serialize(message, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        view.EvaluateJavascript($"(function(){{var h=window.vireoHost;if(h&&h.onmessage)h.onmessage({{data:{json}}});}})()", null);
+    }
+
+    public void Say(string text) => RunOnUiThread(() => Android.Widget.Toast.MakeText(this, text, Android.Widget.ToastLength.Short)!.Show());
+
+    public void ClearCache()
+    {
+        foreach (var t in _tabs) t.View?.ClearCache(true);
+        new AWebView(this).ClearCache(true);
+    }
+
+    private void ClearEverything()
+    {
+        try
+        {
+            CookieManager.Instance?.RemoveAllCookies(null);
+            WebStorage.Instance?.DeleteAllData();
+            App.Library.ClearHistory();
+            ClearCache();
+            File.Delete(SessionPath);
+        }
+        catch (Exception e) { Crash.Log("clearing data on exit", e); }
+    }
+
+    public void AskDefaultBrowser()
+    {
+        try
+        {
+            if (OperatingSystem.IsAndroidVersionAtLeast(29))
+            {
+                var roles = (Android.App.Roles.RoleManager)GetSystemService(RoleService)!;
+                if (roles.IsRoleAvailable(Android.App.Roles.RoleManager.RoleBrowser) && !roles.IsRoleHeld(Android.App.Roles.RoleManager.RoleBrowser))
+                {
+                    StartActivityForResult(roles.CreateRequestRoleIntent(Android.App.Roles.RoleManager.RoleBrowser), 41);
+                    return;
+                }
+                if (roles.IsRoleHeld(Android.App.Roles.RoleManager.RoleBrowser)) { Say("Vireo is already your default browser"); return; }
+            }
+            StartActivity(new Intent(Android.Provider.Settings.ActionManageDefaultAppsSettings));
+        }
+        catch (Exception e) { Crash.Log("default browser", e); }
+    }
+
+    public void ShareLog()
+    {
+        if (!File.Exists(Crash.LogPath)) { Say("No problems have been logged"); return; }
+        var share = new Intent(Intent.ActionSend).SetType("text/plain").PutExtra(Intent.ExtraText, File.ReadAllText(Crash.LogPath));
+        StartActivity(Intent.CreateChooser(share, "Share the log"));
+    }
+}

@@ -1,0 +1,81 @@
+using System.Text.Json;
+using Android.Content;
+using Android.Webkit;
+using Vireo.Services;
+
+namespace Vireo.Mobile;
+
+/// <summary>The Settings page (assets/web/settings.html): what it shows, and the changes it may make.</summary>
+public static class SettingsPage
+{
+    public static object Data()
+    {
+        var s = VireoApp.Instance.Settings;
+        var info = VireoApp.Instance.PackageManager!.GetPackageInfo(VireoApp.Instance.PackageName!, 0)!;
+        return new
+        {
+            t = "settings",
+            blockAds = s.BlockAds, communityLists = s.UseCommunityLists, blockPopups = s.BlockPopups,
+            httpsOnly = s.HttpsOnly, stripTracking = s.StripTrackingParams, clearOnExit = s.ClearDataOnExit,
+            search = s.SearchTemplate, suggestions = s.SearchSuggestions, restoreTabs = s.RestoreTabs,
+            connections = s.DownloadConnections, maxActive = s.MaxActiveDownloads, sortByType = s.SortByType, speedLimit = s.SpeedLimitKBps,
+            downloadButtons = s.ShowDownloadButtons, sleepTabs = s.SleepHiddenTabs,
+            allowSites = s.AdAllowSites,
+            engines = SearchEngines.All.Select(e => new { name = e.Name, template = e.Template }),
+            filters = Filters.Describe(), folder = "Download/Vireo",
+            version = info.VersionName, privateSupported = PrivateProfile.Supported,
+        };
+    }
+
+    public static void Apply(BrowserActivity owner, string key, JsonElement v)
+    {
+        var s = VireoApp.Instance.Settings;
+        bool B() => v.ValueKind == JsonValueKind.True;
+        int I(int min, int max) => Math.Clamp(v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0, min, max);
+        switch (key)
+        {
+            case "blockAds": s.BlockAds = B(); break;
+            case "communityLists": s.UseCommunityLists = B(); _ = Task.Run(Filters.Reload); if (s.UseCommunityLists) Filters.EnsureFresh(owner); break;
+            case "blockPopups": s.BlockPopups = B(); break;
+            case "httpsOnly": s.HttpsOnly = B(); break;
+            case "stripTracking": s.StripTrackingParams = B(); break;
+            case "clearOnExit": s.ClearDataOnExit = B(); break;
+            case "suggestions": s.SearchSuggestions = B(); break;
+            case "restoreTabs": s.RestoreTabs = B(); break;
+            case "sortByType": s.SortByType = B(); break;
+            case "downloadButtons": s.ShowDownloadButtons = B(); break;
+            case "sleepTabs": s.SleepHiddenTabs = B(); break;
+            case "connections": s.DownloadConnections = I(0, 16); break;
+            case "maxActive": s.MaxActiveDownloads = I(1, 6); break;
+            case "speedLimit": s.SpeedLimitKBps = I(0, 1_000_000); break;
+            case "search":
+                var template = v.GetString() ?? "";
+                if (SearchEngines.All.Any(e => e.Template == template)) s.SearchTemplate = template;
+                break;
+            case "allowRemove":
+                s.AdAllowSites.Remove(v.GetString() ?? "");
+                break;
+            default: return;
+        }
+        s.Commit();
+    }
+
+    public static void Act(BrowserActivity owner, string action)
+    {
+        switch (action)
+        {
+            case "update-lists": Filters.EnsureFresh(owner, force: true); owner.Say("Updating the filter lists…"); break;
+            case "clear-history": VireoApp.Instance.Library.ClearHistory(); owner.Say("History cleared"); break;
+            case "clear-cookies":
+                CookieManager.Instance?.RemoveAllCookies(null);
+                WebStorage.Instance?.DeleteAllData();
+                owner.Say("Cookies and site data cleared");
+                break;
+            case "clear-cache": owner.ClearCache(); owner.Say("Cache cleared"); break;
+            case "default-browser": owner.AskDefaultBrowser(); break;
+            case "share-log": owner.ShareLog(); break;
+            case "licenses": owner.Open("https://github.com/refora-technologies/vireo/blob/main/THIRD-PARTY-NOTICES.txt"); break;
+            case "source": owner.Open("https://github.com/refora-technologies/vireo"); break;
+        }
+    }
+}

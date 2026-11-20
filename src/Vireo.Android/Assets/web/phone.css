@@ -1,0 +1,19 @@
+/* The desktop start page on a phone: narrower margins, four sites to a row, everything in reach of a thumb. */
+html, body { -webkit-tap-highlight-color: transparent; }
+body { font-size: 14px; }
+.wrap { padding: 0 16px 24px; }
+.hero { margin-top: 36px; gap: 12px; }
+.hero img { width: 44px; height: 44px; }
+.hero b { font-size: 32px; }
+form.search { height: 50px; margin-top: 22px; padding: 0 16px; }
+.sites { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; width: 100%; margin-top: 22px; }
+.site { width: auto; padding: 10px 0 8px; gap: 8px; }
+.site:hover { background: none; }
+.site span { max-width: 76px; font-size: 12px; }
+.site .acts { display: none !important; }
+.tile { width: 50px; height: 50px; }
+section, .panel, .card { width: 100% !important; max-width: none !important; }
+.items li { padding-left: 0 !important; padding-right: 0 !important; }
+.paste input { font-size: 15px; }
+footer { font-size: 12px; text-align: center; padding: 0 8px; }
+dialog { width: calc(100vw - 32px); max-width: 420px; }

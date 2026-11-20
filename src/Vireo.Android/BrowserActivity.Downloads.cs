@@ -1,0 +1,182 @@
+using System.Text.Json;
+using Android.Content;
+using Android.Content.PM;
+using Android.Webkit;
+using Vireo.Downloads;
+using Vireo.Services;
+
+namespace Vireo.Mobile;
+
+public sealed partial class BrowserActivity
+{
+    /// <summary>A link a page gives to download: Vireo's own engine takes it, with the page's cookies (signed-in downloads work).</summary>
+    public void StartDownload(Tab tab, string url, string? userAgent, string? disposition, string? mime)
+    {
+        if (url.StartsWith("blob:") || url.StartsWith("data:")) { Say("This page makes its file itself; saving that kind is not supported yet"); return; }
+        AskNotificationsOnce();
+        var name = URLUtil.GuessFileName(url, disposition, mime);
+        var cookie = CookieManager.Instance?.GetCookie(url);
+        var engine = tab.Private ? App.PrivateEngine : App.Downloads;
+        var item = engine.Add(new DownloadRequest(url, name, tab.Url.StartsWith("http") ? tab.Url : null, userAgent, cookie), out var continued);
+        BackgroundDownloads.Kick(this);
+        Say(continued ? $"Carrying on with {item.FileName}" : $"Downloading {name}");
+    }
+
+    /// <summary>A pasted or shared link: a stream playlist, or a file.</summary>
+    public async Task<(bool Ok, string Text)> QuickDownloadAsync(string link)
+    {
+        link = link.Trim();
+        if (!Uri.TryCreate(link, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) return (false, "That is not a web address.");
+        AskNotificationsOnce();
+        var path = u.AbsolutePath.ToLowerInvariant();
+        var engine = App.Downloads;
+        DownloadItem item;
+        if (path.EndsWith(".m3u8") || path.EndsWith(".mpd"))
+        {
+            var name = Path.GetFileNameWithoutExtension(u.AbsolutePath);
+            item = engine.Add(new DownloadRequest(link, (name.Length > 0 ? name : "video") + ".mp4", Stream: new StreamSpec(link)));
+        }
+        else item = engine.Add(new DownloadRequest(link));
+        RunOnUiThread(() => BackgroundDownloads.Kick(this));
+        await Task.Yield();
+        return (true, $"Downloading {(item.FileName.Length > 0 ? item.FileName : link)}");
+    }
+
+    private bool _askedNotifications;
+    private void AskNotificationsOnce()
+    {
+        if (_askedNotifications) return;
+        _askedNotifications = true;
+        if (OperatingSystem.IsAndroidVersionAtLeast(33) && CheckSelfPermission(Android.Manifest.Permission.PostNotifications) != Permission.Granted)
+            RunOnUiThread(() => RequestPermissions([Android.Manifest.Permission.PostNotifications], 43));
+        if (!OperatingSystem.IsAndroidVersionAtLeast(29) && CheckSelfPermission(Android.Manifest.Permission.WriteExternalStorage) != Permission.Granted)
+            RunOnUiThread(() => RequestPermissions([Android.Manifest.Permission.WriteExternalStorage], 44));
+    }
+
+    // ---- What Vireo's pages show ----
+
+    private static (string Number, string Unit) SpeedParts(double speed)
+    {
+        var text = Format.Speed(speed);
+        return text.Length == 0 || !text.Contains(' ') ? ("0", "KB/s") : (text[..text.IndexOf(' ')], text[(text.IndexOf(' ') + 1)..]);
+    }
+
+    private static string Detail(DownloadItem i) => i.State switch
+    {
+        DownloadState.Completed => $"{Format.Bytes(i.Total > 0 ? i.Total : i.Downloaded)} · {Format.When(i.CompletedAt ?? i.CreatedAt)}",
+        DownloadState.Failed => i.Error ?? "Failed",
+        DownloadState.Paused => $"Paused · {Format.Bytes(i.Downloaded)}" + (i.Total > 0 ? $" of {Format.Bytes(i.Total)}" : ""),
+        DownloadState.Queued => "Waiting for a free slot",
+        DownloadState.Cancelled => "Cancelled",
+        _ => string.Join(" · ", new[]
+        {
+            Format.Bytes(i.Downloaded) + (i.Total > 0 ? " of " + Format.Bytes(i.Total) : ""), Format.Speed(i.Speed),
+            i.Speed > 1 && i.Total > 0 ? Format.Eta(TimeSpan.FromSeconds((i.Total - i.Downloaded) / i.Speed)) : "",
+            i.ActiveConnections > 1 ? $"{i.ActiveConnections} connections" : "",
+        }.Where(s => s.Length > 0)),
+    };
+
+    private static string StateName(DownloadState s) => s switch
+    {
+        DownloadState.Completed => "done", DownloadState.Paused => "paused", DownloadState.Failed => "failed",
+        DownloadState.Cancelled => "cancelled", DownloadState.Queued => "queued", _ => "",
+    };
+
+    private static double Pct(DownloadItem i) => i.State == DownloadState.Completed ? 1.0 : i.Total > 0 ? Math.Clamp((double)i.Downloaded / i.Total, 0, 1) : 0;
+
+    /// <summary>The start page's numbers: the same message desktop's start page reads.</summary>
+    public object HomeData()
+    {
+        var items = App.Downloads.Items.Where(i => i.Parent is null && i.State != DownloadState.Cancelled).ToList();
+        var (number, unit) = SpeedParts(_speeds.Count > 0 ? _speeds[^1] : 0);
+        var shown = items.OrderByDescending(i => i.State is DownloadState.Downloading or DownloadState.Queued or DownloadState.Paused).ThenByDescending(i => i.CompletedAt ?? i.CreatedAt).Take(4)
+            .Select(i => new { name = i.FileName.Length > 0 ? i.FileName : i.Url, pct = Pct(i), state = StateName(i.State), detail = Detail(i) }).ToList();
+        return new
+        {
+            t = "home", speedNumber = number, speedUnit = unit, speeds = _speeds,
+            active = items.Count(i => i.State == DownloadState.Downloading), queued = items.Count(i => i.State == DownloadState.Queued),
+            done = items.Count(i => i.State == DownloadState.Completed && i.CompletedAt?.Date == DateTime.Today),
+            downloads = shown,
+            top = App.Settings.PinnedSites.Take(8).Select(p => new { title = p.Title, url = p.Url, pinned = true, icon = (string?)null }),
+            ads = Tab.TotalAds, trackers = Tab.TotalTrackers, found = 0,
+            engine = SearchEngines.For(App.Settings.SearchTemplate)?.Name ?? "Search",
+        };
+    }
+
+    /// <summary>The Downloads page: every download, newest first.</summary>
+    public object DownloadsData()
+    {
+        var all = App.Downloads.Items.Concat(App.PrivateDownloads?.Items ?? []).Where(i => i.Parent is null && i.State != DownloadState.Cancelled).ToList();
+        var (number, unit) = SpeedParts(_speeds.Count > 0 ? _speeds[^1] : 0);
+        return new
+        {
+            t = "dls", speedNumber = number, speedUnit = unit, speeds = _speeds,
+            active = all.Count(i => i.State == DownloadState.Downloading),
+            items = all.OrderByDescending(i => i.State is DownloadState.Downloading or DownloadState.Queued).ThenByDescending(i => i.CompletedAt ?? i.CreatedAt).Take(300).Select(i => new
+            {
+                id = i.Id, name = i.FileName.Length > 0 ? i.FileName : i.Url, ext = Ext(i.FileName), kind = FileTypes.KindOf(i.FileName),
+                pct = Pct(i), state = StateName(i.State), detail = Detail(i), priv = App.PrivateDownloads?.Items.Contains(i) == true,
+            }),
+        };
+    }
+
+    private static string Ext(string name)
+    {
+        var e = Path.GetExtension(name).TrimStart('.').ToUpperInvariant();
+        return e.Length is > 0 and <= 4 ? e : "FILE";
+    }
+
+    public void DownloadAction(string id, string action)
+    {
+        var item = App.AllDownloads().FirstOrDefault(i => i.Id == id);
+        if (item is null) return;
+        var engine = App.EngineOf(item);
+        var path = Path.Combine(item.Folder, item.FileName);
+        switch (action)
+        {
+            case "pause": engine.Pause(item); break;
+            case "resume" or "retry": engine.Resume(item); BackgroundDownloads.Kick(this); break;
+            case "cancel": engine.Cancel(item); break;
+            case "remove": engine.Remove(item); break;
+            case "delete": engine.Remove(item, deleteFile: true); break;
+            case "open":
+                if (File.Exists(path)) { try { StartActivity(Files.OpenIntent(this, path, item.ContentType)); } catch { Say("No app here opens this kind of file"); } }
+                else Say("The file is no longer there");
+                break;
+            case "share":
+                if (!File.Exists(path)) { Say("The file is no longer there"); break; }
+                var share = new Intent(Intent.ActionSend).SetType(Files.MimeFor(path, item.ContentType)).PutExtra(Intent.ExtraStream, Files.UriFor(this, path)).AddFlags(ActivityFlags.GrantReadUriPermission);
+                StartActivity(Intent.CreateChooser(share, "Share"));
+                break;
+            case "link": Copy(item.Url); break;
+        }
+    }
+
+    /// <summary>"Add site" on the start page: only web addresses, at most ten.</summary>
+    public void EditSite(JsonElement root)
+    {
+        var s = App.Settings;
+        var title = (root.TryGetProperty("title", out var tt) ? tt.GetString() ?? "" : "").Trim();
+        var raw = (root.TryGetProperty("url", out var uu) ? uu.GetString() ?? "" : "").Trim();
+        if (!Uri.TryCreate(raw.Contains("://") ? raw : "https://" + raw, UriKind.Absolute, out var site) || site.Scheme is not ("http" or "https") || !site.Host.Contains('.')) return;
+        if (title.Length == 0) title = site.Host.StartsWith("www.") ? site.Host[4..] : site.Host;
+        if (title.Length > 40) title = title[..40];
+        var old = root.TryGetProperty("old", out var oo) ? oo.GetString() : null;
+        var entry = new PinnedSite(title, site.ToString());
+        var at = old is null ? -1 : s.PinnedSites.FindIndex(p => p.Url == old);
+        s.PinnedSites.RemoveAll(p => p.Url == entry.Url && p.Url != old);
+        if (at >= 0) s.PinnedSites[at] = entry;
+        else if (s.PinnedSites.Count < 10) s.PinnedSites.Add(entry);
+        s.Commit();
+    }
+}
+
+/// <summary>A page's download links go to Vireo's engine.</summary>
+public sealed class DownloadHandler(BrowserActivity owner, Tab tab) : Java.Lang.Object, IDownloadListener
+{
+    public void OnDownloadStart(string? url, string? userAgent, string? contentDisposition, string? mimetype, long contentLength)
+    {
+        if (url is null) return;
+        owner.RunOnUiThread(() => owner.StartDownload(tab, url, userAgent, contentDisposition, mimetype));
+    }
+}

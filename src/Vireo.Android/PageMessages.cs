@@ -1,0 +1,134 @@
+using System.Text.Json;
+using Android.Webkit;
+using AndroidX.WebKit;
+using Vireo.Downloads;
+using Vireo.Services;
+using AWebView = Android.Webkit.WebView;
+
+namespace Vireo.Mobile;
+
+/// <summary>
+/// Messages from pages (the same ones desktop Vireo's pages and scripts send). Any page may ask for its hiding rules and
+/// report a blocked pop-up; only Vireo's own pages (https://vireo.test, top frame) may change settings, start downloads
+/// or read the download list.
+/// </summary>
+public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Object, WebViewCompat.IWebMessageListener
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public void OnPostMessage(AWebView view, WebMessageCompat message, Android.Net.Uri sourceOrigin, bool isMainFrame, JavaScriptReplyProxy replyProxy)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(message.Data ?? "{}");
+            var root = doc.RootElement;
+            var type = root.TryGetProperty("t", out var t) ? t.GetString() ?? "" : "";
+            void Reply(object o) { try { replyProxy.PostMessage(JsonSerializer.Serialize(o, Json)); } catch { /* the page went away */ } }
+
+            switch (type)
+            {
+                case "hello" or "names":
+                    if (!VireoApp.Instance.Settings.BlockAds || Sites.AdsAllowed(tab.Url)) return;
+                    var host = Sites.HostOf(tab.Url);
+                    var css = type == "hello"
+                        ? Filters.Engine.CosmeticCss(host)
+                        : Filters.Engine.CssForNames(Strings(root, "c"), Strings(root, "i"), host);
+                    if (css.Length > 0) Reply(new { t = "css", css });
+                    return;
+                case "guard-hello":
+                    Reply(new { t = "guard-config", on = VireoApp.Instance.Settings.BlockPopups });
+                    return;
+                case "popup-blocked":
+                    if (VireoApp.Instance.Settings.BlockPopups) { tab.CountPopup(); owner.ShieldChanged(tab); }
+                    return;
+                case "yt-ad":
+                    tab.CountBlocked("youtube-ad:" + Guid.NewGuid().ToString("N"), 0);
+                    owner.ShieldChanged(tab);
+                    return;
+            }
+
+            // Everything below is for Vireo's own pages only.
+            if (sourceOrigin.Host != PageAssets.Host || sourceOrigin.Scheme != "https" || !isMainFrame) return;
+            var app = VireoApp.Instance;
+            switch (type)
+            {
+                case "home-hello":
+                    Reply(owner.HomeData());
+                    return;
+                case "search":
+                    owner.Navigate(root.GetProperty("q").GetString() ?? "");
+                    return;
+                case "open-panel":
+                    owner.Open(PageAssets.DownloadsPage);
+                    return;
+                case "site-add" or "site-edit":
+                    owner.EditSite(root);
+                    Reply(owner.HomeData());
+                    return;
+                case "site-remove":
+                    var gone = root.TryGetProperty("url", out var g) ? g.GetString() ?? "" : "";
+                    app.Settings.PinnedSites.RemoveAll(p => p.Url == gone);
+                    app.Settings.Commit();
+                    Reply(owner.HomeData());
+                    return;
+                case "quick-dl":
+                    var link = root.GetProperty("url").GetString() ?? "";
+                    _ = owner.QuickDownloadAsync(link).ContinueWith(r =>
+                    {
+                        var (ok, text) = r.IsCompletedSuccessfully ? r.Result : (false, "That link could not be read.");
+                        owner.RunOnUiThread(() => Reply(new { t = "quick-dl-result", ok, text }));
+                    });
+                    return;
+                case "dls-hello":
+                    Reply(owner.DownloadsData());
+                    return;
+                case "dls-act":
+                    owner.DownloadAction(root.GetProperty("id").GetString() ?? "", root.GetProperty("a").GetString() ?? "");
+                    Reply(owner.DownloadsData());
+                    return;
+                case "set-hello":
+                    Reply(SettingsPage.Data());
+                    return;
+                case "set":
+                    SettingsPage.Apply(owner, root.GetProperty("k").GetString() ?? "", root.GetProperty("v"));
+                    Reply(SettingsPage.Data());
+                    return;
+                case "set-act":
+                    SettingsPage.Act(owner, root.GetProperty("a").GetString() ?? "");
+                    Reply(SettingsPage.Data());
+                    return;
+                case "lib-hello":
+                    Reply(LibraryData());
+                    return;
+                case "lib-open":
+                    owner.Navigate(root.GetProperty("url").GetString() ?? "");
+                    return;
+                case "lib-remove":
+                    var which = root.GetProperty("which").GetString();
+                    var url = root.GetProperty("url").GetString() ?? "";
+                    if (which == "bookmarks") app.Library.RemoveBookmark(url); else app.Library.RemoveHistory(url);
+                    Reply(LibraryData());
+                    return;
+                case "lib-clear":
+                    app.Library.ClearHistory();
+                    Reply(LibraryData());
+                    return;
+            }
+        }
+        catch (Exception e) { Crash.Log("a message from a page", e); }
+    }
+
+    private static IEnumerable<string> Strings(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var a) && a.ValueKind == JsonValueKind.Array ? a.EnumerateArray().Select(x => x.GetString() ?? "").Take(1500).ToList() : [];
+
+    private static object LibraryData()
+    {
+        var lib = VireoApp.Instance.Library;
+        return new
+        {
+            t = "lib",
+            bookmarks = lib.Bookmarks.Take(500).Select(b => new { url = b.Url, title = b.Title.Length > 0 ? b.Title : b.Url, when = Format.When(b.AddedAt) }),
+            history = lib.History.Take(500).Select(h => new { url = h.Url, title = h.Title.Length > 0 ? h.Title : h.Url, when = Format.When(h.LastVisit), day = h.LastVisit.Date.ToString("yyyy-MM-dd"), visits = h.Visits }),
+        };
+    }
+}

@@ -48,6 +48,9 @@ public sealed partial class BrowserActivity : Activity
         if (App.Settings.WelcomeSeen == 0) { App.Settings.WelcomeSeen = 1; App.Settings.Commit(); NewTab(PageAssets.Welcome); }
         if (_tabs.Count == 0) NewTab(null);
         AddShortcuts();
+        // Download notices left from a run that ended (the app was updated or stopped) go: the service posts fresh ones.
+        if (!App.AllDownloads().Any(i => i.State is Vireo.Downloads.DownloadState.Downloading or Vireo.Downloads.DownloadState.Queued))
+            ((NotificationManager)GetSystemService(NotificationService)!).Cancel(Notices.ProgressId);
         _tick = new Timer(_ => RunOnUiThread(Tick), null, 1000, 1000);
         StartNetworkWatch();
         App.Downloads.ItemAdded += _ => RunOnUiThread(ApplyWifiOnly);

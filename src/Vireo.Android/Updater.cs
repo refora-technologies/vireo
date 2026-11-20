@@ -16,7 +16,8 @@ namespace Vireo.Mobile;
 public static class Updater
 {
     public const string Latest = "https://api.github.com/repos/refora-technologies/vireo/releases/latest";
-    public const string Asset = "Vireo-Android.apk";
+    /// <summary>One package per kind of processor: 64-bit ARM (nearly every phone) and 32-bit ARM (some cheap ones).</summary>
+    public static string Asset => Android.OS.Build.SupportedAbis?.FirstOrDefault()?.StartsWith("arm64") != false ? "Vireo-Android.apk" : "Vireo-Android-32bit.apk";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
     private static DateTime s_checked = DateTime.MinValue;
 

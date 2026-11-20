@@ -69,6 +69,7 @@ public sealed partial class BrowserActivity
         Action(Icons.Video, videos > 0 ? $"Videos ({videos})" : "Videos", ShowVideos, accent: videos > 0);
         Action(Icons.Bookmark, "Bookmarks", () => Open(PageAssets.BookmarksPage));
         Action(Icons.History, "History", () => Open(PageAssets.HistoryPage));
+        Action(Icons.Grid, "Page Grabber", ShowGrabber);
         Action(Icons.Find, "Find in page", StartFind);
         Action(Icons.Share, "Share", () => { if (tab is not null && !tab.IsInternal) ShareText(tab.Url); });
         Action(Icons.Desktop, tab?.DesktopSite == true ? "Mobile site" : "Desktop site", () => { if (tab is not null) ToggleDesktop(tab); });

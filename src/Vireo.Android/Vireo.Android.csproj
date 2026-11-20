@@ -16,8 +16,10 @@
     <ApplicationTitle Condition="'$(VireoRelease)' == 'true'">Vireo</ApplicationTitle>
     <ApplicationVersion>1</ApplicationVersion>
     <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
-    <!-- Phones in use are 64-bit ARM; x86_64 is for the emulator. -->
-    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+    <!-- Previews: 64-bit ARM phones and the x86_64 emulator. Releases: 64-bit and 32-bit ARM phones, one APK each. -->
+    <RuntimeIdentifiers Condition="'$(VireoRelease)' != 'true'">android-arm64;android-x64</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(VireoRelease)' == 'true'">android-arm64;android-arm</RuntimeIdentifiers>
+    <AndroidCreatePackagePerAbi Condition="'$(VireoRelease)' == 'true'">true</AndroidCreatePackagePerAbi>
     <TrimMode>partial</TrimMode>
   </PropertyGroup>
 
@@ -34,6 +36,7 @@
     <Compile Include="..\Vireo\Media\*.cs" Link="Core\Media\%(Filename)%(Extension)" />
     <Compile Include="..\Vireo\Blocking\*.cs" Link="Core\Blocking\%(Filename)%(Extension)" />
     <Compile Include="..\Vireo\Downloads\*.cs" Link="Core\Downloads\%(Filename)%(Extension)" />
+    <Compile Include="..\Vireo\Models\GrabbedItem.cs" Link="Core\Models\GrabbedItem.cs" />
     <Compile Include="..\Vireo\Services\Format.cs;..\Vireo\Services\UrlCleaner.cs;..\Vireo\Services\Minisign.cs;..\Vireo\Services\YouTubeRules.cs;..\Vireo\Services\SearchEngines.cs;..\Vireo\Services\UrlInput.cs;..\Vireo\Services\PopupPolicy.cs;..\Vireo\Services\SuspensionPolicy.cs;..\Vireo\Services\Checksum.cs;..\Vireo\Services\Library.cs;..\Vireo\Services\SessionStore.cs;..\Vireo\Services\SyncService.cs;..\Vireo\Services\Settings.cs" Link="Core\Services\%(Filename)%(Extension)" />
   </ItemGroup>
 

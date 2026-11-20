@@ -122,7 +122,7 @@ public sealed partial class BrowserActivity : Activity
 
     public Tab NewTab(string? url, bool isPrivate = false, Tab? opener = null, bool front = true)
     {
-        var tab = new Tab { Private = isPrivate, Opener = opener, Url = url ?? PageAssets.Start };
+        var tab = Made(new Tab { Private = isPrivate, Opener = opener, Url = url ?? PageAssets.Start });
         var at = opener is not null ? _tabs.IndexOf(opener) + 1 : _tabs.Count;
         _tabs.Insert(Math.Clamp(at, 0, _tabs.Count), tab);
         Wake(tab, load: url ?? PageAssets.Start);
@@ -134,11 +134,18 @@ public sealed partial class BrowserActivity : Activity
     /// <summary>A window a page opened by a tap: a tab in front, its WebView handed to the page that asked.</summary>
     public Tab OpenPopup(Tab opener)
     {
-        var tab = new Tab { Private = opener.Private, Opener = opener, Url = "" };
+        var tab = Made(new Tab { Private = opener.Private, Opener = opener, Url = "" });
         _tabs.Insert(_tabs.IndexOf(opener) + 1, tab);
         Wake(tab, load: null);
         Show(tab);
         UpdateTabCount();
+        return tab;
+    }
+
+    private Tab Made(Tab tab)
+    {
+        tab.Media = new MediaHub(this, tab);
+        tab.Media.Changed += () => MediaChanged(tab);
         return tab;
     }
 
@@ -176,6 +183,7 @@ public sealed partial class BrowserActivity : Activity
         if (WebViewFeature.IsFeatureSupported(WebViewFeature.SafeBrowsingEnable)) WebSettingsCompat.SetSafeBrowsingEnabled(s, true);
         if (tab.DesktopSite) s.UserAgentString = DesktopAgent(s.UserAgentString);
         CookieManager.Instance!.SetAcceptThirdPartyCookies(view, false);
+        tab.Media.UserAgent = s.UserAgentString ?? "";
         view.SetBackgroundColor(Ui.Page);
         view.SetWebViewClient(new PageClient(this, tab));
         view.SetWebChromeClient(new PageChrome(this, tab));
@@ -192,6 +200,11 @@ public sealed partial class BrowserActivity : Activity
             WebViewCompat.AddDocumentStartJavaScript(view, Script("bridge.js"), all);
             WebViewCompat.AddDocumentStartJavaScript(view, Script("cosmetic.js"), all);
             if (System.Environment.GetEnvironmentVariable("VIREO_NOGUARD") != "1") WebViewCompat.AddDocumentStartJavaScript(view, Script("guard.js"), all);
+            // Saving video and audio: the Download button on players (desktop's overlay.js), and the page's own network calls.
+            WebViewCompat.AddDocumentStartJavaScript(view, Script("overlay.js"), all);
+            WebViewCompat.AddDocumentStartJavaScript(view, Script("netwatch.js"), all);
+            // YouTube keeps playing with the screen off or Vireo in the background (desktop's playon.js).
+            WebViewCompat.AddDocumentStartJavaScript(view, Script("playon.js").Replace("/*TEST*/false", "false"), new HashSet<string> { "https://*.youtube.com", "https://*.youtube-nocookie.com" });
             if (App.Settings.BlockAds && !Sites.AdsAllowed("https://www.youtube.com/") && YouTubeScript() is { Length: > 0 } yt)
                 WebViewCompat.AddDocumentStartJavaScript(view, yt, new HashSet<string> { "https://*.youtube.com", "https://*.youtube-nocookie.com" });
         }
@@ -373,7 +386,7 @@ public sealed partial class BrowserActivity : Activity
             foreach (var s in list)
             {
                 // Only the tab you were on loads; the others wait, using no memory, under their old title.
-                var tab = new Tab { Url = s.Url, Title = s.Title, Pinned = s.Pinned };
+                var tab = Made(new Tab { Url = s.Url, Title = s.Title, Pinned = s.Pinned });
                 _tabs.Add(tab);
                 if (s.Active) front = tab;
             }

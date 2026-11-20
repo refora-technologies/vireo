@@ -30,6 +30,8 @@ public sealed class Tab
     public DateTime LastShown { get; set; } = DateTime.Now;
     public TabLife Life => View is null ? TabLife.Asleep : TabLife.Active;
     public Tab? Opener { get; set; }
+    /// <summary>The video and audio this tab's page offers.</summary>
+    public MediaHub Media { get; set; } = null!;
 
     /// <summary>The page the requests come from, set off the main thread by the page client.</summary>
     public volatile string Top = "";

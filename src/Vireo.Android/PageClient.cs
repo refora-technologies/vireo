@@ -25,7 +25,9 @@ public sealed class PageClient(BrowserActivity owner, Tab tab) : WebViewClient
         if (uri.Host == PageAssets.Host && uri.Scheme == "https") return PageAssets.Serve(uri);
         var url = uri.ToString()!;
         if (request!.IsForMainFrame) { tab.Top = url; return Pass; }
-        return Refuse(url, tab.Top, TypeOf(url, request), tab, owner);
+        var refused = Refuse(url, tab.Top, TypeOf(url, request), tab, owner);
+        if (refused is null) tab.Media.OnRequest(url, tab.Top, request); // what it asks for may be a video to offer
+        return refused;
     }
 
     /// <summary>The blocker's answer for one request: null to let it through, or an empty answer that fails like a dead connection.</summary>
@@ -91,6 +93,8 @@ public sealed class PageClient(BrowserActivity owner, Tab tab) : WebViewClient
         tab.Url = url ?? "";
         tab.Loading = true;
         tab.ResetBlocked();
+        tab.Media.Clear();
+        tab.Media.CheckYouTube(tab.Url);
         owner.TabChanged(tab);
     }
 
@@ -106,6 +110,7 @@ public sealed class PageClient(BrowserActivity owner, Tab tab) : WebViewClient
     public override void DoUpdateVisitedHistory(AWebView? view, string? url, bool isReload)
     {
         tab.Url = url ?? tab.Url;
+        tab.Media.CheckYouTube(tab.Url); // YouTube changes video without loading a new page
         owner.TabChanged(tab);
     }
 

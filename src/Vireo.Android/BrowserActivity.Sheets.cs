@@ -65,6 +65,8 @@ public sealed partial class BrowserActivity
         Action(Icons.Plus, "New tab", () => NewTab(null));
         Action(Icons.Private, "Private tab", () => NewTab(null, isPrivate: true));
         Action(Icons.Download, "Downloads", () => Open(PageAssets.DownloadsPage), accent: App.AllDownloads().Any(i => i.State is Vireo.Downloads.DownloadState.Downloading));
+        var videos = tab?.Media.ReadyCount ?? 0;
+        Action(Icons.Video, videos > 0 ? $"Videos ({videos})" : "Videos", ShowVideos, accent: videos > 0);
         Action(Icons.Bookmark, "Bookmarks", () => Open(PageAssets.BookmarksPage));
         Action(Icons.History, "History", () => Open(PageAssets.HistoryPage));
         Action(Icons.Find, "Find in page", StartFind);
@@ -86,6 +88,68 @@ public sealed partial class BrowserActivity
         sheet.Add(Row(memory, free));
         sheet.Show();
     }
+
+    /// <summary>The page's video and audio, each quality with its own Download button (the same choices as the player's button).</summary>
+    public void ShowVideos()
+    {
+        if (_active is not { } tab) return;
+        var sheet = new Sheet(this);
+        var all = tab.Media.Snapshot().Where(m => m.Showable || m.Status is Vireo.Media.MediaStatus.Protected).ToList();
+        var title = Ui.Label(this, "Videos and audio on this page", 16, Ui.Text, Ui.Bold(this));
+        title.SetPadding(Ui.Dp(this, 4), Ui.Dp(this, 2), 0, Ui.Dp(this, 10));
+        sheet.Add(title);
+        if (all.Count == 0)
+        {
+            var none = Ui.Label(this, "Nothing to save yet. Press play for a moment: Vireo sees a video when the page asks for it.", 13.5f, Ui.Muted);
+            none.SetPadding(Ui.Dp(this, 4), 0, Ui.Dp(this, 4), Ui.Dp(this, 12));
+            sheet.Add(none);
+        }
+        foreach (var m in all.Take(6))
+        {
+            var head = Ui.Label(this, $"{(m.Live ? "Live stream" : m.IsAudio ? "Audio" : m.KindLabel)}{(m.DurationSec is { } d && d > 0 ? " · " + Vireo.Services.Format.Duration(d) : "")}", 12, Ui.Muted, Ui.SemiBold(this));
+            head.SetPadding(Ui.Dp(this, 4), Ui.Dp(this, 10), 0, Ui.Dp(this, 4));
+            sheet.Add(head);
+            if (m.Status == Vireo.Media.MediaStatus.Probing) { sheet.Add(Note("Reading the stream…")); continue; }
+            if (m.Status == Vireo.Media.MediaStatus.Protected) { sheet.Add(Note("Protected (DRM): Vireo does not download protected content.")); continue; }
+            if (m.Download is { } dl) { sheet.Add(Note($"Saving as {dl.FileName}")); continue; }
+            var first = true;
+            foreach (var c in m.Choices.Take(8))
+            {
+                var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                row.SetGravity(GravityFlags.CenterVertical);
+                row.SetPadding(Ui.Dp(this, 4), Ui.Dp(this, 8), 0, Ui.Dp(this, 8));
+                var texts = new LinearLayout(this) { Orientation = Orientation.Vertical };
+                texts.AddView(Ui.Label(this, c.Label, 14.5f, Ui.Text, Ui.SemiBold(this)));
+                var size = c.SizeBytes is { } b ? (m.Kind == Vireo.Media.MediaKind.File ? "" : "about ") + Vireo.Services.Format.Bytes(b) : "";
+                var detail = Ui.Label(this, string.Join(" · ", new[] { c.Detail, size }.Where(s => s.Length > 0)), 11.5f, Ui.Muted);
+                detail.SetPadding(0, Ui.Dp(this, 3), 0, 0);
+                texts.AddView(detail);
+                row.AddView(texts, Ui.Fill(1));
+                var go = Ui.Label(this, "Download", 13, first ? Ui.AccentInk : Ui.Text, Ui.Bold(this));
+                go.SetPadding(Ui.Dp(this, 14), Ui.Dp(this, 9), Ui.Dp(this, 14), Ui.Dp(this, 9));
+                go.SetBackgroundDrawable(Ui.Round(this, first ? Ui.Accent : Ui.Card2, 12));
+                var media = m; var choice = c;
+                go.Click += (_, _) => { sheet.Dismiss(); tab.Media.Start(media, choice); };
+                row.AddView(go);
+                sheet.Add(row);
+                first = false;
+            }
+        }
+        var where = Ui.Label(this, "Saved to Download/Vireo", 12, Ui.Muted);
+        where.SetPadding(Ui.Dp(this, 4), Ui.Dp(this, 12), 0, 0);
+        sheet.Add(where);
+        sheet.Show();
+
+        TextView Note(string text)
+        {
+            var n = Ui.Label(this, text, 13, Ui.Muted);
+            n.SetPadding(Ui.Dp(this, 4), Ui.Dp(this, 4), Ui.Dp(this, 4), Ui.Dp(this, 6));
+            return n;
+        }
+    }
+
+    /// <summary>A page found new video or audio: nothing to redraw but the menu's count (read when it opens).</summary>
+    public void MediaChanged(Tab tab) { }
 
     private void ToggleDesktop(Tab tab)
     {

@@ -47,6 +47,8 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                     return;
             }
 
+            if (tab.Media.OnMessage(type, root, isMainFrame, replyProxy)) { owner.MediaChanged(tab); return; }
+
             // Everything below is for Vireo's own pages only.
             if (sourceOrigin.Host != PageAssets.Host || sourceOrigin.Scheme != "https" || !isMainFrame) return;
             var app = VireoApp.Instance;

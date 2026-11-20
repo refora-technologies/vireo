@@ -28,6 +28,7 @@
   $('tabB').onclick = () => setWhich('bookmarks');
   $('tabH').onclick = () => setWhich('history');
   $('q').oninput = draw;
+  window.addEventListener('hashchange', () => { which = location.hash === '#bookmarks' ? 'bookmarks' : 'history'; draw(); });
   function draw() {
     $('title').textContent = which === 'bookmarks' ? 'Bookmarks' : 'History';
     document.title = $('title').textContent;

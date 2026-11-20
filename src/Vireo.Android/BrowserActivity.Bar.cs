@@ -105,9 +105,11 @@ public sealed partial class BrowserActivity
 
     private LinearLayout BuildBar()
     {
-        var bar = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var bar = new GestureBar(this) { Orientation = Orientation.Horizontal };
         bar.SetGravity(GravityFlags.CenterVertical);
         bar.SetPadding(Ui.Dp(this, 6), Ui.Dp(this, 8), Ui.Dp(this, 6), Ui.Dp(this, 8));
+        // Swipe it sideways for the next or last tab, up for all tabs.
+        SwipeBarForTabs(bar);
         bar.AddView(IconButton(Icons.Shield, ShowShield, out _shieldIcon, out _shieldBadge, "Blocked on this page"), new LinearLayout.LayoutParams(Ui.Dp(this, 46), Ui.Dp(this, 46)));
 
         var pill = new FrameLayout(this);
@@ -163,6 +165,7 @@ public sealed partial class BrowserActivity
         _tabCount.SetBackgroundDrawable(Ui.Round(this, Color.Transparent, 7, Ui.Icon, 2));
         tabs.AddView(_tabCount, new FrameLayout.LayoutParams(Ui.Dp(this, 24), Ui.Dp(this, 24), GravityFlags.Center));
         tabs.Click += (_, _) => ShowTabGrid();
+        tabs.LongClick += (_, e) => { ShowTabsMenu(); e.Handled = true; };
         bar.AddView(tabs, new LinearLayout.LayoutParams(Ui.Dp(this, 46), Ui.Dp(this, 46)));
 
         bar.AddView(IconButton(Icons.Menu, ShowMenu, out var menuIcon, out _menuDot, "Menu"), new LinearLayout.LayoutParams(Ui.Dp(this, 46), Ui.Dp(this, 46)));
@@ -211,6 +214,7 @@ public sealed partial class BrowserActivity
         var p = tab.Progress;
         if (p >= 100)
         {
+            EndPull();
             // Finish the line, then fade it out.
             _progress.Animate()!.ScaleX(1).SetDuration(120).WithEndAction(new Java.Lang.Runnable(() => _progress.Animate()!.Alpha(0).SetDuration(220).Start())).Start();
             return;
@@ -325,16 +329,26 @@ public sealed partial class BrowserActivity
     }
 
     private int _suggestRound;
-    /// <summary>History and bookmarks that match, then (unless switched off, never in private) the search engine's ideas.</summary>
+    /// <summary>
+    /// The list grows upwards from the bar, so the best match is the one nearest the thumb: what was typed first (go there or
+    /// search for it), then matching history and bookmarks above it, then (unless switched off, never in private) the search
+    /// engine's ideas. With nothing typed: this page's address to copy, share or edit, and pasting what was copied.
+    /// </summary>
     private void Suggest(string text)
     {
         _suggest.RemoveAllViews();
         var q = text.Trim();
-        if (q.Length == 0 || !_editing) { _suggestScroll.Visibility = ViewStates.Gone; return; }
+        if (!_editing) { _suggestScroll.Visibility = ViewStates.Gone; return; }
         var round = ++_suggestRound;
+        // Unchanged address (just tapped the bar): the page itself is offered, not searched for.
+        var page = _active is { IsInternal: false, IsStartPage: false } a ? a.Url : null;
+        if (q.Length == 0 || q == page) { StartSuggestions(page); return; }
+        var resolved = UrlInput.Resolve(q, App.Settings.SearchTemplate) ?? q;
+        var isAddress = !resolved.Equals(string.Format(App.Settings.SearchTemplate, Uri.EscapeDataString(q)), StringComparison.Ordinal);
+        if (isAddress) AddSuggestion(UrlInput.Display(resolved), "Go to this address", q, Icons.Globe, fill: false);
+        else AddSuggestion(q, "Search with " + (SearchEngines.For(App.Settings.SearchTemplate)?.Name ?? "the web"), q, Icons.Search, fill: false);
         foreach (var s in App.Library.Search(q, 5)) AddSuggestion(s.Title.Length > 0 ? s.Title : s.Url, UrlInput.Display(s.Url), s.Url, Icons.History);
-        AddSuggestion(q, "Search with " + (SearchEngines.For(App.Settings.SearchTemplate)?.Name ?? "the web"), q, Icons.Search);
-        _suggestScroll.Visibility = ViewStates.Visible;
+        ShowSuggestions();
         if (!App.Settings.SearchSuggestions || (_active?.Private ?? false) || q.Contains("://")) return;
         _ = Task.Run(async () =>
         {
@@ -350,6 +364,7 @@ public sealed partial class BrowserActivity
                 {
                     if (round != _suggestRound || !_editing) return;
                     foreach (var idea in ideas.Where(i => !string.Equals(i, q, StringComparison.OrdinalIgnoreCase))) AddSuggestion(idea, "", idea, Icons.Search);
+                    ShowSuggestions();
                 });
             }
             catch { /* offline: only history */ }
@@ -358,7 +373,66 @@ public sealed partial class BrowserActivity
 
     private static readonly HttpClient s_suggestHttp = new() { Timeout = TimeSpan.FromSeconds(4) };
 
-    private void AddSuggestion(string title, string detail, string go, string glyph)
+    /// <summary>The list is drawn bottom-up, kept scrolled to the bottom (nearest the bar).</summary>
+    private void ShowSuggestions()
+    {
+        if (_suggest.ChildCount == 0) { _suggestScroll.Visibility = ViewStates.Gone; return; }
+        // At most about half the screen, so the page behind stays a tap away.
+        var max = (int)(Resources!.DisplayMetrics!.HeightPixels * 0.5);
+        _suggest.Measure(View.MeasureSpec.MakeMeasureSpec(_root.Width > 0 ? _root.Width : Resources.DisplayMetrics.WidthPixels, MeasureSpecMode.AtMost), View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified));
+        var lp = _suggestScroll.LayoutParameters!;
+        var want = _suggest.MeasuredHeight > max ? max : ViewGroup.LayoutParams.WrapContent;
+        if (lp.Height != want) { lp.Height = want; _suggestScroll.LayoutParameters = lp; }
+        if (_suggestScroll.Visibility != ViewStates.Visible)
+        {
+            _suggestScroll.Visibility = ViewStates.Visible;
+            _suggestScroll.Alpha = 0;
+            _suggestScroll.TranslationY = Ui.Dp(this, 10);
+            _suggestScroll.Animate()!.Alpha(1).TranslationY(0).SetDuration(150).Start();
+        }
+        _suggestScroll.Post(() => _suggestScroll.FullScroll(FocusSearchDirection.Down));
+    }
+
+    /// <summary>With nothing typed yet: this page (copy, share, edit) and what was copied (read only when tapped).</summary>
+    private void StartSuggestions(string? page)
+    {
+        var cm = (Android.Content.ClipboardManager)GetSystemService(ClipboardService)!;
+        // Whether something is there is known without reading it (reading it makes Android tell you Vireo looked).
+        var desc = cm.HasPrimaryClip ? cm.PrimaryClipDescription : null;
+        if (desc is not null && (desc.HasMimeType(ClipDescription.MimetypeTextPlain) || desc.HasMimeType(ClipDescription.MimetypeTextUrilist) || desc.HasMimeType(ClipDescription.MimetypeTextHtml)))
+        {
+            var row = AddSuggestion("Paste and go", "What you copied", "", Icons.Paste);
+            row.Click += (_, _) =>
+            {
+                var text = cm.PrimaryClip is { ItemCount: > 0 } clip ? clip.GetItemAt(0)?.CoerceToText(this)?.ToString()?.Trim() ?? "" : "";
+                if (text.Length == 0) { Say("Nothing to paste"); return; }
+                Go(text.Length > 2000 ? text[..2000] : text);
+            };
+        }
+        if (page is not null)
+        {
+            var row = AddSuggestion(_active!.Title.Length > 0 ? _active.Title : Sites.Short(page), UrlInput.Display(page), "", Icons.Globe);
+            row.AddView(SuggestionButton(Icons.Copy, "Copy link", () => { Copy(page); StopEditing(); }));
+            row.AddView(SuggestionButton(Icons.Share, "Share", () => { StopEditing(); ShareText(page); }));
+            row.AddView(SuggestionButton(Icons.Edit, "Edit address", () => { _edit.Text = page; _edit.SetSelection(_edit.Text?.Length ?? 0); }));
+            row.Click += (_, _) => { _edit.Text = page; _edit.SetSelection(_edit.Text?.Length ?? 0); };
+        }
+        ShowSuggestions();
+    }
+
+    private ImageView SuggestionButton(string glyph, string description, Action click)
+    {
+        var b = new ImageView(this) { Clickable = true, ContentDescription = description };
+        b.SetScaleType(ImageView.ScaleType.Center);
+        b.SetImageDrawable(Ui.Glyph(this, glyph, Ui.Icon, 19));
+        b.SetBackgroundDrawable(Ui.Pressable(this, new Android.Graphics.Drawables.ColorDrawable(Color.Transparent), round: true));
+        b.Click += (_, _) => click();
+        b.LayoutParameters = new LinearLayout.LayoutParams(Ui.Dp(this, 42), Ui.Dp(this, 42));
+        return b;
+    }
+
+    /// <summary>One suggestion; each new one goes above the last, so the first (the best) sits nearest the bar.</summary>
+    private LinearLayout AddSuggestion(string title, string detail, string go, string glyph, bool fill = true)
     {
         var row = new LinearLayout(this) { Orientation = Orientation.Horizontal, Clickable = true };
         row.SetGravity(GravityFlags.CenterVertical);
@@ -379,8 +453,14 @@ public sealed partial class BrowserActivity
             texts.AddView(d);
         }
         row.AddView(texts, Ui.Fill(1));
-        row.Click += (_, _) => Go(go);
-        _suggest.AddView(row);
+        if (go.Length > 0)
+        {
+            row.Click += (_, _) => Go(go);
+            // The arrow puts the text in the box to change it before going (as other phone browsers do).
+            if (fill) row.AddView(SuggestionButton(Icons.FillIn, "Put in the box", () => { _edit.Text = go; _edit.SetSelection(_edit.Text?.Length ?? 0); }));
+        }
+        _suggest.AddView(row, 0);
+        return row;
     }
 
     // ---- Find in page ----

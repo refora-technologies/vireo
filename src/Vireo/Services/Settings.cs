@@ -65,6 +65,14 @@ public sealed class Settings
     public bool SortByType { get; set; }
     /// <summary>Android: downloads wait while the phone is on mobile data, and carry on on Wi-Fi.</summary>
     public bool WifiOnly { get; set; }
+    /// <summary>Android: cookie notices ("accept all?") hidden by the EasyList Cookie list.</summary>
+    public bool HideCookieNotices { get; set; } = true;
+    /// <summary>Android: other nags hidden too (app banners, newsletter pop-ups, chat bubbles: Fanboy's Annoyance list).</summary>
+    public bool HideAnnoyances { get; set; }
+    /// <summary>Android: pages without a dark look of their own are darkened.</summary>
+    public bool DarkPages { get; set; }
+    /// <summary>Android: text size of pages, in percent.</summary>
+    public int TextZoom { get; set; } = 100;
     /// <summary>When paused downloads start by themselves (see Schedule); null when nothing is scheduled.</summary>
     public DateTime? ScheduledStart { get; set; }
     /// <summary>The "Vireo Downloads stays here" message has been shown once.</summary>

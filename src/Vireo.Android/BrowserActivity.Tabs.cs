@@ -41,8 +41,19 @@ public sealed partial class BrowserActivity
             _gridPrivate ? "Everything from them is forgotten." : "", ok =>
         {
             if (!ok) return;
-            foreach (var t in _tabs.Where(t => t.Private == _gridPrivate).ToList()) CloseTab(t, quiet: true);
+            var closing = _tabs.Where(t => t.Private == _gridPrivate).ToList();
+            var kept = closing.Select(t => Close(t, quiet: true)).OfType<ClosedTab>().ToList();
             RefreshTabGrid();
+            if (kept.Count > 1)
+                Say($"{closing.Count} tabs closed", "Undo", () =>
+                {
+                    // Back as they were, then the empty start page that took their place goes.
+                    var start = _tabs.Where(t => t.IsStartPage && !t.Private).ToList();
+                    foreach (var c in kept.AsEnumerable().Reverse()) Reopen(c, front: false);
+                    if (_tabs.FirstOrDefault(t => !t.Private && !t.IsStartPage) is { } first) Show(first);
+                    foreach (var s in start) if (_tabs.Count > 1) Close(s, quiet: true, keep: false);
+                    RefreshTabGrid();
+                });
         });
         header.AddView(closeAll);
         column.AddView(header);
@@ -263,8 +274,148 @@ public sealed partial class BrowserActivity
     private void DropCard(View card, Tab tab, float direction)
     {
         card.Animate()!.TranslationX(direction * card.Width * 1.2f).Alpha(0).SetDuration(180).SetInterpolator(new AccelerateInterpolator())
-            .WithEndAction(new Java.Lang.Runnable(() => { CloseTab(tab, quiet: true); RefreshTabGrid(); })).Start();
+            .WithEndAction(new Java.Lang.Runnable(() => { CloseTab(tab, quiet: false); RefreshTabGrid(); })).Start();
     }
+
+    // ---- Recently closed ----
+
+    /// <summary>A closed tab as it can come back: where it was, its address and its back-and-forward history.</summary>
+    private sealed record ClosedTab(string Url, string Title, Android.OS.Bundle? State, int At, Bitmap? Picture, Bitmap? Favicon)
+    {
+        /// <summary>The empty tab opened because this was the last one; it goes again when this comes back.</summary>
+        public Tab? Replacement { get; set; }
+    }
+    private readonly List<ClosedTab> _closed = [];
+
+    /// <summary>Keeps the last ten closed tabs (newest first). Private tabs and empty start pages are never kept.</summary>
+    private ClosedTab? Remember(Tab tab, int at)
+    {
+        if (tab.Private || tab.Url.Length == 0) return null;
+        if (tab.IsStartPage && tab.View?.CanGoBack() != true) return null;
+        Android.OS.Bundle? state = tab.Saved;
+        if (tab.View is { } v) { state = new Android.OS.Bundle(); try { v.SaveState(state); } catch { state = null; } }
+        var c = new ClosedTab(tab.Url, tab.Title, state, at, tab.Picture, tab.Favicon);
+        _closed.Insert(0, c);
+        if (_closed.Count > 10) _closed.RemoveRange(10, _closed.Count - 10);
+        return c;
+    }
+
+    private void Reopen(ClosedTab c, bool front = true)
+    {
+        _closed.Remove(c);
+        var tab = Made(new Tab { Url = c.Url, Title = c.Title, Saved = c.State, Picture = c.Picture, Favicon = c.Favicon });
+        _tabs.Insert(Math.Clamp(c.At, 0, _tabs.Count), tab);
+        if (c.Replacement is { IsStartPage: true } r && _tabs.Contains(r) && r.View?.CanGoBack() != true)
+        {
+            if (_active == r) Show(tab);
+            Close(r, quiet: true, keep: false);
+        }
+        // From the tab screen it comes back as a card (it wakes when tapped); from a page it comes to the front.
+        if (front && !_tabsOpen) Show(tab);
+        UpdateTabCount();
+        if (_tabsOpen) RefreshTabGrid();
+    }
+
+    private void ShowRecentlyClosed()
+    {
+        if (_closed.Count == 0) { Say("No recently closed tabs"); return; }
+        Dialogs.Choose("Recently closed", _closed.Select(c => (c.Title.Length > 0 ? c.Title : Sites.Short(c.Url), (Action)(() => Reopen(c)))).ToList());
+    }
+
+    // ---- The tabs button: tap for the tab screen, hold for a menu ----
+
+    private void ShowTabsMenu()
+    {
+        var tab = _active;
+        var choices = new List<(string, Action)>
+        {
+            ("New tab", () => NewTab(null)),
+            ("New private tab", () => NewTab(null, isPrivate: true)),
+        };
+        if (tab is not null) choices.Add(("Close this tab", () => CloseTab(tab, quiet: false)));
+        var others = _tabs.Where(t => t != tab && t.Private == (tab?.Private ?? false)).ToList();
+        if (others.Count > 0) choices.Add((others.Count == 1 ? "Close the other tab" : $"Close the other {others.Count} tabs", () =>
+        {
+            var kept = others.Select(t => Close(t, quiet: true)).OfType<ClosedTab>().ToList();
+            if (kept.Count == 0) return;
+            Say(others.Count == 1 ? "1 tab closed" : $"{others.Count} tabs closed", "Undo", () =>
+            {
+                foreach (var c in kept.AsEnumerable().Reverse()) Reopen(c, front: false);
+            });
+        }));
+        if (_closed.Count > 0) choices.Add(("Recently closed", ShowRecentlyClosed));
+        Dialogs.Choose("Tabs", choices);
+    }
+
+    // ---- Swiping the bar: sideways to the next or last tab, up for the tab screen ----
+
+    private void SwipeBarForTabs(GestureBar bar)
+    {
+        float startX = 0, startY = 0;
+        var slop = Ui.Dp(this, 14);
+        // The bar takes the touch from its buttons only once the finger has clearly moved (a tap stays a tap).
+        bar.Intercept = ev =>
+        {
+            if (_editing) return false;
+            if (ev.ActionMasked == MotionEventActions.Down) { startX = ev.RawX; startY = ev.RawY; return false; }
+            return ev.ActionMasked == MotionEventActions.Move && (Math.Abs(ev.RawX - startX) > slop || Math.Abs(ev.RawY - startY) > slop);
+        };
+        bar.Touch += (_, e) =>
+        {
+            var ev = e.Event!;
+            var dx = ev.RawX - startX; var dy = ev.RawY - startY;
+            switch (ev.ActionMasked)
+            {
+                case MotionEventActions.Move:
+                    if (Math.Abs(dx) > Math.Abs(dy) && _pageFrame.Width > 0)
+                    {
+                        _pageFrame.TranslationX = dx * 0.35f;
+                        _pageFrame.Alpha = 1 - Math.Min(0.35f, Math.Abs(dx) / _pageFrame.Width);
+                    }
+                    else if (_pageFrame.TranslationX != 0) { _pageFrame.TranslationX = 0; _pageFrame.Alpha = 1; }
+                    break;
+                case MotionEventActions.Up:
+                    if (-dy > Ui.Dp(this, 48) && -dy > Math.Abs(dx)) { ResetPageFrame(); ShowTabGrid(); }
+                    else if (Math.Abs(dx) > Ui.Dp(this, 72) && Math.Abs(dx) > Math.Abs(dy)) SwitchTabBy(dx < 0 ? 1 : -1, dx < 0);
+                    else ResetPageFrame();
+                    break;
+                case MotionEventActions.Cancel:
+                    ResetPageFrame();
+                    break;
+            }
+            e.Handled = true;
+        };
+    }
+
+    private void ResetPageFrame() => _pageFrame.Animate()!.TranslationX(0).Alpha(1).SetDuration(160).Start();
+
+    /// <summary>The next (or last) tab on the same side (normal or private), sliding in from where the finger went.</summary>
+    private void SwitchTabBy(int by, bool toLeft)
+    {
+        var side = _tabs.Where(t => t.Private == (_active?.Private ?? false)).ToList();
+        var at = _active is null ? -1 : side.IndexOf(_active);
+        var next = at + by;
+        if (at < 0 || next < 0 || next >= side.Count)
+        {
+            ResetPageFrame();
+            Say(next < 0 ? "This is the first tab" : "This is the last tab");
+            return;
+        }
+        var w = _pageFrame.Width;
+        _pageFrame.Animate()!.TranslationX(toLeft ? -w * 0.5f : w * 0.5f).Alpha(0).SetDuration(110).WithEndAction(new Java.Lang.Runnable(() =>
+        {
+            Show(side[next]);
+            _pageFrame.TranslationX = toLeft ? w * 0.4f : -w * 0.4f;
+            _pageFrame.Animate()!.TranslationX(0).Alpha(1).SetDuration(170).SetInterpolator(new DecelerateInterpolator(2f)).Start();
+        })).Start();
+    }
+}
+
+/// <summary>A row that can take a touch from its children once it turns into a swipe (the address bar).</summary>
+public sealed class GestureBar(Android.Content.Context c) : LinearLayout(c)
+{
+    public Func<MotionEvent, bool>? Intercept { get; set; }
+    public override bool OnInterceptTouchEvent(MotionEvent? ev) => ev is not null && (Intercept?.Invoke(ev) ?? false);
 }
 
 /// <summary>A picture cropped to its top (a page's top is what tells you which page it is), not its middle.</summary>

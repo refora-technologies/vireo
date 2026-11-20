@@ -54,6 +54,8 @@
     $('blocking').innerHTML = toggle('blockAds', 'Block ads and trackers', 'Every request is checked before it leaves the phone.')
       + toggle('communityLists', 'Use the community lists', 'EasyList, EasyPrivacy, Peter Lowe\'s list and the AdGuard DNS filter, refreshed once a day. Off: Vireo\'s own small list only.')
       + toggle('blockPopups', 'Block pop-ups', 'Windows nobody tapped for, and pages that open them in a loop.')
+      + toggle('cookieNotices', 'Hide cookie notices', 'The "accept all cookies?" boxes most sites show (EasyList Cookie list).')
+      + toggle('annoyances', 'Hide other nags', '"Open in app" banners, newsletter pop-ups, chat bubbles (the Fanboy Annoyance list). Can hide a part of a page you wanted.')
       + action('update-lists', 'Filter lists', s.filters, 'Update now')
       + (s.allowSites.length ? `<div style="padding:8px 0 4px"><small class="sub">Ads allowed on</small>${s.allowSites.map(d => `<div class="site"><span>${esc(d)}</span><button class="link" data-remove="${esc(d)}">Block again</button></div>`).join('')}</div>` : '');
     $('privacy').innerHTML = toggle('stripTracking', 'Remove tracking tags from links', 'utm_, fbclid, gclid and the like.')
@@ -71,7 +73,9 @@
       + toggle('wifiOnly', 'Only on Wi-Fi', 'On mobile data, downloads wait, and carry on by themselves on Wi-Fi.')
       + toggle('sortByType', 'Sort into folders', 'Video, Music, Pictures, Documents, Programs and Compressed, inside Download/Vireo.')
       + toggle('downloadButtons', 'Download button on video players', '');
-    $('tabs').innerHTML = toggle('restoreTabs', 'Bring tabs back on the next start', 'Only the tab you were on loads; the others wait until tapped.')
+    $('tabs').innerHTML = toggle('darkPages', 'Dark pages', 'Pages without a dark look of their own are darkened.')
+      + choice('textZoom', 'Text size', '', [[80, '80%'], [90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']])
+      + toggle('restoreTabs', 'Bring tabs back on the next start', 'Only the tab you were on loads; the others wait until tapped.')
       + toggle('sleepTabs', 'Put unused tabs to sleep', 'A tab you have not looked at for ten minutes gives its memory back.');
     $('browser').innerHTML = action('default-browser', 'Default browser', 'Links from other apps open in Vireo.', 'Set')
       + action('import', 'Bring bookmarks', 'Export them from your other browser as a bookmarks file (bookmarks.html), then pick it here.', 'Pick file')

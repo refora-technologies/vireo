@@ -16,6 +16,8 @@ header { position: sticky; top: 0; z-index: 2; background: var(--page); padding:
 h1 { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
 .sub { color: var(--t3); font-size: 12.5px; margin-top: 3px; }
 main { padding: 4px 12px 32px; }
+.in-hub header { padding-right: 64px; }
+.in-hub .seg { display: none !important; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 4px 14px; margin-bottom: 12px; }
 .card.pad { padding: 14px; }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 4px 10px; scrollbar-width: none; }

@@ -45,6 +45,15 @@ public sealed partial class BrowserActivity : Activity
         _overlays.Add((overlay, view));
     }
 
+    /// <summary>An overlay that keeps its own view (the hub): only its place for the back gesture is kept here.</summary>
+    public void RegisterOverlay(IOverlay overlay) { _overlays.RemoveAll(o => o.Overlay == overlay); _overlays.Add((overlay, null!)); }
+    public void UnregisterOverlay(IOverlay overlay) => _overlays.RemoveAll(o => o.Overlay == overlay);
+
+    private Hub? _hub;
+    /// <summary>Downloads, Bookmarks, History and Settings: one screen over the page (made the first time it is needed).</summary>
+    public Hub Hub => _hub ??= new Hub(this);
+    public string ReadScript(string name) => Script(name);
+
     public void RemoveOverlay(IOverlay overlay, View view)
     {
         _overlays.RemoveAll(o => o.Overlay == overlay);
@@ -161,7 +170,8 @@ public sealed partial class BrowserActivity : Activity
         {
             case Intent.ActionView when intent.DataString is { } url:
                 if (starting) RestoreSession();
-                NewTab(url);
+                if (Hub.SectionOf(url) is not null) { if (_tabs.Count == 0) NewTab(null); Open(url); } // Vireo's own pages open over the page
+                else NewTab(url);
                 return true;
             case Intent.ActionWebSearch when intent.GetStringExtra(SearchManager.Query) is { } q:
                 if (starting) RestoreSession();
@@ -172,7 +182,8 @@ public sealed partial class BrowserActivity : Activity
                 var link = FirstLink(text);
                 if (link is null) { NewTab(UrlInput.Resolve(text, App.Settings.SearchTemplate)); return true; }
                 _ = QuickDownloadAsync(link).ContinueWith(r => RunOnUiThread(() => Say(r.IsCompletedSuccessfully ? r.Result.Text : "That link could not be read.")));
-                if (_tabs.Count == 0) NewTab(PageAssets.DownloadsPage); else Open(PageAssets.DownloadsPage);
+                if (_tabs.Count == 0) NewTab(null);
+                Open(PageAssets.DownloadsPage);
                 return true;
             case PrivateTabAction:
                 if (starting) RestoreSession();
@@ -180,6 +191,7 @@ public sealed partial class BrowserActivity : Activity
                 return true;
             case ShowDownloadsAction:
                 if (starting) RestoreSession();
+                if (_tabs.Count == 0) NewTab(null);
                 Open(PageAssets.DownloadsPage);
                 return true;
         }
@@ -224,7 +236,7 @@ public sealed partial class BrowserActivity : Activity
     private void Wake(Tab tab, string? load)
     {
         if (tab.View is not null) return;
-        var view = new AWebView(this);
+        var view = new PageView(this);
         if (tab.Private) PrivateProfile.Use(view); // before anything else touches it
         Configure(view, tab);
         tab.View = view;
@@ -248,6 +260,8 @@ public sealed partial class BrowserActivity : Activity
         s.LoadWithOverviewMode = true;
         s.MediaPlaybackRequiresUserGesture = true;
         s.MixedContentMode = MixedContentHandling.NeverAllow;
+        s.TextZoom = App.Settings.TextZoom;
+        if (WebViewFeature.IsFeatureSupported(WebViewFeature.AlgorithmicDarkening)) WebSettingsCompat.SetAlgorithmicDarkeningAllowed(s, App.Settings.DarkPages);
         s.AllowFileAccess = false;
         s.AllowContentAccess = false;
         s.SaveFormData = !tab.Private;
@@ -334,13 +348,19 @@ public sealed partial class BrowserActivity : Activity
         ShowBar();
     }
 
-    public void CloseTab(Tab tab) => CloseTab(tab, quiet: false);
+    /// <summary>A tab closed by going back from it, or by its page: no "Undo" (it is in Recently closed).</summary>
+    public void CloseTab(Tab tab) => CloseTab(tab, quiet: true);
 
-    public void CloseTab(Tab tab, bool quiet)
+    /// <summary>Closes a tab. It is kept in Recently closed (not a private one); unless quiet, "Undo" is offered.</summary>
+    public void CloseTab(Tab tab, bool quiet) => Close(tab, quiet);
+
+    private ClosedTab? Close(Tab tab, bool quiet, bool keep = true)
     {
         var at = _tabs.IndexOf(tab);
-        if (at < 0) return;
+        if (at < 0) return null;
+        var closed = keep ? Remember(tab, at) : null;
         _tabs.RemoveAt(at);
+        if (!quiet && closed is not null) Say("Tab closed", "Undo", () => Reopen(closed));
         if (tab.View is { } v) { (v.Parent as ViewGroup)?.RemoveView(v); try { v.Destroy(); } catch { } }
         tab.View = null;
         if (tab.Private && !_tabs.Any(t => t.Private)) PrivateProfile.Forget(); // the last private tab: nothing of them is kept
@@ -348,15 +368,18 @@ public sealed partial class BrowserActivity : Activity
         {
             _active = null;
             var next = tab.Opener is { } o && _tabs.Contains(o) ? o : _tabs.Count > 0 ? _tabs[Math.Clamp(at - 1, 0, _tabs.Count - 1)] : null;
-            if (next is null) NewTab(null); else Show(next);
+            if (next is null) { var empty = NewTab(null); if (closed is not null) closed.Replacement = empty; }
+            else Show(next);
         }
         UpdateTabCount();
         if (_tabsOpen) RefreshTabGrid();
+        return closed;
     }
 
     /// <summary>Opens Vireo's own page or a site: in the tab on screen when it is a start page, otherwise in a new tab.</summary>
     public void Open(string url)
     {
+        if (Hub.SectionOf(url) is { } section) { Hub.Show(section); return; }
         if (_active is { } t && (t.IsStartPage || t.Url == url)) { t.View?.LoadUrl(url); t.Url = url; TabChanged(t); }
         else NewTab(url, isPrivate: _active?.Private ?? false);
     }
@@ -366,6 +389,7 @@ public sealed partial class BrowserActivity : Activity
     {
         var url = UrlInput.Resolve(typed, App.Settings.SearchTemplate);
         if (url is null) return;
+        if (_hub?.IsOpen == true) _hub.Close(); // a page picked in History or Bookmarks opens behind it, in the tab on screen
         if (_active is not { } tab) { NewTab(url); return; }
         Wake(tab, load: null);
         tab.View?.LoadUrl(url);
@@ -424,6 +448,17 @@ public sealed partial class BrowserActivity : Activity
         foreach (var t in _tabs.Where(t => t != _active && t.View is not null && !t.Pinned && !t.Playing && DateTime.Now - t.LastShown > after)) t.Sleep();
     }
 
+    /// <summary>Text size and dark pages, on every open page (a sleeping tab gets them when it wakes).</summary>
+    public void ApplyPageLook()
+    {
+        foreach (var t in _tabs)
+        {
+            if (t.View?.Settings is not { } s) continue;
+            s.TextZoom = App.Settings.TextZoom;
+            if (WebViewFeature.IsFeatureSupported(WebViewFeature.AlgorithmicDarkening)) WebSettingsCompat.SetAlgorithmicDarkeningAllowed(s, App.Settings.DarkPages);
+        }
+    }
+
     public void FreeMemory()
     {
         foreach (var t in _tabs.Where(t => t != _active && !t.Playing)) t.Sleep();
@@ -455,7 +490,7 @@ public sealed partial class BrowserActivity : Activity
         try
         {
             if (!App.Settings.RestoreTabs) { File.Delete(SessionPath); return; }
-            var list = _tabs.Where(t => !t.Private && !string.IsNullOrEmpty(t.Url)).Select(t => new SavedTab(t.Url, t.Title, t == _active, t.Pinned)).ToList();
+            var list = _tabs.Where(t => !t.Private && !string.IsNullOrEmpty(t.Url) && Hub.SectionOf(t.Url) is null).Select(t => new SavedTab(t.Url, t.Title, t == _active, t.Pinned)).ToList();
             File.WriteAllText(SessionPath, JsonSerializer.Serialize(list));
         }
         catch (Exception e) { Crash.Log("saving the tabs", e); }
@@ -471,7 +506,8 @@ public sealed partial class BrowserActivity : Activity
             if (!File.Exists(SessionPath)) return;
             var list = JsonSerializer.Deserialize<List<SavedTab>>(File.ReadAllText(SessionPath)) ?? [];
             Tab? front = null;
-            foreach (var s in list)
+            // Downloads, Bookmarks, History and Settings open over the page now, not as tabs (older versions made tabs of them).
+            foreach (var s in list.Where(s => Hub.SectionOf(s.Url) is null))
             {
                 // Only the tab you were on loads; the others wait, using no memory, under their old title.
                 var tab = Made(new Tab { Url = s.Url, Title = s.Title, Pinned = s.Pinned });
@@ -494,7 +530,8 @@ public sealed partial class BrowserActivity : Activity
         _speeds.Add(items.Where(i => i.State == Vireo.Downloads.DownloadState.Downloading).Sum(i => i.Speed));
         if (_speeds.Count > 30) _speeds.RemoveAt(0);
         UpdateDownloadDot(items);
-        if (_active is { IsInternal: true } t && t.View is { } v)
+        if (_hub is { IsOpen: true, Current: Hub.Section.Downloads } hub) Push(hub.View, DownloadsData());
+        else if (_active is { IsInternal: true } t && t.View is { } v)
         {
             if (t.IsStartPage) Push(v, HomeData());
             else if (t.Url.StartsWith(PageAssets.DownloadsPage, StringComparison.Ordinal)) Push(v, DownloadsData());

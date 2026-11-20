@@ -290,6 +290,7 @@ public sealed class Snack(BrowserActivity owner)
         _action!.Text = action ?? "";
         _action.Visibility = action is null ? ViewStates.Gone : ViewStates.Visible;
         var box = _box!;
+        box.BringToFront(); // over the tab screen and the hub too
         if (box.Visibility != ViewStates.Visible)
         {
             box.Visibility = ViewStates.Visible;

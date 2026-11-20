@@ -72,12 +72,21 @@ public sealed partial class BrowserActivity
         Action(Icons.Grid, "Page Grabber", ShowGrabber);
         Action(Icons.Find, "Find in page", StartFind);
         Action(Icons.Share, "Share", () => { if (tab is not null && !tab.IsInternal) ShareText(tab.Url); });
-        Action(Icons.Desktop, tab?.DesktopSite == true ? "Mobile site" : "Desktop site", () => { if (tab is not null) ToggleDesktop(tab); });
         Action(Icons.Settings, "Settings", () => Open(PageAssets.SettingsPage));
         sheet.Add(grid);
 
+        // This page: what you change while reading it, in reach.
         if (tab is not null && !tab.IsInternal && tab.Host.Length > 0)
         {
+            sheet.Add(TextSizeRow());
+            sheet.Add(SwitchRow("Dark pages", App.Settings.DarkPages, true, on => { App.Settings.DarkPages = on; App.Settings.Commit(); ApplyPageLook(); }));
+            sheet.Add(SwitchRow("Hide cookie notices", App.Settings.HideCookieNotices, true, on =>
+            {
+                App.Settings.HideCookieNotices = on; App.Settings.Commit();
+                Filters.EnsureFresh(this, rebuild: true);
+                Say(on ? "Cookie notices are hidden from the next page on" : "Cookie notices are shown again");
+            }));
+            sheet.Add(SwitchRow("Desktop site", tab.DesktopSite, true, _ => ToggleDesktop(tab)));
             var allowed = Sites.AdsAllowed(tab.Url);
             sheet.Add(SwitchRow($"Block ads on {Sites.Short(tab.Url)}", App.Settings.BlockAds && !allowed, App.Settings.BlockAds, on => SetSiteBlocking(tab, on)));
         }
@@ -152,6 +161,36 @@ public sealed partial class BrowserActivity
 
     /// <summary>A page found new video or audio: nothing to redraw but the menu's count (read when it opens).</summary>
     public void MediaChanged(Tab tab) { }
+
+    /// <summary>Text size: smaller, the size, bigger (60% to 200%), for every page.</summary>
+    private LinearLayout TextSizeRow()
+    {
+        var size = Ui.Label(this, $"{App.Settings.TextZoom}%", 14, Ui.Text, Ui.Bold(this));
+        size.Gravity = GravityFlags.Center;
+        size.SetMinWidth(Ui.Dp(this, 56));
+        TextView Step(string label, int by)
+        {
+            var b = Dialogs.Button(this, label, false);
+            b.SetMinWidth(Ui.Dp(this, 44));
+            b.SetPadding(Ui.Dp(this, 10), Ui.Dp(this, 8), Ui.Dp(this, 10), Ui.Dp(this, 8));
+            b.Click += (_, _) =>
+            {
+                App.Settings.TextZoom = Math.Clamp(App.Settings.TextZoom + by, 60, 200);
+                App.Settings.Commit();
+                size.Text = $"{App.Settings.TextZoom}%";
+                ApplyPageLook();
+            };
+            return b;
+        }
+        var steps = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        steps.SetGravity(GravityFlags.CenterVertical);
+        steps.AddView(Step("A-", -10));
+        steps.AddView(size);
+        steps.AddView(Step("A+", 10));
+        var row = Row(Ui.Label(this, "Text size", 14, Ui.Text), steps);
+        row.SetPadding(Ui.Dp(this, 4), Ui.Dp(this, 8), Ui.Dp(this, 4), Ui.Dp(this, 4));
+        return row;
+    }
 
     private void ToggleDesktop(Tab tab)
     {

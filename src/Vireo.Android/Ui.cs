@@ -185,6 +185,12 @@ public static class Icons
     public const string Open = "M14 4 H20 V10 M20 4 L11 13 M18 14 V19 H5 V6 H10";
     public const string Trash = "M5 7 H19 M9 7 V4 H15 V7 M7 7 L8 20 H16 L17 7";
     public const string Star = "M12 3 L14.6 9 L21 9.3 L16 13.4 L17.8 20 L12 16.3 L6.2 20 L8 13.4 L3 9.3 L9.4 9 Z";
+    public const string Copy = "M9 9 H19 V19 H9 Z M15 9 V5 H5 V15 H9";
+    public const string Paste = "M8 4 H16 V7 H8 Z M8 5 H5 V21 H19 V5 H16";
+    public const string Globe = "O12 12 9 M3 12 H21 M12 3 C8 8 8 16 12 21 M12 3 C16 8 16 16 12 21";
+    public const string Edit = "M4 20 H8 L19 9 L15 5 L4 16 Z M13 7 L17 11";
+    public const string FillIn = "M17 17 L7 7 M7 15 V7 H15";
+    public const string Undo = "M9 7 L4 12 L9 17 M4 12 H15 C18 12 20 14 20 17";
 }
 
 /// <summary>

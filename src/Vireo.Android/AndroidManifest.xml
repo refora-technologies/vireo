@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Spike: plain http allowed so the emulator can reach the local test server (10.0.2.2:4173). -->
+  <application android:allowBackup="false" android:icon="@mipmap/appicon" android:label="@string/app_name" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true" android:usesCleartextTraffic="true">
+  </application>
+  <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

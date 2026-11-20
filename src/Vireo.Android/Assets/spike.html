@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Vireo spike</title>
+<body style="font: 16px sans-serif; padding: 16px">
+<h3>Vireo spike</h3>
+<pre id="out"></pre>
+<iframe src="https://vireo.test/frame.html" style="width: 100%; height: 60px"></iframe>
+<script>
+  const out = document.getElementById('out');
+  const say = (t) => { out.textContent += t + '\n'; console.log('PAGE ' + t); };
+  say('document-start script ran here: ' + (window.__vireoStart || 0) + ' (' + (window.__vireoFrame || 'no') + ')');
+  window.addEventListener('message', (e) => say('frame says: ' + e.data));
+
+  // A request Vireo lets through, then requests to ad hosts it refuses: what does the page see?
+  fetch('https://vireo.test/ok.txt').then(r => r.text()).then(t => say('allowed fetch: ' + t.trim()), e => say('allowed fetch error: ' + e));
+  fetch('https://securepubads.g.doubleclick.net/tag/js/gpt.js')
+    .then(r => say('blocked fetch: answered ' + r.status + ' type ' + r.type), e => say('blocked fetch: failed (' + e.name + ': ' + e.message + ')'));
+  const x = new XMLHttpRequest();
+  x.onload = () => say('blocked xhr: answered ' + x.status);
+  x.onerror = () => say('blocked xhr: failed (error event)');
+  x.open('GET', 'https://ad.doubleclick.net/ddm/ad/x'); x.send();
+  const img = new Image();
+  img.onload = () => say('blocked image: loaded'); img.onerror = () => say('blocked image: failed (error event)');
+  img.src = 'https://googleads.g.doubleclick.net/pagead/viewthroughconversion/1/x.gif';
+  const sc = document.createElement('script');
+  sc.onload = () => say('blocked script: loaded'); sc.onerror = () => say('blocked script: failed (error event)');
+  sc.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'; document.head.appendChild(sc);
+  setTimeout(() => say('DONE'), 3000);
+</script>
+</body>

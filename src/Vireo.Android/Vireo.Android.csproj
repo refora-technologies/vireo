@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Phase 0 test app (spike): proves Vireo's core and the Android features it depends on. Not the real app yet. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Vireo.Android</RootNamespace>
+    <ApplicationId>com.reforatech.vireo.spike</ApplicationId>
+    <ApplicationTitle>Vireo spike</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.0.1</ApplicationDisplayVersion>
+    <TrimMode>full</TrimMode>
+    <!-- Phones in use are 64-bit ARM; x86_64 is for the emulator on this PC. -->
+    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <!-- Start-up: compile ahead of time the methods a start uses (the default profile), keep the rest small. -->
+    <AndroidEnableProfiledAot>true</AndroidEnableProfiledAot>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+  </PropertyGroup>
+
+  <!-- Vireo's core, as it is today (Phase 1 moves it into Vireo.Core). -->
+  <ItemGroup>
+    <Compile Include="..\Vireo\Media\*.cs" Link="Core\Media\%(Filename)%(Extension)" />
+    <Compile Include="..\Vireo\Blocking\*.cs" Link="Core\Blocking\%(Filename)%(Extension)" />
+    <Compile Include="..\Vireo\Downloads\*.cs" Link="Core\Downloads\%(Filename)%(Extension)" />
+    <Compile Include="..\Vireo\Services\Format.cs;..\Vireo\Services\UrlCleaner.cs;..\Vireo\Services\Minisign.cs;..\Vireo\Services\YouTubeRules.cs;..\Vireo\Services\SearchEngines.cs;..\Vireo\Services\UrlInput.cs;..\Vireo\Services\PopupPolicy.cs;..\Vireo\Services\SuspensionPolicy.cs;..\Vireo\Services\Checksum.cs;..\Vireo\Services\Library.cs;..\Vireo\Services\SessionStore.cs;..\Vireo\Services\SyncService.cs;..\Vireo\Services\Settings.cs" Link="Core\Services\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Desktop's own filter list and page scripts, the same files. -->
+  <ItemGroup>
+    <AndroidAsset Include="..\Vireo\Assets\filters\vireo-core.txt" Link="Assets\vireo-core.txt" />
+    <AndroidAsset Include="..\Vireo\Assets\youtube.js" Link="Assets\youtube.js" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Xamarin.AndroidX.WebKit" Version="1.17.1" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.*" />
+  </ItemGroup>
+</Project>

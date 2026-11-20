@@ -360,7 +360,9 @@ public sealed partial class DownloadEngine : IDisposable
         using (var file = File.OpenHandle(item.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read, FileOptions.Asynchronous))
         {
             if (item.CanResume && item.Total > 0 && RandomAccess.GetLength(file) < item.Total) RandomAccess.SetLength(file, item.Total);
-            await TransferAsync(item, file, ct);
+            item.OpenFile = file;
+            try { await TransferAsync(item, file, ct); }
+            finally { item.OpenFile = null; }
         }
         Finish(item);
     }
@@ -888,6 +890,15 @@ public sealed partial class DownloadEngine : IDisposable
     private void Mark(string path, string? url, string? referer) =>
         MarkOfTheWeb.Apply(path, IsPrivate ? null : url, IsPrivate ? null : referer);
 
+    /// <summary>Makes the system write what it holds of a part file to the disk. Best effort: a closed file needs nothing.</summary>
+    private static void Flush(Microsoft.Win32.SafeHandles.SafeFileHandle? file)
+    {
+        if (file is null || file.IsClosed) return;
+        try { RandomAccess.FlushToDisk(file); }
+        catch (ObjectDisposedException) { }
+        catch (IOException) { }
+    }
+
     private void Save(DownloadItem item)
     {
         if (item.Parent is not null || _stateFolder is null) return;
@@ -902,6 +913,11 @@ public sealed partial class DownloadEngine : IDisposable
                     item.Children.Count > 0 ? item.Children[0].Segments.Select(s => new SegmentRecord(s.Start, s.End, s.Done)).ToList() : null,
                     item.Children.Count > 1 ? item.Children[1].Segments.Select(s => new SegmentRecord(s.Start, s.End, s.Done)).ToList() : null,
                     item.SortPending);
+            // What the record says is done must really be on the disk: bytes written but still held by the system would be
+            // lost if the app is stopped (seen on a phone: Android killed Vireo, and the part file came back with holes that
+            // the record claimed were done). The progress above was read first, so everything it counts is flushed here.
+            Flush(item.OpenFile);
+            foreach (var child in item.Children) Flush(child.OpenFile);
             var path = StatePath(item);
             var tmp = path + ".tmp";
             lock (_stateGate) // one writer at a time per file keeps the rename safe

@@ -255,9 +255,21 @@ public sealed partial class BrowserActivity
         var h = _bar.Height;
         if (h == 0) return;
         _barShift = Math.Clamp(_barShift + dy, 0, h);
+        _bar.Animate()!.Cancel();
         _bar.TranslationY = _barShift;
-        _pageFrame.TranslationY = 0;
+        // When the scrolling stops halfway, the bar settles: fully back, or fully away.
+        _root.RemoveCallbacks(_settleBar);
+        _root.PostDelayed(_settleBar, 160);
     }
+
+    private Java.Lang.Runnable? _settleRunnable;
+    private Java.Lang.Runnable _settleBar => _settleRunnable ??= new Java.Lang.Runnable(() =>
+    {
+        var h = _bar.Height;
+        if (h == 0 || _barShift <= 0 || _barShift >= h) return;
+        _barShift = _barShift > h / 2f ? h : 0;
+        _bar.Animate()!.TranslationY(_barShift).SetDuration(160).SetInterpolator(new Android.Views.Animations.DecelerateInterpolator()).Start();
+    });
 
     private void ShowBar()
     {

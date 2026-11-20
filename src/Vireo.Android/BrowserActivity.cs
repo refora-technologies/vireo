@@ -102,6 +102,9 @@ public sealed partial class BrowserActivity : Activity
             ((NotificationManager)GetSystemService(NotificationService)!).Cancel(Notices.ProgressId);
         _tick = new Timer(_ => RunOnUiThread(Tick), null, 1000, 1000);
         StartNetworkWatch();
+        // Downloads that were running when Vireo was stopped (by Android, or the phone restarting) carry on by themselves.
+        var resumed = BackgroundDownloads.ResumeInterrupted();
+        if (resumed > 0) { ApplyWifiOnly(); BackgroundDownloads.Kick(this); Say(resumed == 1 ? "Carrying on with a download" : $"Carrying on with {resumed} downloads", "View", () => Open(PageAssets.DownloadsPage)); }
         App.Downloads.ItemAdded += _ => RunOnUiThread(ApplyWifiOnly);
     }
 

@@ -19,6 +19,8 @@
   <uses-feature android:name="android.hardware.microphone" android:required="false" />
   <uses-feature android:name="android.hardware.location" android:required="false" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <!-- After the phone restarts: a notice that downloads are waiting (nothing starts by itself). -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <!-- Saving into the Download folder on Android 8 and 9 (later versions need no permission for Vireo's own files). -->
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
   <!-- Installing an update Vireo downloaded and checked (Android asks you each time). -->

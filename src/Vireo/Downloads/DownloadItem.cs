@@ -25,6 +25,8 @@ public sealed class DownloadItem
     internal CancellationTokenSource? Cts;
     internal Task? Run;
     internal StopReason Stop;
+    /// <summary>The part file while bytes are being written to it (flushed to disk before progress is recorded).</summary>
+    internal Microsoft.Win32.SafeHandles.SafeFileHandle? OpenFile;
     internal long StreamBytes;       // bytes of a download that cannot be split or resumed
     internal int RetryAttempts;
     internal long WindowBytes;       // bytes since the last speed sample

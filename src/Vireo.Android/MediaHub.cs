@@ -310,7 +310,7 @@ public sealed class MediaHub(BrowserActivity owner, Tab tab)
         owner.RunOnUiThread(() =>
         {
             BackgroundDownloads.Kick(owner);
-            owner.Say((item.Live ? "Recording " : "Downloading ") + (added.FileName.Length > 0 ? added.FileName : stem));
+            owner.Say((item.Live ? "Recording " : "Downloading ") + (added.FileName.Length > 0 ? added.FileName : stem), "View", () => owner.Open(PageAssets.DownloadsPage));
         });
     }
 

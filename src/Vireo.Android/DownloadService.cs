@@ -85,11 +85,42 @@ public sealed class BackgroundDownloads : AService
         }
     }
 
+    /// <summary>
+    /// Which downloads are running, kept on disk: if Android stops Vireo (or the phone restarts) in the middle, exactly
+    /// these carry on when Vireo opens again. A download you paused is not in it. Private downloads are never written down.
+    /// </summary>
+    public static string RunningPath => Path.Combine(VireoApp.Instance.Profile, "running-downloads.txt");
+    private string _lastRunning = "";
+
+    private void NoteRunning()
+    {
+        var ids = string.Join(System.Environment.NewLine, VireoApp.Instance.Downloads.Items.Where(i => i.Parent is null && Busy(i)).Select(i => i.Id));
+        if (ids == _lastRunning) return;
+        _lastRunning = ids;
+        try { File.WriteAllText(RunningPath, ids); } catch { }
+    }
+
+    /// <summary>Carries on the downloads that were running when Vireo last stopped (called when Vireo opens).</summary>
+    public static int ResumeInterrupted()
+    {
+        try
+        {
+            if (!File.Exists(RunningPath)) return 0;
+            var ids = File.ReadAllLines(RunningPath).Where(l => l.Length > 0).ToHashSet();
+            var engine = VireoApp.Instance.Downloads;
+            var again = engine.Items.Where(i => ids.Contains(i.Id) && i.State == DownloadState.Paused).ToList();
+            foreach (var i in again) engine.Resume(i);
+            return again.Count;
+        }
+        catch { return 0; }
+    }
+
     /// <summary>The progress notification, once a second; the service ends when nothing is left to do.</summary>
     private void Update()
     {
         try
         {
+            NoteRunning();
             var items = VireoApp.Instance.AllDownloads().Where(i => i.Parent is null).ToList();
             if (!items.Any(Busy))
             {

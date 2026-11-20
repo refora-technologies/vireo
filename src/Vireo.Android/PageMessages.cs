@@ -29,11 +29,17 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
             {
                 case "hello" or "names":
                     if (!VireoApp.Instance.Settings.BlockAds || Sites.AdsAllowed(tab.Url)) return;
+                    // Worked out away from the screen's thread (a big page sends hundreds of names while it scrolls);
+                    // only the answer is handed back on it.
                     var host = Sites.HostOf(tab.Url);
-                    var css = type == "hello"
-                        ? Filters.Engine.CosmeticCss(host)
-                        : Filters.Engine.CssForNames(Strings(root, "c"), Strings(root, "i"), host);
-                    if (css.Length > 0) Reply(new { t = "css", css });
+                    var hello = type == "hello";
+                    var classes = hello ? [] : Strings(root, "c").ToList();
+                    var ids = hello ? [] : Strings(root, "i").ToList();
+                    _ = Task.Run(() =>
+                    {
+                        var css = hello ? Filters.Engine.CosmeticCss(host) : Filters.Engine.CssForNames(classes, ids, host);
+                        if (css.Length > 0) owner.RunOnUiThread(() => Reply(new { t = "css", css }));
+                    });
                     return;
                 case "guard-hello":
                     Reply(new { t = "guard-config", on = VireoApp.Instance.Settings.BlockPopups });

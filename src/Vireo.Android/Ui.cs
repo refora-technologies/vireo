@@ -186,3 +186,41 @@ public static class Icons
     public const string Trash = "M5 7 H19 M9 7 V4 H15 V7 M7 7 L8 20 H16 L17 7";
     public const string Star = "M12 3 L14.6 9 L21 9.3 L16 13.4 L17.8 20 L12 16.3 L6.2 20 L8 13.4 L3 9.3 L9.4 9 Z";
 }
+
+/// <summary>
+/// Rounded corners for the page without clipping it: the four corner pieces outside a rounded rectangle, painted in the
+/// frame's colour over the page. It never changes while scrolling, so it costs almost nothing to draw.
+/// </summary>
+public sealed class CornerMask : Android.Views.View
+{
+    private readonly Paint _paint = new(PaintFlags.AntiAlias);
+    private readonly float _radius;
+    private Path? _path;
+
+    public CornerMask(Context c, Color color, float radius) : base(c)
+    {
+        _radius = radius;
+        _paint.Color = color;
+        Clickable = false;
+        Focusable = false;
+        ImportantForAccessibility = Android.Views.ImportantForAccessibility.No;
+    }
+
+    public void SetColor(Color color) { _paint.Color = color; Invalidate(); }
+
+    protected override void OnSizeChanged(int w, int h, int oldw, int oldh)
+    {
+        base.OnSizeChanged(w, h, oldw, oldh);
+        var outer = new Path();
+        outer.AddRect(0, 0, w, h, Path.Direction.Cw!);
+        var inner = new Path();
+        inner.AddRoundRect(0, 0, w, h, _radius, _radius, Path.Direction.Cw!);
+        outer.InvokeOp(inner, Path.Op.Difference!);
+        _path = outer;
+    }
+
+    protected override void OnDraw(Canvas canvas)
+    {
+        if (_path is not null) canvas.DrawPath(_path, _paint);
+    }
+}

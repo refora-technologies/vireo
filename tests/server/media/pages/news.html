@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Busy news page - Media Lab test</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #fff; color: #222; }
+  header { position: sticky; top: 0; background: #b00; color: #fff; padding: 12px 16px; font-weight: 700; z-index: 5; }
+  .grid { display: grid; gap: 12px; padding: 12px; }
+  .story { border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fafafa; }
+  .story img { width: 100%; height: 180px; object-fit: cover; display: block; }
+  .story h2 { font-size: 18px; margin: 10px 12px 4px; }
+  .story p { margin: 0 12px 12px; color: #555; }
+  .ad-slot, .sponsored, .promo-box { height: 90px; background: #eee; }
+</style></head>
+<body>
+<header class="site-header top-nav">Busy News</header>
+<main class="grid" id="grid"></main>
+<script>
+  // A page like a big news site: many stories with pictures, many class names, more added while scrolling.
+  const grid = document.getElementById('grid');
+  const pics = ['/aurora.jpg', '/poster.jpg', '/fractal.jpg'];
+  let n = 0;
+  function more(count) {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < count; i++, n++) {
+      const s = document.createElement('article');
+      s.className = `story story-${n % 7} card layout-${n % 3} item-${n}`;
+      s.innerHTML = `<img loading="lazy" src="${pics[n % 3]}?n=${n}" alt=""><h2 class="headline h-${n % 5}">Story number ${n}: something happened today</h2>` +
+        `<p class="summary text-${n % 4}">A few lines about the story, long enough to wrap onto a second line on a phone screen, like a real summary.</p>`;
+      frag.appendChild(s);
+      if (n % 9 === 4) { const ad = document.createElement('div'); ad.className = ['ad-slot', 'sponsored', 'promo-box'][n % 3]; frag.appendChild(ad); }
+    }
+    grid.appendChild(frag);
+  }
+  more(120);
+  addEventListener('scroll', () => { if (innerHeight + scrollY > document.body.scrollHeight - 1500 && n < 300) more(30); }, { passive: true });
+</script>
+</body></html>

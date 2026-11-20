@@ -17,6 +17,7 @@ public sealed partial class BrowserActivity
     private FrameLayout _root = null!, _webHost = null!, _pageFrame = null!, _fullscreen = null!;
     private LinearLayout _bar = null!, _suggest = null!, _findBar = null!;
     private View _progress = null!;
+    private CornerMask _corners = null!;
     private ImageView _shieldIcon = null!, _lockIcon = null!;
     private TextView _shieldBadge = null!, _address = null!, _tabCount = null!, _menuDot = null!, _findCount = null!;
     private EditText _edit = null!, _findEdit = null!;
@@ -39,12 +40,15 @@ public sealed partial class BrowserActivity
         // The page, as a rounded card floating on the frame (desktop's "soft frame").
         _pageFrame = new FrameLayout(this);
         _pageFrame.SetBackgroundDrawable(Ui.Round(this, Ui.Page, 20, Ui.Line));
-        _pageFrame.ClipToOutline = true;
+        // No ClipToOutline: clipping a web page to a rounded shape makes Android draw it through an extra layer every frame
+        // (measured on a budget phone: 30% slow frames with it, 11-15% without). The corners are painted on top instead.
         var pageParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1);
         pageParams.SetMargins(Ui.Dp(this, 6), Ui.Dp(this, 4), Ui.Dp(this, 6), 0);
         column.AddView(_pageFrame, pageParams);
         _webHost = new FrameLayout(this);
         _pageFrame.AddView(_webHost, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        _corners = new CornerMask(this, Ui.Bg, Ui.Dp(this, 20));
+        _pageFrame.AddView(_corners, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
         _progress = new View(this);
         _progress.SetBackgroundColor(Ui.Accent);
         _progress.PivotX = 0;
@@ -173,6 +177,7 @@ public sealed partial class BrowserActivity
         Window!.SetStatusBarColor(bg);
         Window.SetNavigationBarColor(bg);
         _progress.SetBackgroundColor(isPrivate ? Ui.PrivateAccent : Ui.Accent);
+        _corners.SetColor(bg);
     }
 
     // ---- What the bar shows ----

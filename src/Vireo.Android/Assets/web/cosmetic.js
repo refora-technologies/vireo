@@ -1,4 +1,5 @@
-// Ad boxes hidden by the names a page uses (the same script as desktop Vireo: MainWindow.Blocking.cs, CosmeticScript).
+// Ad boxes hidden by the names a page uses (desktop Vireo's CosmeticScript, MainWindow.Blocking.cs, with one change for
+// phones: after the first look, only what the page adds is looked at, not the whole page again on every change).
 (() => {
   if (window.__vireoCos || window !== window.top) return;
   window.__vireoCos = true;
@@ -12,19 +13,33 @@
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   };
   wv.addEventListener('message', e => { if (e.data && e.data.t === 'css') apply(e.data.css); });
-  const seen = new Set(); let timer;
-  const scan = () => {
-    const c = [], i = [];
-    for (const el of document.querySelectorAll('[class],[id]')) {
-      if (el.id && !seen.has('#' + el.id)) { seen.add('#' + el.id); i.push(el.id); }
-      if (el.classList) for (const k of el.classList) if (!seen.has('.' + k)) { seen.add('.' + k); c.push(k); }
-    }
-    if (c.length || i.length) wv.postMessage({ t: 'names', c: c.slice(0, 1500), i: i.slice(0, 1500) });
+  const seen = new Set();
+  let c = [], i = [], timer = 0;
+  const note = el => {
+    if (el.id && !seen.has('#' + el.id)) { seen.add('#' + el.id); i.push(el.id); }
+    if (el.classList) for (const k of el.classList) if (!seen.has('.' + k)) { seen.add('.' + k); c.push(k); }
   };
+  const look = root => {
+    if (root.nodeType !== 1) return;
+    note(root);
+    for (const el of root.querySelectorAll('[class],[id]')) note(el);
+  };
+  const send = () => {
+    timer = 0;
+    if (c.length || i.length) wv.postMessage({ t: 'names', c: c.slice(0, 1500), i: i.slice(0, 1500) });
+    c = []; i = [];
+  };
+  const later = () => { if (!timer) timer = setTimeout(send, 300); };
   wv.postMessage({ t: 'hello' });
   document.addEventListener('DOMContentLoaded', () => {
-    scan();
-    new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(scan, 300); })
-      .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'id'] });
+    look(document.documentElement);
+    send();
+    new MutationObserver(records => {
+      for (const r of records) {
+        if (r.type === 'attributes') note(r.target);
+        else for (const n of r.addedNodes) look(n);
+      }
+      if (c.length || i.length) later();
+    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'id'] });
   });
 })();

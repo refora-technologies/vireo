@@ -65,6 +65,7 @@ public sealed class FilterLists(string folder)
         var engine = new FilterEngine();
         engine.AddList(builtIn, 0);
         foreach (var (source, text) in community) engine.AddList(text, source.Category);
+        engine.Freeze();
         return engine;
     }
 }

@@ -12,14 +12,42 @@ public sealed partial class BrowserActivity
     /// <summary>A link a page gives to download: Vireo's own engine takes it, with the page's cookies (signed-in downloads work).</summary>
     public void StartDownload(Tab tab, string url, string? userAgent, string? disposition, string? mime)
     {
-        if (url.StartsWith("blob:") || url.StartsWith("data:")) { Say("This page makes its file itself; saving that kind is not supported yet"); return; }
         AskNotificationsOnce();
-        var name = URLUtil.GuessFileName(url, disposition, mime);
+        // The name the page gave the link wins over the server's; then the server's, then one from the address.
+        var name = tab.NameFor(url) ?? URLUtil.GuessFileName(url, disposition, mime) ?? "download";
+        if (url.StartsWith("data:")) { SaveDataUrl(url, name); LeaveBlankTab(tab, url); return; }
+        if (url.StartsWith("blob:")) { BlobFiles.Fetch(this, tab, url, name, mime); return; }
         var cookie = CookieManager.Instance?.GetCookie(url);
         var engine = tab.Private ? App.PrivateEngine : App.Downloads;
-        var item = engine.Add(new DownloadRequest(url, name, tab.Url.StartsWith("http") ? tab.Url : null, userAgent, cookie), out var continued);
+        var item = engine.Add(new DownloadRequest(url, name, tab.Top.StartsWith("http") && tab.Top != url ? tab.Top : tab.Url.StartsWith("http") && tab.Url != url ? tab.Url : null, userAgent, cookie), out var continued);
         BackgroundDownloads.Kick(this);
-        Say(continued ? $"Carrying on with {item.FileName}" : $"Downloading {name}");
+        Say(continued ? $"Carrying on with {item.FileName}" : $"Downloading {(item.FileName.Length > 0 ? item.FileName : name)}", "View", () => Open(PageAssets.DownloadsPage));
+        LeaveBlankTab(tab, url);
+    }
+
+    /// <summary>A tab that was opened only to fetch a file (a link from another app, or a "download" link that opened a tab) shows nothing: it closes, as in other browsers.</summary>
+    private void LeaveBlankTab(Tab tab, string url)
+    {
+        if (tab.View is not { } v || v.CanGoBack() || _tabs.Count < 2) return;
+        if (tab.Url == url || tab.Url.Length == 0 || tab.Url == "about:blank" || (tab.Title.Length == 0 && tab.Opener is not null))
+            CloseTab(tab, quiet: true);
+    }
+
+    /// <summary>A file written into the link itself (data:...): saved as it is.</summary>
+    private void SaveDataUrl(string url, string name)
+    {
+        try
+        {
+            var comma = url.IndexOf(',');
+            var meta = url[5..comma];
+            var payload = url[(comma + 1)..];
+            var bytes = meta.Contains(";base64") ? Convert.FromBase64String(payload) : System.Text.Encoding.UTF8.GetBytes(Uri.UnescapeDataString(payload));
+            var path = BlobFiles.FreePath(App.Settings.DownloadFolder, name);
+            File.WriteAllBytes(path, bytes);
+            Media.Scan(this, path);
+            Say($"Saved {Path.GetFileName(path)}", "Open", () => { try { StartActivity(Files.OpenIntent(this, path, null)); } catch { Say("No app here opens this kind of file"); } });
+        }
+        catch (Exception e) { Crash.Log("saving a data: link", e); Say("That file could not be saved"); }
     }
 
     /// <summary>A pasted or shared link: a stream playlist, or a file.</summary>
@@ -178,6 +206,7 @@ public sealed class DownloadHandler(BrowserActivity owner, Tab tab) : Java.Lang.
     public void OnDownloadStart(string? url, string? userAgent, string? contentDisposition, string? mimetype, long contentLength)
     {
         if (url is null) return;
-        owner.RunOnUiThread(() => owner.StartDownload(tab, url, userAgent, contentDisposition, mimetype));
+        // A moment's wait: the page's note of the name it gave the link (netwatch.js) comes in just after this call.
+        owner.RunOnUiThread(() => owner.Root.PostDelayed(() => owner.StartDownload(tab, url, userAgent, contentDisposition, mimetype), 350));
     }
 }

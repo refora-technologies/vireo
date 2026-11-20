@@ -41,6 +41,14 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                 case "popup-blocked":
                     if (VireoApp.Instance.Settings.BlockPopups) { tab.CountPopup(); owner.ShieldChanged(tab); }
                     return;
+                case "dl-name":
+                    var named = root.TryGetProperty("url", out var nu) ? nu.GetString() ?? "" : "";
+                    var given = root.TryGetProperty("name", out var nn) ? Path.GetFileName(nn.GetString() ?? "") : "";
+                    if (named.Length > 0 && given.Length > 0) lock (tab.DownloadNames) tab.DownloadNames[named] = (given, DateTime.Now);
+                    return;
+                case "blob-dl":
+                    BlobFiles.OnMessage(owner, tab, root);
+                    return;
                 case "playing":
                     tab.Playing = root.TryGetProperty("on", out var on) && on.GetBoolean();
                     owner.PlayingChanged(tab);

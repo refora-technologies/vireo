@@ -9,6 +9,7 @@ using Android.Webkit;
 using AndroidX.WebKit;
 using Vireo.Services;
 using AWebView = Android.Webkit.WebView;
+using FrameLayout = Android.Widget.FrameLayout;
 
 namespace Vireo.Mobile;
 
@@ -31,6 +32,48 @@ public sealed partial class BrowserActivity : Activity
     private Timer? _tick;
     private readonly List<double> _speeds = [];
     public Dialogs Dialogs { get; private set; } = null!;
+    public Snack Notice { get; private set; } = null!;
+    public FrameLayout Root => _root;
+
+    // ---- Things laid over the browser (sheets, message boxes): the back gesture closes the top one first ----
+
+    private readonly List<(IOverlay Overlay, View View)> _overlays = [];
+
+    public void AddOverlay(IOverlay overlay, View view)
+    {
+        _root.AddView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        _overlays.Add((overlay, view));
+    }
+
+    public void RemoveOverlay(IOverlay overlay, View view)
+    {
+        _overlays.RemoveAll(o => o.Overlay == overlay);
+        _root.RemoveView(view);
+    }
+
+    public void HideKeyboard()
+    {
+        var im = (Android.Views.InputMethods.InputMethodManager)GetSystemService(InputMethodService)!;
+        if (CurrentFocus is { } f) im.HideSoftInputFromWindow(f.WindowToken, 0);
+    }
+
+    /// <summary>What back does, in order: full screen video, an open sheet or box, the tab screen, typing, find, the page's own back, then the tab a link opened.</summary>
+    public bool HandleBack()
+    {
+        if (_fullscreen.Visibility == ViewStates.Visible) { LeaveFullscreen(); return true; }
+        if (_overlays.Count > 0) { _overlays[^1].Overlay.Close(); return true; }
+        if (_tabsOpen) { HideTabGrid(); return true; }
+        if (_editing) { StopEditing(); return true; }
+        if (_findBar.Visibility == ViewStates.Visible) { CloseFind(); return true; }
+        if (_active?.View is { } v && v.CanGoBack()) { v.GoBack(); return true; }
+        if (_active is { Opener: not null } t) { CloseTab(t); return true; }
+        return false;
+    }
+
+    private sealed class BackCallback(BrowserActivity owner) : Java.Lang.Object, Android.Window.IOnBackInvokedCallback
+    {
+        public void OnBackInvoked() { if (!owner.HandleBack()) owner.MoveTaskToBack(true); }
+    }
 
     public Tab? Active => _active;
     public IReadOnlyList<Tab> Tabs => _tabs;
@@ -40,12 +83,18 @@ public sealed partial class BrowserActivity : Activity
     {
         base.OnCreate(savedInstanceState);
         Dialogs = new Dialogs(this);
+        Notice = new Snack(this);
         App.Activity = this;
         if (OperatingSystem.IsAndroidVersionAtLeast(26) && Build.Type == "userdebug") AWebView.SetWebContentsDebuggingEnabled(true);
         BuildScreen();
+        // Android 13 and later: back is asked of the app this way (with apps built for the newest Android the old
+        // back-button call never comes). Earlier versions still call OnBackPressed.
+        if (OperatingSystem.IsAndroidVersionAtLeast(33)) OnBackInvokedDispatcher.RegisterOnBackInvokedCallback(Android.Window.IOnBackInvokedDispatcher.PriorityDefault, new BackCallback(this));
         Filters.Changed += () => RunOnUiThread(() => { if (_active is not null) UpdateShield(); });
-        if (!HandleIntent(Intent, starting: true)) RestoreSession();
-        if (App.Settings.WelcomeSeen == 0) { App.Settings.WelcomeSeen = 1; App.Settings.Commit(); NewTab(PageAssets.Welcome); }
+        var fromLink = HandleIntent(Intent, starting: true);
+        if (!fromLink) RestoreSession();
+        // The welcome, once: in front on a normal first start; behind the link when Vireo was opened from one.
+        if (App.Settings.WelcomeSeen == 0) { App.Settings.WelcomeSeen = 1; App.Settings.Commit(); NewTab(PageAssets.Welcome, front: !fromLink); }
         if (_tabs.Count == 0) NewTab(null);
         AddShortcuts();
         // Download notices left from a run that ended (the app was updated or stopped) go: the service posts fresh ones.
@@ -203,7 +252,7 @@ public sealed partial class BrowserActivity : Activity
         if (tab.DesktopSite) s.UserAgentString = DesktopAgent(s.UserAgentString);
         CookieManager.Instance!.SetAcceptThirdPartyCookies(view, false);
         tab.Media.UserAgent = s.UserAgentString ?? "";
-        view.SetBackgroundColor(Ui.Page);
+        view.SetBackgroundColor(tab.IsInternal || tab.Url.Length == 0 ? Ui.Page : Android.Graphics.Color.White);
         view.SetWebViewClient(new PageClient(this, tab));
         view.SetWebChromeClient(new PageChrome(this, tab));
         view.SetDownloadListener(new DownloadHandler(this, tab));
@@ -282,7 +331,9 @@ public sealed partial class BrowserActivity : Activity
         ShowBar();
     }
 
-    public void CloseTab(Tab tab)
+    public void CloseTab(Tab tab) => CloseTab(tab, quiet: false);
+
+    public void CloseTab(Tab tab, bool quiet)
     {
         var at = _tabs.IndexOf(tab);
         if (at < 0) return;
@@ -455,7 +506,8 @@ public sealed partial class BrowserActivity : Activity
         view.EvaluateJavascript($"(function(){{var h=window.vireoHost;if(h&&h.onmessage)h.onmessage({{data:{json}}});}})()", null);
     }
 
-    public void Say(string text) => RunOnUiThread(() => Android.Widget.Toast.MakeText(this, text, Android.Widget.ToastLength.Short)!.Show());
+    public void Say(string text) => RunOnUiThread(() => Notice.Show(text));
+    public void Say(string text, string action, Action act) => RunOnUiThread(() => Notice.Show(text, action, act));
 
     public void ClearCache()
     {

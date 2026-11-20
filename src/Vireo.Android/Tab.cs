@@ -27,6 +27,16 @@ public sealed class Tab
     public bool DesktopSite { get; set; }
     /// <summary>Sound is playing in the page (it reports play and pause): the tab never sleeps then.</summary>
     public bool Playing { get; set; }
+    /// <summary>Names pages gave their downloads (the link's download attribute), by address, for a few seconds.</summary>
+    public Dictionary<string, (string Name, DateTime At)> DownloadNames { get; } = [];
+    public string? NameFor(string url)
+    {
+        lock (DownloadNames)
+        {
+            foreach (var old in DownloadNames.Where(k => DateTime.Now - k.Value.At > TimeSpan.FromSeconds(20)).Select(k => k.Key).ToList()) DownloadNames.Remove(old);
+            return DownloadNames.TryGetValue(url, out var n) && n.Name.Length > 0 ? n.Name : null;
+        }
+    }
     public int Progress { get; set; } = 100;
     public bool Loading { get; set; }
     public DateTime LastShown { get; set; } = DateTime.Now;

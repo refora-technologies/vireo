@@ -44,6 +44,13 @@
     };
   }
 
+  // A link that names its download (<a download="report.pdf">): Android does not pass the name on, so it is told here,
+  // a moment before the download starts.
+  document.addEventListener('click', e => {
+    const a = e.target && e.target.closest && e.target.closest('a[download]');
+    if (a && a.href) wv.postMessage({ t: 'dl-name', url: a.href, name: a.getAttribute('download') || '' });
+  }, true);
+
   // Sound playing or stopped (for the "playing in the background" notification and its pause button).
   const playing = () => [...document.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended && !m.muted && m.volume > 0);
   let wasPlaying = false;

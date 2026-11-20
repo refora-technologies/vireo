@@ -21,6 +21,9 @@ public sealed partial class BrowserActivity
     private TextView _shieldBadge = null!, _address = null!, _tabCount = null!, _menuDot = null!, _findCount = null!;
     private EditText _edit = null!, _findEdit = null!;
     private ScrollView _suggestScroll = null!;
+    private LinearLayout _shown = null!;
+    private ImageView _clear = null!;
+    private View _dimPage = null!;
 
     private void BuildScreen()
     {
@@ -53,6 +56,11 @@ public sealed partial class BrowserActivity
         _bar = BuildBar();
         column.AddView(_bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, 64)));
 
+        // While typing, the page dims; a tap on it cancels.
+        _dimPage = new View(this) { Visibility = ViewStates.Gone, Clickable = true };
+        _dimPage.SetBackgroundColor(Color.ParseColor("#B30A100F"));
+        _dimPage.Click += (_, _) => StopEditing();
+        _root.AddView(_dimPage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent) { BottomMargin = Ui.Dp(this, 64) });
         // Suggestions while typing: above the bar, over the page.
         _suggest = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _suggestScroll = new ScrollView(this) { Visibility = ViewStates.Gone };
@@ -100,9 +108,10 @@ public sealed partial class BrowserActivity
 
         var pill = new FrameLayout(this);
         pill.SetBackgroundDrawable(Ui.Round(this, Ui.Card2, 23, Ui.AccentLine));
-        var shown = new LinearLayout(this) { Orientation = Orientation.Horizontal, Clickable = true };
+        var shown = _shown = new LinearLayout(this) { Orientation = Orientation.Horizontal, Clickable = true };
         shown.SetGravity(GravityFlags.CenterVertical);
         shown.SetPadding(Ui.Dp(this, 14), 0, Ui.Dp(this, 14), 0);
+        shown.SetBackgroundDrawable(Ui.Pressable(this, Ui.Round(this, Color.Transparent, 23)));
         _lockIcon = new ImageView(this);
         _lockIcon.SetImageDrawable(Ui.Glyph(this, Icons.Search, Ui.Muted, 16));
         shown.AddView(_lockIcon, new LinearLayout.LayoutParams(Ui.Dp(this, 18), Ui.Dp(this, 18)) { RightMargin = Ui.Dp(this, 8) });
@@ -120,7 +129,9 @@ public sealed partial class BrowserActivity
         _edit.Typeface = Ui.Medium(this);
         _edit.SetTextSize(Android.Util.ComplexUnitType.Sp, 15);
         _edit.SetBackgroundColor(Color.Transparent);
-        _edit.SetPadding(Ui.Dp(this, 16), 0, Ui.Dp(this, 16), 0);
+        _edit.SetPadding(Ui.Dp(this, 18), 0, Ui.Dp(this, 46), 0);
+        if (OperatingSystem.IsAndroidVersionAtLeast(29)) { _edit.TextCursorDrawable = Ui.Round(this, Ui.Accent, 1); _edit.TextSelectHandle?.SetTint(Ui.Accent); }
+        _edit.SetHighlightColor(Color.ParseColor("#553DDBB9"));
         _edit.ImeOptions = ImeAction.Go;
         _edit.InputType = InputTypes.ClassText | InputTypes.TextVariationUri;
         _edit.SetSelectAllOnFocus(true);
@@ -131,6 +142,13 @@ public sealed partial class BrowserActivity
         _edit.TextChanged += (_, _) => Suggest(_edit.Text ?? "");
         _edit.FocusChange += (_, e) => { if (!e.HasFocus) StopEditing(); };
         pill.AddView(_edit, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        // Clears what is typed (shown only while typing).
+        _clear = new ImageView(this) { Visibility = ViewStates.Gone, Clickable = true, ContentDescription = "Clear" };
+        _clear.SetScaleType(ImageView.ScaleType.Center);
+        _clear.SetImageDrawable(Ui.Glyph(this, Icons.Close, Ui.Muted, 16, stroke: 2.4f));
+        _clear.SetBackgroundDrawable(Ui.Pressable(this, Ui.Round(this, Color.Transparent, 20), round: true));
+        _clear.Click += (_, _) => { _edit.Text = ""; _edit.RequestFocus(); };
+        pill.AddView(_clear, new FrameLayout.LayoutParams(Ui.Dp(this, 40), Ui.Dp(this, 40), GravityFlags.End | GravityFlags.CenterVertical) { RightMargin = Ui.Dp(this, 3) });
         var pp = new LinearLayout.LayoutParams(0, Ui.Dp(this, 46), 1) { LeftMargin = Ui.Dp(this, 4), RightMargin = Ui.Dp(this, 4) };
         bar.AddView(pill, pp);
 
@@ -186,8 +204,14 @@ public sealed partial class BrowserActivity
         if (Looper.MyLooper() != Looper.MainLooper) { RunOnUiThread(() => ProgressChanged(tab)); return; }
         if (tab != _active) return;
         var p = tab.Progress;
-        _progress.Visibility = p >= 100 ? ViewStates.Invisible : ViewStates.Visible;
-        _progress.ScaleX = Math.Max(0.05f, p / 100f);
+        if (p >= 100)
+        {
+            // Finish the line, then fade it out.
+            _progress.Animate()!.ScaleX(1).SetDuration(120).WithEndAction(new Java.Lang.Runnable(() => _progress.Animate()!.Alpha(0).SetDuration(220).Start())).Start();
+            return;
+        }
+        if (_progress.Alpha < 1 || _progress.Visibility != ViewStates.Visible) { _progress.Visibility = ViewStates.Visible; _progress.Alpha = 1; _progress.ScaleX = 0.04f; }
+        _progress.Animate()!.ScaleX(Math.Max(0.06f, p / 100f)).SetDuration(260).SetInterpolator(new Android.Views.Animations.DecelerateInterpolator()).Start();
     }
 
     private bool _shieldQueued;
@@ -251,7 +275,14 @@ public sealed partial class BrowserActivity
         ShowBar();
         var tab = _active;
         _edit.Text = tab is null || tab.IsStartPage || tab.IsInternal ? "" : tab.Url;
+        _shown.Visibility = ViewStates.Invisible; // what the bar showed must not sit under what is typed
         _edit.Visibility = ViewStates.Visible;
+        _clear.Visibility = ViewStates.Visible;
+        _dimPage.Visibility = ViewStates.Visible;
+        _dimPage.Alpha = 0;
+        _dimPage.Animate()!.Alpha(1).SetDuration(160).Start();
+        _suggestScroll.BringToFront();
+        _bar.BringToFront();
         _edit.RequestFocus();
         _edit.SelectAll();
         ((InputMethodManager)GetSystemService(InputMethodService)!).ShowSoftInput(_edit, ShowFlags.Implicit);
@@ -263,7 +294,10 @@ public sealed partial class BrowserActivity
         if (!_editing) return;
         _editing = false;
         _edit.Visibility = ViewStates.Gone;
+        _clear.Visibility = ViewStates.Gone;
+        _shown.Visibility = ViewStates.Visible;
         _suggestScroll.Visibility = ViewStates.Gone;
+        _dimPage.Animate()!.Alpha(0).SetDuration(140).WithEndAction(new Java.Lang.Runnable(() => _dimPage.Visibility = ViewStates.Gone)).Start();
         ((InputMethodManager)GetSystemService(InputMethodService)!).HideSoftInputFromWindow(_edit.WindowToken, 0);
     }
 
@@ -408,16 +442,10 @@ public sealed partial class BrowserActivity
 
     // ---- Back ----
 
-    [Obsolete("Back is handled here for every Android version Vireo runs on")]
+    [Obsolete("Android 12 and earlier call this; 13 and later use the callback registered in OnCreate")]
     public override void OnBackPressed()
     {
-        if (_fullscreen.Visibility == ViewStates.Visible) { LeaveFullscreen(); return; }
-        if (_tabsOpen) { HideTabGrid(); return; }
-        if (_editing) { StopEditing(); return; }
-        if (_findBar.Visibility == ViewStates.Visible) { CloseFind(); return; }
-        if (_active?.View is { } v && v.CanGoBack()) { v.GoBack(); return; }
-        if (_active is { Opener: not null } t) { CloseTab(t); return; } // a tab a link opened: back returns to the page it came from
-        MoveTaskToBack(true);
+        if (!HandleBack()) MoveTaskToBack(true);
     }
 
     // ---- Long press on a link or a picture ----

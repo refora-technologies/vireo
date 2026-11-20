@@ -242,7 +242,7 @@
           const right = cls === 'done' ? CHECK : cls === 'failed' ? '' : `${pct}%`;
           return `<li class="item ${cls}"><div class="badge">${esc(ext(x.name))}</div><div class="meta"><div class="name" title="${esc(x.name)}">${esc(x.name)}</div>${bar}<div class="sub">${esc(x.detail)}</div></div><div class="pct">${right}</div></li>`;
         }).join('')
-      : '<li class="empty">Nothing yet. Paste a link below, or press <b>Save video</b> on any page that plays one. Big files come down over many connections at once and resume after a break.</li>';
+      : '<li class="empty">Nothing yet. Paste a link below, or press <b>Download</b> on a video player. Big files come down over many connections at once and resume after a break.</li>';
 
     const parts = [`${fmt(d.ads)} ads and ${fmt(d.trackers)} trackers blocked this session`];
     if (d.found) parts.push(`${fmt(d.found)} ${d.found === 1 ? 'video' : 'videos'} ready to save in your tabs`);

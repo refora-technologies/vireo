@@ -92,6 +92,7 @@ public sealed class PageClient(BrowserActivity owner, Tab tab) : WebViewClient
     {
         tab.Url = url ?? "";
         tab.Loading = true;
+        view?.SetBackgroundColor(tab.IsInternal ? Ui.Page : Android.Graphics.Color.White);
         tab.ResetBlocked();
         tab.Media.Clear();
         tab.Media.CheckYouTube(tab.Url);

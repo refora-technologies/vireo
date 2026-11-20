@@ -262,9 +262,14 @@ public sealed class MediaHub(BrowserActivity owner, Tab tab)
             };
         if (items.Any(m => m.Status == MediaStatus.Probing)) return new { t = "dl-menu", note = "Reading the stream…" };
         if (items.Any(m => m.Status == MediaStatus.Protected)) return new { t = "dl-menu", note = "This video is protected (DRM). Vireo does not download protected content.", warn = true };
-        if (items.FirstOrDefault(m => m.Status == MediaStatus.Failed) is { } failed) return new { t = "dl-menu", note = failed.Error ?? "Could not read this video.", warn = true };
+        if (items.FirstOrDefault(m => m.Status == MediaStatus.Failed) is { } failed) return new { t = "dl-menu", note = Explain(failed), warn = true };
         return new { t = "dl-menu", note = "Nothing to save yet. Press play for a moment: Vireo sees a video when the page asks for it." };
     }
+
+    /// <summary>Why a video cannot be saved, in plain words. YouTube refuses some videos to every app but its own (videos made for kids, and some channels' videos): that is said as it is.</summary>
+    public static string Explain(DetectedMedia m) => m.Kind == MediaKind.YouTube && (m.Error ?? "").Contains("not available", StringComparison.OrdinalIgnoreCase)
+        ? "YouTube does not allow this video to be saved. Videos made for kids, and some channels' videos, can only be watched on YouTube."
+        : m.Error ?? "Could not read this video.";
 
     private static void Send(JavaScriptReplyProxy reply, object message)
     {

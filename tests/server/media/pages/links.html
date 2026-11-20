@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download links - Media Lab test</title>
+<body style="font: 16px sans-serif; padding: 16px; line-height: 2">
+<h3>Download links</h3>
+<p><a id="file" href="/generated/5242880.bin">A 5 MB file (plain link)</a></p>
+<p><a id="named" href="/generated/2097152.bin" download="report-2026.bin">A 2 MB file (download link with a name)</a></p>
+<p><a id="blob" href="#">A file the page makes itself (blob)</a></p>
+<script>
+  document.getElementById('blob').addEventListener('click', e => {
+    e.preventDefault();
+    const text = 'Made in the page at ' + new Date().toISOString() + '\n' + 'x'.repeat(300000);
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'made-in-page.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+</script>
+</body>

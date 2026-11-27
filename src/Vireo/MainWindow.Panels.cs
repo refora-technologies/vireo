@@ -102,7 +102,6 @@ public partial class MainWindow
             UiKit.Block("Default browser", "Web links and pages from other programs open in Vireo. Windows asks you to confirm.", defaultRow),
             UiKit.Row("Bring your data here", "Bookmarks and history from Chrome, Edge, Firefox and others.", import),
             UiKit.Row("Extensions", "Add features from an unpacked extension folder or file.", ExtensionsButton()),
-            UiKit.Row("Sync", "Bookmarks, history, start-page sites and open tabs on all your computers, through your own cloud folder.", PanelButton(s_sync?.IsOn == true ? "Manage…" : "Set up…", ShowSync)),
             UiKit.Row("Profiles", "Separate browsers for work and personal: their own sign-ins, history and settings.", PanelButton("Manage…", ShowProfiles)));
 
         var about = UiKit.Card(

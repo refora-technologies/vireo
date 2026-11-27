@@ -328,9 +328,6 @@
                     <Button Style="{StaticResource MenuItem}" Click="OnProfiles">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE77B;"/><TextBlock Text="Profiles"/></DockPanel>
                     </Button>
-                    <Button Style="{StaticResource MenuItem}" Click="OnMenuSync">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE895;"/><TextBlock Text="Sync"/></DockPanel>
-                    </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuImport">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8B5;"/><TextBlock Text="Import from another browser…"/></DockPanel>
                     </Button>

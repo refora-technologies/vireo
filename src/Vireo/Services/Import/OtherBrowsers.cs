@@ -69,6 +69,7 @@ public static class OtherBrowsers
     public static DateTime FromWebKit(long microseconds) =>
         microseconds <= 0 || microseconds > 20_000_000_000_000_000 ? DateTime.Now : WebKitEpoch.AddTicks(microseconds * 10).ToLocalTime();
 
+    /// <summary>A Chromium browser's bookmarks with their folders. Its bookmarks bar is Vireo's top level (Vireo's bar).</summary>
     public static List<Bookmark> ChromiumBookmarks(string profileFolder)
     {
         var list = new List<Bookmark>();
@@ -76,22 +77,28 @@ public static class OtherBrowsers
         if (!File.Exists(file)) return list;
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var doc = JsonDocument.Parse(stream);
-        void Walk(JsonElement node)
+        void Walk(JsonElement node, string[] path, int depth)
         {
-            if (node.TryGetProperty("type", out var type) && type.GetString() == "url")
+            if (depth > 40) return;
+            var type = node.TryGetProperty("type", out var t) ? t.GetString() : null;
+            if (type == "url")
             {
                 var url = node.TryGetProperty("url", out var u) ? u.GetString() : null;
                 if (url is not null && IsWeb(url))
                 {
                     var title = node.TryGetProperty("name", out var n) ? n.GetString() : null;
                     var when = node.TryGetProperty("date_added", out var d) && long.TryParse(d.GetString(), out var us) ? FromWebKit(us) : DateTime.Now;
-                    list.Add(new Bookmark(url, string.IsNullOrWhiteSpace(title) ? url : title!, when));
+                    list.Add(new Bookmark(url, string.IsNullOrWhiteSpace(title) ? url : title!, when) { Path = path });
                 }
+                return;
             }
-            if (node.TryGetProperty("children", out var kids)) foreach (var k in kids.EnumerateArray()) Walk(k);
+            var inner = depth == 0 ? path : [.. path, node.TryGetProperty("name", out var fn) ? fn.GetString() ?? "" : ""];
+            if (node.TryGetProperty("children", out var kids)) foreach (var k in kids.EnumerateArray()) Walk(k, inner, depth + 1);
         }
         if (doc.RootElement.TryGetProperty("roots", out var roots))
-            foreach (var root in roots.EnumerateObject()) if (root.Value.ValueKind == JsonValueKind.Object) Walk(root.Value);
+            foreach (var root in roots.EnumerateObject())
+                if (root.Value.ValueKind == JsonValueKind.Object)
+                    Walk(root.Value, root.Name switch { "bookmark_bar" => [], "synced" => ["Mobile bookmarks"], _ => ["Other bookmarks"] }, 0);
         return list;
     }
 
@@ -120,21 +127,46 @@ public static class OtherBrowsers
     private static readonly DateTime UnixEpoch = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     private static DateTime FromUnixMicro(long us) => us <= 0 ? DateTime.Now : UnixEpoch.AddTicks(us * 10).ToLocalTime();
 
+    /// <summary>Firefox's bookmarks with their folders. Its toolbar is Vireo's top level (Vireo's bar).</summary>
     public static List<Bookmark> FirefoxBookmarks(string profileFolder)
     {
         var list = new List<Bookmark>();
         var file = Path.Combine(profileFolder, "places.sqlite");
         if (!File.Exists(file)) return list;
         using var db = new SqliteCopy(file);
+        // Folders first: id -> (name, parent, guid). Firefox's own top folders are known by their guid.
+        var folders = new Dictionary<long, (string Title, long Parent, string Guid)>();
+        using (var f = db.Connection.CreateCommand())
+        {
+            f.CommandText = "SELECT id, COALESCE(title, ''), parent, COALESCE(guid, '') FROM moz_bookmarks WHERE type = 2";
+            using var fr = f.ExecuteReader();
+            while (fr.Read()) folders[fr.GetInt64(0)] = (fr.GetString(1), fr.GetInt64(2), fr.GetString(3));
+        }
+        string[] PathOf(long folder)
+        {
+            var names = new List<string>();
+            for (var i = 0; i < 40 && folders.TryGetValue(folder, out var f); i++, folder = f.Parent)
+            {
+                switch (f.Guid)
+                {
+                    case "root________": case "toolbar_____": return [.. names];
+                    case "menu________": names.Insert(0, "Bookmarks menu"); return [.. names];
+                    case "unfiled_____": names.Insert(0, "Other bookmarks"); return [.. names];
+                    case "mobile______": names.Insert(0, "Mobile bookmarks"); return [.. names];
+                }
+                names.Insert(0, f.Title);
+            }
+            return [.. names];
+        }
         using var cmd = db.Connection.CreateCommand();
-        cmd.CommandText = "SELECT p.url, COALESCE(b.title, p.title), b.dateAdded FROM moz_bookmarks b JOIN moz_places p ON p.id = b.fk WHERE b.type = 1";
+        cmd.CommandText = "SELECT p.url, COALESCE(b.title, p.title), b.dateAdded, b.parent FROM moz_bookmarks b JOIN moz_places p ON p.id = b.fk WHERE b.type = 1 ORDER BY b.parent, b.position";
         using var r = cmd.ExecuteReader();
         while (r.Read())
         {
             var url = r.GetString(0);
             if (!IsWeb(url)) continue;
             var title = r.IsDBNull(1) ? "" : r.GetString(1);
-            list.Add(new Bookmark(url, string.IsNullOrWhiteSpace(title) ? url : title, r.IsDBNull(2) ? DateTime.Now : FromUnixMicro(r.GetInt64(2))));
+            list.Add(new Bookmark(url, string.IsNullOrWhiteSpace(title) ? url : title, r.IsDBNull(2) ? DateTime.Now : FromUnixMicro(r.GetInt64(2))) { Path = PathOf(r.GetInt64(3)) });
         }
         return list;
     }
@@ -161,23 +193,8 @@ public static class OtherBrowsers
 
     // ---- Files any browser can export ----
 
-    private static readonly Regex Anchor = new("""<A\s+[^>]*?HREF\s*=\s*"([^"]+)"[^>]*>(.*?)</A>""", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
-    private static readonly Regex AddDate = new("""ADD_DATE\s*=\s*"(\d+)"?""", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
-    /// <summary>The "bookmarks.html" file every browser can export.</summary>
-    public static List<Bookmark> BookmarksFromHtml(string html)
-    {
-        var list = new List<Bookmark>();
-        foreach (Match m in Anchor.Matches(html))
-        {
-            var url = System.Net.WebUtility.HtmlDecode(m.Groups[1].Value);
-            if (!IsWeb(url)) continue;
-            var title = System.Net.WebUtility.HtmlDecode(Regex.Replace(m.Groups[2].Value, "<[^>]+>", "")).Trim();
-            var when = AddDate.Match(m.Value) is { Success: true } d && long.TryParse(d.Groups[1].Value, out var s) && s > 0 ? UnixEpoch.AddSeconds(s).ToLocalTime() : DateTime.Now;
-            list.Add(new Bookmark(url, title.Length == 0 ? url : title, when));
-        }
-        return list;
-    }
+    /// <summary>The "bookmarks.html" file every browser can export, with its folders.</summary>
+    public static List<Bookmark> BookmarksFromHtml(string html) => BookmarksFile.Read(html);
 
     internal static List<List<string>> ParseCsv(string text)
     {

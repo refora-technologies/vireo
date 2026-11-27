@@ -69,8 +69,8 @@ Chrome and Edge. Everything around the page, from the tabs to the download manag
   from video-call scripts, and private windows that leave nothing behind but the files you choose to keep.
 - **Light on memory:** hidden tabs are frozen, then freed, and wake with their page when you return. Made for low-end
   laptops as much as for fast desktops.
-- **Your way:** tabs on any side, pinned sites on the start page, separate profiles for work and home, and sync through a
-  folder in your own cloud storage, encrypted with your passphrase.
+- **Your way:** tabs on any side, pinned sites on the start page, bookmarks in folders, search keywords, and separate
+  profiles for work and home that stay on your computer.
 - **Keeps itself current:** updates download in the background, are checked against a published checksum, and install
   when you close Vireo. No administrator prompts.
 

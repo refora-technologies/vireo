@@ -134,7 +134,7 @@ public partial class MainWindow : Window
             // Once: the welcome (a first start, or the update that brings something new). Not when a link was being opened.
             if (first is null && WelcomeDue) await OpenWelcomeAsync();
         }
-        if (IsFirstWindow) { StartSession(); StartSync(); StartUpdates(); }
+        if (IsFirstWindow) { StartSession(); StartUpdates(); ForgetOldSync(); }
         StartHome();
         if (IsFirstWindow) { Watchdog = new UiWatchdog(Dispatcher); Closed += (_, _) => Watchdog?.Dispose(); }
         _ = RefreshExtensionsAsync();
@@ -703,7 +703,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Where typed text goes: an address as it is, anything else to the search engine chosen in Settings.</summary>
-    internal string? TypedTarget(string? typed) => UrlInput.Resolve(typed, _settings.SearchTemplate);
+    internal string? TypedTarget(string? typed) => SearchEngines.Resolve(typed, _settings);
 
     public void NavigateActive(string typed)
     {

@@ -28,6 +28,17 @@ public partial class MainWindow
         Closed += (_, _) => _sessionTimer?.Stop();
     }
 
+    /// <summary>
+    /// Sync between computers was taken out (profiles are local only). Its key, kept in the profile folder by older versions,
+    /// is a secret nothing needs any more, so it goes. Files it wrote into the person's own cloud folder are theirs: untouched.
+    /// </summary>
+    private void ForgetOldSync()
+    {
+        if (_private) return;
+        foreach (var name in new[] { "sync.key", "removals.json" })
+            try { File.Delete(Path.Combine(_dataFolder, name)); } catch { /* next start */ }
+    }
+
     /// <summary>Writes the open tabs to disk, but only when they changed.</summary>
     internal void SaveSession()
     {

@@ -28,7 +28,6 @@ internal sealed partial class SelfTest
 
         w.Settings.PinnedSites = [new("Mail", "https://mail.example.com/"), new("Calendar", "https://calendar.example.com/"), new("Notes", "https://notes.example.com/"),
             new("Music", "https://music.example.com/"), new("News", "https://news.example.com/"), new("Learn", "https://learn.example.com/")];
-        w.Settings.PinnedSitesChangedAt = DateTime.UtcNow;
         w.Settings.Commit();
         BrowserTab.TotalAds = 1284;
         BrowserTab.TotalTrackers = 312;

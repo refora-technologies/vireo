@@ -125,7 +125,7 @@ public sealed partial class BrowserActivity
         {
             using var stream = ContentResolver!.OpenInputStream(uri)!;
             using var reader = new StreamReader(stream);
-            var marks = BookmarkFile.Read(reader.ReadToEnd());
+            var marks = BookmarksFile.Read(reader.ReadToEnd());
             var (added, _) = App.Library.Import(marks, []);
             Say(added == 0 ? "No new bookmarks in that file" : $"{added} bookmarks added");
         }
@@ -155,26 +155,5 @@ public static class ErrorPage
             <button onclick="location.reload()">Try again</button>
             </div></body></html>
             """;
-    }
-}
-
-/// <summary>The bookmarks file every browser exports (the "Netscape" bookmarks.html format).</summary>
-public static class BookmarkFile
-{
-    private static readonly System.Text.RegularExpressions.Regex Link = new(@"<A\s+[^>]*HREF=""([^""]+)""[^>]*?(?:ADD_DATE=""(\d+)"")?[^>]*>(.*?)</A>",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
-
-    public static List<Bookmark> Read(string html)
-    {
-        var list = new List<Bookmark>();
-        foreach (System.Text.RegularExpressions.Match m in Link.Matches(html))
-        {
-            var url = System.Net.WebUtility.HtmlDecode(m.Groups[1].Value);
-            if (!url.StartsWith("http://") && !url.StartsWith("https://")) continue;
-            var title = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(m.Groups[3].Value, "<[^>]+>", "")).Trim();
-            var added = long.TryParse(m.Groups[2].Value, out var s) ? DateTimeOffset.FromUnixTimeSeconds(s).LocalDateTime : DateTime.Now;
-            list.Add(new Bookmark(url, title.Length > 0 ? title : url, added));
-        }
-        return list;
     }
 }

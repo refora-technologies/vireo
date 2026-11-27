@@ -1,23 +1,32 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Vireo.Services;
 
-public sealed record Bookmark(string Url, string Title, DateTime AddedAt);
+/// <summary>A saved page. <see cref="Folder"/> is the id of the folder it is in ("" is the top level, the bookmarks bar).</summary>
+public sealed record Bookmark(string Url, string Title, DateTime AddedAt)
+{
+    public string Folder { get; init; } = "";
+    /// <summary>While importing: the names of the folders it was in elsewhere (outermost first). Never saved.</summary>
+    [JsonIgnore] public string[]? Path { get; init; }
+}
+
+/// <summary>A folder of bookmarks; <see cref="Parent"/> "" is the top level.</summary>
+public sealed record BookmarkFolder(string Id, string Title, string Parent, DateTime AddedAt);
+
+/// <summary>What a removal took away, so "Undo" can put it back exactly where it was.</summary>
+public sealed record LibraryRemoval(List<BookmarkFolder> Folders, List<(int At, Bookmark Bookmark)> Bookmarks);
 
 public sealed record HistoryEntry(string Url, string Title, DateTime LastVisit, int Visits);
 
-public sealed record SyncBookmark(string Url, string Title, DateTime AddedUtc);
-public sealed record SyncHistory(string Url, string Title, DateTime VisitedUtc, int Visits);
+/// <summary>A suggestion for the address bar. <see cref="Engine"/> names the engine of a keyword search ("w fjord").</summary>
+public sealed record Suggestion(string Url, string Title, bool IsBookmark, bool IsSearch = false, string? Engine = null);
 
-/// <summary>A computer's bookmarks, history and deletions, as shared through sync (all times in UTC).</summary>
-public sealed record SyncLibrary(List<SyncBookmark> Bookmarks, List<SyncHistory> History,
-    Dictionary<string, DateTime> BookmarkRemovals, Dictionary<string, DateTime> HistoryRemovals, DateTime? HistoryClearedAt);
-
-/// <summary>A suggestion for the address bar.</summary>
-public sealed record Suggestion(string Url, string Title, bool IsBookmark, bool IsSearch = false);
-
-/// <summary>Bookmarks and history, kept in two small files in the profile folder.</summary>
+/// <summary>
+/// Bookmarks (in folders) and history, kept in small files in the profile folder. Everything stays on this device: there
+/// is no syncing. Bookmarks keep the order they were put in, which is the order they are shown in a folder and on the bar.
+/// </summary>
 public sealed class Library : IDisposable
 {
     internal const int HistoryLimit = 20000;
@@ -26,16 +35,8 @@ public sealed class Library : IDisposable
     private readonly Timer _saver;
     private bool _dirty;
     private List<Bookmark> _bookmarks = [];
+    private List<BookmarkFolder> _folders = [];
     private List<HistoryEntry> _history = [];
-    // What was deleted, and when (UTC), so a deletion on one computer reaches the others through sync instead of being undone.
-    private Removals _removed = new();
-
-    public sealed class Removals
-    {
-        public Dictionary<string, DateTime> Bookmarks { get; set; } = [];
-        public Dictionary<string, DateTime> History { get; set; } = [];
-        public DateTime? HistoryClearedAt { get; set; }
-    }
 
     public event Action? Changed;
 
@@ -46,16 +47,17 @@ public sealed class Library : IDisposable
         _saver = new Timer(_ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
         if (folder is null) return;
         _bookmarks = Read<Bookmark>("bookmarks.json");
+        _folders = Read<BookmarkFolder>("bookmark-folders.json");
         _history = Read<HistoryEntry>("history.json");
-        try
-        {
-            var path = Path.Combine(folder, "removals.json");
-            if (File.Exists(path)) _removed = JsonSerializer.Deserialize<Removals>(File.ReadAllText(path)) ?? new();
-        }
-        catch { _removed = new(); }
+        // A bookmark whose folder went missing (a damaged file) shows at the top level rather than nowhere.
+        var ids = _folders.Select(f => f.Id).ToHashSet();
+        _folders = [.. _folders.Select(f => f.Parent.Length > 0 && !ids.Contains(f.Parent) ? f with { Parent = "" } : f)];
+        _bookmarks = [.. _bookmarks.Select(b => b.Folder.Length > 0 && !ids.Contains(b.Folder) ? b with { Folder = "" } : b)];
     }
 
+    /// <summary>Every bookmark in every folder, newest first.</summary>
     public IReadOnlyList<Bookmark> Bookmarks { get { lock (_lock) return [.. _bookmarks.OrderByDescending(b => b.AddedAt)]; } }
+    public IReadOnlyList<BookmarkFolder> Folders { get { lock (_lock) return [.. _folders]; } }
     public IReadOnlyList<HistoryEntry> History { get { lock (_lock) return [.. _history.OrderByDescending(h => h.LastVisit)]; } }
 
     /// <summary>Two addresses are the same page if they differ only by the part after "#".</summary>
@@ -73,31 +75,206 @@ public sealed class Library : IDisposable
         lock (_lock) return _bookmarks.Any(b => Key(b.Url) == key);
     }
 
+    public Bookmark? Find(string url)
+    {
+        var key = Key(url);
+        lock (_lock) return _bookmarks.FirstOrDefault(b => Key(b.Url) == key);
+    }
+
+    /// <summary>The bookmarks directly in a folder, in their order.</summary>
+    public IReadOnlyList<Bookmark> BookmarksIn(string folder) { lock (_lock) return [.. _bookmarks.Where(b => b.Folder == folder)]; }
+
+    /// <summary>The folders directly in a folder, by name.</summary>
+    public IReadOnlyList<BookmarkFolder> FoldersIn(string parent)
+    {
+        lock (_lock) return [.. _folders.Where(f => f.Parent == parent).OrderBy(f => f.Title, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    /// <summary>Where a folder is, for showing: "News / Tech" ("" for the top level).</summary>
+    public string FolderPath(string id)
+    {
+        lock (_lock)
+        {
+            var names = new List<string>();
+            for (var f = _folders.Find(x => x.Id == id); f is not null && names.Count < 32; f = _folders.Find(x => x.Id == f.Parent)) names.Insert(0, f.Title);
+            return string.Join(" / ", names);
+        }
+    }
+
     /// <summary>Adds the bookmark, or removes it when it is already there. Returns true if it is now bookmarked.</summary>
-    public bool ToggleBookmark(string url, string title)
+    public bool ToggleBookmark(string url, string title, string folder = "")
     {
         var key = Key(url);
         bool now;
         lock (_lock)
         {
             var existing = _bookmarks.FindIndex(b => Key(b.Url) == key);
-            if (existing >= 0) { _bookmarks.RemoveAt(existing); _removed.Bookmarks[key] = DateTime.UtcNow; now = false; }
-            else { _bookmarks.Add(new Bookmark(url, string.IsNullOrWhiteSpace(title) ? url : title, DateTime.Now)); now = true; }
+            if (existing >= 0) { _bookmarks.RemoveAt(existing); now = false; }
+            else { _bookmarks.Add(new Bookmark(url, Clean(title, url), DateTime.Now) { Folder = KnownFolder(folder) }); now = true; }
         }
         Touched();
         return now;
     }
 
-    public void RemoveBookmark(string url)
+    /// <summary>Saves a page (or moves it, when it is saved already) into a folder.</summary>
+    public void AddBookmark(string url, string title, string folder = "")
     {
         var key = Key(url);
-        lock (_lock) { _bookmarks.RemoveAll(b => Key(b.Url) == key); _removed.Bookmarks[key] = DateTime.UtcNow; }
+        lock (_lock)
+        {
+            var at = _bookmarks.FindIndex(b => Key(b.Url) == key);
+            if (at >= 0) _bookmarks[at] = _bookmarks[at] with { Folder = KnownFolder(folder) };
+            else _bookmarks.Add(new Bookmark(url, Clean(title, url), DateTime.Now) { Folder = KnownFolder(folder) });
+        }
         Touched();
     }
 
-    // ---- Bringing in what another browser had ----
+    /// <summary>Changes a bookmark's name, address and folder. False when it is not there, or the new address is saved already.</summary>
+    public bool EditBookmark(string url, string newTitle, string newUrl, string folder)
+    {
+        var key = Key(url);
+        var newKey = Key(newUrl);
+        if (!newUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !newUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return false;
+        lock (_lock)
+        {
+            var at = _bookmarks.FindIndex(b => Key(b.Url) == key);
+            if (at < 0 || (newKey != key && _bookmarks.Any(b => Key(b.Url) == newKey))) return false;
+            _bookmarks[at] = _bookmarks[at] with { Url = newUrl, Title = Clean(newTitle, newUrl), Folder = KnownFolder(folder) };
+        }
+        Touched();
+        return true;
+    }
 
-    /// <summary>Adds bookmarks and history from elsewhere. What is already here is kept (history takes the larger count and the later date).</summary>
+    /// <summary>Puts a bookmark in a folder, before the bookmark at <paramref name="index"/> there (or at the end).</summary>
+    public void MoveBookmark(string url, string folder, int index = int.MaxValue)
+    {
+        var key = Key(url);
+        lock (_lock)
+        {
+            var at = _bookmarks.FindIndex(b => Key(b.Url) == key);
+            if (at < 0) return;
+            var moving = _bookmarks[at] with { Folder = KnownFolder(folder) };
+            _bookmarks.RemoveAt(at);
+            // The place in the whole list just before the index-th bookmark of that folder.
+            var inFolder = 0;
+            var to = _bookmarks.Count;
+            for (var i = 0; i < _bookmarks.Count; i++)
+                if (_bookmarks[i].Folder == moving.Folder && inFolder++ == index) { to = i; break; }
+            _bookmarks.Insert(to, moving);
+        }
+        Touched();
+    }
+
+    public LibraryRemoval? RemoveBookmark(string url)
+    {
+        var key = Key(url);
+        LibraryRemoval removal;
+        lock (_lock)
+        {
+            var gone = new List<(int, Bookmark)>();
+            for (var i = _bookmarks.Count - 1; i >= 0; i--)
+                if (Key(_bookmarks[i].Url) == key) { gone.Insert(0, (i, _bookmarks[i])); _bookmarks.RemoveAt(i); }
+            if (gone.Count == 0) return null;
+            removal = new([], gone);
+        }
+        Touched();
+        return removal;
+    }
+
+    // ---- Folders ----
+
+    public BookmarkFolder AddFolder(string title, string parent = "")
+    {
+        BookmarkFolder f;
+        lock (_lock)
+        {
+            f = new BookmarkFolder(Guid.NewGuid().ToString("N")[..12], CleanName(title), KnownFolder(parent), DateTime.Now);
+            _folders.Add(f);
+        }
+        Touched();
+        return f;
+    }
+
+    public void RenameFolder(string id, string title)
+    {
+        lock (_lock)
+        {
+            var at = _folders.FindIndex(f => f.Id == id);
+            if (at < 0) return;
+            _folders[at] = _folders[at] with { Title = CleanName(title) };
+        }
+        Touched();
+    }
+
+    /// <summary>Moves a folder into another. Refused (false) when that would put a folder inside itself.</summary>
+    public bool MoveFolder(string id, string parent)
+    {
+        lock (_lock)
+        {
+            var at = _folders.FindIndex(f => f.Id == id);
+            if (at < 0) return false;
+            parent = KnownFolder(parent);
+            for (var p = parent; p.Length > 0; p = _folders.Find(f => f.Id == p)?.Parent ?? "")
+                if (p == id) return false;
+            _folders[at] = _folders[at] with { Parent = parent };
+        }
+        Touched();
+        return true;
+    }
+
+    /// <summary>Removes a folder with everything in it (its folders too). What went is returned, for "Undo".</summary>
+    public LibraryRemoval? RemoveFolder(string id)
+    {
+        LibraryRemoval removal;
+        lock (_lock)
+        {
+            if (!_folders.Any(f => f.Id == id)) return null;
+            var ids = new HashSet<string> { id };
+            for (var grew = true; grew;)
+            {
+                grew = false;
+                foreach (var f in _folders) if (ids.Contains(f.Parent) && ids.Add(f.Id)) grew = true;
+            }
+            var folders = _folders.Where(f => ids.Contains(f.Id)).ToList();
+            var marks = new List<(int, Bookmark)>();
+            for (var i = 0; i < _bookmarks.Count; i++) if (ids.Contains(_bookmarks[i].Folder)) marks.Add((i, _bookmarks[i]));
+            _folders.RemoveAll(f => ids.Contains(f.Id));
+            _bookmarks.RemoveAll(b => ids.Contains(b.Folder));
+            removal = new(folders, marks);
+        }
+        Touched();
+        return removal;
+    }
+
+    /// <summary>Puts back what a removal took, in the places it had (bookmarks saved again since are not doubled).</summary>
+    public void Restore(LibraryRemoval removal)
+    {
+        lock (_lock)
+        {
+            foreach (var f in removal.Folders) if (!_folders.Any(x => x.Id == f.Id)) _folders.Add(f);
+            var known = _bookmarks.Select(b => Key(b.Url)).ToHashSet();
+            foreach (var (at, b) in removal.Bookmarks.OrderBy(x => x.At))
+                if (known.Add(Key(b.Url))) _bookmarks.Insert(Math.Min(at, _bookmarks.Count), b);
+        }
+        Touched();
+    }
+
+    private string KnownFolder(string id) => id.Length == 0 || _folders.Any(f => f.Id == id) ? id : "";
+    private static string Clean(string title, string url) => string.IsNullOrWhiteSpace(title) ? url : title.Trim();
+    private static string CleanName(string title)
+    {
+        var t = (title ?? "").Trim();
+        if (t.Length == 0) t = "New folder";
+        return t.Length > 80 ? t[..80] : t;
+    }
+
+    // ---- Bringing in what another browser had, and handing it out ----
+
+    /// <summary>
+    /// Adds bookmarks and history from elsewhere. Bookmarks keep their folders (made here when missing, joined when one of
+    /// the same name is already in the same place). What is already here is kept (history takes the larger count and the
+    /// later date).
+    /// </summary>
     public (int Bookmarks, int History) Import(IEnumerable<Bookmark> bookmarks, IEnumerable<HistoryEntry> history)
     {
         int addedBookmarks = 0, addedHistory = 0;
@@ -105,7 +282,20 @@ public sealed class Library : IDisposable
         {
             var known = _bookmarks.Select(b => Key(b.Url)).ToHashSet();
             foreach (var b in bookmarks)
-                if (known.Add(Key(b.Url))) { _bookmarks.Add(b); addedBookmarks++; }
+            {
+                if (!known.Add(Key(b.Url))) continue;
+                var folder = KnownFolder(b.Folder);
+                foreach (var name in b.Path ?? [])
+                {
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    var clean = CleanName(name);
+                    var existing = _folders.Find(f => f.Parent == folder && string.Equals(f.Title, clean, StringComparison.CurrentCultureIgnoreCase));
+                    if (existing is null) { existing = new BookmarkFolder(Guid.NewGuid().ToString("N")[..12], clean, folder, DateTime.Now); _folders.Add(existing); }
+                    folder = existing.Id;
+                }
+                _bookmarks.Add(b with { Folder = folder, Path = null, Title = Clean(b.Title, b.Url) });
+                addedBookmarks++;
+            }
 
             var index = new Dictionary<string, int>();
             for (var i = 0; i < _history.Count; i++) index[Key(_history[i].Url)] = i;
@@ -120,6 +310,12 @@ public sealed class Library : IDisposable
         }
         if (addedBookmarks + addedHistory > 0) Touched();
         return (addedBookmarks, addedHistory);
+    }
+
+    /// <summary>All bookmarks as a bookmarks.html file, which every browser can import.</summary>
+    public string ExportBookmarks()
+    {
+        lock (_lock) return BookmarksFile.Write(_folders, _bookmarks);
     }
 
     // ---- History ----
@@ -155,91 +351,48 @@ public sealed class Library : IDisposable
     public void RemoveHistory(string url)
     {
         var key = Key(url);
-        lock (_lock) { _history.RemoveAll(h => Key(h.Url) == key); _removed.History[key] = DateTime.UtcNow; }
+        lock (_lock) _history.RemoveAll(h => Key(h.Url) == key);
         Touched();
+    }
+
+    /// <summary>Forgets the pages visited since a moment ("the last hour", "today"). Returns how many went.</summary>
+    public int RemoveHistorySince(DateTime since)
+    {
+        int n;
+        lock (_lock) n = _history.RemoveAll(h => h.LastVisit >= since);
+        if (n > 0) Touched();
+        return n;
+    }
+
+    /// <summary>Forgets every page of one site (its subdomains too: "example.com" takes "www.example.com"). Returns how many went.</summary>
+    public int RemoveHistoryOfSite(string host)
+    {
+        host = host.Trim().ToLowerInvariant();
+        if (host.StartsWith("www.")) host = host[4..];
+        if (host.Length == 0) return 0;
+        bool Of(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Host.Equals(host, StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith("." + host, StringComparison.OrdinalIgnoreCase));
+        int n;
+        lock (_lock) n = _history.RemoveAll(h => Of(h.Url));
+        if (n > 0) Touched();
+        return n;
     }
 
     public void ClearHistory()
     {
-        lock (_lock) { _history.Clear(); _removed.History.Clear(); _removed.HistoryClearedAt = DateTime.UtcNow; }
+        lock (_lock) _history.Clear();
         Touched();
     }
 
-    // ---- Sync: what this computer has, and taking in what the others have ----
-
-    /// <summary>Everything to share with other computers (times in UTC). History is the most recent pages only.</summary>
-    public SyncLibrary ForSync(int historyLimit = 5000)
+    /// <summary>The start of a range people pick when clearing ("last hour", "today", ...); null is everything.</summary>
+    public static DateTime? RangeStart(string range, DateTime now) => range switch
     {
-        lock (_lock)
-        {
-            return new SyncLibrary(
-                [.. _bookmarks.Select(b => new SyncBookmark(b.Url, b.Title, b.AddedAt.ToUniversalTime()))],
-                [.. _history.OrderByDescending(h => h.LastVisit).Take(historyLimit).Select(h => new SyncHistory(h.Url, h.Title, h.LastVisit.ToUniversalTime(), h.Visits))],
-                new Dictionary<string, DateTime>(_removed.Bookmarks), new Dictionary<string, DateTime>(_removed.History), _removed.HistoryClearedAt);
-        }
-    }
-
-    /// <summary>
-    /// Takes in what other computers have. The newest word wins: a bookmark added after it was deleted elsewhere stays, one
-    /// deleted after it was added goes, and the same for history (and "clear all history" clears everything visited before it).
-    /// Returns how many things changed here.
-    /// </summary>
-    public int MergeFromSync(IEnumerable<SyncLibrary> others)
-    {
-        var changed = 0;
-        lock (_lock)
-        {
-            // Everyone's deletions, newest of each
-            foreach (var o in others)
-            {
-                foreach (var (k, t) in o.BookmarkRemovals) if (!_removed.Bookmarks.TryGetValue(k, out var mine) || t > mine) _removed.Bookmarks[k] = t;
-                foreach (var (k, t) in o.HistoryRemovals) if (!_removed.History.TryGetValue(k, out var mine) || t > mine) _removed.History[k] = t;
-                if (o.HistoryClearedAt is { } c && (_removed.HistoryClearedAt is null || c > _removed.HistoryClearedAt)) _removed.HistoryClearedAt = c;
-            }
-            bool BookmarkGone(string key, DateTime addedUtc) => _removed.Bookmarks.TryGetValue(key, out var t) && t >= addedUtc;
-            bool HistoryGone(string key, DateTime visitedUtc) =>
-                (_removed.History.TryGetValue(key, out var t) && t >= visitedUtc) || (_removed.HistoryClearedAt is { } c && c >= visitedUtc);
-
-            changed += _bookmarks.RemoveAll(b => BookmarkGone(Key(b.Url), b.AddedAt.ToUniversalTime()));
-            changed += _history.RemoveAll(h => HistoryGone(Key(h.Url), h.LastVisit.ToUniversalTime()));
-
-            var bookmarks = _bookmarks.Select(b => Key(b.Url)).ToHashSet();
-            var history = new Dictionary<string, int>();
-            for (var i = 0; i < _history.Count; i++) history[Key(_history[i].Url)] = i;
-            foreach (var o in others)
-            {
-                foreach (var b in o.Bookmarks)
-                {
-                    var key = Key(b.Url);
-                    if (!b.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase) || BookmarkGone(key, b.AddedUtc) || !bookmarks.Add(key)) continue;
-                    _bookmarks.Add(new Bookmark(b.Url, b.Title, b.AddedUtc.ToLocalTime()));
-                    changed++;
-                }
-                foreach (var h in o.History)
-                {
-                    var key = Key(h.Url);
-                    if (!h.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase) || HistoryGone(key, h.VisitedUtc)) continue;
-                    var when = h.VisitedUtc.ToLocalTime();
-                    if (history.TryGetValue(key, out var at))
-                    {
-                        var mine = _history[at];
-                        if (when <= mine.LastVisit && h.Visits <= mine.Visits) continue;
-                        _history[at] = mine with { LastVisit = when > mine.LastVisit ? when : mine.LastVisit, Visits = Math.Max(mine.Visits, h.Visits), Title = when > mine.LastVisit && h.Title.Length > 0 ? h.Title : mine.Title };
-                    }
-                    else { history[key] = _history.Count; _history.Add(new HistoryEntry(h.Url, h.Title, when, Math.Max(1, h.Visits))); }
-                    changed++;
-                }
-            }
-            if (_history.Count > HistoryLimit) _history = [.. _history.OrderByDescending(h => h.LastVisit).Take(HistoryLimit)];
-            // Deletions older than a quarter are dropped: every computer has long since heard of them.
-            var cutoff = DateTime.UtcNow.AddDays(-90);
-            foreach (var k in _removed.Bookmarks.Where(x => x.Value < cutoff).Select(x => x.Key).ToList()) _removed.Bookmarks.Remove(k);
-            foreach (var k in _removed.History.Where(x => x.Value < cutoff).Select(x => x.Key).ToList()) _removed.History.Remove(k);
-        }
-        if (changed > 0) Touched();
-        else { _dirty = true; _saver.Change(1000, Timeout.Infinite); } // the deletions learnt are kept even when nothing showed
-        return changed;
-    }
+        "hour" => now.AddHours(-1),
+        "today" => now.Date,
+        "day" => now.AddDays(-1),
+        "week" => now.AddDays(-7),
+        "month" => now.AddDays(-28),
+        _ => null,
+    };
 
     // ---- Finding things ----
 
@@ -288,7 +441,7 @@ public sealed class Library : IDisposable
     {
         try
         {
-            var path = Path.Combine(_folder!, name);
+            var path = System.IO.Path.Combine(_folder!, name);
             return File.Exists(path) ? JsonSerializer.Deserialize<List<T>>(File.ReadAllText(path), Json) ?? [] : [];
         }
         catch { return []; } // a damaged file starts empty rather than stopping the browser
@@ -297,27 +450,27 @@ public sealed class Library : IDisposable
     public void Flush()
     {
         if (_folder is null || !_dirty) return;
-        string b, h, r;
+        string b, f, h;
         lock (_lock)
         {
             _dirty = false;
             b = JsonSerializer.Serialize(_bookmarks, Json);
+            f = JsonSerializer.Serialize(_folders, Json);
             h = JsonSerializer.Serialize(_history, Json);
-            r = JsonSerializer.Serialize(_removed, Json);
         }
         try
         {
             Directory.CreateDirectory(_folder);
             Write("bookmarks.json", b);
+            Write("bookmark-folders.json", f);
             Write("history.json", h);
-            Write("removals.json", r);
         }
         catch { /* try again on the next change */ _dirty = true; }
     }
 
     private void Write(string name, string text)
     {
-        var path = Path.Combine(_folder!, name);
+        var path = System.IO.Path.Combine(_folder!, name);
         File.WriteAllText(path + ".tmp", text);
         File.Move(path + ".tmp", path, overwrite: true);
     }

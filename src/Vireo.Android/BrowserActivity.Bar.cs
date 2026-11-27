@@ -343,10 +343,17 @@ public sealed partial class BrowserActivity
         // Unchanged address (just tapped the bar): the page itself is offered, not searched for.
         var page = _active is { IsInternal: false, IsStartPage: false } a ? a.Url : null;
         if (q.Length == 0 || q == page) { StartSuggestions(page); return; }
+        if (SearchEngines.KeywordOf(q, App.Settings) is { } kw)
+        {
+            AddSuggestion(kw.Query, "Search with " + kw.Engine.Name, q, Icons.Search, fill: false);
+            foreach (var s in App.Library.Search(kw.Query, 4)) AddSuggestion(s.Title.Length > 0 ? s.Title : s.Url, UrlInput.Display(s.Url), s.Url, Icons.History);
+            ShowSuggestions();
+            return;
+        }
         var resolved = UrlInput.Resolve(q, App.Settings.SearchTemplate) ?? q;
         var isAddress = !resolved.Equals(string.Format(App.Settings.SearchTemplate, Uri.EscapeDataString(q)), StringComparison.Ordinal);
         if (isAddress) AddSuggestion(UrlInput.Display(resolved), "Go to this address", q, Icons.Globe, fill: false);
-        else AddSuggestion(q, "Search with " + (SearchEngines.For(App.Settings.SearchTemplate)?.Name ?? "the web"), q, Icons.Search, fill: false);
+        else AddSuggestion(q, "Search with " + (SearchEngines.For(App.Settings.SearchTemplate, App.Settings)?.Name ?? "the web"), q, Icons.Search, fill: false);
         foreach (var s in App.Library.Search(q, 5)) AddSuggestion(s.Title.Length > 0 ? s.Title : s.Url, UrlInput.Display(s.Url), s.Url, Icons.History);
         ShowSuggestions();
         if (!App.Settings.SearchSuggestions || (_active?.Private ?? false) || q.Contains("://")) return;

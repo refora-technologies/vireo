@@ -387,7 +387,7 @@ public sealed partial class BrowserActivity : Activity
     /// <summary>What was typed or picked: an address, or a search with the engine chosen in Settings.</summary>
     public void Navigate(string typed)
     {
-        var url = UrlInput.Resolve(typed, App.Settings.SearchTemplate);
+        var url = SearchEngines.Resolve(typed, App.Settings);
         if (url is null) return;
         if (_hub?.IsOpen == true) _hub.Close(); // a page picked in History or Bookmarks opens behind it, in the tab on screen
         if (_active is not { } tab) { NewTab(url); return; }

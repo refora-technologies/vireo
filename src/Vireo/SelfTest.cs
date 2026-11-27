@@ -187,7 +187,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("hidden", RunHiddenStreamStepsAsync);
         await Step("gestures", RunGestureStepsAsync);
         await Step("windows", RunWindowStepsAsync);
-        await Step("profiles", RunProfileAndSyncStepsAsync);
+        await Step("profiles", RunProfileStepsAsync);
         await Step("media", RunMediaStepsAsync);
         await Step("youtube", RunYouTubeStepsAsync);
         await Step("home", RunHomeStepsAsync);

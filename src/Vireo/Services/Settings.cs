@@ -97,15 +97,6 @@ public sealed class Settings
     public List<PinnedSite> PinnedSites { get; set; } = [];
     /// <summary>Often-visited sites the person took off the start page.</summary>
     public List<string> HiddenSites { get; set; } = [];
-    /// <summary>When the pinned sites last changed (UTC), so sync knows which computer's list is newest.</summary>
-    public DateTime? PinnedSitesChangedAt { get; set; }
-
-    // Sync
-    /// <summary>The "Vireo Sync" folder inside a cloud-synced folder; null when sync is off.</summary>
-    public string? SyncFolder { get; set; }
-    /// <summary>This computer's name for its file in the sync folder (random, says nothing about the computer).</summary>
-    public string? SyncDeviceId { get; set; }
-    public string? SyncDeviceName { get; set; }
 
     // Search
     /// <summary>Which version of the file this is; lets an older default be replaced once.</summary>
@@ -113,6 +104,8 @@ public sealed class Settings
     public string SearchTemplate { get; set; } = UrlInput.DefaultSearch;
     /// <summary>Ask the search engine for ideas while typing. This sends what you type in the address bar to that engine.</summary>
     public bool SearchSuggestions { get; set; } = true;
+    /// <summary>Engines the person added (searched by keyword, or picked as the default).</summary>
+    public List<SearchEngine> CustomEngines { get; set; } = [];
 
     // Starting and remembering
     /// <summary>Open the tabs of the last visit when Vireo starts.</summary>
@@ -125,6 +118,8 @@ public sealed class Settings
     // Pages
     /// <summary>Zoom chosen for a site (1.0 is not stored). Remembered like other browsers do, per site.</summary>
     public Dictionary<string, double> SiteZoom { get; set; } = [];
+    /// <summary>What the person chose for each site: permissions, pop-ups, text size, desktop site (see <see cref="SiteSettings"/>).</summary>
+    public Dictionary<string, SitePrefs> Sites { get; set; } = [];
     public const int MaxSiteZooms = 300;
 
     [JsonIgnore] public string? Path { get; private set; }
@@ -156,6 +151,8 @@ public sealed class Settings
             s.Version = 3;
         }
         if (!s.SearchTemplate.Contains("{0}")) s.SearchTemplate = UrlInput.DefaultSearch;
+        s.CustomEngines.RemoveAll(e => e is null || !e.Template.Contains("{0}") || !e.Template.StartsWith("http", StringComparison.OrdinalIgnoreCase));
+        s.Sites = s.Sites.Where(kv => kv.Value is not null && kv.Key.Length is > 0 and < 254).ToDictionary(kv => kv.Key, kv => kv.Value);
         if (string.IsNullOrWhiteSpace(s.DownloadFolder))
             s.DownloadFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         s.DownloadConnections = Math.Clamp(s.DownloadConnections, 0, 32);

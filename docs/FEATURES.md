@@ -165,8 +165,12 @@ doing is written to `%LOCALAPPDATA%\Vireo\crash.log` (so are errors, instead of 
 
 **Your browser.** Vireo can be made the default browser (Settings, or `Vireo.exe --register` once, then confirm in
 Windows Settings), and a link opened from another program goes to the running window instead of a second copy.
-Bookmarks and history come over from Chrome, Edge, Brave, Vivaldi, Opera and Firefox, or from an exported
-bookmarks.html. Passwords and form data are saved by the browser engine's own password manager (the one Microsoft
+Bookmarks (with their folders) and history come over from Chrome, Edge, Brave, Vivaldi, Opera and Firefox, or from an
+exported bookmarks.html; the other browser's bookmarks bar becomes the top level, its other folders keep their names.
+Bookmarks can be put in folders, renamed, moved and exported as a bookmarks.html that every browser imports. History can
+be cleared for the last hour, today, the last 7 days, the last 4 weeks or everything, or for one site. Search engines of
+your own can be added (an address with %s where the words go); each engine has a keyword, so "w fjord" searches
+Wikipedia and "d cats" DuckDuckGo straight from the address bar. Passwords and form data are saved by the browser engine's own password manager (the one Microsoft
 Edge uses), never in private windows; Vireo itself never reads or stores passwords, and never opens another browser's
 password store. "Clear browsing data" removes history, cookies, cache or passwords by hand.
 
@@ -191,16 +195,15 @@ archive.org, CNN, Euronews, DW live TV, SoundCloud, Bandcamp, 9GAG, Coub, and pa
 JW Player, hls.js, Shaka and Bitmovin players. Vimeo videos its owners protect with DRM are recognised and not downloaded.
 Not verified: Dailymotion (a sign-up wall stopped the automated player), Reddit (a robot check).
 
-**Windows, profiles and sync.** Ctrl+N opens another window; all windows share one download list, history, settings and
+**Windows and profiles.** Ctrl+N opens another window; all windows share one download list, history, settings and
 filter set, and the next start brings every window back. Drag a tab away from the tab strip (or right-click it and choose
 "Move to new window") and it gets a window of its own with its page alive: what was typed, where it was scrolled, and its
 back and forward history. While it is dragged, a small picture of the page follows the mouse; let go over another
 window's tabs and it joins that window at that spot (a window left with no tabs closes). Profiles (the round badge next to the menu) are separate browsers for work and personal: each
 runs as its own Vireo with its own folder, so sign-ins, cookies, history, bookmarks, settings and extensions never mix;
-each can have a desktop shortcut. Sync needs no server of ours: choose a folder that OneDrive, Google Drive or Dropbox keeps
-in step and a passphrase; each computer writes one file there, locked with AES-GCM under a key made from the passphrase
-(PBKDF2-SHA256, 310,000 rounds), and reads the others'. Bookmarks, history (deletions too), start-page sites and the tabs
-open on your other computers travel; passwords never do.
+each can have a desktop shortcut. Profiles are local: nothing in them is sent anywhere or synced between computers.
+(Vireo 1.1 had folder sync between computers; it was taken out. Vireo deletes its key from the profile folder; files it
+wrote into your cloud folder are yours to delete.)
 
 **Quiet notices.** "Download finished" and similar notices appear in the corner of the page only while Vireo is the window
 in use. If another program is in front, nothing pops up over it: Vireo's taskbar button lights up and the notice is shown

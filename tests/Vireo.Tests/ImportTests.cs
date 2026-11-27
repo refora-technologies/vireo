@@ -56,16 +56,22 @@ internal sealed class FakeProfiles : IDisposable
         var profile = Path.Combine(AppData, "Mozilla", "Firefox", "Profiles", "ab12cd34.default-release");
         Directory.CreateDirectory(profile);
         var us = (long)(new DateTime(2025, 4, 1, 8, 0, 0, DateTimeKind.Utc) - DateTime.UnixEpoch).TotalMilliseconds * 1000;
+        // As Firefox lays it out: the root, the toolbar and "Other bookmarks" known by their guid, folders inside.
         Run(Path.Combine(profile, "places.sqlite"),
             "CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, last_visit_date INTEGER)",
-            "CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER, parent INTEGER, title TEXT, dateAdded INTEGER)",
+            "CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER, parent INTEGER, position INTEGER, title TEXT, dateAdded INTEGER, guid TEXT)",
             $"INSERT INTO moz_places VALUES (1, 'https://ff.test/page', 'FF page', 4, {us})",
             $"INSERT INTO moz_places VALUES (2, 'place:type=6&sort=14', 'Recent', 0, NULL)",
             $"INSERT INTO moz_places VALUES (3, 'https://never-visited.test/', 'Bookmarked only', 0, NULL)",
-            $"INSERT INTO moz_bookmarks VALUES (1, 1, 1, 2, 'My FF bookmark', {us})",
-            $"INSERT INTO moz_bookmarks VALUES (2, 2, NULL, 0, 'A folder', {us})",
-            $"INSERT INTO moz_bookmarks VALUES (3, 1, 3, 2, NULL, {us})",
-            $"INSERT INTO moz_bookmarks VALUES (4, 1, 2, 2, 'A smart folder', {us})");
+            $"INSERT INTO moz_places VALUES (4, 'https://loose.test/', 'Loose', 0, NULL)",
+            $"INSERT INTO moz_bookmarks VALUES (1, 2, NULL, 0, 0, '', {us}, 'root________')",
+            $"INSERT INTO moz_bookmarks VALUES (2, 2, NULL, 1, 0, 'toolbar', {us}, 'toolbar_____')",
+            $"INSERT INTO moz_bookmarks VALUES (3, 2, NULL, 2, 0, 'Recipes', {us}, 'abcdefabcdef')",
+            $"INSERT INTO moz_bookmarks VALUES (4, 1, 1, 3, 0, 'My FF bookmark', {us}, 'b1b1b1b1b1b1')",
+            $"INSERT INTO moz_bookmarks VALUES (5, 1, 3, 2, 1, NULL, {us}, 'b2b2b2b2b2b2')",
+            $"INSERT INTO moz_bookmarks VALUES (6, 1, 2, 2, 2, 'A smart folder', {us}, 'b3b3b3b3b3b3')",
+            $"INSERT INTO moz_bookmarks VALUES (7, 2, NULL, 1, 1, 'unfiled', {us}, 'unfiled_____')",
+            $"INSERT INTO moz_bookmarks VALUES (8, 1, 4, 7, 0, 'Loose', {us}, 'b4b4b4b4b4b4')");
         return profile;
     }
 
@@ -74,7 +80,45 @@ internal sealed class FakeProfiles : IDisposable
 
 public class ImportTests
 {
+    [Fact]
+    public void Chromium_bookmarks_keep_their_folders_and_the_bar_is_the_top_level()
+    {
+        using var fake = new FakeProfiles();
+        var (_, profile) = fake.Chromium(Path.Combine("Google", "Chrome"));
+        var marks = OtherBrowsers.ChromiumBookmarks(profile);
+        Assert.Equal(["https://example.com/", "https://nested.test/a", "http://other.test/"], marks.Select(m => m.Url));
+        Assert.Empty(marks[0].Path!);
+        Assert.Equal(["Deep"], marks[1].Path!);
+        Assert.Equal(["Other bookmarks"], marks[2].Path!);
+    }
 
+    [Fact]
+    public void Firefox_bookmarks_keep_their_folders_and_skip_smart_folders()
+    {
+        using var fake = new FakeProfiles();
+        var marks = OtherBrowsers.FirefoxBookmarks(fake.Firefox());
+        Assert.Equal(["Recipes"], marks.Single(m => m.Url == "https://ff.test/page").Path!);
+        Assert.Empty(marks.Single(m => m.Url == "https://never-visited.test/").Path!);
+        Assert.Equal(["Other bookmarks"], marks.Single(m => m.Url == "https://loose.test/").Path!);
+        Assert.DoesNotContain(marks, m => m.Url.StartsWith("place:"));
+    }
+
+    [Fact]
+    public void Imported_folders_are_made_here_and_joined_when_they_exist()
+    {
+        using var lib = new Library(null);
+        var recipes = lib.AddFolder("recipes");
+        lib.Import([
+            new Bookmark("https://a.test/", "A", DateTime.Now) { Path = ["Recipes"] },
+            new Bookmark("https://b.test/", "B", DateTime.Now) { Path = ["Recipes", "Cakes"] },
+            new Bookmark("https://c.test/", "C", DateTime.Now) { Path = [] }], []);
+        Assert.Single(lib.FoldersIn(""));                      // "Recipes" joined the folder already there
+        Assert.Equal("https://a.test/", lib.BookmarksIn(recipes.Id).Single().Url);
+        var cakes = lib.FoldersIn(recipes.Id).Single();
+        Assert.Equal("Cakes", cakes.Title);
+        Assert.Equal("recipes / Cakes", lib.FolderPath(cakes.Id));
+        Assert.Equal("https://c.test/", lib.BookmarksIn("").Single().Url);
+    }
 }
 
 public class DefaultBrowserTests

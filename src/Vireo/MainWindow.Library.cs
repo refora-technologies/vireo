@@ -88,7 +88,7 @@ public partial class MainWindow
         _suggest = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Bottom, PlacementTarget = OmniBox, PopupAnimation = PopupAnimation.None, Child = card, Focusable = false };
     }
 
-    private string GetEngineName() => SearchEngines.For(_settings.SearchTemplate)?.Name ?? "Search";
+    private string GetEngineName() => SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search";
 
     private async Task<List<string>> FetchEngineSuggestionsAsync(string query, CancellationToken ct)
     {
@@ -115,6 +115,9 @@ public partial class MainWindow
         var ct = _suggestCts.Token;
 
         var local = _library.Search(text, 5).ToList();
+        // "w fjord": a keyword search comes first, saying which engine it goes to.
+        if (SearchEngines.KeywordOf(text, _settings) is { } kw)
+            local.Insert(0, new Suggestion(SearchEngines.Resolve(text, _settings)!, kw.Query, false, IsSearch: true, Engine: kw.Engine.Name));
         // What was typed comes first as a search of its own (unless it is plainly an address), so there is always something to pick at once.
         var asSearch = UrlInput.Resolve(text, _settings.SearchTemplate);
         if (asSearch is not null && asSearch.StartsWith(_settings.SearchTemplate[.._settings.SearchTemplate.IndexOf("{0}", StringComparison.Ordinal)], StringComparison.OrdinalIgnoreCase))
@@ -175,7 +178,7 @@ public partial class MainWindow
     {
         var isSearch = s.IsSearch;
         var host = isSearch
-            ? $"Search with {GetEngineName()}"
+            ? $"Search with {s.Engine ?? GetEngineName()}"
             : (Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : s.Url);
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };

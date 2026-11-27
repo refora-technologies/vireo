@@ -106,7 +106,8 @@ public partial class MainWindow
                     var built = Rebuild();
                     await Dispatcher.InvokeAsync(() => { _filters = built; FilterStatus = Describe(); foreach (var w in s_windows.ToList()) w.UpdateShield(); });
                     s_filtersReady.TrySetResult();
-                    if (_lists.NeedsUpdate(TimeSpan.FromDays(4)) && await _lists.UpdateAsync())
+                    var extrasFresh = await RefreshExtrasAsync();
+                    if ((_lists.NeedsUpdate(TimeSpan.FromDays(4)) && await _lists.UpdateAsync()) || extrasFresh)
                     {
                         var fresh = Rebuild();
                         _ = Dispatcher.InvokeAsync(() => { _filters = fresh; FilterStatus = Describe(); foreach (var w in s_windows.ToList()) w.UpdateShield(); });
@@ -148,21 +149,37 @@ public partial class MainWindow
     private FilterEngine Rebuild()
     {
         var engine = FilterLists.Build(_builtIn, _settings.UseCommunityLists && _lists is not null ? _lists.LoadCached() : []);
+        // Cookie notices (on unless switched off) and other nags (off unless switched on): the copies on disk.
+        if (_settings.UseCommunityLists && _lists is not null)
+            foreach (var extra in ExtraLists.Wanted(_settings.HideCookieNotices, _settings.HideAnnoyances))
+                if (ExtraLists.Cached(_lists.Folder, extra) is { } text) engine.AddList(text);
         foreach (var r in _extraRules.ToArray()) engine.AddList(r);
         return engine;
     }
 
+    /// <summary>Downloads the extra lists switched on that are a day old or missing. True when one was fetched.</summary>
+    private async Task<bool> RefreshExtrasAsync()
+    {
+        if (!_settings.UseCommunityLists || _lists is null) return false;
+        var fetched = false;
+        foreach (var extra in ExtraLists.Wanted(_settings.HideCookieNotices, _settings.HideAnnoyances))
+            if (ExtraLists.Due(_lists.Folder, extra) && await ExtraLists.GetAsync(_lists.Folder, extra, force: false) is not null) fetched = true;
+        return fetched;
+    }
+
     private string Describe() => $"{_filters.RuleCount:N0} rules" + (_settings.UseCommunityLists ? (_lists?.LastUpdated is { } d ? $" · lists updated {Format.When(d)}" : " · community lists not downloaded yet") : " · built-in list only");
 
-    private static bool _lastCommunity;
+    private static (bool Community, bool Cookies, bool Annoyances) _lastLists;
     private void OnBlockingSettingsChanged()
     {
         UpdateYouTubeAdsEverywhere();
-        if (_settings.UseCommunityLists == _lastCommunity && _lists is not null) { UpdateShield(); return; }
-        _lastCommunity = _settings.UseCommunityLists;
+        var now = (_settings.UseCommunityLists, _settings.HideCookieNotices, _settings.HideAnnoyances);
+        if (now == _lastLists && _lists is not null) { UpdateShield(); return; }
+        _lastLists = now;
         Task.Run(async () =>
         {
             if (_settings.UseCommunityLists && _lists!.NeedsUpdate(TimeSpan.FromDays(4))) await _lists.UpdateAsync();
+            await RefreshExtrasAsync();
             var built = Rebuild();
             _ = Dispatcher.InvokeAsync(() => { _filters = built; FilterStatus = Describe(); UpdateShield(); });
         });

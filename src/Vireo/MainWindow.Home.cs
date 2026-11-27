@@ -55,7 +55,6 @@ public partial class MainWindow
                 else if (old is not null && _settings.PinnedSites.Count < 10) _settings.PinnedSites.Add(entry); // editing a most-visited site pins it
                 else if (_settings.PinnedSites.Count < 10) _settings.PinnedSites.Add(entry);
                 if (old is not null && at < 0) _settings.HiddenSites.Add(SiteIcons.Key(old) ?? old);
-                _settings.PinnedSitesChangedAt = DateTime.UtcNow;
                 _settings.Commit();
                 SendHome(core);
                 return true;
@@ -63,7 +62,6 @@ public partial class MainWindow
                 var gone = root.TryGetProperty("url", out var gg) ? gg.GetString() ?? "" : "";
                 if (_settings.PinnedSites.RemoveAll(p => p.Url == gone) == 0 && SiteIcons.Key(gone) is { } key && !_settings.HiddenSites.Contains(key))
                     _settings.HiddenSites.Add(key);
-                _settings.PinnedSitesChangedAt = DateTime.UtcNow;
                 _settings.Commit();
                 SendHome(core);
                 return true;
@@ -125,7 +123,7 @@ public partial class MainWindow
         {
             t = "home", speedNumber = number, speedUnit = unit, speeds = _speeds, active, queued, done, downloads = shown, top = topWithIcons,
             ads = BrowserTab.TotalAds, trackers = BrowserTab.TotalTrackers, found = _tabs.Sum(t => t.Media.Count(m => m.Status == MediaStatus.Ready)),
-            engine = SearchEngines.For(_settings.SearchTemplate)?.Name ?? "Search",
+            engine = SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search",
         });
         foreach (var core in targets) try { core.PostWebMessageAsJson(json); } catch { /* going away */ }
     }

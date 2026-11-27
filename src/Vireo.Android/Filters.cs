@@ -104,9 +104,8 @@ public sealed class FilterBuildService : AService
                 using (var r = new StreamReader(s)) builtIn = await r.ReadToEndAsync();
                 var engine = FilterLists.Build(builtIn, lists.LoadCached());
                 // The phone's extra lists: cookie notices (on unless switched off) and other nags (when switched on).
-                foreach (var extra in Extras.All)
-                    if (intent?.GetBooleanExtra(extra.Key, extra.Key == "cookies") ?? false)
-                        if (await Extras.GetAsync(Filters.ListFolder(this), extra, force) is { } text) engine.AddList(text, 0);
+                foreach (var extra in ExtraLists.Wanted(intent?.GetBooleanExtra("cookies", true) ?? true, intent?.GetBooleanExtra("annoyances", false) ?? false))
+                    if (await ExtraLists.GetAsync(Filters.ListFolder(this), extra, force) is { } text) engine.AddList(text, 0);
                 engine.Freeze();
                 var bin = Filters.BinPath(this);
                 var tmp = bin + ".tmp";
@@ -123,43 +122,5 @@ public sealed class FilterBuildService : AService
             }
         });
         return StartCommandResult.NotSticky;
-    }
-}
-
-/// <summary>
-/// Lists only the phone uses, on top of desktop's: cookie notices (EasyList Cookie) and other nags such as "open in app"
-/// banners, newsletter pop-ups and chat bubbles (Fanboy's Annoyance list). Kept beside the others, refreshed once a day.
-/// </summary>
-public static class Extras
-{
-    public sealed record List(string Key, string File, string[] Urls);
-
-    public static readonly List[] All =
-    [
-        new("cookies", "easylist-cookie.txt", ["https://secure.fanboy.co.nz/fanboy-cookiemonster.txt", "https://easylist-downloads.adblockplus.org/easylist-cookie.txt"]),
-        new("annoyances", "fanboy-annoyance.txt", ["https://easylist.to/easylist/fanboy-annoyance.txt", "https://secure.fanboy.co.nz/fanboy-annoyance.txt"]),
-    ];
-
-    public static async Task<string?> GetAsync(string folder, List list, bool force)
-    {
-        var path = Path.Combine(folder, list.File);
-        if (!force && File.Exists(path) && DateTime.Now - File.GetLastWriteTime(path) < TimeSpan.FromDays(1)) return await File.ReadAllTextAsync(path);
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("Vireo/0.3 (filter list update)");
-        foreach (var url in list.Urls)
-        {
-            try
-            {
-                var text = await http.GetStringAsync(url);
-                // A truncated or error page must never replace a good list (the same check as desktop's lists).
-                if (text.Length < 5_000 || !(text.Contains("[Adblock", StringComparison.Ordinal) || text.Contains("! Title:", StringComparison.Ordinal))) continue;
-                Directory.CreateDirectory(folder);
-                await File.WriteAllTextAsync(path + ".tmp", text);
-                File.Move(path + ".tmp", path, overwrite: true);
-                return text;
-            }
-            catch { /* try the next address */ }
-        }
-        return File.Exists(path) ? await File.ReadAllTextAsync(path) : null;
     }
 }

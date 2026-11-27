@@ -127,7 +127,7 @@ public sealed partial class BrowserActivity
             downloads = shown,
             top = App.Settings.PinnedSites.Take(8).Select(p => new { title = p.Title, url = p.Url, pinned = true, icon = (string?)null }),
             ads = Tab.TotalAds, trackers = Tab.TotalTrackers, found = 0,
-            engine = SearchEngines.For(App.Settings.SearchTemplate)?.Name ?? "Search",
+            engine = SearchEngines.For(App.Settings.SearchTemplate, App.Settings)?.Name ?? "Search",
         };
     }
 

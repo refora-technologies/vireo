@@ -35,6 +35,14 @@ Plus Jakarta Sans (typeface)
   Copyright 2020 The Plus Jakarta Sans Project Authors. SIL Open Font License 1.1 (src/Vireo/Fonts/OFL.txt).
   https://github.com/tokotype/PlusJakartaSans
 
+Geist and Geist Mono (typefaces, the Android app)
+  Copyright (c) 2023 Vercel, in collaboration with basement.studio. SIL Open Font License 1.1
+  (src/Vireo.Android/Assets/fonts/Geist-OFL.txt). https://github.com/vercel/geist-font
+
+Material Symbols Sharp (icons, the Android app)
+  Copyright Google LLC. Apache License 2.0. Used as path data (src/Vireo.Android/SignalIcons.cs).
+  https://github.com/google/material-design-icons
+
 Readability (@mozilla/readability 0.6.0, the reader view)
   Copyright (c) 2010 Arc90 Inc. Apache License 2.0 (src/Vireo/Assets/reader/Readability-LICENSE.md).
   https://github.com/mozilla/readability

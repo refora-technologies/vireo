@@ -81,6 +81,16 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                 case "open-panel":
                     owner.Open(PageAssets.DownloadsPage);
                     return;
+                case "home-private":
+                    owner.NewTab(null, isPrivate: true);
+                    return;
+                case "home-free":
+                    owner.FreeMemory();
+                    Reply(owner.HomeData());
+                    return;
+                case "home-dl":
+                    owner.DownloadAction(root.GetProperty("id").GetString() ?? "", "open");
+                    return;
                 case "site-add" or "site-edit":
                     owner.EditSite(root);
                     Reply(owner.HomeData());
@@ -130,8 +140,13 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                     Reply(LibraryData());
                     return;
                 case "lib-clear":
-                    app.Library.ClearHistory();
-                    Reply(LibraryData());
+                    owner.RunOnUiThread(() => owner.Dialogs.Confirm("Clear all history?", "Every page you visited goes from History. Bookmarks stay.", "Clear", ok =>
+                    {
+                        if (!ok) return;
+                        app.Library.ClearHistory();
+                        SiteIcons.Clear();
+                        Reply(LibraryData());
+                    }));
                     return;
             }
         }

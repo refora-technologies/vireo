@@ -1,5 +1,4 @@
-using Android.Views;
-using Android.Views.Animations;
+﻿using Android.Views;
 using Android.Webkit;
 using Android.Widget;
 using AndroidX.WebKit;
@@ -9,9 +8,10 @@ using AWebView = Android.Webkit.WebView;
 namespace Vireo.Mobile;
 
 /// <summary>
-/// Your things, inside the browser: Downloads, Bookmarks, History and Settings as one screen that slides up over the page
-/// (not tabs), switched at the bottom where the thumb is. Back, or the cross, returns to the page as it was. Its pages are
-/// Vireo's own (assets/web), shown in a page view of its own that is kept, so opening it again is instant.
+/// Your things, inside the browser: Downloads, Bookmarks, History and Settings as one screen over the page (not tabs),
+/// switched at the bottom where the thumb is. Signal: it owns the status bar, a 28/36 title (on the page itself), a cross,
+/// and a docked flat bottom bar whose shown section has a 2 dp line over it. Back, or the cross, returns to the page.
+/// Its pages are Vireo's own (assets/web), shown in a page view of its own that is kept, so opening it again is instant.
 /// </summary>
 public sealed class Hub : IOverlay
 {
@@ -22,9 +22,12 @@ public sealed class Hub : IOverlay
     private readonly AWebView _view;
     private readonly Tab _tab;
     private readonly LinearLayout _nav;
-    private readonly List<(Section Section, LinearLayout Cell, ImageView Icon, TextView Label)> _cells = [];
+    private readonly FrameLayout _close;
+    private readonly List<(Section Section, string Icon, FrameLayout Cell, ImageView Glyph, TextView Label, View Line)> _cells = [];
     private Section _section;
     private bool _open;
+    private string _theme = "";
+    private IScriptHandler? _themeScript;
 
     public bool IsOpen => _open;
     public Section Current => _section;
@@ -35,62 +38,65 @@ public sealed class Hub : IOverlay
         _owner = owner;
         var c = owner;
         _layer = new FrameLayout(c) { Clickable = true, Visibility = ViewStates.Gone };
-        _layer.SetBackgroundColor(Ui.Page);
 
         _tab = new Tab { Url = PageAssets.DownloadsPage };
         _tab.Media = new MediaHub(owner, _tab);
-        _view = new AWebView(c);
-        _view.SetBackgroundColor(Ui.Page);
+        _view = new AWebView(c) { VerticalScrollBarEnabled = false };
         var s = _view.Settings;
         s.JavaScriptEnabled = true;
         s.DomStorageEnabled = true;
         s.AllowFileAccess = false;
+        s.TextZoom = BrowserActivity.TextZoomFor(PageAssets.DownloadsPage);
         _view.SetWebViewClient(new HubClient());
         if (WebViewFeature.IsFeatureSupported(WebViewFeature.WebMessageListener))
             WebViewCompat.AddWebMessageListener(_view, "vireoHost", new HashSet<string> { "https://" + PageAssets.Host }, new PageMessages(owner, _tab));
         if (WebViewFeature.IsFeatureSupported(WebViewFeature.DocumentStartScript))
             WebViewCompat.AddDocumentStartJavaScript(_view, owner.ReadScript("bridge.js") + "\ndocument.documentElement.classList.add('in-hub');", new HashSet<string> { "https://" + PageAssets.Host });
-        var lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent) { BottomMargin = Ui.Dp(c, 84) };
-        _layer.AddView(_view, lp);
+        _layer.AddView(_view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent) { BottomMargin = Ui.Dp(c, 64) });
 
-        // The cross, top right (back closes it too).
-        var close = new ImageView(c) { Clickable = true, ContentDescription = "Close", Elevation = Ui.Dp(c, 4) };
-        close.SetScaleType(ImageView.ScaleType.Center);
-        close.SetImageDrawable(Ui.Glyph(c, Icons.Close, Ui.Icon, 16, stroke: 2.4f));
-        close.SetBackgroundDrawable(Ui.Pressable(c, Ui.Round(c, Ui.Card2, 19), round: true));
-        close.Click += (_, _) => Close();
-        _layer.AddView(close, new FrameLayout.LayoutParams(Ui.Dp(c, 38), Ui.Dp(c, 38), GravityFlags.Top | GravityFlags.End) { TopMargin = Ui.Dp(c, 14), RightMargin = Ui.Dp(c, 14) });
+        // The cross, top right, beside the page's title (back closes it too).
+        _close = new FrameLayout(c) { Clickable = true, ContentDescription = "Close" };
+        _close.Click += (_, _) => Close();
+        _layer.AddView(_close, new FrameLayout.LayoutParams(Ui.Dp(c, 48), Ui.Dp(c, 48), GravityFlags.Top | GravityFlags.End) { TopMargin = Ui.Dp(c, 8), RightMargin = Ui.Dp(c, 4) });
 
-        // The sections, at the bottom.
-        _nav = new LinearLayout(c) { Orientation = Orientation.Horizontal, Elevation = Ui.Dp(c, 6) };
-        _nav.SetGravity(GravityFlags.CenterVertical);
-        _nav.SetPadding(Ui.Dp(c, 6), 0, Ui.Dp(c, 6), 0);
-        _nav.SetBackgroundDrawable(Ui.Round(c, Color.ParseColor("#1A2624"), 22, Ui.Line));
+        // The sections, docked at the bottom.
+        _nav = new LinearLayout(c) { Orientation = Orientation.Horizontal };
         AddCell(Section.Downloads, "Downloads", Icons.Download);
-        AddCell(Section.Bookmarks, "Bookmarks", Icons.Bookmark);
+        AddCell(Section.Bookmarks, "Bookmarks", Icons.Bookmarks);
         AddCell(Section.History, "History", Icons.History);
         AddCell(Section.Settings, "Settings", Icons.Settings);
-        var np = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 64), GravityFlags.Bottom);
-        np.SetMargins(Ui.Dp(c, 10), 0, Ui.Dp(c, 10), Ui.Dp(c, 12));
-        _layer.AddView(_nav, np);
+        _layer.AddView(_nav, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 64), GravityFlags.Bottom));
 
         owner.Root.AddView(_layer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
     }
 
-    private void AddCell(Section section, string label, string glyph)
+    private void AddCell(Section section, string label, string icon)
     {
         var c = _owner;
-        var cell = new LinearLayout(c) { Orientation = Orientation.Vertical, Clickable = true };
-        cell.SetGravity(GravityFlags.Center);
-        cell.SetPadding(0, Ui.Dp(c, 6), 0, Ui.Dp(c, 6));
-        var icon = new ImageView(c);
-        icon.SetScaleType(ImageView.ScaleType.Center);
-        cell.AddView(icon, new LinearLayout.LayoutParams(Ui.Dp(c, 24), Ui.Dp(c, 24)) { BottomMargin = Ui.Dp(c, 3) });
-        var text = Ui.Label(c, label, 11, Ui.Muted, Ui.SemiBold(c));
-        cell.AddView(text);
+        var cell = new FrameLayout(c) { Clickable = true, ContentDescription = label };
+        var inner = new LinearLayout(c) { Orientation = Orientation.Vertical };
+        inner.SetGravity(GravityFlags.Center);
+        var glyph = new ImageView(c);
+        glyph.SetScaleType(ImageView.ScaleType.Center);
+        inner.AddView(glyph, new LinearLayout.LayoutParams(Ui.Dp(c, 24), Ui.Dp(c, 24)) { BottomMargin = Ui.Dp(c, 2) });
+        var text = Ui.Label(c, label, 12, Ui.Muted, Ui.Medium(c), 16);
+        text.SetSingleLine(true);
+        inner.AddView(text, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { Gravity = GravityFlags.CenterHorizontal });
+        cell.AddView(inner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        var line = new View(c);
+        cell.AddView(line, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 2), GravityFlags.Top));
         cell.Click += (_, _) => Go(section);
-        _nav.AddView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1) { TopMargin = Ui.Dp(c, 6), BottomMargin = Ui.Dp(c, 6) });
-        _cells.Add((section, cell, icon, text));
+        // The line sits over the middle half of its cell.
+        cell.LayoutChange += (_, _) =>
+        {
+            if (line.LayoutParameters is FrameLayout.LayoutParams lp && cell.Width > 0)
+            {
+                var side = (int)(cell.Width * 0.24f);
+                if (lp.LeftMargin != side) { lp.LeftMargin = lp.RightMargin = side; line.LayoutParameters = lp; }
+            }
+        };
+        _nav.AddView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1));
+        _cells.Add((section, icon, cell, glyph, text, line));
     }
 
     public static string AddressOf(Section s) => s switch
@@ -109,8 +115,31 @@ public sealed class Hub : IOverlay
         : url.Contains("library.html") ? Section.History
         : null;
 
+    /// <summary>The look of the moment, on the hub's own parts and on its page (switched in place: no reload).</summary>
+    private void Paint()
+    {
+        var c = _owner;
+        _layer.SetBackgroundColor(Ui.Bg);
+        _view.SetBackgroundColor(Ui.Bg);
+        _nav.SetBackgroundColor(Ui.Surface);
+        _close.RemoveAllViews();
+        _close.SetBackgroundDrawable(Ui.Pressable(c, null));
+        _close.AddView(Ui.IconView(c, Icons.Close, Ui.Text), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        foreach (var (_, _, cell, _, _, line) in _cells) { cell.SetBackgroundDrawable(Ui.Pressable(c, null, radiusDp: 0)); line.SetBackgroundColor(Ui.Text); }
+        var theme = BrowserActivity.ThemeName();
+        if (theme == _theme) return;
+        _theme = theme;
+        if (WebViewFeature.IsFeatureSupported(WebViewFeature.DocumentStartScript))
+        {
+            _themeScript?.Remove();
+            _themeScript = WebViewCompat.AddDocumentStartJavaScript(_view, BrowserActivity.ThemeScript(theme), new HashSet<string> { "https://" + PageAssets.Host });
+        }
+        _view.EvaluateJavascript($"document.documentElement.dataset.theme='{theme}'", null);
+    }
+
     public void Show(Section section)
     {
+        Paint();
         Go(section);
         if (_open) return;
         _open = true;
@@ -119,21 +148,24 @@ public sealed class Hub : IOverlay
         _layer.Visibility = ViewStates.Visible;
         _layer.BringToFront();
         _layer.Alpha = 0;
-        _layer.TranslationY = Ui.Dp(_owner, 40);
-        _layer.Animate()!.Alpha(1).TranslationY(0).SetDuration(230).SetInterpolator(new DecelerateInterpolator(2f)).Start();
+        _layer.TranslationY = Ui.Dp(_owner, 24);
+        _layer.Animate()!.Alpha(1).TranslationY(0).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default).Start();
     }
+
+    /// <summary>Stays over the page when the screen's layers are put back in order.</summary>
+    public void KeepOnTop() { if (_open) _layer.BringToFront(); }
 
     public void Go(Section section)
     {
         var url = AddressOf(section);
         var same = _section == section && _tab.Url == url && _open;
         _section = section;
-        foreach (var (s, cell, icon, label) in _cells)
+        foreach (var (s, icon, _, glyph, label, line) in _cells)
         {
             var on = s == section;
-            icon.SetImageDrawable(Ui.Glyph(_owner, s switch { Section.Downloads => Icons.Download, Section.Bookmarks => Icons.Bookmark, Section.History => Icons.History, _ => Icons.Settings }, on ? Ui.Accent : Ui.Muted, 21));
-            label.SetTextColor(on ? Ui.Accent : Ui.Muted);
-            cell.SetBackgroundDrawable(on ? Ui.Round(_owner, Ui.AccentSoft, 16) : null);
+            glyph.SetImageDrawable(Ui.Icon(_owner, icon, on ? Ui.Text : Ui.Muted));
+            label.SetTextColor(on ? Ui.Text : Ui.Muted);
+            line.Visibility = on ? ViewStates.Visible : ViewStates.Invisible;
         }
         if (same) return;
         // Bookmarks and History are one page: switching between them only changes its view (no reload).
@@ -148,7 +180,7 @@ public sealed class Hub : IOverlay
         if (!_open) return;
         _open = false;
         _owner.UnregisterOverlay(this);
-        _layer.Animate()!.Alpha(0).TranslationY(Ui.Dp(_owner, 30)).SetDuration(180).SetInterpolator(new AccelerateInterpolator())
+        _layer.Animate()!.Alpha(0).TranslationY(Ui.Dp(_owner, 16)).SetDuration(Spring.Fast.Ms).SetInterpolator(Spring.Fast)
             .WithEndAction(new Java.Lang.Runnable(() => _layer.Visibility = ViewStates.Gone)).Start();
     }
 

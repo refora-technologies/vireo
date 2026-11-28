@@ -37,6 +37,8 @@ public sealed class Tab
             return DownloadNames.TryGetValue(url, out var n) && n.Name.Length > 0 ? n.Name : null;
         }
     }
+    /// <summary>The page whose found video the bar has already announced (it says so once per page).</summary>
+    public string FoundFor { get; set; } = "";
     public int Progress { get; set; } = 100;
     public bool Loading { get; set; }
     public DateTime LastShown { get; set; } = DateTime.Now;
@@ -64,6 +66,7 @@ public sealed class Tab
             if (category == 1) Trackers++; else Ads++;
             Interlocked.Increment(ref s_totalBlocked);
             if (category == 1) Interlocked.Increment(ref s_totalTrackers); else Interlocked.Increment(ref s_totalAds);
+            if (!Private) BlockStats.Add(category == 1); // private tabs leave nothing behind, not even a count
             return true;
         }
     }

@@ -92,7 +92,7 @@ public sealed partial class BrowserActivity
     private static string Detail(DownloadItem i) => i.State switch
     {
         DownloadState.Completed => $"{Format.Bytes(i.Total > 0 ? i.Total : i.Downloaded)} · {Format.When(i.CompletedAt ?? i.CreatedAt)}",
-        DownloadState.Failed => i.Error ?? "Failed",
+        DownloadState.Failed => i.Error == "The file is no longer where it was saved." ? "File moved or deleted" : i.Error ?? "Failed",
         DownloadState.Paused => (VireoApp.Instance.Activity?.WaitingForWifi(i) == true ? "Waiting for Wi-Fi · "
             : VireoApp.Instance.EngineOf(i).WaitingForNetwork(i) ? "Waiting for the internet · " : "Paused · ") + Format.Bytes(i.Downloaded) + (i.Total > 0 ? $" of {Format.Bytes(i.Total)}" : ""),
         // Reconnecting after a change of network, or waiting for the internet to come back: said, not a speed of nothing.
@@ -116,21 +116,26 @@ public sealed partial class BrowserActivity
 
     private static double Pct(DownloadItem i) => i.State == DownloadState.Completed ? 1.0 : i.Total > 0 ? Math.Clamp((double)i.Downloaded / i.Total, 0, 1) : 0;
 
-    /// <summary>The start page's numbers: the same message desktop's start page reads.</summary>
+    /// <summary>
+    /// The start page's numbers (Signal): blocked this week with a bar for each day, today's count, sleeping tabs, the
+    /// latest downloads (a running one first) and the shortcuts, each with the icon kept from a visit.
+    /// </summary>
     public object HomeData()
     {
-        var items = App.Downloads.Items.Where(i => i.Parent is null && i.State != DownloadState.Cancelled).ToList();
-        var (number, unit) = SpeedParts(_speeds.Count > 0 ? _speeds[^1] : 0);
-        var shown = items.OrderByDescending(i => i.State is DownloadState.Downloading or DownloadState.Queued or DownloadState.Paused).ThenByDescending(i => i.CompletedAt ?? i.CreatedAt).Take(4)
-            .Select(i => new { name = i.FileName.Length > 0 ? i.FileName : i.Url, pct = Pct(i), state = StateName(i.State), detail = Detail(i) }).ToList();
+        var priv = _active?.Private ?? false;
+        var items = priv ? [] : App.Downloads.Items.Where(i => i.Parent is null && i.State is not (DownloadState.Cancelled or DownloadState.Failed)).ToList();
+        var shown = items.OrderByDescending(i => i.State is DownloadState.Downloading or DownloadState.Queued or DownloadState.Paused).ThenByDescending(i => i.CompletedAt ?? i.CreatedAt).Take(2)
+            .Select(i => new { id = i.Id, name = i.FileName.Length > 0 ? i.FileName : i.Url, kind = FileTypes.KindOf(i.FileName), pct = Pct(i), state = StateName(i.State), detail = Detail(i) }).ToList();
+        var week = BlockStats.Week();
+        var (ads, trackers) = BlockStats.Today();
+        var hidden = _tabs.Where(t => t != _active && !t.Private).ToList();
         return new
         {
-            t = "home", speedNumber = number, speedUnit = unit, speeds = _speeds,
-            active = items.Count(i => i.State == DownloadState.Downloading), queued = items.Count(i => i.State == DownloadState.Queued),
-            done = items.Count(i => i.State == DownloadState.Completed && i.CompletedAt?.Date == DateTime.Today),
+            t = "home", priv,
+            week, weekTotal = week.Sum(), today = ads + trackers,
+            tabs = _tabs.Count(t => !t.Private), asleep = hidden.Count(t => t.View is null), awake = hidden.Count(t => t.View is not null && !t.Playing && !t.Pinned),
             downloads = shown,
-            top = App.Settings.PinnedSites.Take(8).Select(p => new { title = p.Title, url = p.Url, pinned = true, icon = (string?)null }),
-            ads = Tab.TotalAds, trackers = Tab.TotalTrackers, found = 0,
+            top = App.Settings.PinnedSites.Take(12).Select(p => new { title = p.Title, url = p.Url, icon = Uri.TryCreate(p.Url, UriKind.Absolute, out var u) ? SiteIcons.Key(u.Host) + ".png" : "" }),
             engine = SearchEngines.For(App.Settings.SearchTemplate, App.Settings)?.Name ?? "Search",
         };
     }

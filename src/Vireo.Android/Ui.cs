@@ -1,46 +1,94 @@
+using Android.Animation;
 using Android.Content;
+using Android.Content.Res;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.Util;
 using Android.Views;
+using Android.Views.Animations;
 using Android.Widget;
 using Color = Android.Graphics.Color;
 using Path = Android.Graphics.Path;
 
 namespace Vireo.Mobile;
 
-/// <summary>Vireo's look on the phone: the desktop's colours (Themes/Theme.xaml) and font, and a few view helpers.</summary>
+/// <summary>
+/// One set of colours. Signal (2026-11-28): near-monochrome neutrals with a faint green, and Vireo teal as the one signal
+/// colour, shown only while Vireo is working for you (blocking, downloading, a video found). Success has no colour.
+/// </summary>
+public sealed record Palette(
+    Color Bg, Color Surface, Color Surface2, Color Pressed, Color Outline, Color Text, Color Muted,
+    Color Sig, Color SigText, Color Ink, Color Warn, Color Danger, Color ChartOff, Color On, Color OnInk,
+    Color Scrim, Color ToastAction, bool Light, bool Private)
+{
+    private static Color C(string hex) => Color.ParseColor(hex);
+
+    public static readonly Palette Dark = new(C("#0A0D0C"), C("#151918"), C("#1E2321"), C("#283029"), C("#6B7572"), C("#EEF3F1"), C("#9FAAA6"),
+        C("#3DDBB9"), C("#3DDBB9"), C("#04241D"), C("#F5B83D"), C("#FF5C7A"), C("#2E3533"), C("#EEF3F1"), C("#0A0D0C"),
+        C("#7A000000"), C("#08705C"), false, false);
+
+    public static readonly Palette LightLook = new(C("#F1F4F2"), C("#FFFFFF"), C("#E4EAE7"), C("#D6DEDA"), C("#84908B"), C("#101614"), C("#56625D"),
+        C("#3DDBB9"), C("#08705C"), C("#04241D"), C("#8A5A00"), C("#C21A3A"), C("#C6CFCB"), C("#101614"), C("#F1F4F2"),
+        C("#52000000"), C("#3DDBB9"), true, false);
+
+    /// <summary>Private tabs: navy, with ice for what is on; teal still means live work.</summary>
+    public static readonly Palette PrivateLook = new(C("#0B0F1A"), C("#141B2B"), C("#1C2538"), C("#26304A"), C("#5E6A86"), C("#EEF2FA"), C("#A3A9B8"),
+        C("#3DDBB9"), C("#3DDBB9"), C("#04241D"), C("#F5B83D"), C("#FF5C7A"), C("#2A3550"), C("#8FB8FF"), C("#0B0F1A"),
+        C("#7A000000"), C("#08705C"), false, true);
+}
+
+/// <summary>Vireo's look on the phone (Signal): its colours, type, icons, motion, and a few view helpers.</summary>
 public static class Ui
 {
-    public static readonly Color Bg = Color.ParseColor("#0F1716");
-    public static readonly Color Page = Color.ParseColor("#121B19");
-    public static readonly Color Card = Color.ParseColor("#172220");
-    public static readonly Color Card2 = Color.ParseColor("#1D2A27");
-    public static readonly Color Line = Color.ParseColor("#14FFFFFF");
-    public static readonly Color Text = Color.ParseColor("#EAF2F0");
-    public static readonly Color Muted = Color.ParseColor("#8FA39E");
-    public static readonly Color Icon = Color.ParseColor("#CFE0DB");
-    public static readonly Color Accent = Color.ParseColor("#3DDBB9");
-    public static readonly Color AccentInk = Color.ParseColor("#04241D");
-    public static readonly Color AccentSoft = Color.ParseColor("#243DDBB9");
-    public static readonly Color AccentLine = Color.ParseColor("#5A3DDBB9");
-    public static readonly Color Warn = Color.ParseColor("#F2C46D");
-    public static readonly Color Danger = Color.ParseColor("#FF6B6B");
-    public static readonly Color Private = Color.ParseColor("#13111A");
-    public static readonly Color PrivateAccent = Color.ParseColor("#B9A7FF");
+    /// <summary>The look the phone asks for (light or dark), set once when the screen is made.</summary>
+    public static Palette Base { get; private set; } = Palette.Dark;
+    /// <summary>The look in use now: the private one while a private tab is in front.</summary>
+    public static Palette P { get; private set; } = Palette.Dark;
 
-    private static Typeface? s_regular, s_medium, s_semi, s_bold;
-    public static Typeface Regular(Context c) => s_regular ??= Load(c, "PlusJakartaSans-Regular.ttf");
-    public static Typeface Medium(Context c) => s_medium ??= Load(c, "PlusJakartaSans-Medium.ttf");
-    public static Typeface SemiBold(Context c) => s_semi ??= Load(c, "PlusJakartaSans-SemiBold.ttf");
-    public static Typeface Bold(Context c) => s_bold ??= Load(c, "PlusJakartaSans-Bold.ttf");
+    public static void Init(Context c)
+    {
+        var night = (c.Resources!.Configuration!.UiMode & UiMode.NightMask) == UiMode.NightYes;
+        Base = night ? Palette.Dark : Palette.LightLook;
+        P = Base;
+    }
+
+    public static void Use(bool isPrivate) => P = isPrivate ? Palette.PrivateLook : Base;
+
+    public static Color Bg => P.Bg;
+    public static Color Surface => P.Surface;
+    public static Color Surface2 => P.Surface2;
+    public static Color Pressed => P.Pressed;
+    public static Color Outline => P.Outline;
+    public static Color Text => P.Text;
+    public static Color Muted => P.Muted;
+    /// <summary>Teal as a fill (progress, the one primary button, the chart's today bar in the dark look).</summary>
+    public static Color Sig => P.Sig;
+    /// <summary>Teal as text or an icon on a surface (darker in the light look, so it reads).</summary>
+    public static Color SigText => P.SigText;
+    public static Color Ink => P.Ink;
+    public static Color Warn => P.Warn;
+    public static Color Danger => P.Danger;
+    public static Color On => P.On;
+    public static Color OnInk => P.OnInk;
+
+    public static Color WithAlpha(Color c, float a) => Color.Argb((int)(a * 255), c.R, c.G, c.B);
+
+    // ---- Type: Geist for words, Geist Mono for numbers ----
+
+    private static Typeface? s_regular, s_medium, s_semi, s_mono, s_monoMedium;
+    public static Typeface Regular(Context c) => s_regular ??= Load(c, "Geist-Regular.ttf");
+    public static Typeface Medium(Context c) => s_medium ??= Load(c, "Geist-Medium.ttf");
+    public static Typeface SemiBold(Context c) => s_semi ??= Load(c, "Geist-SemiBold.ttf");
+    public static Typeface Bold(Context c) => SemiBold(c);
+    public static Typeface Mono(Context c) => s_mono ??= Load(c, "GeistMono-Regular.ttf");
+    public static Typeface MonoMedium(Context c) => s_monoMedium ??= Load(c, "GeistMono-Medium.ttf");
     private static Typeface Load(Context c, string file)
     {
         try { return Typeface.CreateFromAsset(c.Assets, "fonts/" + file)!; }
         catch { return Typeface.Default!; }
     }
 
-    public static int Dp(Context c, float dp) => (int)TypedValue.ApplyDimension(ComplexUnitType.Dip, dp, c.Resources!.DisplayMetrics);
+    public static int Dp(Context c, float dp) => (int)Math.Round(TypedValue.ApplyDimension(ComplexUnitType.Dip, dp, c.Resources!.DisplayMetrics));
 
     public static GradientDrawable Round(Context c, Color fill, float radiusDp, Color? stroke = null, float strokeDp = 1)
     {
@@ -51,43 +99,94 @@ public static class Ui
         return d;
     }
 
-    /// <summary>A touch ripple over a shape, the way Android buttons answer a tap.</summary>
-    public static Drawable Pressable(Context c, Drawable content, bool round = false) =>
-        new RippleDrawable(Android.Content.Res.ColorStateList.ValueOf(Color.ParseColor("#22FFFFFF")), content, round ? new ShapeDrawable(new Android.Graphics.Drawables.Shapes.OvalShape()) : content);
+    /// <summary>Corners one by one (top left, top right, bottom right, bottom left), for grouped rows and sheets.</summary>
+    public static GradientDrawable Corners(Context c, Color fill, float tl, float tr, float br, float bl)
+    {
+        var d = new GradientDrawable();
+        d.SetColor(fill);
+        float a = Dp(c, tl), b = Dp(c, tr), r = Dp(c, br), l = Dp(c, bl);
+        d.SetCornerRadii([a, a, b, b, r, r, l, l]);
+        return d;
+    }
 
-    public static TextView Label(Context c, string text, float sp = 14, Color? color = null, Typeface? face = null)
+    /// <summary>A press answers in the Pressed tone, inside the shape (12 dp corners unless said otherwise).</summary>
+    public static Drawable Pressable(Context c, Drawable? content, bool round = false, float radiusDp = 12)
+    {
+        var mask = round ? (Drawable)new ShapeDrawable(new Android.Graphics.Drawables.Shapes.OvalShape()) : Round(c, Color.White, radiusDp);
+        return new RippleDrawable(ColorStateList.ValueOf(WithAlpha(Text, 0.12f)), content, mask);
+    }
+
+    /// <summary>Text in Vireo's type. <paramref name="lineSp"/> sets the line height (16/24 for a row, 14/20 for a note).</summary>
+    public static TextView Label(Context c, string text, float sp = 14, Color? color = null, Typeface? face = null, float lineSp = 0)
     {
         var t = new TextView(c) { Text = text };
         t.SetTextSize(ComplexUnitType.Sp, sp);
         t.SetTextColor(color ?? Text);
         t.Typeface = face ?? Regular(c);
         t.SetIncludeFontPadding(false);
+        if (lineSp > 0 && OperatingSystem.IsAndroidVersionAtLeast(28))
+            t.LineHeight = (int)TypedValue.ApplyDimension(ComplexUnitType.Sp, lineSp, c.Resources!.DisplayMetrics);
         return t;
     }
 
-    /// <summary>An icon drawn from an SVG-like path (24 x 24 box), stroked or filled, in one colour.</summary>
-    public static Drawable Glyph(Context c, string path, Color color, float sizeDp = 22, bool fill = false, float stroke = 2f) =>
-        new GlyphDrawable(Dp(c, sizeDp), path, color, fill, stroke * Dp(c, sizeDp) / 24f);
+    /// <summary>A Material Symbols Sharp icon (see SignalIcons.cs), 24 dp unless said otherwise.</summary>
+    public static Sym Icon(Context c, string path, Color color, float sizeDp = 24) => new(Dp(c, sizeDp), path, color);
+
+    public static ImageView IconView(Context c, string path, Color color, float sizeDp = 24)
+    {
+        var v = new ImageView(c);
+        v.SetScaleType(ImageView.ScaleType.Center);
+        v.SetImageDrawable(Icon(c, path, color, sizeDp));
+        return v;
+    }
+
+    /// <summary>A 48 dp icon button: the icon in the middle, a 12 dp rounded press.</summary>
+    public static FrameLayout IconButton(Context c, string path, Color color, string description, Action click, float iconDp = 24)
+    {
+        var f = new FrameLayout(c) { Clickable = true, Focusable = true, ContentDescription = description };
+        f.SetBackgroundDrawable(Pressable(c, null));
+        f.AddView(IconView(c, path, color, iconDp), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        f.Click += (_, _) => click();
+        return f;
+    }
 
     public static LinearLayout.LayoutParams Wrap(int gravity = -1) => new(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { Gravity = gravity < 0 ? GravityFlags.NoGravity : (GravityFlags)gravity };
     public static LinearLayout.LayoutParams Fill(float weight = 0) => new(0, ViewGroup.LayoutParams.WrapContent, weight);
+    public static LinearLayout.LayoutParams Box(Context c, float wDp, float hDp) => new(Dp(c, wDp), Dp(c, hDp));
 }
 
-/// <summary>Simple icons from path strings (move, line, curve, close), so no image files are needed.</summary>
-public sealed class GlyphDrawable : Drawable
+/// <summary>
+/// An icon from Material Symbols path data (a 960 box, y from -960 to 0), filled in one colour. Android's own path reader
+/// takes the full SVG path language, so the icons are used exactly as published.
+/// </summary>
+public sealed class Sym : Drawable
 {
+    private static readonly Dictionary<(string, int), Path> s_paths = [];
     private readonly int _size;
     private readonly Path _path;
-    private readonly Paint _paint;
+    private readonly Paint _paint = new(PaintFlags.AntiAlias);
 
-    public GlyphDrawable(int size, string svgPath, Color color, bool fill, float strokeWidth)
+    public Sym(int sizePx, string data, Color color)
     {
-        _size = size;
-        _path = SvgPath.Parse(svgPath, size / 24f);
-        _paint = new Paint(PaintFlags.AntiAlias) { Color = color, StrokeWidth = strokeWidth, StrokeCap = Paint.Cap.Round, StrokeJoin = Paint.Join.Round };
-        _paint.SetStyle(fill ? Paint.Style.Fill : Paint.Style.Stroke);
+        _size = sizePx;
+        lock (s_paths)
+        {
+            if (!s_paths.TryGetValue((data, sizePx), out var p))
+            {
+                p = AndroidX.Core.Graphics.PathParser.CreatePathFromPathData(data) ?? new Path();
+                var m = new Matrix();
+                m.SetScale(sizePx / 960f, sizePx / 960f);
+                m.PostTranslate(0, sizePx);
+                p.Transform(m);
+                s_paths[(data, sizePx)] = p;
+            }
+            _path = p;
+        }
+        _paint.Color = color;
+        _paint.SetStyle(Paint.Style.Fill);
     }
 
+    public Color Color { get => _paint.Color; set { _paint.Color = value; InvalidateSelf(); } }
     public override int IntrinsicWidth => _size;
     public override int IntrinsicHeight => _size;
     public override void Draw(Canvas canvas)
@@ -102,131 +201,183 @@ public sealed class GlyphDrawable : Drawable
     [Obsolete("Required by Drawable")] public override int Opacity => (int)Format.Translucent;
 }
 
-/// <summary>Reads the small subset of SVG path data the icons use: M L H V C Q Z (absolute and relative) and circles as "O cx cy r".</summary>
-public static class SvgPath
+/// <summary>
+/// Signal's motion: springs with no bounce at all (damping 1.0, mass 1), as a timing curve. A critically damped spring
+/// follows x(t) = 1 - (1 + w t) e^(-w t), w = sqrt(stiffness); it is taken as settled when 0.2% is left.
+/// </summary>
+public sealed class Spring : Java.Lang.Object, IInterpolator
 {
-    public static Path Parse(string d, float scale)
+    public static readonly Spring Fast = new(800), Default = new(400), Fade = new(1600), Quick = new(3800);
+    private readonly double _w, _t, _end;
+
+    private Spring(double stiffness)
     {
-        var p = new Path();
-        var tokens = Tokens(d).ToList();
-        float x = 0, y = 0, sx = 0, sy = 0;
-        var i = 0;
-        char cmd = 'M';
-        float N() => float.Parse(tokens[i++], System.Globalization.CultureInfo.InvariantCulture);
-        while (i < tokens.Count)
-        {
-            if (char.IsLetter(tokens[i][0])) cmd = tokens[i++][0];
-            var rel = char.IsLower(cmd);
-            switch (char.ToUpperInvariant(cmd))
-            {
-                case 'M': { var nx = N(); var ny = N(); x = rel ? x + nx : nx; y = rel ? y + ny : ny; sx = x; sy = y; p.MoveTo(x * scale, y * scale); cmd = rel ? 'l' : 'L'; break; }
-                case 'L': { var nx = N(); var ny = N(); x = rel ? x + nx : nx; y = rel ? y + ny : ny; p.LineTo(x * scale, y * scale); break; }
-                case 'H': { var nx = N(); x = rel ? x + nx : nx; p.LineTo(x * scale, y * scale); break; }
-                case 'V': { var ny = N(); y = rel ? y + ny : ny; p.LineTo(x * scale, y * scale); break; }
-                case 'C':
-                {
-                    float x1 = N(), y1 = N(), x2 = N(), y2 = N(), nx = N(), ny = N();
-                    if (rel) { x1 += x; y1 += y; x2 += x; y2 += y; nx += x; ny += y; }
-                    p.CubicTo(x1 * scale, y1 * scale, x2 * scale, y2 * scale, nx * scale, ny * scale); x = nx; y = ny; break;
-                }
-                case 'Q':
-                {
-                    float x1 = N(), y1 = N(), nx = N(), ny = N();
-                    if (rel) { x1 += x; y1 += y; nx += x; ny += y; }
-                    p.QuadTo(x1 * scale, y1 * scale, nx * scale, ny * scale); x = nx; y = ny; break;
-                }
-                case 'O': { float cx = N(), cy = N(), r = N(); p.AddCircle(cx * scale, cy * scale, r * scale, Path.Direction.Cw!); break; }
-                case 'Z': p.Close(); x = sx; y = sy; break;
-                default: i++; break;
-            }
-        }
-        return p;
+        _w = Math.Sqrt(stiffness);
+        _t = 8.6 / _w;
+        _end = Value(_t);
     }
 
-    private static IEnumerable<string> Tokens(string d)
-    {
-        var sb = new System.Text.StringBuilder();
-        foreach (var ch in d)
-        {
-            if (char.IsLetter(ch)) { if (sb.Length > 0) { yield return sb.ToString(); sb.Clear(); } yield return ch.ToString(); }
-            else if (ch is ' ' or ',') { if (sb.Length > 0) { yield return sb.ToString(); sb.Clear(); } }
-            else if (ch == '-' && sb.Length > 0 && sb[^1] != 'e') { yield return sb.ToString(); sb.Clear(); sb.Append(ch); }
-            else sb.Append(ch);
-        }
-        if (sb.Length > 0) yield return sb.ToString();
-    }
+    private double Value(double t) => 1 - (1 + _w * t) * Math.Exp(-_w * t);
+    /// <summary>How long the spring takes to settle, for the animation's duration.</summary>
+    public long Ms => (long)Math.Round(_t * 1000);
+    public float GetInterpolation(float input) => (float)Math.Min(1, Value(input * _t) / _end);
 }
 
-/// <summary>The icons, as path data on a 24 x 24 box.</summary>
-public static class Icons
+/// <summary>Signal's switch: an outlined track with a small knob; on, the track fills and the knob grows (52 by 32 dp).</summary>
+public sealed class SignalSwitch : View
 {
-    public const string Shield = "M12 3 L20 6 V12 C20 17 16.5 20 12 21 C7.5 20 4 17 4 12 V6 Z";
-    public const string Menu = "O12 5 2 O12 12 2 O12 19 2";
-    public const string Search = "O11 11 7 M20 20 L16 16";
-    public const string Lock = "M5 11 H19 V20 H5 Z M8 11 V8 C8 3 16 3 16 8 V11";
-    public const string Plus = "M12 5 V19 M5 12 H19";
-    public const string Close = "M6 6 L18 18 M18 6 L6 18";
-    public const string Back = "M15 5 L8 12 L15 19";
-    public const string Forward = "M9 5 L16 12 L9 19";
-    public const string Reload = "M19 12 C19 16 16 19 12 19 C8 19 5 16 5 12 C5 8 8 5 12 5 C14.5 5 16.5 6 18 8 M18 3 V8 H13";
-    public const string Download = "M12 4 V16 M6 10 L12 16 L18 10 M5 20 H19";
-    public const string Bookmark = "M6 3 H18 V21 L12 17 L6 21 Z";
-    public const string History = "O12 12 8 M12 8 V12 L15 14";
-    public const string Video = "M3 6 H21 V18 H3 Z M10 9 L15 12 L10 15 Z";
-    public const string Grid = "M4 4 H11 V11 H4 Z M13 4 H20 V11 H13 Z M4 13 H11 V20 H4 Z M13 13 H20 V20 H13 Z";
-    public const string Find = "O11 11 6 M20 20 L16 16";
-    public const string Share = "M7 12 L12 7 L17 12 M12 7 V20";
-    public const string Desktop = "M3 5 H21 V17 H3 Z M8 21 H16";
-    public const string Settings = "O12 12 3 M12 2 V5 M12 19 V22 M2 12 H5 M19 12 H22 M5 5 L7 7 M17 17 L19 19 M5 19 L7 17 M17 7 L19 5";
-    public const string Private = "O8 14 3 O16 14 3 M3 10 H21";
-    public const string Check = "M5 12.5 L9.5 17 L19 7";
-    public const string Pause = "M7 5 H10 V19 H7 Z M14 5 H17 V19 H14 Z";
-    public const string Play = "M7 5 V19 L18 12 Z";
-    public const string Open = "M14 4 H20 V10 M20 4 L11 13 M18 14 V19 H5 V6 H10";
-    public const string Trash = "M5 7 H19 M9 7 V4 H15 V7 M7 7 L8 20 H16 L17 7";
-    public const string Star = "M12 3 L14.6 9 L21 9.3 L16 13.4 L17.8 20 L12 16.3 L6.2 20 L8 13.4 L3 9.3 L9.4 9 Z";
-    public const string Copy = "M9 9 H19 V19 H9 Z M15 9 V5 H5 V15 H9";
-    public const string Paste = "M8 4 H16 V7 H8 Z M8 5 H5 V21 H19 V5 H16";
-    public const string Globe = "O12 12 9 M3 12 H21 M12 3 C8 8 8 16 12 21 M12 3 C16 8 16 16 12 21";
-    public const string Edit = "M4 20 H8 L19 9 L15 5 L4 16 Z M13 7 L17 11";
-    public const string FillIn = "M17 17 L7 7 M7 15 V7 H15";
-    public const string Undo = "M9 7 L4 12 L9 17 M4 12 H15 C18 12 20 14 20 17";
+    private readonly Paint _paint = new(PaintFlags.AntiAlias);
+    private float _t;
+    private ValueAnimator? _anim;
+    private bool _checked;
+    public event Action<bool>? Toggled;
+
+    public SignalSwitch(Context c, bool on) : base(c)
+    {
+        _checked = on;
+        _t = on ? 1 : 0;
+        Clickable = true;
+        Focusable = true;
+        Click += (_, _) => { if (Enabled) { Checked = !Checked; Toggled?.Invoke(Checked); } };
+    }
+
+    public bool Checked
+    {
+        get => _checked;
+        set
+        {
+            if (_checked == value) return;
+            _checked = value;
+            _anim?.Cancel();
+            _anim = ValueAnimator.OfFloat(_t, value ? 1 : 0)!;
+            _anim.SetDuration(Spring.Fast.Ms);
+            _anim.SetInterpolator(Spring.Fast);
+            _anim.Update += (_, e) => { _t = (float)e.Animation.AnimatedValue!; Invalidate(); };
+            _anim.Start();
+        }
+    }
+
+    public override bool Enabled { get => base.Enabled; set { base.Enabled = value; Alpha = value ? 1 : 0.38f; } }
+
+    protected override void OnMeasure(int widthMeasureSpec, int heightMeasureSpec) =>
+        SetMeasuredDimension(Ui.Dp(Context!, 52), Ui.Dp(Context!, 32));
+
+    protected override void OnDraw(Canvas canvas)
+    {
+        var c = Context!;
+        float w = Width, h = Height, stroke = Ui.Dp(c, 2), r = h / 2;
+        var off = Ui.Outline;
+        var on = Ui.On;
+        // Track: an outline that fills as it turns on.
+        _paint.SetStyle(Paint.Style.Fill);
+        _paint.Color = Ui.WithAlpha(on, _t);
+        canvas.DrawRoundRect(0, 0, w, h, r, r, _paint);
+        _paint.SetStyle(Paint.Style.Stroke);
+        _paint.StrokeWidth = stroke;
+        _paint.Color = Mix(off, on, _t);
+        canvas.DrawRoundRect(stroke / 2, stroke / 2, w - stroke / 2, h - stroke / 2, r - stroke / 2, r - stroke / 2, _paint);
+        // Knob: 16 dp at the left when off, 24 dp at the right when on.
+        _paint.SetStyle(Paint.Style.Fill);
+        var knob = Ui.Dp(c, 16) + (Ui.Dp(c, 24) - Ui.Dp(c, 16)) * _t;
+        var cx = Ui.Dp(c, 14) + (w - Ui.Dp(c, 28)) * _t;
+        _paint.Color = Mix(off, Ui.OnInk, _t);
+        canvas.DrawCircle(cx, h / 2, knob / 2, _paint);
+    }
+
+    private static Color Mix(Color a, Color b, float t) =>
+        Color.Argb((int)(a.A + (b.A - a.A) * t), (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
 }
 
 /// <summary>
-/// Rounded corners for the page without clipping it: the four corner pieces outside a rounded rectangle, painted in the
-/// frame's colour over the page. It never changes while scrolling, so it costs almost nothing to draw.
+/// A number that rolls like an odometer: each digit that changes slides up one line, the columns 24 ms apart from the
+/// right, clipped to one line (Geist Mono, so every digit is the same width).
 /// </summary>
-public sealed class CornerMask : Android.Views.View
+public sealed class Odometer : View
 {
     private readonly Paint _paint = new(PaintFlags.AntiAlias);
-    private readonly float _radius;
-    private Path? _path;
+    private string _text = "", _old = "";
+    private float _t = 1;
+    private ValueAnimator? _anim;
+    private readonly float _line;
 
-    public CornerMask(Context c, Color color, float radius) : base(c)
+    public Odometer(Context c, float sp, float lineDp) : base(c)
     {
-        _radius = radius;
-        _paint.Color = color;
-        Clickable = false;
-        Focusable = false;
-        ImportantForAccessibility = Android.Views.ImportantForAccessibility.No;
+        _paint.SetTypeface(Ui.MonoMedium(c));
+        _paint.TextSize = TypedValue.ApplyDimension(ComplexUnitType.Sp, sp, c.Resources!.DisplayMetrics);
+        _line = Ui.Dp(c, lineDp);
     }
 
-    public void SetColor(Color color) { _paint.Color = color; Invalidate(); }
+    public Color Color { get => _paint.Color; set { _paint.Color = value; Invalidate(); } }
+    public float TextSizePx { get => _paint.TextSize; set { if (Math.Abs(_paint.TextSize - value) > 0.1f) { _paint.TextSize = value; RequestLayout(); } } }
+    public string Text => _text;
 
-    protected override void OnSizeChanged(int w, int h, int oldw, int oldh)
+    public void Set(string text, bool roll = true)
     {
-        base.OnSizeChanged(w, h, oldw, oldh);
-        var outer = new Path();
-        outer.AddRect(0, 0, w, h, Path.Direction.Cw!);
-        var inner = new Path();
-        inner.AddRoundRect(0, 0, w, h, _radius, _radius, Path.Direction.Cw!);
-        outer.InvokeOp(inner, Path.Op.Difference!);
-        _path = outer;
+        if (text == _text) return;
+        _old = _text;
+        _text = text;
+        RequestLayout();
+        _anim?.Cancel();
+        if (!roll || _old.Length == 0) { _t = 1; Invalidate(); return; }
+        _anim = ValueAnimator.OfFloat(0, 1)!;
+        var spring = Spring.Default;
+        _anim.SetDuration((long)(spring.Ms * 1.6) + 24L * Math.Max(_text.Length, _old.Length));
+        _anim.Update += (_, e) => { _t = (float)e.Animation.AnimatedValue!; Invalidate(); };
+        _anim.Start();
+    }
+
+    protected override void OnMeasure(int widthMeasureSpec, int heightMeasureSpec)
+    {
+        var n = Math.Max(1, _text.Length);
+        SetMeasuredDimension((int)Math.Ceiling(_paint.MeasureText(new string('0', n))) + 1, (int)_line);
     }
 
     protected override void OnDraw(Canvas canvas)
     {
-        if (_path is not null) canvas.DrawPath(_path, _paint);
+        var cw = _paint.MeasureText("0");
+        var fm = _paint.GetFontMetrics()!;
+        var baseY = (_line - (fm.Descent - fm.Ascent)) / 2 - fm.Ascent;
+        canvas.Save();
+        canvas.ClipRect(0, 0, Width, _line);
+        var total = (_anim?.Duration ?? 1) / 1000f;
+        for (var i = 0; i < _text.Length; i++)
+        {
+            var fromRight = _text.Length - 1 - i;
+            var oldIndex = _old.Length - 1 - fromRight;
+            var oldChar = oldIndex >= 0 ? _old[oldIndex] : ' ';
+            var x = i * cw;
+            var ch = _text[i].ToString();
+            if (_t >= 1 || oldChar == _text[i]) { canvas.DrawText(ch, x, baseY, _paint); continue; }
+            // This column starts 24 ms after the one to its right.
+            var delay = fromRight * 0.024f / Math.Max(0.001f, total);
+            var p = Math.Clamp((_t - delay) / Math.Max(0.001f, 1 - delay), 0, 1);
+            p = Spring.Default.GetInterpolation(p);
+            canvas.DrawText(oldChar.ToString(), x, baseY - p * _line, _paint);
+            canvas.DrawText(ch, x, baseY + (1 - p) * _line, _paint);
+        }
+        canvas.Restore();
     }
+}
+
+/// <summary>
+/// The window's background: the page colour, and the bar's colour under the phone's own navigation bar, so the bar runs
+/// on to the bottom edge.
+/// </summary>
+public sealed class FrameBackground(View owner) : Drawable
+{
+    private readonly Paint _paint = new();
+    /// <summary>The colour under the navigation bar when it is not the bar's (the light look's scrolled strip).</summary>
+    public Color? Bottom { get; set; }
+    public override void Draw(Canvas canvas)
+    {
+        _paint.Color = Ui.Bg;
+        canvas.DrawRect(Bounds, _paint);
+        var bottom = owner.PaddingBottom;
+        if (bottom <= 0) return;
+        _paint.Color = Bottom ?? Ui.Surface;
+        canvas.DrawRect(Bounds.Left, Bounds.Bottom - bottom, Bounds.Right, Bounds.Bottom, _paint);
+    }
+    public override void SetAlpha(int alpha) { }
+    public override void SetColorFilter(ColorFilter? colorFilter) { }
+    [Obsolete("Required by Drawable")] public override int Opacity => (int)Format.Opaque;
 }

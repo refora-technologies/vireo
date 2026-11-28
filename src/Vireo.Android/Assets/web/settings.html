@@ -3,31 +3,26 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Settings</title>
 <link rel="stylesheet" href="vireo.css">
+<script src="icons.js"></script>
 <style>
-  .set { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); }
-  .set:first-child { border-top: 0; }
-  .set .grow b { display: block; font-weight: 600; font-size: 14px; }
-  .set .grow small { display: block; color: var(--t3); font-size: 12px; margin-top: 2px; line-height: 1.4; }
-  .link { color: var(--accent); font-weight: 600; font-size: 13px; border: 0; background: none; padding: 6px 0; }
-  .site { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  /* Settings (Signal): each section a group of rows on Surface-2 (12 dp at its ends, 4 inside), the control at the end. */
+  /* Section names start where the rows' words do. */
+  .head { margin-left: 16px; }
+  label.gr { cursor: pointer; }
+  .gr .gt b { display: block; font-weight: 500; }
+  .tlink { color: var(--text); }
+  .site { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
 </style>
 </head><body>
 <header><h1>Settings</h1><div class="sub" id="ver"></div></header>
 <main>
-  <h2>Blocking</h2>
-  <div class="card" id="blocking"></div>
-  <h2>Privacy</h2>
-  <div class="card" id="privacy"></div>
-  <h2>Search</h2>
-  <div class="card" id="search"></div>
-  <h2>Downloads</h2>
-  <div class="card" id="downloads"></div>
-  <h2>Tabs</h2>
-  <div class="card" id="tabs"></div>
-  <h2>Your browser</h2>
-  <div class="card" id="browser"></div>
-  <h2>About</h2>
-  <div class="card" id="about"></div>
+  <div class="head" data-i="shield">Blocking</div><div class="grp" id="blocking"></div>
+  <div class="head" data-i="lock">Privacy</div><div class="grp" id="privacy"></div>
+  <div class="head" data-i="search">Search</div><div class="grp" id="search"></div>
+  <div class="head" data-i="download">Downloads</div><div class="grp" id="downloads"></div>
+  <div class="head" data-i="tab">Tabs and pages</div><div class="grp" id="tabs"></div>
+  <div class="head" data-i="globe">Your browser</div><div class="grp" id="browser"></div>
+  <div class="head" data-i="info">About</div><div class="grp" id="about"></div>
 </main>
 <script>
   const wv = window.chrome && window.chrome.webview;
@@ -38,15 +33,15 @@
   const act = a => wv && wv.postMessage({ t: 'set-act', a });
 
   function toggle(key, title, help) {
-    return `<label class="set"><div class="grow"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</div>
+    return `<label class="gr${help ? ' note' : ''}"><span class="gt"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</span>
       <span class="sw"><input type="checkbox" data-k="${key}" ${s[key] ? 'checked' : ''}><span></span></span></label>`;
   }
   function choice(key, title, help, options) {
-    return `<div class="set"><div class="grow"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</div>
-      <select data-k="${key}">${options.map(([v, l]) => `<option value="${esc(v)}" ${String(s[key]) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+    return `<div class="gr${help ? ' note' : ''}"><span class="gt"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</span>
+      <select data-k="${key}" aria-label="${esc(title)}">${options.map(([v, l]) => `<option value="${esc(v)}" ${String(s[key]) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
   }
   function action(a, title, help, label) {
-    return `<div class="set"><div class="grow"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</div><button class="link" data-a="${a}">${label}</button></div>`;
+    return `<div class="gr${help ? ' note' : ''}"><span class="gt"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</span><button class="btn" data-a="${a}">${label}</button></div>`;
   }
 
   function draw() {
@@ -57,14 +52,14 @@
       + toggle('cookieNotices', 'Hide cookie notices', 'The "accept all cookies?" boxes most sites show (EasyList Cookie list).')
       + toggle('annoyances', 'Hide other nags', '"Open in app" banners, newsletter pop-ups, chat bubbles (the Fanboy Annoyance list). Can hide a part of a page you wanted.')
       + action('update-lists', 'Filter lists', s.filters, 'Update now')
-      + (s.allowSites.length ? `<div style="padding:8px 0 4px"><small class="sub">Ads allowed on</small>${s.allowSites.map(d => `<div class="site"><span>${esc(d)}</span><button class="link" data-remove="${esc(d)}">Block again</button></div>`).join('')}</div>` : '');
+      + s.allowSites.map(d => `<div class="gr note"><span class="gt"><b>${esc(d)}</b><small>Ads allowed on this site</small></span><button class="btn" data-remove="${esc(d)}">Block again</button></div>`).join('');
     $('privacy').innerHTML = toggle('stripTracking', 'Remove tracking tags from links', 'utm_, fbclid, gclid and the like.')
       + toggle('httpsOnly', 'HTTPS only', 'Plain http pages are asked for over HTTPS.')
       + toggle('clearOnExit', 'Forget everything when Vireo closes', 'History, cookies and the cache.')
       + action('clear-history', 'History', '', 'Clear')
       + action('clear-cookies', 'Cookies and site data', 'You will be signed out of sites.', 'Clear')
       + action('clear-cache', 'Cached files', '', 'Clear')
-      + (s.privateSupported ? '' : '<div class="set"><div class="grow"><small class="warn">This phone\'s page engine is too old for private tabs. Updating "Android System WebView" in the Play Store brings them.</small></div></div>');
+      + (s.privateSupported ? '' : `<div class="gr note"><span class="gi warn">${ic('warning')}</span><span class="gt"><small class="warn">This phone's page engine is too old for private tabs. Updating "Android System WebView" in the Play Store brings them.</small></span></div>`);
     $('search').innerHTML = choice('search', 'Search with', '', s.engines.map(e => [e.template, e.name]))
       + toggle('suggestions', 'Search ideas while typing', 'From the engine you picked; never in private tabs.');
     $('downloads').innerHTML = choice('connections', 'Connections per download', 'Automatic adds connections only while it makes a download faster.', [[0, 'Automatic'], [1, '1'], [2, '2'], [4, '4'], [8, '8'], [16, '16']])
@@ -81,7 +76,7 @@
       + action('import', 'Bring bookmarks', 'Export them from your other browser as a bookmarks file (bookmarks.html), then pick it here.', 'Pick file')
       + action('update', 'Updates', 'Vireo checks once a day and asks before installing.', 'Check now')
       + action('share-log', 'Problem log', 'What went wrong, if anything, to send with a report.', 'Share');
-    $('about').innerHTML = `<div class="set"><div class="grow"><b>Vireo ${esc(s.version)}</b><small>A fast, private browser and download manager by Refora Technologies. Free and open source (GPL-3.0).</small></div></div>`
+    $('about').innerHTML = `<div class="gr note"><span class="gt"><b>Vireo <span class="num">${esc(s.version)}</span></b><small>A fast, private browser and download manager by Refora Technologies. Free and open source (GPL-3.0).</small></span></div>`
       + action('source', 'Source code', '', 'Open') + action('licenses', 'Licences of the parts Vireo uses', '', 'Open');
   }
 

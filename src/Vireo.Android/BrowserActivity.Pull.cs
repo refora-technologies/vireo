@@ -21,10 +21,10 @@ public sealed partial class BrowserActivity
     private ImageView PullCircle()
     {
         if (_pullCircle is not null) return _pullCircle;
-        var c = _pullCircle = new ImageView(this) { Visibility = ViewStates.Gone, Elevation = Ui.Dp(this, 6) };
+        var c = _pullCircle = new ImageView(this) { Visibility = ViewStates.Gone };
         c.SetScaleType(ImageView.ScaleType.Center);
-        c.SetImageDrawable(Ui.Glyph(this, Icons.Reload, Ui.Accent, 20, stroke: 2.4f));
-        c.SetBackgroundDrawable(Ui.Round(this, Ui.Card2, 21, Ui.AccentLine));
+        c.SetImageDrawable(Ui.Icon(this, Icons.Reload, Ui.Text, 22));
+        c.SetBackgroundDrawable(Ui.Round(this, Ui.Surface, 21));
         _pageFrame.AddView(c, new FrameLayout.LayoutParams(Ui.Dp(this, 42), Ui.Dp(this, 42), GravityFlags.Top | GravityFlags.CenterHorizontal));
         return c;
     }

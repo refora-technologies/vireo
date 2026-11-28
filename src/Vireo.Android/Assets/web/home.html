@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>New tab</title>
+<link rel="stylesheet" href="vireo.css">
+<script src="icons.js"></script>
+<style>
+  /* The start page (Signal): an instrument panel of real numbers, then your downloads and shortcuts. */
+  .wrap { padding: 8px 16px 24px; }
+  .top { height: 56px; display: flex; align-items: center; justify-content: space-between; margin-right: -12px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; letter-spacing: -.01em; }
+  .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--text); position: relative; }
+  .mark::after { content: ""; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 2px; background: var(--sig); }
+  .label { margin-top: 24px; font-size: 12px; line-height: 16px; color: var(--muted); letter-spacing: .02em; }
+  .hero { font-size: 56px; line-height: 60px; letter-spacing: -.03em; margin-top: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chart { height: 40px; display: flex; gap: 8px; align-items: flex-end; margin: 16px 0 24px; }
+  .chart i { display: block; width: 8px; border-radius: 2px; background: var(--chartoff); transform-origin: bottom; animation: bar var(--default) var(--ease) both; }
+  .chart i.today { background: var(--charttoday); }
+  @keyframes bar { from { transform: scaleY(0); } }
+  .gr b.num { font-size: 16px; font-weight: 500; }
+  .dl { display: flex; align-items: center; gap: 12px; min-height: 64px; }
+  .dlt { width: 32px; height: 32px; border-radius: 8px; background: var(--surface2); display: grid; place-items: center; color: var(--muted); flex: none; }
+  .dlt svg { width: 20px; height: 20px; }
+  .dlx { flex: 1; min-width: 0; font-weight: 500; }
+  .dlx > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dlx small { display: block; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dl.running small { color: var(--sigtext); font-family: "Geist Mono", monospace; font-weight: 500; }
+  .shortcuts { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .sc { min-height: 80px; display: grid; justify-items: center; align-content: center; gap: 4px; border-radius: 12px; padding: 4px 2px; }
+  .sc:active { background: var(--pressed); }
+  .sct { width: 48px; height: 48px; border-radius: 12px; background: var(--surface2); display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+  .sct img { width: 24px; height: 24px; border-radius: 4px; }
+  .sc.add .sct { background: transparent; box-shadow: inset 0 0 0 1.5px var(--outline); }
+  .scl { font-size: 12px; line-height: 16px; color: var(--muted); max-width: 76px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ptitle { font-size: 28px; line-height: 36px; font-weight: 600; margin-top: 24px; }
+  .pnote { color: var(--muted); font-size: 14px; line-height: 20px; margin: 8px 0 8px; max-width: 34em; }
+</style>
+</head><body>
+<div class="wrap">
+  <div class="top"><span class="brand"><i class="mark"></i>Vireo</span><button class="ic" id="priv" aria-label="New private tab"></button></div>
+  <section id="normal" hidden>
+    <div class="label">Blocked this week</div>
+    <div class="hero" id="hero">0</div>
+    <div class="chart" id="chart" aria-hidden="true"></div>
+    <div class="grp" id="stats"></div>
+    <div id="dlBox" hidden><div class="head">Downloads</div><div id="dls"></div></div>
+  </section>
+  <section id="private" hidden>
+    <div class="ptitle">Private tab</div>
+    <p class="pnote">No history, cookies or site data are kept from private tabs. When you close the last one, everything from them is gone. Downloads you save stay on the phone.</p>
+  </section>
+  <div class="head">Shortcuts</div>
+  <div class="shortcuts" id="sites"></div>
+</div>
+<script>
+  const wv = window.chrome && window.chrome.webview;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fmt = n => Number(n).toLocaleString('en-US');
+  const post = m => wv && wv.postMessage(m);
+  $('priv').innerHTML = ic('private');
+  $('priv').onclick = () => post({ t: 'home-private' });
+
+  let last = {}, data = null, counted = false;
+  const changed = (key, v) => { const s = JSON.stringify(v); if (last[key] === s) return false; last[key] = s; return true; };
+
+  // The week's number counts up the first time (no bounce), then follows the real count.
+  function hero(n) {
+    const el = $('hero');
+    if (counted || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(n); counted = true; return; }
+    counted = true;
+    const t0 = performance.now(), dur = 600;
+    const step = t => { const p = Math.min(1, (t - t0) / dur); const e = 1 - (1 + 9 * p) * Math.exp(-9 * p); el.textContent = fmt(Math.round(n * Math.min(1, e / 0.9988))); if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+
+  function kindIcon(k) { return k === 'Video' ? 'video' : k === 'Music' ? 'music' : k === 'Pictures' ? 'image' : k === 'Compressed' ? 'zip' : k === 'Programs' ? 'apk' : 'file'; }
+  function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return u; } }
+
+  function draw(m) {
+    data = m;
+    const priv = !!m.priv;
+    $('normal').hidden = priv; $('private').hidden = !priv;
+    $('priv').hidden = priv;
+    if (!priv) {
+      if (changed('hero', m.weekTotal)) hero(m.weekTotal);
+      if (changed('week', m.week)) {
+        const max = Math.max(1, ...m.week);
+        $('chart').innerHTML = m.week.map((v, i) => `<i class="${i === 6 ? 'today' : ''}" style="height:${Math.max(2, Math.round(v / max * 40))}px;animation-delay:${i * 30}ms"></i>`).join('');
+      }
+      const stats = { today: m.today, tabs: m.tabs, asleep: m.asleep, awake: m.awake };
+      if (changed('stats', stats)) {
+        // The other tabs: how many sleep (they use no memory), how many are awake, and a button to send those to sleep.
+        const others = m.asleep + m.awake;
+        const title = m.asleep > 0 ? (m.asleep === 1 ? '1 tab asleep' : `${m.asleep} tabs asleep`) : (m.awake === 1 ? '1 other tab awake' : `${m.awake} other tabs awake`);
+        const note = m.asleep > 0 && m.awake > 0 ? `<small>${m.awake} awake</small>` : m.asleep > 0 ? '<small>They use no memory until you open them</small>' : '';
+        const end = m.awake > 0 ? `<button class="btn" id="free">Sleep all</button>` : '';
+        $('stats').innerHTML =
+          `<div class="gr"><span class="gi">${ic('bolt')}</span><span class="gt">Blocked today</span><b class="num">${fmt(m.today)}</b></div>` +
+          (others > 0 ? `<div class="gr${note ? ' note' : ''}"><span class="gi">${ic('memory')}</span><span class="gt">${title}${note}</span>${end}</div>` : '');
+        const f = $('free'); if (f) f.onclick = () => post({ t: 'home-free' });
+      }
+      if (changed('dls', m.downloads)) {
+        $('dlBox').hidden = !m.downloads.length;
+        $('dls').innerHTML = m.downloads.map(d => {
+          const running = d.state === '' || d.state === 'queued';
+          return `<div class="dl press${running ? ' running' : ''}" data-dl="${esc(d.id)}"><span class="dlt">${ic(kindIcon(d.kind))}</span><span class="dlx"><span>${esc(d.name)}</span><small>${esc(d.detail)}</small>${running || d.state === 'paused' ? `<span class="prog"><i style="width:${Math.round(d.pct * 100)}%"></i></span>` : ''}</span></div>`;
+        }).join('');
+      }
+    }
+    if (changed('sites', m.top)) {
+      $('sites').innerHTML = m.top.map(s => `<button class="sc" data-url="${esc(s.url)}" aria-label="${esc(s.title)}"><span class="sct">${s.icon ? `<img src="icon/${esc(s.icon)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(ic('globe')))">` : ic('globe')}</span><span class="scl">${esc(s.title)}</span></button>`).join('')
+        + (m.top.length < 12 ? `<button class="sc add" id="add" aria-label="Add a shortcut"><span class="sct">${ic('add')}</span><span class="scl">Add</span></button>` : '');
+      const a = $('add'); if (a) a.onclick = () => editSite(null);
+    }
+  }
+
+  document.addEventListener('click', e => {
+    const d = e.target.closest('[data-dl]'); if (d) { const it = data.downloads.find(x => x.id === d.dataset.dl); if (it && it.state === 'done') post({ t: 'home-dl', id: it.id }); else post({ t: 'open-panel' }); return; }
+    const s = e.target.closest('.sc[data-url]'); if (s && !held) location.href = s.dataset.url;
+  });
+
+  // Hold a shortcut: change it or take it away.
+  let held = false, timer = 0;
+  document.addEventListener('touchstart', e => {
+    const s = e.target.closest('.sc[data-url]'); if (!s) return;
+    held = false;
+    timer = setTimeout(() => { held = true; menu(s, [['Edit', () => editSite(s.dataset.url)], ['Remove', () => post({ t: 'site-remove', url: s.dataset.url })]]); }, 480);
+  }, { passive: true });
+  document.addEventListener('touchend', () => clearTimeout(timer));
+  document.addEventListener('touchmove', () => clearTimeout(timer), { passive: true });
+  document.addEventListener('contextmenu', e => { if (e.target.closest('.sc')) e.preventDefault(); });
+
+  function menu(anchor, entries) {
+    document.querySelectorAll('.pop').forEach(p => p.remove());
+    const pop = document.createElement('div');
+    pop.className = 'pop';
+    entries.forEach(([label, act]) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { pop.remove(); setTimeout(() => held = false, 50); act(); }; pop.appendChild(b); });
+    document.body.appendChild(pop);
+    const r = anchor.getBoundingClientRect();
+    pop.style.top = (window.scrollY + r.bottom + 4) + 'px';
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left)) + 'px';
+    setTimeout(() => document.addEventListener('click', function off(ev) { if (!pop.contains(ev.target)) { pop.remove(); held = false; document.removeEventListener('click', off); } }), 0);
+  }
+
+  // Add or change a shortcut: a sheet from the bottom with its name and address.
+  function editSite(old) {
+    const cur = old ? data.top.find(s => s.url === old) : null;
+    const scrim = document.createElement('div'); scrim.className = 'scrim';
+    const sheet = document.createElement('form'); sheet.className = 'psheet';
+    sheet.innerHTML = `<div class="grab"></div><h2>${old ? 'Change shortcut' : 'Add a shortcut'}</h2>
+      <label class="field">${ic('globe')}<input name="url" placeholder="Address, like example.com" inputmode="url" autocomplete="off" value="${esc(cur ? cur.url : '')}"></label>
+      <label class="field">${ic('edit')}<input name="title" placeholder="Name (optional)" autocomplete="off" value="${esc(cur ? cur.title : '')}"></label>
+      <div class="acts"><button type="button" class="btn" id="cancel" style="background:none">Cancel</button><button class="btn main">${old ? 'Save' : 'Add'}</button></div>`;
+    const close = () => { scrim.remove(); sheet.remove(); };
+    scrim.onclick = close;
+    sheet.querySelector('#cancel').onclick = close;
+    sheet.onsubmit = e => {
+      e.preventDefault();
+      const f = n => sheet.querySelector(`[name=${n}]`);
+      const url = f('url').value.trim(); if (!url) { f('url').focus(); return; }
+      const title = f('title').value.trim();
+      post(old ? { t: 'site-edit', old, url, title } : { t: 'site-add', url, title });
+      close();
+    };
+    document.body.append(scrim, sheet);
+    setTimeout(() => sheet.querySelector('[name=url]').focus(), 250);
+  }
+
+  if (wv) {
+    wv.addEventListener('message', e => { if (e.data.t === 'home') draw(e.data); });
+    post({ t: 'home-hello' });
+  }
+</script>
+</body></html>

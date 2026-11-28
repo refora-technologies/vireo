@@ -3,8 +3,7 @@ using Android.Webkit;
 namespace Vireo.Mobile;
 
 /// <summary>
-/// Vireo's own pages, served at https://vireo.test/ from the app package: the start page (the desktop's file, with a phone
-/// stylesheet added), Downloads, Settings, Bookmarks and History, and their fonts. Nothing on the network is ever asked.
+/// Vireo's own pages, served at https://vireo.test/ from the app package: the start page (the phone's own, home.html), Downloads, Settings, Bookmarks and History, and their fonts. Nothing on the network is ever asked.
 /// </summary>
 public static class PageAssets
 {
@@ -24,12 +23,15 @@ public static class PageAssets
         if (path.Length == 0) path = "newtab.html";
         if (path.Contains("..")) return NotFound();
         byte[]? body;
+        // A shortcut's site icon, kept from a visit (or none: the start page then draws a plain globe).
+        if (path.StartsWith("icon/", StringComparison.Ordinal))
+            return SiteIcons.Read(path[5..]) is { } png ? new WebResourceResponse("image/png", null, 200, "OK", new Dictionary<string, string> { ["Cache-Control"] = "no-store" }, new MemoryStream(png)) : NotFound();
         lock (s_cache)
         {
             if (!s_cache.TryGetValue(path, out body))
             {
-                body = Read("web/" + path);
-                if (body is not null && path == "newtab.html") body = ForPhone(body);
+                // The phone's start page is its own (home.html), at the address desktop's has.
+                body = Read("web/" + (path == "newtab.html" ? "home.html" : path));
                 if (body is not null) s_cache[path] = body;
             }
         }
@@ -46,15 +48,6 @@ public static class PageAssets
             ["Content-Security-Policy"] = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'",
         };
         return new WebResourceResponse(type, type.StartsWith("text") ? "utf-8" : null, 200, "OK", headers, new MemoryStream(body));
-    }
-
-    /// <summary>The desktop start page with the phone stylesheet on top, and without the keyboard popping up on its own.</summary>
-    private static byte[] ForPhone(byte[] html)
-    {
-        var text = System.Text.Encoding.UTF8.GetString(html)
-            .Replace("</head>", "<link rel=\"stylesheet\" href=\"phone.css\">\n</head>")
-            .Replace(" autofocus ", " ");
-        return System.Text.Encoding.UTF8.GetBytes(text);
     }
 
     private static byte[]? Read(string name)

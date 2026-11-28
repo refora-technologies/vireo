@@ -143,6 +143,7 @@ public sealed partial class BrowserActivity : Activity
         if (_tabs.FirstOrDefault(t => t.Playing) is { } playing) StartBackgroundPlay(playing);
         SaveSession();
         App.Library.Flush();
+        BlockStats.Save();
         base.OnPause();
     }
 
@@ -260,7 +261,7 @@ public sealed partial class BrowserActivity : Activity
         s.LoadWithOverviewMode = true;
         s.MediaPlaybackRequiresUserGesture = true;
         s.MixedContentMode = MixedContentHandling.NeverAllow;
-        s.TextZoom = App.Settings.TextZoom;
+        s.TextZoom = TextZoomFor(tab.Url);
         if (WebViewFeature.IsFeatureSupported(WebViewFeature.AlgorithmicDarkening)) WebSettingsCompat.SetAlgorithmicDarkeningAllowed(s, App.Settings.DarkPages);
         s.AllowFileAccess = false;
         s.AllowContentAccess = false;
@@ -269,11 +270,12 @@ public sealed partial class BrowserActivity : Activity
         if (tab.DesktopSite) s.UserAgentString = DesktopAgent(s.UserAgentString);
         CookieManager.Instance!.SetAcceptThirdPartyCookies(view, false);
         tab.Media.UserAgent = s.UserAgentString ?? "";
-        view.SetBackgroundColor(tab.IsInternal || tab.Url.Length == 0 ? Ui.Page : Android.Graphics.Color.White);
+        view.SetBackgroundColor(tab.IsInternal || tab.Url.Length == 0 ? PageBg(tab) : Android.Graphics.Color.White);
+        view.VerticalScrollBarEnabled = false; // no visible scroll bars anywhere (Signal)
         view.SetWebViewClient(new PageClient(this, tab));
         view.SetWebChromeClient(new PageChrome(this, tab));
         view.SetDownloadListener(new DownloadHandler(this, tab));
-        view.ScrollChange += (_, e) => OnPageScrolled(e.ScrollY - e.OldScrollY);
+        view.ScrollChange += (_, e) => OnPageScrolled(e.ScrollY - e.OldScrollY, e.ScrollY);
         view.LongClick += (_, e) => e.Handled = OnLongPress(view);
 
         // Vireo's page scripts, the same files as desktop, in place before any page script runs.
@@ -282,6 +284,8 @@ public sealed partial class BrowserActivity : Activity
         if (WebViewFeature.IsFeatureSupported(WebViewFeature.DocumentStartScript))
         {
             var all = new HashSet<string> { "*" };
+            // Vireo's own pages take the look of the tab they are in (light, dark, or private).
+            WebViewCompat.AddDocumentStartJavaScript(view, ThemeScript(tab.Private ? "private" : Ui.Base.Light ? "light" : "dark"), new HashSet<string> { "https://" + PageAssets.Host });
             WebViewCompat.AddDocumentStartJavaScript(view, Script("bridge.js"), all);
             WebViewCompat.AddDocumentStartJavaScript(view, Script("cosmetic.js"), all);
             if (System.Environment.GetEnvironmentVariable("VIREO_NOGUARD") != "1") WebViewCompat.AddDocumentStartJavaScript(view, Script("guard.js"), all);
@@ -294,6 +298,17 @@ public sealed partial class BrowserActivity : Activity
                 WebViewCompat.AddDocumentStartJavaScript(view, yt, new HashSet<string> { "https://*.youtube.com", "https://*.youtube-nocookie.com" });
         }
     }
+
+    /// <summary>The look Vireo's pages take: "light", "dark" or "private".</summary>
+    /// <summary>The text size for a page: the one chosen for web pages, but Vireo's own pages follow only the phone's font size.</summary>
+    public static int TextZoomFor(string url) =>
+        url.StartsWith("https://" + PageAssets.Host + "/", StringComparison.Ordinal) || url.Length == 0
+            ? (int)Math.Round(100 * (VireoApp.Instance.Resources?.Configuration?.FontScale ?? 1f)) : App.Settings.TextZoom;
+
+    public static string ThemeName() => Ui.P.Private ? "private" : Ui.P.Light ? "light" : "dark";
+    public static string ThemeScript(string theme) => $"document.documentElement.dataset.theme='{theme}';";
+    /// <summary>The colour behind one of Vireo's pages before it draws, in its tab's look.</summary>
+    public static Android.Graphics.Color PageBg(Tab tab) => tab.Private ? Palette.PrivateLook.Bg : Ui.Base.Bg;
 
     private static readonly Dictionary<string, string> s_scripts = [];
     private static string Script(string name)
@@ -454,7 +469,7 @@ public sealed partial class BrowserActivity : Activity
         foreach (var t in _tabs)
         {
             if (t.View?.Settings is not { } s) continue;
-            s.TextZoom = App.Settings.TextZoom;
+            s.TextZoom = TextZoomFor(t.Url);
             if (WebViewFeature.IsFeatureSupported(WebViewFeature.AlgorithmicDarkening)) WebSettingsCompat.SetAlgorithmicDarkeningAllowed(s, App.Settings.DarkPages);
         }
     }
@@ -524,12 +539,14 @@ public sealed partial class BrowserActivity : Activity
 
     // ---- Once a second ----
 
+    private int _ticks;
     private void Tick()
     {
         var items = App.AllDownloads().Where(i => i.Parent is null).ToList();
         _speeds.Add(items.Where(i => i.State == Vireo.Downloads.DownloadState.Downloading).Sum(i => i.Speed));
         if (_speeds.Count > 30) _speeds.RemoveAt(0);
-        UpdateDownloadDot(items);
+        UpdateDownloads(items);
+        if (++_ticks % 30 == 0) BlockStats.Save();
         if (_hub is { IsOpen: true, Current: Hub.Section.Downloads } hub) Push(hub.View, DownloadsData());
         else if (_active is { IsInternal: true } t && t.View is { } v)
         {
@@ -562,6 +579,7 @@ public sealed partial class BrowserActivity : Activity
             CookieManager.Instance?.RemoveAllCookies(null);
             WebStorage.Instance?.DeleteAllData();
             App.Library.ClearHistory();
+            SiteIcons.Clear();
             ClearCache();
             File.Delete(SessionPath);
         }

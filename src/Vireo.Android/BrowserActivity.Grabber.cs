@@ -98,25 +98,24 @@ public sealed partial class BrowserActivity
     private void ShowGrabbed(Tab tab, List<GrabbedItem> items)
     {
         var sheet = new Sheet(this);
-        var title = Ui.Label(this, "Page Grabber", 16, Ui.Text, Ui.Bold(this));
-        title.SetPadding(Ui.Dp(this, 4), Ui.Dp(this, 2), 0, Ui.Dp(this, 4));
+        var title = Ui.Label(this, "Page Grabber", 22, Ui.Text, Ui.SemiBold(this), 28);
         sheet.Add(title);
-        var sub = Ui.Label(this, items.Count == 0 ? "No pictures, documents, archives or sounds on this page." : $"{items.Count} files on this page. Tick the ones to download.", 12.5f, Ui.Muted);
-        sub.SetPadding(Ui.Dp(this, 4), 0, 0, Ui.Dp(this, 8));
+        var sub = Ui.Label(this, items.Count == 0 ? "No pictures, documents, archives or sounds on this page." : $"{items.Count} files on this page. Tick the ones to download.", 14, Ui.Muted, Ui.Regular(this), 20);
+        sub.SetPadding(0, Ui.Dp(this, 4), 0, Ui.Dp(this, 4));
         sheet.Add(sub);
-        var go = Ui.Label(this, "", 14, Ui.AccentInk, Ui.Bold(this));
+        var go = Ui.Label(this, "", 15, Ui.Ink, Ui.SemiBold(this));
         void Count() => go.Text = $"Download {items.Count(i => i.IsSelected)}";
         foreach (var group in items.GroupBy(i => i.Category).OrderBy(g => g.Key))
         {
-            var head = Ui.Label(this, group.Key switch { GrabCategory.Media => "Video and sound", GrabCategory.Images => "Pictures", GrabCategory.Documents => "Documents", GrabCategory.Archives => "Archives", _ => "Other files" } + $" ({group.Count()})", 12, Ui.Muted, Ui.SemiBold(this));
-            head.SetPadding(Ui.Dp(this, 4), Ui.Dp(this, 10), 0, Ui.Dp(this, 2));
-            sheet.Add(head);
+            sheet.Add(Rows.Head(this, group.Key switch { GrabCategory.Media => "Video and sound", GrabCategory.Images => "Pictures", GrabCategory.Documents => "Documents", GrabCategory.Archives => "Archives", _ => "Other files" } + $" ({group.Count()})"));
             foreach (var item in group.Take(80))
             {
                 var box = new CheckBox(this) { Checked = item.IsSelected, Text = item.FileName };
                 box.SetTextColor(Ui.Text);
-                box.SetTextSize(Android.Util.ComplexUnitType.Sp, 13.5f);
-                box.ButtonTintList = Android.Content.Res.ColorStateList.ValueOf(Ui.Accent);
+                box.Typeface = Ui.Regular(this);
+                box.SetTextSize(Android.Util.ComplexUnitType.Sp, 14);
+                box.SetMinHeight(Ui.Dp(this, 48));
+                box.ButtonTintList = Android.Content.Res.ColorStateList.ValueOf(Ui.Text);
                 box.SetSingleLine(true);
                 box.Ellipsize = Android.Text.TextUtils.TruncateAt.Middle;
                 box.CheckedChange += (_, e) => { item.IsSelected = e.IsChecked; Count(); };
@@ -127,8 +126,8 @@ public sealed partial class BrowserActivity
         {
             Count();
             go.Gravity = GravityFlags.Center;
-            go.SetPadding(0, Ui.Dp(this, 13), 0, Ui.Dp(this, 13));
-            go.SetBackgroundDrawable(Ui.Round(this, Ui.Accent, 14));
+            go.SetMinHeight(Ui.Dp(this, 48));
+            go.SetBackgroundDrawable(Ui.Pressable(this, Ui.Round(this, Ui.Sig, 12)));
             go.Click += (_, _) => { sheet.Dismiss(); DownloadGrabbed(tab, items.Where(i => i.IsSelected).ToList()); };
             var lp = new LinearLayout(this);
             lp.SetPadding(0, Ui.Dp(this, 12), 0, 0);

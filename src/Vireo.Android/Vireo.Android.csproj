@@ -40,9 +40,8 @@
     <Compile Include="..\Vireo\Services\Format.cs;..\Vireo\Services\UrlCleaner.cs;..\Vireo\Services\Minisign.cs;..\Vireo\Services\YouTubeRules.cs;..\Vireo\Services\SearchEngines.cs;..\Vireo\Services\UrlInput.cs;..\Vireo\Services\PopupPolicy.cs;..\Vireo\Services\SuspensionPolicy.cs;..\Vireo\Services\Checksum.cs;..\Vireo\Services\Library.cs;..\Vireo\Services\BookmarksFile.cs;..\Vireo\Services\SiteSettings.cs;..\Vireo\Services\SessionStore.cs;..\Vireo\Services\Settings.cs" Link="Core\Services\%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- Desktop's pages, page scripts, lists and fonts, the same files. -->
+  <!-- Desktop's page scripts, reader, lists and fonts, the same files (the start page is the phone's own, home.html). -->
   <ItemGroup>
-    <AndroidAsset Include="..\Vireo\Assets\newtab.html" Link="Assets\web\newtab.html" />
     <AndroidAsset Include="..\Vireo\Assets\guard.js" Link="Assets\web\guard.js" />
     <AndroidAsset Include="..\Vireo\Assets\overlay.js" Link="Assets\web\overlay.js" />
     <AndroidAsset Include="..\Vireo\Assets\playon.js" Link="Assets\web\playon.js" />
@@ -53,7 +52,7 @@
     <AndroidAsset Include="..\Vireo\Assets\fonts\*.woff2" Link="Assets\web\fonts\%(Filename)%(Extension)" />
     <AndroidAsset Include="..\Vireo\Assets\filters\vireo-core.txt" Link="Assets\vireo-core.txt" />
     <AndroidAsset Include="..\Vireo\Assets\rules\*" Link="Assets\rules\%(Filename)%(Extension)" />
-    <AndroidAsset Include="..\Vireo\Fonts\PlusJakartaSans-Medium.ttf;..\Vireo\Fonts\PlusJakartaSans-SemiBold.ttf;..\Vireo\Fonts\PlusJakartaSans-Bold.ttf;..\Vireo\Fonts\PlusJakartaSans-Regular.ttf" Link="Assets\fonts\%(Filename)%(Extension)" />
+    <!-- The phone's own look (Signal) uses Geist and Geist Mono (OFL 1.1), in Assets/fonts and Assets/web/fonts. -->
   </ItemGroup>
 
   <ItemGroup>

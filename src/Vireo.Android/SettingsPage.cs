@@ -71,7 +71,7 @@ public static class SettingsPage
         switch (action)
         {
             case "update-lists": Filters.EnsureFresh(owner, force: true); owner.Say("Updating the filter lists…"); break;
-            case "clear-history": VireoApp.Instance.Library.ClearHistory(); owner.Say("History cleared"); break;
+            case "clear-history": VireoApp.Instance.Library.ClearHistory(); SiteIcons.Clear(); owner.Say("History cleared"); break;
             case "clear-cookies":
                 CookieManager.Instance?.RemoveAllCookies(null);
                 WebStorage.Instance?.DeleteAllData();

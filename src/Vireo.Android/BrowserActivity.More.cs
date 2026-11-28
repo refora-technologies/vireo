@@ -143,14 +143,16 @@ public static class ErrorPage
             <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
             <title>{{E(title)}}</title>
             <style>
-              body { margin: 0; background: #121B19; color: #EAF2F0; font: 15px/1.5 system-ui, sans-serif; display: grid; place-items: center; min-height: 90vh; padding: 24px; box-sizing: border-box; }
+              :root { color-scheme: dark; --bg: #0A0D0C; --s2: #1E2321; --text: #EEF3F1; --muted: #9FAAA6; }
+              @media (prefers-color-scheme: light) { :root { color-scheme: light; --bg: #F1F4F2; --s2: #E4EAE7; --text: #101614; --muted: #56625D; } }
+              body { margin: 0; background: var(--bg); color: var(--text); font: 16px/24px system-ui, sans-serif; min-height: 90vh; padding: 64px 16px 24px; box-sizing: border-box; }
               .box { max-width: 420px; }
-              h1 { font-size: 21px; margin: 18px 0 8px; } p { color: #A9BAB6; margin: 0 0 18px; }
-              .u { color: #8FA39E; font-size: 12.5px; word-break: break-all; margin-bottom: 22px; }
-              button { border: 0; border-radius: 14px; padding: 12px 20px; background: #3DDBB9; color: #04241D; font-weight: 700; font-size: 15px; }
-              svg { width: 44px; height: 44px; stroke: #3DDBB9; fill: none; stroke-width: 1.8; stroke-linecap: round; }
+              h1 { font-size: 28px; line-height: 36px; font-weight: 600; margin: 16px 0 8px; } p { color: var(--muted); margin: 0 0 16px; font-size: 16px; }
+              .u { color: var(--muted); font: 500 12px/16px ui-monospace, monospace; word-break: break-all; margin-bottom: 24px; }
+              button { border: 0; border-radius: 12px; height: 48px; padding: 0 20px; background: var(--text); color: var(--bg); font-weight: 600; font-size: 15px; }
+              svg { width: 32px; height: 32px; fill: var(--muted); }
             </style></head><body><div class="box">
-            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>
+            <svg viewBox="0 -960 960 960"><path d="M440-280h80v-240h-80v240Zm40-320q17 0 28.5-11.5T520-640q0-17-11.5-28.5T480-680q-17 0-28.5 11.5T440-640q0 17 11.5 28.5T480-600Zm0 520q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Z"/></svg>
             <h1>{{E(title)}}</h1><p>{{E(text)}}</p><div class="u">{{E(url)}}</div>
             <button onclick="location.reload()">Try again</button>
             </div></body></html>

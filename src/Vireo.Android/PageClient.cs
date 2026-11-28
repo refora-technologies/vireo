@@ -92,7 +92,8 @@ public sealed class PageClient(BrowserActivity owner, Tab tab) : WebViewClient
     {
         tab.Url = url ?? "";
         tab.Loading = true;
-        view?.SetBackgroundColor(tab.IsInternal ? Ui.Page : Android.Graphics.Color.White);
+        if (view?.Settings is { } ws) { var zoom = BrowserActivity.TextZoomFor(tab.Url); if (ws.TextZoom != zoom) ws.TextZoom = zoom; }
+        view?.SetBackgroundColor(tab.IsInternal ? BrowserActivity.PageBg(tab) : Android.Graphics.Color.White);
         tab.ResetBlocked();
         tab.Media.Clear();
         tab.Media.CheckYouTube(tab.Url);
@@ -165,6 +166,7 @@ public sealed class PageChrome(BrowserActivity owner, Tab tab) : WebChromeClient
     public override void OnReceivedIcon(AWebView? view, Bitmap? icon)
     {
         tab.Favicon = icon;
+        if (icon is not null && !tab.Private && !tab.IsInternal) SiteIcons.Save(tab.Host, icon);
         owner.TabChanged(tab);
     }
 

@@ -7,7 +7,8 @@ namespace Vireo.Services;
 /// <summary>A saved page. <see cref="Folder"/> is the id of the folder it is in ("" is the top level, the bookmarks bar).</summary>
 public sealed record Bookmark(string Url, string Title, DateTime AddedAt)
 {
-    public string Folder { get; init; } = "";
+    /// <summary>Its folder ("" for the top level); files from before folders have none, read as the top level.</summary>
+    public string Folder { get; init => field = value ?? ""; } = "";
     /// <summary>While importing: the names of the folders it was in elsewhere (outermost first). Never saved.</summary>
     [JsonIgnore] public string[]? Path { get; init; }
 }
@@ -46,9 +47,9 @@ public sealed class Library : IDisposable
         _folder = folder;
         _saver = new Timer(_ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
         if (folder is null) return;
-        _bookmarks = Read<Bookmark>("bookmarks.json");
-        _folders = Read<BookmarkFolder>("bookmark-folders.json");
-        _history = Read<HistoryEntry>("history.json");
+        _bookmarks = Read("bookmarks.json", LibraryJson.Default.ListBookmark);
+        _folders = Read("bookmark-folders.json", LibraryJson.Default.ListBookmarkFolder);
+        _history = Read("history.json", LibraryJson.Default.ListHistoryEntry);
         // A bookmark whose folder went missing (a damaged file) shows at the top level rather than nowhere.
         var ids = _folders.Select(f => f.Id).ToHashSet();
         _folders = [.. _folders.Select(f => f.Parent.Length > 0 && !ids.Contains(f.Parent) ? f with { Parent = "" } : f)];
@@ -435,14 +436,12 @@ public sealed class Library : IDisposable
         Changed?.Invoke();
     }
 
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
-
-    private List<T> Read<T>(string name)
+    private List<T> Read<T>(string name, System.Text.Json.Serialization.Metadata.JsonTypeInfo<List<T>> info)
     {
         try
         {
             var path = System.IO.Path.Combine(_folder!, name);
-            return File.Exists(path) ? JsonSerializer.Deserialize<List<T>>(File.ReadAllText(path), Json) ?? [] : [];
+            return File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), info) ?? [] : [];
         }
         catch { return []; } // a damaged file starts empty rather than stopping the browser
     }
@@ -454,9 +453,9 @@ public sealed class Library : IDisposable
         lock (_lock)
         {
             _dirty = false;
-            b = JsonSerializer.Serialize(_bookmarks, Json);
-            f = JsonSerializer.Serialize(_folders, Json);
-            h = JsonSerializer.Serialize(_history, Json);
+            b = JsonSerializer.Serialize(_bookmarks, LibraryJson.Default.ListBookmark);
+            f = JsonSerializer.Serialize(_folders, LibraryJson.Default.ListBookmarkFolder);
+            h = JsonSerializer.Serialize(_history, LibraryJson.Default.ListHistoryEntry);
         }
         try
         {
@@ -481,3 +480,9 @@ public sealed class Library : IDisposable
         Flush();
     }
 }
+
+/// <summary>The library's files read and written with code made when Vireo is built (fast to open, no reflection).</summary>
+[System.Text.Json.Serialization.JsonSerializable(typeof(List<Bookmark>))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(List<BookmarkFolder>))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(List<HistoryEntry>))]
+internal sealed partial class LibraryJson : System.Text.Json.Serialization.JsonSerializerContext;

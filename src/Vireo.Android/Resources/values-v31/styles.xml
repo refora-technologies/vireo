@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12 and later: the launch screen in Vireo's colour, with its round mark (light look; values-night-v31: dark). -->
+    <!-- Android 12 and later: no logo screen: the launch screen is only the app's own background, so it opens straight into the browser (light look; values-night-v31: dark). -->
     <style name="VireoTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/vireo_bg</item>
         <item name="android:statusBarColor">@color/vireo_bg</item>
@@ -11,6 +11,7 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowSplashScreenBackground">@color/vireo_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/appicon</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_none</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
 </resources>

@@ -73,6 +73,8 @@ public sealed class Settings
     public bool DarkPages { get; set; }
     /// <summary>The phone app's own look: "system" (follow the phone), "light" or "dark".</summary>
     public string Look { get; set; } = "system";
+    /// <summary>What the phone app shows when it opens: "last" (the tab you were on) or "new" (a new tab in front, the others kept).</summary>
+    public string OpenWith { get; set; } = "last";
     /// <summary>Android: text size of pages, in percent.</summary>
     public int TextZoom { get; set; } = 100;
     /// <summary>When paused downloads start by themselves (see Schedule); null when nothing is scheduled.</summary>
@@ -136,7 +138,7 @@ public sealed class Settings
         var path = System.IO.Path.Combine(folder, "settings.json");
         Settings s;
         var existed = File.Exists(path);
-        try { s = existed ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), Json) ?? new() : new(); }
+        try { s = existed ? JsonSerializer.Deserialize(File.ReadAllText(path), SettingsJson.Default.Settings) ?? new() : new(); }
         catch { s = new(); } // a damaged file must never stop the browser from starting
         s.IsNew = !existed;
         s.Path = path;
@@ -171,11 +173,18 @@ public sealed class Settings
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
             var tmp = Path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, SettingsJson.Default.Settings));
             File.Move(tmp, Path, overwrite: true);
         }
         catch { /* settings are a convenience; never crash over them */ }
     }
 
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
 }
+
+/// <summary>
+/// Reads and writes settings.json with code made when Vireo is built, not worked out by reflection each start (that took
+/// about a second when the phone app opened). Same file as before: indented, enums as words.
+/// </summary>
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(Settings))]
+internal sealed partial class SettingsJson : JsonSerializerContext;

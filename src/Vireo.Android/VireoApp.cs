@@ -15,10 +15,16 @@ public sealed class VireoApp : AApplication
     public static VireoApp Instance { get; private set; } = null!;
 
     public string Profile { get; private set; } = "";
-    public Settings Settings { get; private set; } = null!;
-    public Library Library { get; private set; } = null!;
-    public DownloadEngine Downloads { get; private set; } = null!;
-    public YouTubeRulesStore Rules { get; private set; } = null!;
+    private Task<Settings> _settings = null!;
+    /// <summary>Read on another thread from the first moment (the first JSON read costs ~0.4 s); the screen waits only if it gets there first.</summary>
+    public Settings Settings => _settings.Result;
+    // Read on other threads while the screen is being made (opening is faster); whoever needs one first waits for it.
+    private Task<Library> _library = null!;
+    private Task<DownloadEngine> _downloads = null!;
+    private Task<YouTubeRulesStore> _rules = null!;
+    public Library Library => _library.Result;
+    public DownloadEngine Downloads => _downloads.Result;
+    public YouTubeRulesStore Rules => _rules.Result;
     public bool IsMainProcess { get; private set; }
     /// <summary>The browser screen while it exists (for things only it knows, such as downloads waiting for Wi-Fi).</summary>
     public BrowserActivity? Activity { get; set; }
@@ -57,24 +63,40 @@ public sealed class VireoApp : AApplication
         IsMainProcess = !ProcessNameNow().Contains(':');
         if (!IsMainProcess) return;
 
+        Startup.Mark("app");
         Crash.Install(FilesDir!.AbsolutePath);
+        Startup.Mark("crash log");
         Profile = Path.Combine(FilesDir!.AbsolutePath, "profile");
         Directory.CreateDirectory(Profile);
-        Settings = Settings.Load(Profile);
-        FirstRunDefaults();
-        Library = new Library(Profile);
-
-        var rulesFile = CopyAsset("rules/youtube.json", Path.Combine(Profile, "builtin-rules", "youtube.json"));
-        Rules = new YouTubeRulesStore(Path.Combine(Profile, "rules"), YouTubeRulesStore.BuiltInKey(), rulesFile);
-
-        Directory.CreateDirectory(DownloadRoot);
-        Downloads = new DownloadEngine(Path.Combine(Profile, "downloads"), new DownloadOptions()) { OnlineCheck = () => Online };
-        ApplyDownloadOptions();
-        Settings.Changed += ApplyDownloadOptions;
+        var profileFolder = Profile;
+        _settings = Task.Run(() =>
+        {
+            var loaded = Settings.Load(profileFolder);
+            FirstRunDefaults(loaded);
+            Startup.Mark("settings read");
+            return loaded;
+        });
+        var profile = Profile;
+        _library = Task.Run(() => new Library(profile));
+        _rules = Task.Run(() =>
+        {
+            var rulesFile = CopyAsset("rules/youtube.json", Path.Combine(profile, "builtin-rules", "youtube.json"));
+            return new YouTubeRulesStore(Path.Combine(profile, "rules"), YouTubeRulesStore.BuiltInKey(), rulesFile);
+        });
+        _downloads = Task.Run(() =>
+        {
+            Directory.CreateDirectory(DownloadRoot);
+            var engine = new DownloadEngine(Path.Combine(profile, "downloads"), new DownloadOptions()) { OnlineCheck = () => Online };
+            ApplyOptions(engine.Options);
+            return engine;
+        });
+        _ = _settings.ContinueWith(t => t.Result.Changed += ApplyDownloadOptions, TaskScheduler.Default);
+        Startup.Mark("started readers");
         WatchNetwork();
 
         Notices.CreateChannels(this);
         Filters.Start(this);
+        Startup.Mark("filters");
     }
 
     // ---- The phone's network, for downloads ----
@@ -130,19 +152,21 @@ public sealed class VireoApp : AApplication
     }
 
     /// <summary>Phones have no mouse to hover with: the Download button on players is always shown.</summary>
-    private void FirstRunDefaults()
+    private static void FirstRunDefaults(Settings settings)
     {
-        if (Settings.DownloadButtonMode == "hover") Settings.DownloadButtonMode = "always";
+        var changed = settings.IsNew;
+        if (settings.DownloadButtonMode == "hover") { settings.DownloadButtonMode = "always"; changed = true; }
         // The shared settings fill in a desktop-style default (a Downloads folder in the profile), which on a phone is
         // inside the app where nobody can see it: anything outside the phone's shared storage becomes Download/Vireo.
         var shared = Android.OS.Environment.ExternalStorageDirectory!.AbsolutePath;
-        if (!Settings.DownloadFolder.StartsWith(shared, StringComparison.Ordinal)) Settings.DownloadFolder = DownloadRoot;
-        Settings.Commit();
+        if (!settings.DownloadFolder.StartsWith(shared, StringComparison.Ordinal)) { settings.DownloadFolder = DownloadRoot; changed = true; }
+        if (changed) settings.Commit(); // written only when something changed: not on every start
     }
 
-    public void ApplyDownloadOptions()
+    public void ApplyDownloadOptions() => ApplyOptions(Downloads.Options);
+
+    private void ApplyOptions(DownloadOptions o)
     {
-        var o = Downloads.Options;
         var s = Settings;
         o.AutoConnections = s.DownloadConnections == 0;
         o.Connections = s.DownloadConnections == 0 ? Settings.AutoConnectionsUpTo : s.DownloadConnections;
@@ -184,6 +208,17 @@ public sealed class VireoApp : AApplication
     {
         if (OperatingSystem.IsAndroidVersionAtLeast(28)) return AApplication.ProcessName ?? "";
         try { return File.ReadAllText("/proc/self/cmdline").TrimEnd('\0'); } catch { return ""; }
+    }
+}
+
+/// <summary>How long starting takes, step by step, in the phone's log (tag VireoStart): to keep opening fast.</summary>
+public static class Startup
+{
+    private static readonly long s_t0 = Android.OS.SystemClock.ElapsedRealtime();
+    public static void Mark(string step)
+    {
+        var since = OperatingSystem.IsAndroidVersionAtLeast(24) ? Android.OS.SystemClock.ElapsedRealtime() - Android.OS.Process.StartElapsedRealtime : Android.OS.SystemClock.ElapsedRealtime() - s_t0;
+        Android.Util.Log.Info("VireoStart", $"{since,6} ms  {step}");
     }
 }
 

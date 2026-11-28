@@ -27,9 +27,12 @@ public static class Filters
     public static void Start(VireoApp app)
     {
         s_bin = BinPath(app);
-        s_builtIn = app.ReadAsset("vireo-core.txt");
-        s_engine = FilterLists.Build(s_builtIn, []);
-        _ = Task.Run(Reload);
+        _ = Task.Run(() =>
+        {
+            s_builtIn = app.ReadAsset("vireo-core.txt");
+            s_engine = FilterLists.Build(s_builtIn, []);
+            Reload();
+        });
     }
 
     /// <summary>The first page waits a moment for the full lists (normally under a second), so it is not loaded half blocked.</summary>

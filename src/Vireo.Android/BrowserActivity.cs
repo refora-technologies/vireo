@@ -91,12 +91,13 @@ public sealed partial class BrowserActivity : Activity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
-        Ui.TellSystem(this);
         Dialogs = new Dialogs(this);
         Notice = new Snack(this);
         App.Activity = this;
         if (OperatingSystem.IsAndroidVersionAtLeast(26) && Build.Type == "userdebug") AWebView.SetWebContentsDebuggingEnabled(true);
+        Startup.Mark("activity");
         BuildScreen();
+        Startup.Mark("screen");
         // Android 13 and later: back is asked of the app this way (with apps built for the newest Android the old
         // back-button call never comes). Earlier versions still call OnBackPressed.
         if (OperatingSystem.IsAndroidVersionAtLeast(33)) OnBackInvokedDispatcher.RegisterOnBackInvokedCallback(Android.Window.IOnBackInvokedDispatcher.PriorityDefault, new BackCallback(this));
@@ -106,16 +107,11 @@ public sealed partial class BrowserActivity : Activity
         // The welcome, once: in front on a normal first start; behind the link when Vireo was opened from one.
         if (App.Settings.WelcomeSeen == 0) { App.Settings.WelcomeSeen = 1; App.Settings.Commit(); NewTab(PageAssets.Welcome, front: !fromLink); }
         if (_tabs.Count == 0) NewTab(null);
-        AddShortcuts();
-        // Download notices left from a run that ended (the app was updated or stopped) go: the service posts fresh ones.
-        if (!App.AllDownloads().Any(i => i.State is Vireo.Downloads.DownloadState.Downloading or Vireo.Downloads.DownloadState.Queued))
-            ((NotificationManager)GetSystemService(NotificationService)!).Cancel(Notices.ProgressId);
-        _tick = new Timer(_ => RunOnUiThread(Tick), null, 1000, 1000);
-        StartNetworkWatch();
-        // Downloads that were running when Vireo was stopped (by Android, or the phone restarting) carry on by themselves.
-        var resumed = BackgroundDownloads.ResumeInterrupted();
-        if (resumed > 0) { ApplyWifiOnly(); BackgroundDownloads.Kick(this); Say(resumed == 1 ? "Carrying on with a download" : $"Carrying on with {resumed} downloads", "View", () => Open(PageAssets.DownloadsPage)); }
-        App.Downloads.ItemAdded += _ => RunOnUiThread(ApplyWifiOnly);
+        // "Open with a new tab": your tabs are still there (asleep), with a new one in front.
+        else if (!fromLink && App.Settings.OpenWith == "new" && _active is not { IsStartPage: true } && !_tabs.Any(t => t.Url == PageAssets.Welcome)) NewTab(null);
+        Startup.Mark("tabs");
+        Startup.Mark("created");
+        _root.ViewTreeObserver?.AddOnPreDrawListener(new FirstFrame(this));
     }
 
     protected override void OnNewIntent(Intent? intent)
@@ -129,6 +125,7 @@ public sealed partial class BrowserActivity : Activity
     protected override void OnResume()
     {
         base.OnResume();
+        Startup.Mark("resume");
         _onScreen = true;
         MediaKeeper.Stop(this);
         _active?.View?.OnResume();
@@ -136,6 +133,7 @@ public sealed partial class BrowserActivity : Activity
         BackgroundDownloads.Kick(this);
         _ = CheckRulesAsync();
         _ = Updater.CheckAsync(this);
+        Startup.Mark("resumed");
     }
 
     protected override void OnPause()
@@ -234,10 +232,55 @@ public sealed partial class BrowserActivity : Activity
         return tab;
     }
 
+    /// <summary>
+    /// While Vireo opens, pages wait until its first frame is on screen: the bar and the frame show at once, and the page
+    /// engine (the slow part of opening) starts right after, instead of holding the first frame back.
+    /// </summary>
+    private bool _pagesWait = true;
+    private readonly List<(Tab Tab, string? Load)> _waiting = [];
+
+    private void PagesMayStart()
+    {
+        if (!_pagesWait) return;
+        _pagesWait = false;
+        foreach (var (tab, load) in _waiting) if (_tabs.Contains(tab)) Wake(tab, load);
+        _waiting.Clear();
+        if (_active is { } a) Attach(a);
+        Startup.Mark("page attached");
+        AfterFirstFrame();
+    }
+
+    /// <summary>What opening does once Vireo is on screen: downloads (their notices, carrying on), the clock, the network.</summary>
+    private void AfterFirstFrame()
+    {
+        // Download notices left from a run that ended (the app was updated or stopped) go: the service posts fresh ones.
+        if (!App.AllDownloads().Any(i => i.State is Vireo.Downloads.DownloadState.Downloading or Vireo.Downloads.DownloadState.Queued))
+            ((NotificationManager)GetSystemService(NotificationService)!).Cancel(Notices.ProgressId);
+        _tick = new Timer(_ => RunOnUiThread(Tick), null, 1000, 1000);
+        StartNetworkWatch();
+        // Downloads that were running when Vireo was stopped (by Android, or the phone restarting) carry on by themselves.
+        var resumed = BackgroundDownloads.ResumeInterrupted();
+        if (resumed > 0) { ApplyWifiOnly(); BackgroundDownloads.Kick(this); Say(resumed == 1 ? "Carrying on with a download" : $"Carrying on with {resumed} downloads", "View", () => Open(PageAssets.DownloadsPage)); }
+        App.Downloads.ItemAdded += _ => RunOnUiThread(ApplyWifiOnly);
+        AddShortcuts();
+        Startup.Mark("after first frame");
+    }
+
+    private sealed class FirstFrame(BrowserActivity owner) : Java.Lang.Object, ViewTreeObserver.IOnPreDrawListener
+    {
+        public bool OnPreDraw()
+        {
+            owner._root.ViewTreeObserver?.RemoveOnPreDrawListener(this);
+            owner._root.Post(owner.PagesMayStart); // runs once this first frame has been drawn
+            return true;
+        }
+    }
+
     /// <summary>Gives a tab its WebView: a new page, or the one it had before it slept.</summary>
     private void Wake(Tab tab, string? load)
     {
         if (tab.View is not null) return;
+        if (_pagesWait) { _waiting.RemoveAll(w => w.Tab == tab); _waiting.Add((tab, load)); return; }
         var view = new PageView(this);
         if (tab.Private) PrivateProfile.Use(view); // before anything else touches it
         Configure(view, tab);
@@ -388,16 +431,20 @@ public sealed partial class BrowserActivity : Activity
         _active = tab;
         tab.LastShown = DateTime.Now;
         Wake(tab, load: null);
-        if (tab.View is { } v)
-        {
-            (v.Parent as ViewGroup)?.RemoveView(v);
-            _webHost.AddView(v, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
-            v.OnResume();
-        }
+        Attach(tab);
         ApplyPrivateLook(tab.Private);
         TabChanged(tab);
         UpdateShield();
         ShowBar();
+    }
+
+    /// <summary>The tab's page into the frame on screen.</summary>
+    private void Attach(Tab tab)
+    {
+        if (tab.View is not { } v || v.Parent == _webHost) return;
+        (v.Parent as ViewGroup)?.RemoveView(v);
+        _webHost.AddView(v, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        v.OnResume();
     }
 
     /// <summary>A tab closed by going back from it, or by its page: no "Undo" (it is in Recently closed).</summary>

@@ -11,90 +11,136 @@ namespace Vireo.Mobile;
 /// scrolled past its top (the same report that draws Android's stretch at the edge), so dragging down inside a box that
 /// scrolls on its own (a map, a chat, a code block) never reloads the page by mistake, and a page that says "no
 /// overscroll" in its style is left alone, as other browsers do.
+/// Signal's way (no spinning circle): a 2 dp line grows from the middle of the page's top edge as you pull, with a small
+/// label that follows the finger; full width means "release"; letting go hands over to the bar's own loading line.
 /// </summary>
 public sealed partial class BrowserActivity
 {
-    private ImageView? _pullCircle;
-    private bool _pulling, _pullSpinning;
+    private PullIndicator? _pull;
+    private bool _pulling;
     private float _pullStartY, _pullAmount;
 
-    private ImageView PullCircle()
+    private PullIndicator Pull()
     {
-        if (_pullCircle is not null) return _pullCircle;
-        var c = _pullCircle = new ImageView(this) { Visibility = ViewStates.Gone };
-        c.SetScaleType(ImageView.ScaleType.Center);
-        c.SetImageDrawable(Ui.Icon(this, Icons.Reload, Ui.Text, 22));
-        c.SetBackgroundDrawable(Ui.Round(this, Ui.Surface, 21));
-        _pageFrame.AddView(c, new FrameLayout.LayoutParams(Ui.Dp(this, 42), Ui.Dp(this, 42), GravityFlags.Top | GravityFlags.CenterHorizontal));
-        return c;
+        if (_pull is not null) return _pull;
+        _pull = new PullIndicator(this) { Visibility = ViewStates.Gone };
+        _pageFrame.AddView(_pull, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, 72), GravityFlags.Top));
+        return _pull;
     }
 
-    private float PullNeeded => Ui.Dp(this, 84);
+    private float PullNeeded => Ui.Dp(this, 96);
 
     /// <summary>Called by the page view when it is dragged past its top.</summary>
     internal void PageOverscrolledTop(PageView view, float fingerY)
     {
-        if (_pulling || _pullSpinning || view != _active?.View || _editing) return;
+        if (_pulling || view != _active?.View || _editing) return;
         _pulling = true;
         _pullStartY = fingerY;
         _pullAmount = 0;
-        var c = PullCircle();
-        c.Visibility = ViewStates.Visible;
-        c.BringToFront();
-        c.Alpha = 0;
-        c.TranslationY = -Ui.Dp(this, 42);
-        c.Rotation = 0;
+        var p = Pull();
+        p.Animate()!.Cancel();
+        p.Alpha = 1;
+        p.Set(0, false);
+        p.Visibility = ViewStates.Visible;
+        p.BringToFront();
     }
 
     internal void PageTouched(MotionEvent ev)
     {
-        if (!_pulling || _pullCircle is not { } c) return;
+        if (!_pulling || _pull is not { } p) return;
         switch (ev.ActionMasked)
         {
             case MotionEventActions.Move:
-                // Resistance: the circle follows the finger at half speed and slows to a stop near the end.
                 _pullAmount = Math.Max(0, ev.RawY - _pullStartY);
-                var shown = Math.Min(_pullAmount * 0.5f, PullNeeded * 0.85f);
-                c.TranslationY = -Ui.Dp(this, 42) + shown + Ui.Dp(this, 14);
-                c.Alpha = Math.Min(1, _pullAmount / (PullNeeded * 0.6f));
-                c.Rotation = _pullAmount * 0.9f;
                 var ready = _pullAmount >= PullNeeded;
-                c.ScaleX = c.ScaleY = ready ? 1.08f : 0.9f + 0.1f * Math.Min(1, _pullAmount / PullNeeded);
-                if (ready && c.Tag is null) { c.Tag = "ready"; c.PerformHapticFeedback(FeedbackConstants.ContextClick); }
-                else if (!ready) c.Tag = null;
+                if (ready && !p.Ready) p.PerformHapticFeedback(FeedbackConstants.ContextClick);
+                p.Set(Math.Min(1, _pullAmount / PullNeeded), ready, Math.Min(_pullAmount * 0.25f, Ui.Dp(this, 20)));
                 break;
             case MotionEventActions.Up or MotionEventActions.Cancel:
                 _pulling = false;
-                c.Tag = null;
                 if (ev.ActionMasked == MotionEventActions.Up && _pullAmount >= PullNeeded && _active?.View is { } v)
                 {
-                    _pullSpinning = true;
-                    c.Animate()!.TranslationY(Ui.Dp(this, 18)).ScaleX(1).ScaleY(1).SetDuration(140).Start();
-                    var spin = new Android.Views.Animations.RotateAnimation(0, 360, Dimension.RelativeToSelf, 0.5f, Dimension.RelativeToSelf, 0.5f)
-                    { Duration = 700, RepeatCount = Android.Views.Animations.Animation.Infinite, Interpolator = new LinearInterpolator() };
-                    c.StartAnimation(spin);
+                    // Handed over: the line folds up and the bar's loading line takes it from here.
+                    p.Leave(reloading: true);
                     v.Reload();
-                    // However the page goes, the circle never stays for long.
-                    _root.PostDelayed(EndPull, 8000);
                 }
-                else HidePullCircle();
+                else p.Leave(reloading: false);
                 break;
         }
     }
 
-    /// <summary>The page finished loading (or the time ran out): the circle goes.</summary>
-    private void EndPull()
+    /// <summary>The page finished loading: nothing of the pull is left on screen.</summary>
+    private void EndPull() { if (!_pulling) _pull?.Gone(); }
+}
+
+/// <summary>
+/// The pull-to-reload mark: a 2 dp line on the page's top edge that grows from the middle with the pull, and a small
+/// label in mono ("Pull to reload", then "Release to reload") on the bar's colour, following the finger a little.
+/// </summary>
+public sealed class PullIndicator : View
+{
+    private readonly Android.Graphics.Paint _line = new(Android.Graphics.PaintFlags.AntiAlias);
+    private readonly Android.Graphics.Paint _chip = new(Android.Graphics.PaintFlags.AntiAlias);
+    private readonly Android.Graphics.Paint _text = new(Android.Graphics.PaintFlags.AntiAlias);
+    private float _p, _drop;
+    public bool Ready { get; private set; }
+
+    public PullIndicator(Context c) : base(c)
     {
-        if (!_pullSpinning) return;
-        _pullSpinning = false;
-        HidePullCircle();
+        Clickable = false;
+        _text.SetTypeface(Ui.MonoMedium(c));
+        _text.TextSize = Android.Util.TypedValue.ApplyDimension(Android.Util.ComplexUnitType.Sp, 12, c.Resources!.DisplayMetrics);
+        _text.TextAlign = Android.Graphics.Paint.Align.Center;
     }
 
-    private void HidePullCircle()
+    public void Set(float progress, bool ready, float drop = 0)
     {
-        if (_pullCircle is not { } c) return;
-        c.Animate()!.TranslationY(-Ui.Dp(this, 42)).Alpha(0).SetDuration(180).SetInterpolator(new AccelerateInterpolator())
-            .WithEndAction(new Java.Lang.Runnable(() => { c.ClearAnimation(); c.Visibility = ViewStates.Gone; })).Start();
+        _p = progress; Ready = ready; _drop = drop;
+        Invalidate();
+    }
+
+    /// <summary>Let go: the line runs out to the edges and fades (reloading), or draws back into the middle (not far enough).</summary>
+    public void Leave(bool reloading)
+    {
+        var from = _p;
+        var a = Android.Animation.ValueAnimator.OfFloat(0, 1)!;
+        a.SetDuration(Spring.Fast.Ms);
+        a.SetInterpolator(Spring.Fast);
+        a.Update += (_, e) =>
+        {
+            var t = (float)e.Animation.AnimatedValue!;
+            if (reloading) { _p = 1; Alpha = 1 - t; }
+            else { _p = from * (1 - t); Alpha = 1 - t * 0.6f; }
+            _drop *= 0.8f;
+            Invalidate();
+        };
+        a.AnimationEnd += (_, _) => Gone();
+        a.Start();
+    }
+
+    public void Gone() { Visibility = ViewStates.Gone; Alpha = 1; _p = 0; }
+
+    protected override void OnDraw(Android.Graphics.Canvas canvas)
+    {
+        var c = Context!;
+        float w = Width, line = Ui.Dp(c, 2);
+        // The line: muted while pulling, the text colour once far enough.
+        _line.Color = Ready ? Ui.Text : Ui.Muted;
+        var half = w * _p / 2;
+        canvas.DrawRect(w / 2 - half, 0, w / 2 + half, line, _line);
+        // The label, fading in with the pull.
+        var label = Ready ? "Release to reload" : "Pull to reload";
+        var tw = _text.MeasureText(label);
+        float padX = Ui.Dp(c, 12), h = Ui.Dp(c, 28);
+        var top = Ui.Dp(c, 10) + _drop;
+        var alpha = (int)(255 * Math.Clamp((_p - 0.15f) / 0.5f, 0, 1));
+        _chip.Color = Ui.Surface;
+        _chip.Alpha = alpha;
+        canvas.DrawRoundRect(w / 2 - tw / 2 - padX, top, w / 2 + tw / 2 + padX, top + h, h / 2, h / 2, _chip);
+        _text.Color = Ready ? Ui.Text : Ui.Muted;
+        _text.Alpha = alpha;
+        var fm = _text.GetFontMetrics()!;
+        canvas.DrawText(label, w / 2, top + h / 2 - (fm.Ascent + fm.Descent) / 2, _text);
     }
 }
 

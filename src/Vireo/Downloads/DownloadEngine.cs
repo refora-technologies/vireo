@@ -1002,7 +1002,10 @@ public sealed partial class DownloadEngine : IDisposable
         PairSpec? Pair = null, StreamSpec? Stream = null, int StreamStage = 0, int Done0 = 0, long Bytes0 = 0, int Done1 = 0, long Bytes1 = 0, bool Fragmented0 = false, bool Fragmented1 = false, string? Ext0 = null, string? Ext1 = null,
         List<SegmentRecord>? Segments0 = null, List<SegmentRecord>? Segments1 = null, bool Sort = false);
 
-    private static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() } };
+    /// <summary>Download records read and written with code made when Vireo is built (fast to open, no reflection).</summary>
+    [JsonSourceGenerationOptions(UseStringEnumConverter = true)]
+    [JsonSerializable(typeof(Record))]
+    private sealed partial class RecordJson : JsonSerializerContext;
 
     private string StatePath(DownloadItem item) => Path.Combine(_stateFolder!, item.Id + ".json");
 
@@ -1042,7 +1045,7 @@ public sealed partial class DownloadEngine : IDisposable
             var tmp = path + ".tmp";
             lock (_stateGate) // one writer at a time per file keeps the rename safe
             {
-                File.WriteAllText(tmp, JsonSerializer.Serialize(rec, Json));
+                File.WriteAllText(tmp, JsonSerializer.Serialize(rec, RecordJson.Default.Record));
                 File.Move(tmp, path, overwrite: true);
             }
         }
@@ -1056,7 +1059,7 @@ public sealed partial class DownloadEngine : IDisposable
         {
             try
             {
-                var r = JsonSerializer.Deserialize<Record>(File.ReadAllText(path), Json);
+                var r = JsonSerializer.Deserialize(File.ReadAllText(path), RecordJson.Default.Record);
                 if (r is null) continue;
                 var item = new DownloadItem { Id = r.Id, Url = r.Url, Referer = r.Referer, UserAgent = r.UserAgent, Cookie = r.Cookie, CreatedAt = r.CreatedAt }
                     ;

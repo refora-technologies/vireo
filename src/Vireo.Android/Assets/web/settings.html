@@ -73,7 +73,7 @@
     $('tabs').innerHTML = choice('look', 'Look', 'Light or dark for Vireo itself.', [['system', 'Follow the phone'], ['light', 'Light'], ['dark', 'Dark']])
       + toggle('darkPages', 'Dark pages', 'Websites without a dark look of their own are darkened too.')
       + choice('textZoom', 'Text size', '', [[80, '80%'], [90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']])
-      + toggle('restoreTabs', 'Bring tabs back on the next start', 'Only the tab you were on loads; the others wait until tapped.')
+      + choice('startWith', 'When Vireo opens', 'Your other tabs wait, using no memory, until you tap them.', [['last', 'Where you left off'], ['new', 'A new tab (tabs kept)'], ['fresh', 'A new tab (tabs closed)']])
       + toggle('sleepTabs', 'Put unused tabs to sleep', 'A tab you have not looked at for ten minutes gives its memory back.');
     $('browser').innerHTML = action('default-browser', 'Default browser', 'Links from other apps open in Vireo.', 'Set')
       + action('import', 'Bring bookmarks', 'Export them from your other browser as a bookmarks file (bookmarks.html), then pick it here.', 'Pick file')

@@ -46,7 +46,7 @@ public sealed partial class BrowserActivity
         // The page, edge to edge, above the bar.
         _pageFrame = new FrameLayout(this);
         _root.AddView(_pageFrame, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent) { BottomMargin = BarHeight });
-        _webHost = new FrameLayout(this);
+        _webHost = new FrameLayout(this) { Tag = "webhost" };
         _pageFrame.AddView(_webHost, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
         // A found video: a strip that slides out of the bar's top, one piece with it (made before the bar, so it passes under it).

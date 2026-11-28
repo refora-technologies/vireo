@@ -9,8 +9,7 @@
   .wrap { padding: 8px 16px 24px; }
   .top { height: 56px; display: flex; align-items: center; justify-content: space-between; margin-right: -12px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; letter-spacing: -.01em; }
-  .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--text); position: relative; }
-  .mark::after { content: ""; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 2px; background: var(--sig); }
+  .mark { width: 28px; height: 28px; display: block; }
   .label { margin-top: 24px; font-size: 12px; line-height: 16px; color: var(--muted); letter-spacing: .02em; }
   .hero { font-size: 56px; line-height: 60px; letter-spacing: -.03em; margin-top: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .chart { height: 40px; display: flex; gap: 8px; align-items: flex-end; margin: 16px 0 24px; }
@@ -37,7 +36,7 @@
 </style>
 </head><body>
 <div class="wrap">
-  <div class="top"><span class="brand"><i class="mark"></i>Vireo</span><button class="ic" id="priv" aria-label="New private tab"></button></div>
+  <div class="top"><span class="brand"><img class="mark" src="vireo-mark.svg" alt="">Vireo</span><button class="ic" id="priv" aria-label="New private tab"></button></div>
   <section id="normal" hidden>
     <div class="label">Blocked this week</div>
     <div class="hero" id="hero">0</div>

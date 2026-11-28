@@ -7,15 +7,14 @@
 <style>
   .wrap { padding: 8px 16px 32px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; height: 56px; }
-  .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--text); position: relative; }
-  .mark::after { content: ""; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 2px; background: var(--sig); }
+  .mark { width: 28px; height: 28px; display: block; }
   h1 { margin-top: 24px; }
   .lead { color: var(--muted); font-size: 16px; line-height: 24px; margin: 8px 0 24px; max-width: 32em; }
   .go { margin-top: 24px; display: flex; justify-content: flex-end; }
 </style>
 </head><body>
 <div class="wrap">
-  <div class="brand"><i class="mark"></i>Vireo</div>
+  <div class="brand"><img class="mark" src="vireo-mark.svg" alt="">Vireo</div>
   <h1>Welcome to Vireo</h1>
   <p class="lead">A fast, private browser that blocks ads and trackers, and saves the videos and files you want.</p>
   <div class="grp">

@@ -1,4 +1,4 @@
-﻿using Android.Content;
+using Android.Content;
 using Android.OS;
 using Android.Graphics;
 using Android.Text;
@@ -334,6 +334,7 @@ public sealed partial class BrowserActivity
     {
         if (Looper.MyLooper() != Looper.MainLooper) { RunOnUiThread(() => ProgressChanged(tab)); return; }
         if (tab != _active) return;
+        PullProgress(tab.Progress);
         if (tab.Progress >= 100) EndPull();
         UpdateMeter();
     }
@@ -348,7 +349,8 @@ public sealed partial class BrowserActivity
     private void UpdateMeter()
     {
         if (_meterFlashing) return;
-        var loading = _active is { } t && t.Progress < 100 && !t.IsInternal;
+        // A reload from a pull shows on the drop's own line instead.
+        var loading = _active is { } t && t.Progress < 100 && !t.IsInternal && !DropShowsLoading;
         if (loading)
         {
             var p = Math.Max(0.06f, _active!.Progress / 100f);

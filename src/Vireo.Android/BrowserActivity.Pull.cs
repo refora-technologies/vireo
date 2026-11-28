@@ -11,203 +11,319 @@ namespace Vireo.Mobile;
 /// scrolled past its top (the same report that draws Android's stretch at the edge), so dragging down inside a box that
 /// scrolls on its own (a map, a chat, a code block) never reloads the page by mistake, and a page that says "no
 /// overscroll" in its style is left alone, as other browsers do.
-/// How it looks: the page itself comes down with the finger (stretching like a rubber band), and in the gap above it
-/// Vireo's mark grows in, a ring drawing round it as you pull. When the ring closes the mark swells once (with a tick):
-/// let go and the page springs back up while it reloads, the bar's own loading line taking over.
+/// How it looks: a drop of Vireo's teal ink is drawn out of the top edge as the page comes down (see DropView).
 /// </summary>
 public sealed partial class BrowserActivity
 {
-    private PullMark? _pull;
+    private DropView? _drop;
     private bool _pulling;
-    private float _pullStartY, _pullAmount;
+    private float _pullStartY;
 
-    private PullMark Pull()
+    private DropView Drop()
     {
-        if (_pull is not null) return _pull;
-        _pull = new PullMark(this) { Visibility = ViewStates.Gone };
-        // Under the page: the page slides down to show it.
-        _pageFrame.AddView(_pull, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, 120), GravityFlags.Top));
-        return _pull;
+        if (_drop is not null) return _drop;
+        _drop = new DropView(this, _webHost) { Visibility = ViewStates.Gone };
+        // Over the page: the drop hangs in the gap above it, and its loading line runs along the page's top edge.
+        _pageFrame.AddView(_drop, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, 220), GravityFlags.Top));
+        return _drop;
     }
 
-    /// <summary>How far the page comes down at most, and how far it must come for a reload.</summary>
-    private float PullRoom => Ui.Dp(this, 112);
-    private float PullNeeded => Ui.Dp(this, 76);
-
-    /// <summary>Rubber band: the page follows the finger less and less, and never further than the room there is.</summary>
-    private float Stretch(float finger) => PullRoom * (1 - (float)Math.Exp(-finger / (PullRoom * 1.6f)));
+    /// <summary>While the drop's line shows a reload, the bar's own line keeps out of the way.</summary>
+    private bool DropShowsLoading => _drop?.ShowsLoading == true;
 
     /// <summary>Called by the page view when it is dragged past its top.</summary>
     internal void PageOverscrolledTop(PageView view, float fingerY)
     {
-        if (_pulling || view != _active?.View || _editing) return;
+        if (_pulling || view != _active?.View || _editing || _drop?.Busy == true) return;
         _pulling = true;
         _pullStartY = fingerY;
-        _pullAmount = 0;
-        var p = Pull();
-        p.Reset();
-        p.Visibility = ViewStates.Visible;
-        _webHost.Animate()!.Cancel();
+        var d = Drop();
+        d.BringToFront();
+        d.Start();
     }
 
     internal void PageTouched(MotionEvent ev)
     {
-        if (!_pulling || _pull is not { } p) return;
+        if (!_pulling || _drop is not { } d) return;
         switch (ev.ActionMasked)
         {
             case MotionEventActions.Move:
-                _pullAmount = Math.Max(0, ev.RawY - _pullStartY);
-                var gap = Stretch(_pullAmount);
-                _webHost.TranslationY = gap;
-                var ready = gap >= PullNeeded;
-                if (ready && !p.Ready) p.PerformHapticFeedback(FeedbackConstants.ContextClick);
-                p.Set(gap, Math.Min(1, gap / PullNeeded), ready);
+                d.Move((ev.RawY - _pullStartY) / Resources!.DisplayMetrics!.Density);
                 break;
             case MotionEventActions.Up or MotionEventActions.Cancel:
                 _pulling = false;
-                var go = ev.ActionMasked == MotionEventActions.Up && p.Ready && _active?.View is not null;
-                if (go) _active!.View!.Reload();
-                p.Leave(go);
-                // The page springs back up (no bounce), covering the mark as it goes.
-                _webHost.Animate()!.TranslationY(0).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default)
-                    .WithEndAction(new Java.Lang.Runnable(p.Gone)).Start();
+                if (d.Release(ev.ActionMasked == MotionEventActions.Up) && _active?.View is { } v)
+                {
+                    v.Reload();
+                    UpdateMeter();
+                }
                 break;
         }
     }
 
-    /// <summary>The page finished loading: nothing of the pull is left on screen.</summary>
-    private void EndPull() { if (!_pulling && _webHost.TranslationY == 0) _pull?.Gone(); }
+    /// <summary>The page finished loading: the drop's line completes.</summary>
+    private void EndPull() => _drop?.Loaded();
+
+    private void PullProgress(int progress) => _drop?.Progress(progress);
 }
 
 /// <summary>
-/// What the pull shows above the page: Vireo's mark, growing in with the pull, and a ring drawing round it (muted, then
-/// the text colour once it closes). Ready: the ring is whole and the mark swells a little. Letting go to reload: the
-/// ring turns teal (Vireo working) and the page comes back over it.
+/// Pull to reload as a drop of ink (flat, vector, no shading): one teal shape and a flat highlight.
+/// <list type="bullet">
+/// <item>Pull: the top edge gives way and the ink is drawn out of it, a wide base, a neck, the drop. The drop hangs on a
+/// spring (it lags behind the finger and catches up) and stretches with its speed; the neck thins as the pull grows.</item>
+/// <item>Snap (far enough): the neck breaks; a small droplet pops out of the break and falls back in; what is left at the
+/// top springs back into the edge; the drop squashes and wobbles round. A tick.</item>
+/// <item>Let go: the drop is pulled up as if on elastic, stretching as it speeds, and splats on the top edge; two tiny
+/// droplets fly off. The splat spreads into the loading line (a flat capsule) that grows to both edges with the page's
+/// real progress, turns white once when done, and goes.</item>
+/// <item>Let go too early: the neck holds and the drop is pulled back into the edge.</item>
+/// </list>
+/// Everything is in dp; the page itself is moved through its holder's translation (a transform only, no layout).
 /// </summary>
-public sealed class PullMark : View
+public sealed class DropView : View
 {
-    private readonly Android.Graphics.Paint _ring = new(Android.Graphics.PaintFlags.AntiAlias);
-    private readonly VireoMark _mark = new();
-    private float _gap, _p, _pop = 1, _fade = 1;
-    private bool _going;
-    private Android.Animation.ValueAnimator? _anim;
-    public bool Ready { get; private set; }
+    private enum Phase { Idle, Pull, Free, Rise, Splat, Load, Done, Retract }
 
-    public PullMark(Context c) : base(c)
+    private static readonly Android.Graphics.Color Teal = Android.Graphics.Color.ParseColor("#3DDBB9");
+    private static readonly Android.Graphics.Color Light = Android.Graphics.Color.ParseColor("#B4F6E5");
+    private const float Room = 130, Need = 72;
+
+    private readonly View _page;
+    private readonly float _d;
+    private readonly Android.Graphics.Paint _ink = new(Android.Graphics.PaintFlags.AntiAlias);
+    private readonly Android.Graphics.Paint _hi = new(Android.Graphics.PaintFlags.AntiAlias);
+    private readonly Android.Graphics.Path _path = new();
+    private readonly Android.Graphics.RectF _rect = new();
+
+    private Phase _phase;
+    private float _finger, _gap, _pageY, _y, _v, _wob, _wobV, _resH, _resV, _r = 12, _load, _clock, _splatAt, _doneAt = -1, _loadAt;
+    private (float Y, float V, float R)? _sat;
+    private readonly List<(float X, float Y, float Vx, float Vy, float R)> _spl = [];
+    private long _lastNs;
+
+    public DropView(Context c, View page) : base(c)
     {
-        _ring.SetStyle(Android.Graphics.Paint.Style.Stroke);
-        _ring.StrokeWidth = Ui.Dp(c, 2.5f);
-        _ring.StrokeCap = Android.Graphics.Paint.Cap.Round;
+        _page = page;
+        _d = c.Resources!.DisplayMetrics!.Density;
+        Clickable = false;
+        Focusable = false;
+        ImportantForAccessibility = ImportantForAccessibility.No;
+        _hi.Color = Light;
     }
 
-    public void Reset() { _anim?.Cancel(); _gap = 0; _p = 0; _pop = 1; _fade = 1; _going = false; Ready = false; Invalidate(); }
+    /// <summary>A pull or its reload is under way (a new pull waits for it).</summary>
+    public bool Busy => _phase is not (Phase.Idle or Phase.Done);
+    public bool ShowsLoading => _phase is Phase.Rise or Phase.Splat or Phase.Load;
 
-    public void Set(float gap, float progress, bool ready)
+    private float Stretch(float f) => Room * (1 - (float)Math.Exp(-f / (Room * 1.4f)));
+
+    public void Start()
     {
-        if (ready && !Ready) Pop();
-        if (!ready && Ready) _pop = 1;
-        _gap = gap; _p = progress; Ready = ready;
-        Invalidate();
+        _phase = Phase.Pull;
+        _finger = _gap = _y = _v = _wob = _wobV = _resH = _resV = _load = 0;
+        _r = 7; _sat = null; _spl.Clear(); _doneAt = -1;
+        Visibility = ViewStates.Visible;
+        _lastNs = 0;
+        PostInvalidateOnAnimation();
     }
 
-    /// <summary>The ring closing: the mark swells 12% and settles back (one smooth swell, no bounce).</summary>
-    private void Pop()
+    public void Move(float fingerDp)
     {
-        _anim?.Cancel();
-        _anim = Android.Animation.ValueAnimator.OfFloat(0, 1)!;
-        _anim.SetDuration(Spring.Default.Ms);
-        _anim.Update += (_, e) => { var t = (float)e.Animation.AnimatedValue!; _pop = 1 + 0.12f * (float)Math.Sin(Math.PI * t); Invalidate(); };
-        _anim.Start();
+        if (_phase is not (Phase.Pull or Phase.Free)) return;
+        _finger = Math.Max(0, fingerDp);
+        _gap = Stretch(_finger);
+        PostInvalidateOnAnimation();
     }
 
-    /// <summary>Let go: reloading (the ring turns teal and stays until the page covers it), or not far enough (it fades).</summary>
-    public void Leave(bool reloading)
+    /// <summary>Let go. True when the drop had broken off: then the page reloads.</summary>
+    public bool Release(bool up)
     {
-        _going = reloading;
-        _anim?.Cancel();
-        _pop = 1;
-        _anim = Android.Animation.ValueAnimator.OfFloat(1, 0)!;
-        _anim.SetDuration(Spring.Default.Ms);
-        _anim.SetInterpolator(Spring.Default);
-        _anim.Update += (_, e) => { _fade = (float)e.Animation.AnimatedValue!; Invalidate(); };
-        _anim.Start();
+        if (_phase == Phase.Free && up) { _phase = Phase.Rise; _v = Math.Min(_v, 0) - 120; _load = 0; PostInvalidateOnAnimation(); return true; }
+        if (_phase is Phase.Pull or Phase.Free) { _phase = Phase.Retract; PostInvalidateOnAnimation(); }
+        return false;
     }
 
-    /// <summary>Follows the page while it springs back up.</summary>
-    public void Follow(float gap) { _gap = gap; Invalidate(); }
+    public void Progress(int percent) { if (ShowsLoading) _load = Math.Max(_load, Math.Clamp(percent / 100f, 0, 1)); }
 
-    public void Gone() { Visibility = ViewStates.Gone; Reset(); }
+    public void Loaded()
+    {
+        if (!ShowsLoading) return;
+        _load = 1;
+        if (_phase == Phase.Load && _doneAt < 0) _doneAt = _clock;
+    }
+
+    private void Step(float dt)
+    {
+        _clock += dt;
+        var p = Math.Min(1, _gap / Need);
+        // The page: with the finger while pulling, then back up (no bounce).
+        if (_phase is Phase.Pull or Phase.Free) _pageY = _gap;
+        else _pageY += (0 - _pageY) * (1 - (float)Math.Exp(-dt * 12));
+        // What is left at the top after the snap, springing back into the edge; and the drop's wobble.
+        _resV += (-260 * _resH - 12 * _resV) * dt; _resH += _resV * dt;
+        _wobV += (-900 * _wob - 9 * _wobV) * dt; _wob += _wobV * dt;
+        switch (_phase)
+        {
+            case Phase.Pull or Phase.Free:
+            {
+                // A weight on elastic: it follows the finger with a lag, and a little past.
+                var target = Math.Max(10, _gap * 0.6f);
+                _v += (420 * (target - _y) - 20 * _v) * dt; _y += _v * dt;
+                _r = 7 + 6 * p;
+                if (_phase == Phase.Pull && _gap >= Need)
+                {
+                    _phase = Phase.Free;
+                    _resH = Math.Max(6, (_y - _r) * 0.35f); _resV = 0;
+                    _sat = ((_y - _r) * 0.45f, 60, 2.4f);
+                    _wob = 0.18f; _wobV = 0;
+                    PerformHapticFeedback(FeedbackConstants.ContextClick);
+                }
+                break;
+            }
+            case Phase.Rise:
+                _v += (-2600 - 6 * _v) * dt; _y += _v * dt;
+                if (_y - _r * 1.3f <= 0)
+                {
+                    _phase = Phase.Splat; _splatAt = _clock; _y = 0;
+                    _spl.Add((180, 2, -150, 110, 2.4f));
+                    _spl.Add((180, 2, 135, 90, 2f));
+                }
+                break;
+            case Phase.Splat:
+                if (_clock - _splatAt > 0.16f) { _phase = Phase.Load; _loadAt = _clock; if (_load >= 1) _doneAt = _clock + 0.2f; }
+                break;
+            case Phase.Load:
+                // Never stays for ever: a page that reports no progress is taken as loaded after a while.
+                if (_doneAt < 0 && _clock - _loadAt > 12) _doneAt = _clock;
+                if (_doneAt >= 0 && _clock - _doneAt > 0.75f) _phase = Phase.Done;
+                break;
+            case Phase.Retract:
+                _v += (380 * (0 - _y) - 16 * _v) * dt; _y += _v * dt;
+                _r = Math.Max(0, _r - dt * 30);
+                if (Math.Abs(_y) < 0.6f && Math.Abs(_v) < 20) { _phase = Phase.Idle; _resH = 3; _resV = 0; }
+                break;
+        }
+        if (_sat is { } s)
+        {
+            var v = s.V + 900 * dt; var y = s.Y + v * dt;
+            _sat = y >= _y - _r * 0.8f ? null : (y, v, s.R);
+            if (_sat is null) _wobV += 3;
+        }
+        for (var i = _spl.Count - 1; i >= 0; i--)
+        {
+            var d = _spl[i];
+            var vy = d.Vy - 520 * dt;
+            d = (d.X + d.Vx * dt, d.Y + vy * dt, d.Vx, vy, d.R - dt * 3);
+            if (d.R < 0.3f || d.Y < -4) _spl.RemoveAt(i); else _spl[i] = d;
+        }
+    }
 
     protected override void OnDraw(Android.Graphics.Canvas canvas)
     {
-        var c = Context!;
-        // The mark sits in the middle of the gap above the page, and goes back up with it.
-        var page = ((View)Parent!).FindViewWithTag("webhost")?.TranslationY ?? _gap;
-        var shown = Math.Min(page, Height);
-        if (shown <= 1) return;
-        float cx = Width / 2f, cy = shown / 2f;
-        var size = Ui.Dp(c, 32) * (0.55f + 0.45f * _p) * _pop;
-        var alpha = Math.Clamp(_p * 1.4f, 0, 1) * (_going ? 1 : _fade);
-        _mark.SetBounds((int)(cx - size / 2), (int)(cy - size / 2), (int)(cx + size / 2), (int)(cy + size / 2));
-        _mark.Alpha = (int)(255 * alpha);
-        _mark.Draw(canvas);
-        // The ring, a little outside the mark, drawn from the top clockwise.
-        var r = Ui.Dp(c, 23) * (0.6f + 0.4f * _p) * _pop;
-        _ring.Color = _going ? Ui.Sig : Ready ? Ui.Text : Ui.Muted;
-        _ring.Alpha = (int)(255 * alpha);
-        canvas.DrawArc(cx - r, cy - r, cx + r, cy + r, -90, 360 * Math.Min(1, _p), false, _ring);
-        if (_going || _fade < 1) PostInvalidateOnAnimation(); // keep up with the page while it returns
-    }
-}
+        var now = Java.Lang.JavaSystem.NanoTime();
+        var dt = _lastNs == 0 ? 0.016f : Math.Min(0.05f, (now - _lastNs) / 1e9f);
+        _lastNs = now;
+        for (var i = 0; i < 4; i++) Step(dt / 4);
+        _page.TranslationY = _pageY * _d;
 
-/// <summary>Vireo's mark (assets vireo-mark.svg): the round teal badge with the bird in Vireo's dark ink.</summary>
-public sealed class VireoMark : Android.Graphics.Drawables.Drawable
-{
-    private static readonly Android.Graphics.Path s_body = Bird("M12 36C15 25 25 18 37 19.5C41 14.5 48 12.5 54 14.5C50.5 17.5 49 20.5 49 24C49 37 39 47 25 47C19 47 14 43 12 36Z M13 37L6.5 47.5L19 44Z");
-    private static readonly Android.Graphics.Path s_wing = Bird("M22 37C27 29.5 36 27.5 43 29.5C40 38 32 43 22 37Z");
-    private static readonly Android.Graphics.Shader s_badge = new Android.Graphics.LinearGradient(0, 0, 64, 64,
-        Android.Graphics.Color.ParseColor("#6FF0D2"), Android.Graphics.Color.ParseColor("#23B894"), Android.Graphics.Shader.TileMode.Clamp!);
-    private readonly Android.Graphics.Paint _paint = new(Android.Graphics.PaintFlags.AntiAlias);
-    private int _alpha = 255;
-
-    /// <summary>The bird's paths on the badge's 64 box (placed as in the SVG: centred, at 84%).</summary>
-    private static Android.Graphics.Path Bird(string d)
-    {
-        var p = AndroidX.Core.Graphics.PathParser.CreatePathFromPathData(d) ?? new Android.Graphics.Path();
-        var m = new Android.Graphics.Matrix();
-        m.SetTranslate(-30.25f, -30f);
-        m.PostScale(0.84f, 0.84f);
-        m.PostTranslate(32, 32);
-        p.Transform(m);
-        return p;
-    }
-
-    public override void Draw(Android.Graphics.Canvas canvas)
-    {
-        var b = Bounds;
-        if (b.Width() <= 0) return;
         canvas.Save();
-        canvas.Translate(b.Left, b.Top);
-        var k = b.Width() / 64f;
-        canvas.Scale(k, k);
-        _paint.SetShader(s_badge);
-        _paint.Alpha = _alpha;
-        canvas.DrawCircle(32, 32, 30.5f, _paint);
-        _paint.SetShader(null);
-        _paint.Color = Android.Graphics.Color.ParseColor("#04241D");
-        _paint.Alpha = _alpha;
-        canvas.DrawPath(s_body, _paint);
-        _paint.Color = Android.Graphics.Color.ParseColor("#3DDBB9");
-        _paint.Alpha = _alpha;
-        canvas.DrawPath(s_wing, _paint);
-        canvas.DrawCircle(32 + (44 - 30.25f) * 0.84f, 32 + (21 - 30f) * 0.84f, 2.3f * 0.84f, _paint);
+        canvas.Scale(_d, _d);
+        var w = Width / _d;
+        var cx = w / 2;
+        Paint(canvas, cx, w);
         canvas.Restore();
+
+        var settled = (_phase is Phase.Idle or Phase.Done) && Math.Abs(_pageY) < 0.3f && Math.Abs(_resH) < 0.3f && _spl.Count == 0;
+        if (settled) { _page.TranslationY = 0; Visibility = ViewStates.Gone; _lastNs = 0; }
+        else PostInvalidateOnAnimation();
     }
 
-    public new int Alpha { get => _alpha; set { _alpha = Math.Clamp(value, 0, 255); InvalidateSelf(); } }
-    public override void SetAlpha(int alpha) => Alpha = alpha;
-    public override void SetColorFilter(Android.Graphics.ColorFilter? colorFilter) => _paint.SetColorFilter(colorFilter);
-    [Obsolete("Required by Drawable")] public override int Opacity => (int)Android.Graphics.Format.Translucent;
+    private void Paint(Android.Graphics.Canvas canvas, float cx, float w)
+    {
+        var p = Math.Min(1, _gap / Need);
+        _ink.Color = Teal;
+        // Squash and stretch: speed stretches it along its path; the wobble swaps width and height.
+        var speed = Math.Clamp(_v / 700, -1, 1);
+        var sy = 1 + Math.Abs(speed) * 0.45f + (_phase == Phase.Pull ? 0.25f * p : 0) + _wob;
+        var sx = 1 / (float)Math.Sqrt(sy);
+        float rx = _r * sx, ry = _r * sy;
+        _path.Reset();
+        if (_phase is Phase.Pull or Phase.Retract && _y > 0.5f && _r > 0.4f)
+        {
+            // One shape from the top edge: a wide base, curving in to the neck, then round the drop.
+            var b = (_phase == Phase.Retract ? 22 : 28 - 12 * p) + 4;
+            var n = _phase == Phase.Retract ? Math.Max(3, _r * 0.6f) : Math.Max(1.1f, 7 * (float)Math.Pow(1 - p, 1.25));
+            float dy = _y, top = Math.Max(2, dy - ry * 0.85f), ny = Math.Max(1.5f, top * 0.55f);
+            _path.MoveTo(cx - b, 0);
+            _path.CubicTo(cx - b * 0.3f, 0, cx - n, ny * 0.45f, cx - n, ny);
+            _path.CubicTo(cx - n, ny + (top - ny) * 0.6f, cx - rx, dy - ry * 0.75f, cx - rx, dy);
+            _rect.Set(cx - rx, dy - ry, cx + rx, dy + ry);
+            _path.ArcTo(_rect, 180, -180);
+            _path.CubicTo(cx + rx, dy - ry * 0.75f, cx + n, ny + (top - ny) * 0.6f, cx + n, ny);
+            _path.CubicTo(cx + n, ny * 0.45f, cx + b * 0.3f, 0, cx + b, 0);
+            _path.Close();
+            canvas.DrawPath(_path, _ink);
+            Highlight(canvas, cx, dy, rx, ry);
+        }
+        else if (_phase is Phase.Free or Phase.Rise)
+        {
+            _rect.Set(cx - rx, _y - ry, cx + rx, _y + ry);
+            canvas.DrawOval(_rect, _ink);
+            // The point that stays a moment where the neck broke, pulled round by the wobble.
+            if (_phase == Phase.Free && _wob > 0.04f)
+            {
+                var t = _wob * 22;
+                _path.MoveTo(cx - 3, _y - ry + 2); _path.QuadTo(cx, _y - ry - t, cx + 3, _y - ry + 2); _path.Close();
+                canvas.DrawPath(_path, _ink);
+            }
+            Highlight(canvas, cx, _y, rx, ry);
+        }
+        else if (_phase == Phase.Splat)
+        {
+            // Flattened against the edge, spreading sideways.
+            var k = Math.Min(1, (_clock - _splatAt) / 0.16f);
+            float sw = 14 + 34 * k, h = 9 * (1 - k) + 1.6f;
+            _path.MoveTo(cx - sw, 0); _path.QuadTo(cx - sw * 0.7f, h * 1.3f, cx, h * 1.4f); _path.QuadTo(cx + sw * 0.7f, h * 1.3f, cx + sw, 0); _path.Close();
+            canvas.DrawPath(_path, _ink);
+        }
+        // The bump left at the top after the snap, springing back into the edge.
+        if (Math.Abs(_resH) > 0.3f)
+        {
+            _path.Reset();
+            _path.MoveTo(cx - 20, 0); _path.CubicTo(cx - 8, 0, cx - 6, _resH, cx, _resH); _path.CubicTo(cx + 6, _resH, cx + 8, 0, cx + 20, 0); _path.Close();
+            canvas.DrawPath(_path, _ink);
+        }
+        if (_sat is { } s) canvas.DrawCircle(cx, s.Y, s.R, _ink);
+        foreach (var d in _spl) canvas.DrawCircle(cx - 180 + d.X, d.Y, d.R, _ink);
+        // The loading line: a flat capsule from the middle out to both edges with the page's progress.
+        if (_phase is Phase.Splat or Phase.Load || (_phase == Phase.Done && _clock - _doneAt < 0.75f))
+        {
+            var k = _phase == Phase.Splat ? Math.Min(1, (_clock - _splatAt) / 0.16f) : 1;
+            var lw = _phase == Phase.Splat ? 96 * k : Math.Max(96, w * Math.Max(_load, 0.02f));
+            var done = _doneAt >= 0 && _clock >= _doneAt;
+            var fade = done ? Math.Clamp(1 - (_clock - _doneAt - 0.45f) / 0.3f, 0, 1) : 1;
+            _ink.Color = done ? Ui.Text : Teal;
+            _ink.Alpha = (int)(255 * fade);
+            _rect.Set(cx - lw / 2, 0, cx + lw / 2, 3);
+            canvas.DrawRoundRect(_rect, 1.5f, 1.5f, _ink);
+            _ink.Alpha = 255;
+        }
+    }
+
+    /// <summary>A flat highlight: a small crescent and a dot, top left of the drop (no gradient, no glow).</summary>
+    private void Highlight(Android.Graphics.Canvas canvas, float x, float y, float rx, float ry)
+    {
+        if (rx < 4) return;
+        float hx = x - rx * 0.42f, hy = y - ry * 0.2f, a = rx * 0.5f, b = ry * 0.62f;
+        _path.Reset();
+        _path.MoveTo(hx, hy + b * 0.35f);
+        _path.QuadTo(hx - a * 0.25f, hy - b * 0.55f, hx + a * 0.55f, hy - b * 0.72f);
+        _path.QuadTo(hx + a * 0.05f, hy - b * 0.35f, hx, hy + b * 0.35f);
+        _path.Close();
+        canvas.DrawPath(_path, _hi);
+        canvas.DrawCircle(hx + a * 0.95f, hy - b * 0.55f, 1.1f, _hi);
+    }
 }
 
 /// <summary>A page view that tells Vireo when it is dragged past its top (for pull-to-refresh).</summary>

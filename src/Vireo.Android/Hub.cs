@@ -1,4 +1,4 @@
-﻿using Android.Views;
+using Android.Views;
 using Android.Webkit;
 using Android.Widget;
 using AndroidX.WebKit;
@@ -114,6 +114,8 @@ public sealed class Hub : IOverlay
         : url.Contains("library.html#bookmarks") ? Section.Bookmarks
         : url.Contains("library.html") ? Section.History
         : null;
+
+    public void Repaint() { if (_open) { Paint(); Go(_section); } else _theme = ""; }
 
     /// <summary>The look of the moment, on the hub's own parts and on its page (switched in place: no reload).</summary>
     private void Paint()

@@ -1,4 +1,5 @@
 using Android.Animation;
+using Android.App;
 using Android.Content;
 using Android.Content.Res;
 using Android.Graphics;
@@ -45,11 +46,29 @@ public static class Ui
     /// <summary>The look in use now: the private one while a private tab is in front.</summary>
     public static Palette P { get; private set; } = Palette.Dark;
 
+    /// <summary>The look from Settings: light, dark, or the phone's own (read from the screen's configuration).</summary>
     public static void Init(Context c)
     {
-        var night = (c.Resources!.Configuration!.UiMode & UiMode.NightMask) == UiMode.NightYes;
+        var look = VireoApp.Instance.Settings.Look;
+        var night = look == "dark" || (look != "light" && (c.Resources!.Configuration!.UiMode & UiMode.NightMask) == UiMode.NightYes);
         Base = night ? Palette.Dark : Palette.LightLook;
         P = Base;
+    }
+
+    /// <summary>
+    /// Tells Android which look the app has chosen (Android 12 and later), so its own parts (the launch screen, text
+    /// handles, the system's dialogs) match: auto follows the phone.
+    /// </summary>
+    public static void TellSystem(Context c)
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(31)) return;
+        try
+        {
+            var look = VireoApp.Instance.Settings.Look;
+            var um = (UiModeManager)c.GetSystemService(Context.UiModeService)!;
+            um.SetApplicationNightMode(look == "dark" ? 2 : look == "light" ? 1 : 0);
+        }
+        catch { /* the look in the app is right either way */ }
     }
 
     public static void Use(bool isPrivate) => P = isPrivate ? Palette.PrivateLook : Base;

@@ -91,6 +91,7 @@ public sealed partial class BrowserActivity : Activity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        Ui.TellSystem(this);
         Dialogs = new Dialogs(this);
         Notice = new Snack(this);
         App.Activity = this;
@@ -285,7 +286,7 @@ public sealed partial class BrowserActivity : Activity
         {
             var all = new HashSet<string> { "*" };
             // Vireo's own pages take the look of the tab they are in (light, dark, or private).
-            WebViewCompat.AddDocumentStartJavaScript(view, ThemeScript(tab.Private ? "private" : Ui.Base.Light ? "light" : "dark"), new HashSet<string> { "https://" + PageAssets.Host });
+            tab.ThemeScript = WebViewCompat.AddDocumentStartJavaScript(view, ThemeScript(TabTheme(tab)), new HashSet<string> { "https://" + PageAssets.Host });
             WebViewCompat.AddDocumentStartJavaScript(view, Script("bridge.js"), all);
             WebViewCompat.AddDocumentStartJavaScript(view, Script("cosmetic.js"), all);
             if (System.Environment.GetEnvironmentVariable("VIREO_NOGUARD") != "1") WebViewCompat.AddDocumentStartJavaScript(view, Script("guard.js"), all);
@@ -304,6 +305,42 @@ public sealed partial class BrowserActivity : Activity
     public static int TextZoomFor(string url) =>
         url.StartsWith("https://" + PageAssets.Host + "/", StringComparison.Ordinal) || url.Length == 0
             ? (int)Math.Round(100 * (VireoApp.Instance.Resources?.Configuration?.FontScale ?? 1f)) : App.Settings.TextZoom;
+
+    private static string TabTheme(Tab tab) => tab.Private ? "private" : Ui.Base.Light ? "light" : "dark";
+
+    /// <summary>
+    /// The look changed (in Settings, or the phone switched while Vireo follows it): everything on screen takes it at once,
+    /// with no restart. Vireo's own pages switch in place; web pages keep their own colours.
+    /// </summary>
+    public void ApplyLook()
+    {
+        var was = Ui.Base;
+        Ui.Init(this);
+        if (Ui.Base == was) return;
+        Ui.Use(_active?.Private ?? false);
+        _lookPrivate = Ui.P.Private;
+        Repaint();
+        PaintGrid();
+        if (_tabsOpen) RefreshTabGrid();
+        foreach (var t in _tabs)
+        {
+            if (t.View is not { } v || t.Private) continue;
+            var theme = TabTheme(t);
+            if (WebViewFeature.IsFeatureSupported(WebViewFeature.DocumentStartScript))
+            {
+                t.ThemeScript?.Remove();
+                t.ThemeScript = WebViewCompat.AddDocumentStartJavaScript(v, ThemeScript(theme), new HashSet<string> { "https://" + PageAssets.Host });
+            }
+            if (t.IsInternal || t.Url.Length == 0) { v.SetBackgroundColor(PageBg(t)); v.EvaluateJavascript($"document.documentElement.dataset.theme='{theme}'", null); }
+        }
+        _hub?.Repaint();
+    }
+
+    public override void OnConfigurationChanged(Android.Content.Res.Configuration newConfig)
+    {
+        base.OnConfigurationChanged(newConfig);
+        if (App.Settings.Look == "system") ApplyLook();
+    }
 
     public static string ThemeName() => Ui.P.Private ? "private" : Ui.P.Light ? "light" : "dark";
     public static string ThemeScript(string theme) => $"document.documentElement.dataset.theme='{theme}';";

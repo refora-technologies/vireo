@@ -97,8 +97,20 @@ main { padding: 0 16px 32px; }
 .sw input:checked + span { background: var(--on); border-color: var(--on); }
 .sw input:checked + span::after { left: 22px; top: 2px; width: 24px; height: 24px; border-radius: 12px; background: var(--onink); }
 .sw input:disabled + span { opacity: .38; }
-select { height: 40px; background: var(--bg); border: 0; border-radius: 12px; padding: 0 12px; font-size: 14px; font-weight: 500; max-width: 46vw; }
-.gr select { background: var(--bg); }
+/* A choice: its value and a chevron; a tap opens Vireo's own list from the bottom (never the phone's pop-up). */
+.sel { height: 40px; flex: none; max-width: 46vw; padding: 0 8px 0 12px; border-radius: 12px; background: var(--bg); color: var(--text); font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.sel span { overflow: hidden; text-overflow: ellipsis; }
+.sel svg { width: 20px; height: 20px; color: var(--muted); }
+.sel:active { background: var(--pressed); }
+.psheet .prow { display: flex; align-items: center; gap: 16px; width: calc(100% + 32px); min-height: 56px; margin: 0 -16px; padding: 0 16px; text-align: left; font-size: 16px; font-weight: 500; }
+.psheet .prow:active { background: var(--pressed); }
+.psheet .prow span { flex: 1; }
+.psheet .prow svg { color: var(--text); }
+.psheet .prow:not(.on) svg { visibility: hidden; }
+.psheet .note { margin: -12px 0 8px; color: var(--muted); font-size: 14px; line-height: 20px; }
+.psheet.closing { animation: down var(--fast) var(--ease) both; } .scrim.closing { animation: fadeout var(--fast) var(--ease) both; }
+@keyframes down { to { transform: translateY(100%); } }
+@keyframes fadeout { to { opacity: 0; } }
 
 /* Progress: a 2 dp teal line. */
 .prog { display: block; height: 2px; background: var(--surface2); margin-top: 6px; overflow: hidden; }

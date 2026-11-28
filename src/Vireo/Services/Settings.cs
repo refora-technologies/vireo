@@ -71,6 +71,8 @@ public sealed class Settings
     public bool HideAnnoyances { get; set; }
     /// <summary>Android: pages without a dark look of their own are darkened.</summary>
     public bool DarkPages { get; set; }
+    /// <summary>The phone app's own look: "system" (follow the phone), "light" or "dark".</summary>
+    public string Look { get; set; } = "system";
     /// <summary>Android: text size of pages, in percent.</summary>
     public int TextZoom { get; set; } = 100;
     /// <summary>When paused downloads start by themselves (see Schedule); null when nothing is scheduled.</summary>

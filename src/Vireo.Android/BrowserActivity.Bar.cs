@@ -1,4 +1,4 @@
-using Android.Content;
+﻿using Android.Content;
 using Android.OS;
 using Android.Graphics;
 using Android.Text;
@@ -98,8 +98,8 @@ public sealed partial class BrowserActivity
         shown.Click += (_, _) => StartEditing();
         _shieldSlot = new LinearLayout(this) { Orientation = Orientation.Horizontal, Clickable = true, ContentDescription = "Page info" };
         _shieldSlot.SetGravity(GravityFlags.CenterVertical);
-        _shieldSlot.SetPadding(Ui.Dp(this, 6), 0, 0, 0);
-        _shieldSlot.SetMinimumWidth(Ui.Dp(this, 48));
+        _shieldSlot.SetPadding(Ui.Dp(this, 14), 0, Ui.Dp(this, 4), 0);
+        _shieldSlot.SetMinimumWidth(Ui.Dp(this, 44));
         _shieldIcon = new ImageView(this);
         _shieldIcon.SetScaleType(ImageView.ScaleType.Center);
         _shieldSlot.AddView(_shieldIcon, new LinearLayout.LayoutParams(Ui.Dp(this, 18), Ui.Dp(this, 18)));
@@ -110,7 +110,7 @@ public sealed partial class BrowserActivity
         _address = Ui.Label(this, "Search or type address", 16, Ui.Muted, Ui.Regular(this), 24);
         _address.SetSingleLine(true);
         _address.Ellipsize = TextUtils.TruncateAt.Start; // a long address is cut from the left: the site's end is what tells it
-        _address.SetPadding(Ui.Dp(this, 6), 0, Ui.Dp(this, 8), 0);
+        _address.SetPadding(Ui.Dp(this, 4), 0, Ui.Dp(this, 8), 0);
         shown.AddView(_address, Ui.Fill(1));
         _foundSlot = new FrameLayout(this) { Clickable = true, ContentDescription = "Videos on this page", Visibility = ViewStates.Gone };
         _foundSlot.SetBackgroundDrawable(Ui.Pressable(this, null));
@@ -124,13 +124,13 @@ public sealed partial class BrowserActivity
         // Typing: the engine's mark where the shield was, the text, and a clear button.
         _engineIcon = new ImageView(this) { Visibility = ViewStates.Gone };
         _engineIcon.SetScaleType(ImageView.ScaleType.Center);
-        _field.AddView(_engineIcon, new FrameLayout.LayoutParams(Ui.Dp(this, 44), ViewGroup.LayoutParams.MatchParent, GravityFlags.Start));
+        _field.AddView(_engineIcon, new FrameLayout.LayoutParams(Ui.Dp(this, 48), ViewGroup.LayoutParams.MatchParent, GravityFlags.Start));
         _edit = new EditText(this) { Visibility = ViewStates.Gone, Hint = "Search or type address" };
         _edit.SetSingleLine(true);
         _edit.Typeface = Ui.Regular(this);
         _edit.SetTextSize(Android.Util.ComplexUnitType.Sp, 16);
         _edit.SetBackgroundColor(Color.Transparent);
-        _edit.SetPadding(Ui.Dp(this, 44), 0, Ui.Dp(this, 48), 0);
+        _edit.SetPadding(Ui.Dp(this, 52), 0, Ui.Dp(this, 48), 0);
         _edit.ImeOptions = ImeAction.Go;
         _edit.InputType = InputTypes.ClassText | InputTypes.TextVariationUri;
         _edit.SetSelectAllOnFocus(true);
@@ -244,7 +244,7 @@ public sealed partial class BrowserActivity
         _edit.SetHintTextColor(Ui.Muted);
         if (OperatingSystem.IsAndroidVersionAtLeast(29)) { _edit.TextCursorDrawable = Ui.Round(this, Ui.Sig, 1); _edit.TextSelectHandle?.SetTint(Ui.Sig); }
         _edit.SetHighlightColor(Ui.WithAlpha(Ui.Sig, 0.35f));
-        _engineIcon.SetImageDrawable(Ui.Icon(this, Icons.Search, Ui.Muted));
+        _engineIcon.SetImageDrawable(Ui.Icon(this, Icons.Search, Ui.Muted, 20));
         _clear.SetImageDrawable(Ui.Icon(this, Icons.Close, Ui.Muted));
         _menuButton.RemoveAllViews();
         _menuButton.AddView(Ui.IconView(this, Icons.More, Ui.Text), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));

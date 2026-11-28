@@ -20,7 +20,7 @@
   <div class="head" data-i="lock">Privacy</div><div class="grp" id="privacy"></div>
   <div class="head" data-i="search">Search</div><div class="grp" id="search"></div>
   <div class="head" data-i="download">Downloads</div><div class="grp" id="downloads"></div>
-  <div class="head" data-i="tab">Tabs and pages</div><div class="grp" id="tabs"></div>
+  <div class="head" data-i="tab">Look, tabs and pages</div><div class="grp" id="tabs"></div>
   <div class="head" data-i="globe">Your browser</div><div class="grp" id="browser"></div>
   <div class="head" data-i="info">About</div><div class="grp" id="about"></div>
 </main>
@@ -36,9 +36,11 @@
     return `<label class="gr${help ? ' note' : ''}"><span class="gt"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</span>
       <span class="sw"><input type="checkbox" data-k="${key}" ${s[key] ? 'checked' : ''}><span></span></span></label>`;
   }
+  const PICKS = {};
   function choice(key, title, help, options) {
+    PICKS[key] = { title, help, options };
     return `<div class="gr${help ? ' note' : ''}"><span class="gt"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</span>
-      <select data-k="${key}" aria-label="${esc(title)}">${options.map(([v, l]) => `<option value="${esc(v)}" ${String(s[key]) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+      <button class="sel" data-pick="${key}" aria-label="${esc(title)}"><span>${esc((options.find(([v]) => String(v) === String(s[key])) || options[0])[1])}</span>${ic('down')}</button></div>`;
   }
   function action(a, title, help, label) {
     return `<div class="gr${help ? ' note' : ''}"><span class="gt"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</span><button class="btn" data-a="${a}">${label}</button></div>`;
@@ -68,7 +70,8 @@
       + toggle('wifiOnly', 'Only on Wi-Fi', 'On mobile data, downloads wait, and carry on by themselves on Wi-Fi.')
       + toggle('sortByType', 'Sort into folders', 'Video, Music, Pictures, Documents, Programs and Compressed, inside Download/Vireo.')
       + toggle('downloadButtons', 'Download button on video players', '');
-    $('tabs').innerHTML = toggle('darkPages', 'Dark pages', 'Pages without a dark look of their own are darkened.')
+    $('tabs').innerHTML = choice('look', 'Look', 'Light or dark for Vireo itself.', [['system', 'Follow the phone'], ['light', 'Light'], ['dark', 'Dark']])
+      + toggle('darkPages', 'Dark pages', 'Websites without a dark look of their own are darkened too.')
       + choice('textZoom', 'Text size', '', [[80, '80%'], [90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']])
       + toggle('restoreTabs', 'Bring tabs back on the next start', 'Only the tab you were on loads; the others wait until tapped.')
       + toggle('sleepTabs', 'Put unused tabs to sleep', 'A tab you have not looked at for ten minutes gives its memory back.');
@@ -85,7 +88,27 @@
     if (e.target.type === 'checkbox') send(k, e.target.checked);
     else send(k, /^\d+$/.test(e.target.value) ? Number(e.target.value) : e.target.value);
   });
+  // Vireo's own list for a choice: a sheet from the bottom, the current one ticked; a tap picks and closes it.
+  function pick(key) {
+    const p = PICKS[key]; if (!p) return;
+    const scrim = document.createElement('div'); scrim.className = 'scrim';
+    const sheet = document.createElement('div'); sheet.className = 'psheet'; sheet.setAttribute('role', 'dialog');
+    sheet.innerHTML = `<div class="grab"></div><h2>${esc(p.title)}</h2>${p.help ? `<p class="note">${esc(p.help)}</p>` : ''}`
+      + p.options.map(([v, l]) => `<button class="prow${String(v) === String(s[key]) ? ' on' : ''}" data-v="${esc(v)}"><span>${esc(l)}</span>${ic('check')}</button>`).join('');
+    const close = () => { sheet.classList.add('closing'); scrim.classList.add('closing'); setTimeout(() => { sheet.remove(); scrim.remove(); }, 300); };
+    scrim.onclick = close;
+    sheet.onclick = e => {
+      const r = e.target.closest('.prow'); if (!r) return;
+      const v = r.dataset.v;
+      send(key, /^\d+$/.test(v) ? Number(v) : v);
+      sheet.querySelectorAll('.prow').forEach(x => x.classList.toggle('on', x === r));
+      setTimeout(close, 120);
+    };
+    document.body.append(scrim, sheet);
+  }
+
   document.addEventListener('click', e => {
+    const pk = e.target.closest('[data-pick]'); if (pk) { pick(pk.dataset.pick); return; }
     const a = e.target.closest('[data-a]'); if (a) act(a.dataset.a);
     const r = e.target.closest('[data-remove]'); if (r) send('allowRemove', r.dataset.remove);
   });

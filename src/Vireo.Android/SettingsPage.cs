@@ -20,7 +20,7 @@ public static class SettingsPage
             search = s.SearchTemplate, suggestions = s.SearchSuggestions, restoreTabs = s.RestoreTabs,
             connections = s.DownloadConnections, maxActive = s.MaxActiveDownloads, sortByType = s.SortByType, speedLimit = s.SpeedLimitKBps, wifiOnly = s.WifiOnly,
             downloadButtons = s.ShowDownloadButtons, sleepTabs = s.SleepHiddenTabs,
-            cookieNotices = s.HideCookieNotices, annoyances = s.HideAnnoyances, darkPages = s.DarkPages, textZoom = s.TextZoom,
+            cookieNotices = s.HideCookieNotices, annoyances = s.HideAnnoyances, darkPages = s.DarkPages, look = s.Look, textZoom = s.TextZoom,
             allowSites = s.AdAllowSites,
             engines = SearchEngines.All.Select(e => new { name = e.Name, template = e.Template }),
             filters = Filters.Describe(), folder = "Download/Vireo",
@@ -48,6 +48,10 @@ public static class SettingsPage
             case "cookieNotices": s.HideCookieNotices = B(); s.Commit(); Filters.EnsureFresh(owner, rebuild: true); break;
             case "annoyances": s.HideAnnoyances = B(); s.Commit(); Filters.EnsureFresh(owner, rebuild: true); break;
             case "darkPages": s.DarkPages = B(); s.Commit(); owner.ApplyPageLook(); break;
+            case "look":
+                var look = v.GetString() ?? "system";
+                if (look is "system" or "light" or "dark") { s.Look = look; s.Commit(); Ui.TellSystem(owner); owner.ApplyLook(); }
+                break;
             case "textZoom": s.TextZoom = I(60, 200); s.Commit(); owner.ApplyPageLook(); break;
             case "downloadButtons": s.ShowDownloadButtons = B(); break;
             case "sleepTabs": s.SleepHiddenTabs = B(); break;

@@ -133,7 +133,7 @@ public sealed partial class DownloadEngine
         if (v is not null) { item.Fragmented0 = v.Fragmented; item.Ext0 = v.Extension; }
         if (a is not null) { item.Fragmented1 = a.Fragmented; item.Ext1 = a.Extension; }
 
-        item.Note = "Finishing…";
+        item.Note = FinishingNote;
         Changed(item, save: false);
         await FinishStreamAsync(item, spec.AudioUrl is not null, videoFile, audioFile, video.Skipped + audio.Skipped, ct);
     }
@@ -151,7 +151,7 @@ public sealed partial class DownloadEngine
             if (item.Fragmented0 && item.Fragmented1 && Fmp4Merger.CanMerge(videoFile, audioFile))
             {
                 finalName = Target("mp4");
-                item.Note = "Joining video and audio…";
+                item.Note = JoiningNote;
                 Changed(item, save: false);
                 await Task.Run(() => Fmp4Merger.Merge(videoFile, audioFile, Path.Combine(item.Folder, finalName)), ct);
                 File.Delete(videoFile);

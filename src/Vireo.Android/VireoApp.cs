@@ -30,7 +30,7 @@ public sealed class VireoApp : AApplication
         get
         {
             if (PrivateDownloads is { } e) return e;
-            var engine = new DownloadEngine(null, new DownloadOptions());
+            var engine = new DownloadEngine(null, new DownloadOptions()) { OnlineCheck = () => Online };
             Copy(Downloads.Options, engine.Options);
             return PrivateDownloads = engine;
         }
@@ -68,12 +68,65 @@ public sealed class VireoApp : AApplication
         Rules = new YouTubeRulesStore(Path.Combine(Profile, "rules"), YouTubeRulesStore.BuiltInKey(), rulesFile);
 
         Directory.CreateDirectory(DownloadRoot);
-        Downloads = new DownloadEngine(Path.Combine(Profile, "downloads"), new DownloadOptions());
+        Downloads = new DownloadEngine(Path.Combine(Profile, "downloads"), new DownloadOptions()) { OnlineCheck = () => Online };
         ApplyDownloadOptions();
         Settings.Changed += ApplyDownloadOptions;
+        WatchNetwork();
 
         Notices.CreateChannels(this);
         Filters.Start(this);
+    }
+
+    // ---- The phone's network, for downloads ----
+
+    /// <summary>The phone has a network that reaches the internet (Wi-Fi, mobile data, ethernet, a VPN).</summary>
+    public bool Online { get; private set; } = true;
+    private NetworkWatch? _network;
+
+    /// <summary>
+    /// Watched for the whole app, not one screen, so downloads in the background hear about it too. When the phone moves
+    /// to another network (Wi-Fi to mobile data, another Wi-Fi), the downloads' connections are still on the old one and
+    /// would hang until their watchdog gave up: they are moved to the new one at once. When the network goes, they wait for
+    /// it, and carry on the moment it is back.
+    /// </summary>
+    private void WatchNetwork()
+    {
+        try
+        {
+            var cm = (Android.Net.ConnectivityManager)GetSystemService(ConnectivityService)!;
+            Online = cm.ActiveNetwork is { } n && cm.GetNetworkCapabilities(n)?.HasCapability(Android.Net.NetCapability.Internet) == true;
+            _network = new NetworkWatch(this);
+            cm.RegisterDefaultNetworkCallback(_network);
+        }
+        catch (Exception e) { Online = true; Crash.Log("watching the network", e); }
+    }
+
+    private void ForEachEngine(Action<DownloadEngine> act)
+    {
+        try { act(Downloads); if (PrivateDownloads is { } p) act(p); }
+        catch (Exception e) { Crash.Log("network change for downloads", e); }
+    }
+
+    private sealed class NetworkWatch(VireoApp app) : Android.Net.ConnectivityManager.NetworkCallback
+    {
+        private long _current;
+
+        public override void OnAvailable(Android.Net.Network network)
+        {
+            var handle = network.NetworkHandle;
+            var was = Interlocked.Exchange(ref _current, handle);
+            app.Online = true;
+            if (was != 0 && was != handle) app.ForEachEngine(e => e.NetworkChanged()); // moved straight to another network
+            else app.ForEachEngine(e => e.NetworkAvailable());
+        }
+
+        public override void OnLost(Android.Net.Network network)
+        {
+            var handle = network.NetworkHandle;
+            if (Interlocked.CompareExchange(ref _current, 0, handle) != handle) return; // not the one in use
+            app.Online = false;
+            app.ForEachEngine(e => e.NetworkChanged()); // its connections are dead: wait for the next network instead
+        }
     }
 
     /// <summary>Phones have no mouse to hover with: the Download button on players is always shown.</summary>

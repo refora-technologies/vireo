@@ -75,7 +75,8 @@ public sealed partial class DownloadEngine : IDisposable
     private const int MaxFailures = 6;
     private const string DefaultAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 
-    private readonly HttpClient _http;
+    /// <summary>Swapped for a fresh one when the network changes: its pooled connections belong to the old network.</summary>
+    private HttpClient _http;
     /// <summary>Where each download's record is kept so it survives a restart; none for a private window (memory only).</summary>
     private readonly string? _stateFolder;
     private readonly object _stateGate = new();
@@ -101,18 +102,95 @@ public sealed partial class DownloadEngine : IDisposable
         Options = options ?? new DownloadOptions();
         _stateFolder = stateFolder;
         if (stateFolder is not null) Directory.CreateDirectory(stateFolder);
-        // Playlists a page made in script are answered from memory (see InlinePlaylists); everything else goes out as usual.
-        _http = new HttpClient(new Vireo.Media.InlinePlaylists.Handler(new SocketsHttpHandler
-        {
-            AutomaticDecompression = DecompressionMethods.None, // we count and store the bytes exactly as sent
-            UseCookies = false,
-            AllowAutoRedirect = true,
-            MaxConnectionsPerServer = 64,
-            ConnectTimeout = TimeSpan.FromSeconds(20),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-        })) { Timeout = Timeout.InfiniteTimeSpan };
+        _http = NewClient();
         Load();
         _ticker = new Timer(_ => Sample(), null, 500, 500);
+    }
+
+    // Playlists a page made in script are answered from memory (see InlinePlaylists); everything else goes out as usual.
+    private static HttpClient NewClient() => new(new Vireo.Media.InlinePlaylists.Handler(new SocketsHttpHandler
+    {
+        AutomaticDecompression = DecompressionMethods.None, // we count and store the bytes exactly as sent
+        UseCookies = false,
+        AllowAutoRedirect = true,
+        MaxConnectionsPerServer = 64,
+        ConnectTimeout = TimeSpan.FromSeconds(20),
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    })) { Timeout = Timeout.InfiniteTimeSpan };
+
+    // ---- The network under the downloads ----
+
+    internal const string FinishingNote = "Finishing…";
+    internal const string JoiningNote = "Joining video and audio…";
+    private const string WaitingNote = "Waiting for the internet";
+
+    /// <summary>Whether the device is online, from the platform (a phone knows its network better); null asks the network adapters.</summary>
+    public Func<bool>? OnlineCheck { get; set; }
+
+    private readonly object _netGate = new();
+    private TaskCompletionSource _netBack = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _offlineWaiters;
+    /// <summary>Downloads offline for longer than <see cref="DownloadOptions.MaxOfflineWait"/>: paused, carried on when the internet is back.</summary>
+    private readonly HashSet<string> _waitingForNetwork = [];
+
+    public bool WaitingForNetwork(DownloadItem item) { lock (_netGate) return _waitingForNetwork.Contains(item.Id); }
+
+    /// <summary>
+    /// The network changed (Wi-Fi to mobile data or back, another Wi-Fi, a VPN, or the network went away). Every open
+    /// connection belongs to the old network and would sit silent until its watchdog cut it, so they are cut now and opened
+    /// again, from where they stopped, on the new network. That is not counted as a failed try. Joining files that are
+    /// already downloaded needs no network and is left alone.
+    /// </summary>
+    public void NetworkChanged()
+    {
+        if (_disposed) return;
+        var old = Interlocked.Exchange(ref _http, NewClient());
+        foreach (var item in Items.Where(i => i.State == DownloadState.Downloading))
+        {
+            if (item.Note is FinishingNote or JoiningNote) continue;
+            CancellationTokenSource? go;
+            lock (item.Lock)
+            {
+                go = item.Go;
+                if (go is not null) item.CutByNetwork = true;
+            }
+            try { go?.Cancel(); } catch (ObjectDisposedException) { /* that go just ended */ }
+        }
+        NetworkAvailable();
+        // Its requests were all cut just now; it goes once nothing can still be using it.
+        _ = Task.Delay(TimeSpan.FromMinutes(1)).ContinueWith(_ => old.Dispose(), TaskScheduler.Default);
+    }
+
+    /// <summary>The internet may be back: downloads waiting for it try again at once instead of at their next look.</summary>
+    public void NetworkAvailable()
+    {
+        TaskCompletionSource back;
+        lock (_netGate) { back = _netBack; _netBack = new(TaskCreationOptions.RunContinuationsAsynchronously); }
+        back.TrySetResult();
+        if (!IsOnline()) return;
+        List<DownloadItem> again;
+        lock (_netGate)
+        {
+            if (_waitingForNetwork.Count == 0) return;
+            again = Items.Where(i => _waitingForNetwork.Contains(i.Id) && i.State == DownloadState.Paused).ToList();
+            _waitingForNetwork.Clear();
+        }
+        foreach (var i in again) Resume(i);
+    }
+
+    /// <summary>Waits for the time given, or less if the network comes back meanwhile.</summary>
+    private async Task WaitAsync(TimeSpan wait, CancellationToken ct)
+    {
+        Task back;
+        lock (_netGate) back = _netBack.Task;
+        await Task.WhenAny(Task.Delay(wait, ct), back);
+        ct.ThrowIfCancellationRequested();
+    }
+
+    private void NoLongerWaiting(DownloadItem item)
+    {
+        lock (_netGate) _waitingForNetwork.Remove(item.Id);
+        if (item.Note == WaitingNote) item.Note = null;
     }
 
     // ---- Adding and controlling ----
@@ -191,6 +269,7 @@ public sealed partial class DownloadEngine : IDisposable
         {
             item.RetryAttempts = 0;
             ClearReconnectNote(item);
+            NoLongerWaiting(item);
             if (item.State == DownloadState.Downloading) { item.Stop = StopReason.Pause; item.Cts?.Cancel(); return; }
             if (item.State == DownloadState.Queued) item.State = DownloadState.Paused;
         }
@@ -206,6 +285,7 @@ public sealed partial class DownloadEngine : IDisposable
             item.Error = null;
             item.RetryAttempts = 0;
             ClearReconnectNote(item);
+            NoLongerWaiting(item);
         }
         Changed(item, save: true);
         Pump();
@@ -213,6 +293,7 @@ public sealed partial class DownloadEngine : IDisposable
 
     public void Cancel(DownloadItem item)
     {
+        NoLongerWaiting(item);
         bool running;
         lock (item.Lock)
         {
@@ -230,6 +311,7 @@ public sealed partial class DownloadEngine : IDisposable
     public void Remove(DownloadItem item, bool deleteFile = false)
     {
         if (item.State == DownloadState.Downloading) Cancel(item);
+        NoLongerWaiting(item);
         lock (_gate) _items.Remove(item);
         if (_stateFolder is not null) try { File.Delete(StatePath(item)); } catch { /* already gone */ }
         if (deleteFile && item.State == DownloadState.Completed) try { File.Delete(item.FinalPath); } catch { /* in use */ }
@@ -299,9 +381,12 @@ public sealed partial class DownloadEngine : IDisposable
             var offlineSince = (DateTime?)null;
             while (true)
             {
+                // One go at the job, which a change of network can cut on its own (see NetworkChanged).
+                var go = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                lock (item.Lock) { item.Go = go; item.CutByNetwork = false; }
                 try
                 {
-                    await RunOnceAsync(item, ct);
+                    await RunOnceAsync(item, go.Token);
                     item.RetryAttempts = 0;
                     ClearReconnectNote(item);
                     return;
@@ -311,27 +396,47 @@ public sealed partial class DownloadEngine : IDisposable
                     Stopped(item);
                     return;
                 }
-                catch (Exception e) when (item.Stop == StopReason.None && IsTransient(e) && ShouldTryAgain(item, e, ref before, ref offlineSince))
+                catch (Exception e) when (item.Stop == StopReason.None && (item.CutByNetwork || IsTransient(e)) && ShouldTryAgain(item, ref before, ref offlineSince))
                 {
+                    var cut = item.CutByNetwork;
                     lock (item.Lock) item.ActiveConnections = 0;
                     item.Speed = 0;
                     // A server that says "too many" or "busy" gets fewer connections from now on (a free file host may allow only
                     // a few at once); Vireo would rather finish slowly than be shut out.
-                    if (WantsFewerConnections(e) || WantsFewerConnections(e.InnerException))
+                    if (!cut && (WantsFewerConnections(e) || WantsFewerConnections(e.InnerException)))
                         item.Connections = Math.Max(1, item.Connections / 2);
                     var offline = offlineSince is not null;
-                    item.Note = offline ? $"{ReconnectNote}: waiting for the internet…" : $"{ReconnectNote} (try {item.RetryAttempts} of {Options.MaxReconnects})…";
+                    item.Note = offline ? $"{ReconnectNote}: waiting for the internet…"
+                        : cut ? $"{ReconnectNote} on the new network…"
+                        : $"{ReconnectNote} (try {item.RetryAttempts} of {Options.MaxReconnects})…";
                     Changed(item, save: true);
-                    var wait = offline ? TimeSpan.FromSeconds(5) : RetryDelay(item.RetryAttempts);
-                    try { await Task.Delay(wait, ct); }
+                    // Offline: a look every few seconds, or at once when the network is back. A new network: a moment for it
+                    // to settle. A server in trouble: a growing pause.
+                    var wait = offline ? TimeSpan.FromSeconds(5) : cut ? TimeSpan.FromMilliseconds(500) : RetryDelay(item.RetryAttempts);
+                    if (offline) Interlocked.Increment(ref _offlineWaiters);
+                    try { await WaitAsync(wait, ct); }
                     catch (OperationCanceledException) when (item.Stop != StopReason.None)
                     {
                         // Paused or cancelled while waiting to try again.
                         Stopped(item);
                         return;
                     }
+                    finally { if (offline) Interlocked.Decrement(ref _offlineWaiters); }
                     ClearReconnectNote(item);
                     Changed(item, save: false);
+                }
+                catch (Exception) when (item.Stop == StopReason.None && offlineSince is not null && !IsOnline())
+                {
+                    // Offline for longer than it waits: paused rather than failed, and carried on by itself when the internet is back.
+                    lock (item.Lock) item.ActiveConnections = 0;
+                    ClearReconnectNote(item);
+                    item.Speed = 0;
+                    item.RetryAttempts = 0;
+                    lock (_netGate) _waitingForNetwork.Add(item.Id);
+                    item.Note = WaitingNote;
+                    item.State = DownloadState.Paused;
+                    Changed(item, save: true);
+                    return;
                 }
                 catch (Exception e)
                 {
@@ -342,6 +447,11 @@ public sealed partial class DownloadEngine : IDisposable
                     item.Speed = 0;
                     Changed(item, save: true);
                     return;
+                }
+                finally
+                {
+                    lock (item.Lock) if (item.Go == go) item.Go = null;
+                    go.Dispose();
                 }
             }
         }
@@ -649,6 +759,9 @@ public sealed partial class DownloadEngine : IDisposable
             catch (Exception e) when (IsConnectionTrouble(e))
             {
                 if (WantsFewerConnections(e)) item.ToldTooMany = true; // automatic connections stop adding at once
+                // Offline: no use trying this connection again and again; it hands its part back, and the download as a
+                // whole waits for the internet (without using up its tries).
+                if (!IsOnline()) throw;
                 if (progressed) failures = 0;
                 if (++failures > MaxFailures)
                     throw e is OperationCanceledException ? new ConnectionStalledException(Options.StallTimeout) : e;
@@ -755,7 +868,7 @@ public sealed partial class DownloadEngine : IDisposable
     /// connection keeps going as long as it moves; it is given up only after several tries in a row that bring nothing.
     /// While the computer is offline nothing is counted: it waits (up to a limit) for the network to come back.
     /// </summary>
-    private bool ShouldTryAgain(DownloadItem item, Exception e, ref long before, ref DateTime? offlineSince)
+    private bool ShouldTryAgain(DownloadItem item, ref long before, ref DateTime? offlineSince)
     {
         var now = item.Downloaded;
         if (now > before) { item.RetryAttempts = 0; before = now; }
@@ -765,6 +878,7 @@ public sealed partial class DownloadEngine : IDisposable
             return DateTime.UtcNow - offlineSince < Options.MaxOfflineWait;
         }
         offlineSince = null;
+        if (item.CutByNetwork) return true; // a change of network is not the download failing
         if (item.RetryAttempts >= Options.MaxReconnects) return false;
         item.RetryAttempts++;
         return true;
@@ -779,6 +893,7 @@ public sealed partial class DownloadEngine : IDisposable
     private bool IsOnline()
     {
         if (OnlineForTest is { } f) return f();
+        if (OnlineCheck is { } platform) { try { return platform(); } catch { return true; } }
         try { return System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable(); }
         catch { return true; }
     }
@@ -858,6 +973,11 @@ public sealed partial class DownloadEngine : IDisposable
     private void Sample()
     {
         if (_disposed) return;
+        // Something waits for the internet: the moment it is back, they carry on (a platform that tells Vireo calls
+        // NetworkAvailable itself; this covers the ones that do not).
+        bool waiting;
+        lock (_netGate) waiting = _waitingForNetwork.Count > 0;
+        if ((waiting || Volatile.Read(ref _offlineWaiters) > 0) && IsOnline()) NetworkAvailable();
         foreach (var item in Items.Where(i => i.State == DownloadState.Downloading))
         {
             var now = DateTime.UtcNow;

@@ -93,7 +93,11 @@ public sealed partial class BrowserActivity
     {
         DownloadState.Completed => $"{Format.Bytes(i.Total > 0 ? i.Total : i.Downloaded)} · {Format.When(i.CompletedAt ?? i.CreatedAt)}",
         DownloadState.Failed => i.Error ?? "Failed",
-        DownloadState.Paused => (VireoApp.Instance.Activity?.WaitingForWifi(i) == true ? "Waiting for Wi-Fi · " : "Paused · ") + Format.Bytes(i.Downloaded) + (i.Total > 0 ? $" of {Format.Bytes(i.Total)}" : ""),
+        DownloadState.Paused => (VireoApp.Instance.Activity?.WaitingForWifi(i) == true ? "Waiting for Wi-Fi · "
+            : VireoApp.Instance.EngineOf(i).WaitingForNetwork(i) ? "Waiting for the internet · " : "Paused · ") + Format.Bytes(i.Downloaded) + (i.Total > 0 ? $" of {Format.Bytes(i.Total)}" : ""),
+        // Reconnecting after a change of network, or waiting for the internet to come back: said, not a speed of nothing.
+        DownloadState.Downloading when i.Speed < 1 && i.Note is { } note && note.StartsWith("Reconnecting", StringComparison.Ordinal) =>
+            note.Replace("Reconnecting: waiting", "Waiting") + " · " + Format.Bytes(i.Downloaded) + (i.Total > 0 ? $" of {Format.Bytes(i.Total)}" : ""),
         DownloadState.Queued => "Waiting for a free slot",
         DownloadState.Cancelled => "Cancelled",
         _ => string.Join(" · ", new[]

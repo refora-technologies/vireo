@@ -25,6 +25,12 @@ public sealed class DownloadItem
     internal CancellationTokenSource? Cts;
     internal Task? Run;
     internal StopReason Stop;
+    /// <summary>
+    /// The current go at the job. A change of network cuts this (and only this): its connections are on the old network,
+    /// so the go starts again at once on the new one, from where it stopped.
+    /// </summary>
+    internal CancellationTokenSource? Go;
+    internal volatile bool CutByNetwork;
     /// <summary>The part file while bytes are being written to it (flushed to disk before progress is recorded).</summary>
     internal Microsoft.Win32.SafeHandles.SafeFileHandle? OpenFile;
     internal long StreamBytes;       // bytes of a download that cannot be split or resumed

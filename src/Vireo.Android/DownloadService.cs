@@ -34,7 +34,9 @@ public sealed class BackgroundDownloads : AService
         catch (Exception e) { Crash.Log("starting the download service", e); }
     }
 
-    private static bool Busy(DownloadItem i) => i.State is DownloadState.Downloading or DownloadState.Queued;
+    /// <summary>Downloading, queued, or paused only until the internet is back (that carries on by itself, so the service stays).</summary>
+    private static bool Busy(DownloadItem i) => i.State is DownloadState.Downloading or DownloadState.Queued
+        || (i.State == DownloadState.Paused && VireoApp.Instance.EngineOf(i).WaitingForNetwork(i));
 
     public override void OnCreate()
     {
@@ -150,6 +152,8 @@ public sealed class BackgroundDownloads : AService
         };
         var text = string.Join(" · ", new[] { total > 0 ? $"{Format.Bytes(done)} of {Format.Bytes(total)}" : Format.Bytes(done), Format.Speed(speed),
             speed > 1 && total > done ? Format.Eta(TimeSpan.FromSeconds((total - done) / speed)) : "" }.Where(s => s.Length > 0));
+        // No network: say so, rather than a speed of nothing.
+        if (!VireoApp.Instance.Online && speed < 1) text = "Waiting for the internet · carries on by itself" + (total > 0 ? $" · {Format.Bytes(done)} of {Format.Bytes(total)}" : "");
         var pause = PendingIntent.GetService(this, 1, new Intent(this, typeof(BackgroundDownloads)).SetAction("pause-all"), PendingIntentFlags.Immutable)!;
         var b = new Notification.Builder(this, Notices.Progress)
             .SetSmallIcon(Resource.Drawable.ic_stat_download)

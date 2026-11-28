@@ -101,6 +101,56 @@ public class ResilienceTests
     }
 
     [Fact]
+    public async Task Changing_network_mid_file_reconnects_at_once_without_using_up_its_tries()
+    {
+        // Wi-Fi to mobile data and back, again and again: each change cuts the open connections, which carry on from where
+        // they stopped. With tries counted, the first change would end it (no tries allowed).
+        using var box = new Sandbox();
+        using var server = new TestServer(3_000_000) { ChunkDelayMs = 10 };
+        using var engine = box.Engine(connections: 3);
+        engine.Options.MaxReconnects = 0;
+        engine.OnlineForTest = () => true;
+        var item = engine.Add(new DownloadRequest(server.BaseUrl + "/file.bin"));
+        for (var i = 0; i < 200 && item.Downloaded < 300_000; i++) await Task.Delay(25);
+        Assert.True(item.Downloaded > 0, "it started");
+        for (var change = 0; change < 4 && item.State == DownloadState.Downloading; change++)
+        {
+            var at = item.Downloaded;
+            engine.NetworkChanged();
+            for (var i = 0; i < 200 && item.Downloaded < at + 200_000 && item.State == DownloadState.Downloading; i++) await Task.Delay(25);
+        }
+        await engine.WhenIdleAsync(TimeSpan.FromSeconds(90));
+
+        Assert.Equal(DownloadState.Completed, item.State);
+        Assert.Equal(server.Data, File.ReadAllBytes(item.FinalPath));
+        Assert.Null(item.Note);
+    }
+
+    [Fact]
+    public async Task Offline_for_too_long_pauses_and_carries_on_by_itself_when_the_internet_is_back()
+    {
+        using var box = new Sandbox();
+        using var server = new TestServer(1_000_000) { OutageUntil = DateTime.MaxValue };
+        using var engine = box.Engine(connections: 2);
+        engine.Options.MaxOfflineWait = TimeSpan.FromSeconds(1);
+        var online = false;
+        engine.OnlineForTest = () => online;
+        var item = engine.Add(new DownloadRequest(server.BaseUrl + "/file.bin"));
+        for (var i = 0; i < 400 && item.State != DownloadState.Paused; i++) await Task.Delay(25);
+        Assert.Equal(DownloadState.Paused, item.State); // not failed
+        Assert.True(engine.WaitingForNetwork(item));
+
+        server.OutageUntil = DateTime.MinValue;
+        online = true;
+        await engine.WhenIdleAsync(TimeSpan.FromSeconds(30)); // queued at once by the engine itself
+        for (var i = 0; i < 400 && item.State != DownloadState.Completed; i++) { await Task.Delay(25); await engine.WhenIdleAsync(TimeSpan.FromSeconds(30)); }
+
+        Assert.Equal(DownloadState.Completed, item.State);
+        Assert.Equal(server.Data, File.ReadAllBytes(item.FinalPath));
+        Assert.False(engine.WaitingForNetwork(item));
+    }
+
+    [Fact]
     public async Task A_host_that_allows_few_connections_still_gets_the_whole_file()
     {
         // A free file host answering "too many requests" beyond two connections at once.

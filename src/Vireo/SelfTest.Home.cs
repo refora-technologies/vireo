@@ -18,8 +18,8 @@ internal sealed partial class SelfTest
         var tab = await w.OpenTabAsync(null);
         for (var i = 0; i < 40 && await w.EvalAsync(tab, "!!document.getElementById('paste')") != "true"; i++) await Task.Delay(200);
         await Task.Delay(1500);
-        var placeholder = await w.EvalAsync(tab, "document.getElementById('q').placeholder + ' | ' + document.getElementById('footer').textContent");
-        Check("the start page gets its live numbers", placeholder.Contains("Search with Google") && placeholder.Contains("blocked this session"), placeholder);
+        var placeholder = await w.EvalAsync(tab, "document.getElementById('q').placeholder + ' | ' + document.getElementById('week').textContent");
+        Check("the start page gets its live numbers", placeholder.Contains("Search with Google") && placeholder.Contains("ads and trackers"), placeholder);
 
         await w.EvalAsync(tab, $"document.getElementById('link').value = '{baseUrl}/hls/720/index.m3u8'; document.getElementById('paste').requestSubmit()");
         string result = "";
@@ -28,7 +28,7 @@ internal sealed partial class SelfTest
         var d = await Finish(i => i.Stream is not null, 60000);
         Check("and is saved as one video file", d is { State: DownloadState.Completed } && d.FileName.EndsWith(".mp4"), $"{d?.State} {d?.FileName} {d?.Error}");
         await Task.Delay(1500);
-        Check("the start page lists it", (await w.EvalAsync(tab, "document.getElementById('items').textContent")).Contains(".mp4"));
+        Check("the start page lists it", (await w.EvalAsync(tab, "document.getElementById('dls').textContent")).Contains(".mp4"));
         await Shot("41-start-page-live");
 
         await w.EvalAsync(tab, "document.getElementById('link').value = 'not a link'; document.getElementById('paste').requestSubmit()");

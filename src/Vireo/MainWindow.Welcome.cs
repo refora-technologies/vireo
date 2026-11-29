@@ -62,7 +62,7 @@ public partial class MainWindow
                 _settings.Commit();
                 break;
             case "welcome-done":
-                core.Navigate($"https://{StartHost}/newtab.html");
+                core.Navigate(StartPageUrl);
                 return true;
             default:
                 return true;

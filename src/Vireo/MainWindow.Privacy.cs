@@ -181,6 +181,7 @@ public partial class MainWindow
             {
                 case "history":
                     _library.ClearHistory();
+                    BlockDays.Clear();
                     if (profile is not null) await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.BrowsingHistory | CoreWebView2BrowsingDataKinds.DownloadHistory);
                     break;
                 case "cookies":

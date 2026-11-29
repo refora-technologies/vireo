@@ -16,10 +16,41 @@ public partial class MainWindow
     private const int SpeedSamples = 60;
     private string _homeTopKey = "";
 
+    /// <summary>The start page's address; the look rides along after the #, so the page is drawn in it from the first frame.</summary>
+    internal string StartPageUrl => $"https://{StartHost}/newtab.html" + (_private ? "#private" : App.LightLook ? "#light" : "");
+
+    /// <summary>A picture of a page once it has loaded (320 px wide, a JPEG), for "Jump back in". Never in a private window.</summary>
+    internal async Task KeepPictureAsync(BrowserTab tab, CoreWebView2 core)
+    {
+        if (_private || tab.IsStartPage) return;
+        await Task.Delay(900); // let it settle (fonts, the first pictures)
+        if (tab != Active || tab.View is not { IsVisible: true } || tab.IsStartPage) return;
+        try
+        {
+            using var shot = new System.IO.MemoryStream();
+            await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, shot);
+            shot.Position = 0;
+            var image = new System.Windows.Media.Imaging.BitmapImage();
+            image.BeginInit();
+            image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            image.DecodePixelWidth = 320;
+            image.StreamSource = shot;
+            image.EndInit();
+            var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 72 };
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+            using var small = new System.IO.MemoryStream();
+            encoder.Save(small);
+            tab.Picture = "data:image/jpeg;base64," + Convert.ToBase64String(small.ToArray());
+        }
+        catch { /* the page went away, or the engine could not draw it */ }
+    }
+
     private void StartHome()
     {
         _homeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _homeTimer.Tick += (_, _) => { SampleSpeed(); SendHome(); };
+        var ticks = 0;
+        _homeTimer.Tick += (_, _) => { SampleSpeed(); SendHome(); if (++ticks % 30 == 0) BlockDays.Save(); };
+        Closed += (_, _) => BlockDays.Save();
         _homeTimer.Start();
         Closed += (_, _) => _homeTimer?.Stop();
     }
@@ -67,6 +98,19 @@ public partial class MainWindow
                 return true;
             case "open-panel":
                 ShowDownloads();
+                return true;
+            case "home-tab":
+                // A tab from "Jump back in": by its place, checked against its address (the list may have moved).
+                var i = root.TryGetProperty("i", out var ii) ? ii.GetInt32() : -1;
+                var want = root.TryGetProperty("url", out var wu) ? wu.GetString() ?? "" : "";
+                if (i >= 0 && i < _tabs.Count && _tabs[i].Url == want) _ = ActivateAsync(_tabs[i]);
+                else if (_tabs.FirstOrDefault(t => t.Url == want) is { } found) _ = ActivateAsync(found);
+                return true;
+            case "home-tabs":
+                ToggleDrawer("Tabs", ShowAllTabs);
+                return true;
+            case "home-free":
+                _ = Dispatcher.InvokeAsync(async () => { await FreeMemoryNowAsync(); SendHome(core); });
                 return true;
             case "quick-dl":
                 var link = root.GetProperty("url").GetString() ?? "";
@@ -119,9 +163,18 @@ public partial class MainWindow
         _homeTopKey = topKey;
         var topWithIcons = sendTop ? top.Select(t => new { t.title, t.url, t.pinned, icon = SiteIcons.DataUri(t.url) }).ToList() : null;
 
+        // "Jump back in": the other tabs of this window, last left first, with their pictures.
+        var recent = _tabs.Where(t => t != Active && !t.IsStartPage && t.Url.StartsWith("http", StringComparison.Ordinal))
+            .OrderByDescending(t => t.HiddenSince ?? DateTime.MinValue).Take(4)
+            .Select(t => new { i = _tabs.IndexOf(t), url = t.Url, title = t.DisplayTitle, host = Uri.TryCreate(t.Url, UriKind.Absolute, out var hu) ? hu.Host.Replace("www.", "") : "", icon = SiteIcons.DataUri(t.Url), pic = t.Picture }).ToList();
+        var week = BlockDays.Week();
+        var (todayAds, todayTrackers) = BlockDays.Today();
+        var asleep = _tabs.Count(t => t.Life is TabLife.Suspended or TabLife.Discarded);
+        var awake = _tabs.Count(t => t != Active && t.Life is TabLife.Background);
         var json = JsonSerializer.Serialize(new
         {
             t = "home", speedNumber = number, speedUnit = unit, speeds = _speeds, active, queued, done, downloads = shown, top = topWithIcons,
+            week, weekTotal = week.Sum(), today = todayAds + todayTrackers, asleep, awake, recent,
             ads = BrowserTab.TotalAds, trackers = BrowserTab.TotalTrackers, found = _tabs.Sum(t => t.Media.Count(m => m.Status == MediaStatus.Ready)),
             engine = SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search",
         });

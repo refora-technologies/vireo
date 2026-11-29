@@ -64,6 +64,8 @@ public partial class MainWindow
         core.SourceChanged += (_, _) => O().CheckYouTube(tab, core);
         core.NavigationCompleted += (_, _) => O().CheckYouTube(tab, core);
         core.NavigationCompleted += (_, _) => _ = O().CheckSitesAsync(tab, core);
+        // A small picture of the page for the start page's "Jump back in" (taken once it has loaded, never on a tab switch).
+        core.NavigationCompleted += (_, e) => { if (e.IsSuccess) _ = O().KeepPictureAsync(tab, core); };
         core.SourceChanged += (_, _) => _ = O().CheckSitesAsync(tab, core);
         core.NavigationStarting += (_, e) =>
         {

@@ -95,6 +95,7 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(data);
         ShowProfile();
         _dataFolder = data;
+        if (!_private && BlockDays.Folder.Length == 0) BlockDays.Folder = data;
         // Every normal window works on the same settings; a private window has its own copy that is never saved.
         _settings = _private ? Settings.Load(data) : (s_settings ??= Settings.Load(data));
         if (_private) { _settings.Detach(); Title = "Vireo (Private)"; PrivatePill.Visibility = Visibility.Visible; }
@@ -153,7 +154,7 @@ public partial class MainWindow : Window
     /// </summary>
     public async Task<BrowserTab> OpenTabAsync(string? url, bool activate = true, CoreWebView2NewWindowRequestedEventArgs? popup = null, bool lazy = false, string? title = null, bool pinned = false)
     {
-        var tab = new BrowserTab { IsStartPage = url is null && popup is null, Url = url ?? "", OpenedByPage = popup is not null, IsPinned = pinned, Owner = this };
+        var tab = new BrowserTab { IsStartPage = url is null && popup is null, Url = url ?? "", OpenedByPage = popup is not null, IsPinned = pinned, Owner = this, CountsDays = !_private };
         _tabs.Add(tab);
         AttachHeader(tab);
 
@@ -436,13 +437,13 @@ public partial class MainWindow : Window
     private void Navigate(BrowserTab tab, string? url)
     {
         if (tab.View?.CoreWebView2 is not { } core) return;
-        var target = string.IsNullOrEmpty(url) ? $"https://{StartHost}/newtab.html" : url;
+        var target = string.IsNullOrEmpty(url) ? StartPageUrl : url;
         try { core.Navigate(target); }
         catch (ArgumentException)
         {
             // The engine refuses an address it cannot read (a broken link, an odd saved session): say so, never fail.
             ShowToast("That address could not be opened", target.Length > 80 ? target[..80] + "…" : target, null, isError: true);
-            if (tab.Url.Length == 0 && !tab.IsStartPage) core.Navigate($"https://{StartHost}/newtab.html");
+            if (tab.Url.Length == 0 && !tab.IsStartPage) core.Navigate(StartPageUrl);
         }
     }
 

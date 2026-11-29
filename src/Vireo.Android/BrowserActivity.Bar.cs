@@ -20,6 +20,7 @@ namespace Vireo.Mobile;
 /// </summary>
 public sealed partial class BrowserActivity
 {
+    private FrameLayout _backstage = null!;
     private FrameLayout _root = null!, _webHost = null!, _pageFrame = null!, _fullscreen = null!, _barBox = null!, _field = null!;
     private LinearLayout _bar = null!, _suggest = null!, _findBar = null!, _shown = null!, _shieldSlot = null!, _ticker = null!, _found = null!;
     private View _meter = null!, _dimPage = null!;
@@ -46,6 +47,9 @@ public sealed partial class BrowserActivity
         // The page, edge to edge, above the bar.
         _pageFrame = new FrameLayout(this);
         _root.AddView(_pageFrame, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent) { BottomMargin = BarHeight });
+        // Behind the page on screen: tabs still playing that you left (out of sight, but awake, so their sound goes on).
+        _backstage = new Backstage(this);
+        _pageFrame.AddView(_backstage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
         _webHost = new FrameLayout(this) { Tag = "webhost" };
         _pageFrame.AddView(_webHost, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
@@ -64,7 +68,9 @@ public sealed partial class BrowserActivity
         _suggestScroll.AddView(_suggest);
         _root.AddView(_suggestScroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom) { BottomMargin = BarHeight });
 
+        BuildDock();
         _barBox = BuildBar();
+        StripGestures();
         _root.AddView(_barBox, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, BarHeight, GravityFlags.Bottom));
 
         _findBar = BuildFindBar();
@@ -87,7 +93,7 @@ public sealed partial class BrowserActivity
         var bar = _bar = new GestureBar(this) { Orientation = Orientation.Horizontal };
         bar.SetGravity(GravityFlags.CenterVertical);
         bar.SetPadding(Ui.Dp(this, 8), Ui.Dp(this, 8), Ui.Dp(this, 4), Ui.Dp(this, 8));
-        // Swipe it sideways for the next or last tab, up for all tabs.
+        // Swipe it sideways for the next or last tab, pull it up for the dock.
         SwipeBarForTabs((GestureBar)bar);
         box.AddView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, BarHeight));
 
@@ -174,10 +180,11 @@ public sealed partial class BrowserActivity
         box.SetClipChildren(false);
         box.AddView(_meterLift, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, 2), GravityFlags.Top));
 
+        box.AddView(BuildGrab(), new FrameLayout.LayoutParams(Ui.Dp(this, 32), Ui.Dp(this, 4), GravityFlags.Top | GravityFlags.CenterHorizontal) { TopMargin = Ui.Dp(this, 2) });
+
         // The 28 dp strip shown while reading down a page.
         _ticker = new LinearLayout(this) { Orientation = Orientation.Horizontal, Visibility = ViewStates.Gone, Clickable = true };
         _ticker.SetGravity(GravityFlags.CenterVertical);
-        _ticker.Click += (_, _) => Compact(false);
         _tickerText = Ui.Label(this, "", 12, Ui.Muted, Ui.Mono(this));
         _tickerText.Gravity = GravityFlags.Center;
         _tickerText.SetSingleLine(true);
@@ -226,6 +233,7 @@ public sealed partial class BrowserActivity
         _root.Invalidate();
         SystemBars();
         _barBox.SetBackgroundColor(Ui.Surface);
+        PaintDock();
         _ticker.SetBackgroundColor(Ui.P.Light ? Ui.Surface2 : Ui.Surface);
         _tickerText.SetTextColor(Ui.Muted);
         _tickerCount.SetTextColor(Ui.SigText);
@@ -242,7 +250,7 @@ public sealed partial class BrowserActivity
         _address.SetTextColor(_active is { IsStartPage: false } ? Ui.Text : Ui.Muted);
         _edit.SetTextColor(Ui.Text);
         _edit.SetHintTextColor(Ui.Muted);
-        if (OperatingSystem.IsAndroidVersionAtLeast(29)) { _edit.TextCursorDrawable = Ui.Round(this, Ui.Sig, 1); _edit.TextSelectHandle?.SetTint(Ui.Sig); }
+        if (OperatingSystem.IsAndroidVersionAtLeast(29)) { _edit.TextCursorDrawable = Ui.Cursor(this); _edit.TextSelectHandle?.SetTint(Ui.Sig); }
         _edit.SetHighlightColor(Ui.WithAlpha(Ui.Sig, 0.35f));
         _engineIcon.SetImageDrawable(Ui.Icon(this, Icons.Search, Ui.Muted, 20));
         _clear.SetImageDrawable(Ui.Icon(this, Icons.Close, Ui.Muted));
@@ -336,6 +344,7 @@ public sealed partial class BrowserActivity
         if (tab != _active) return;
         PullProgress(tab.Progress);
         if (tab.Progress >= 100) EndPull();
+        if (tab.Progress >= 100 && tab == _active) MaybeHintDock();
         UpdateMeter();
     }
 
@@ -566,6 +575,7 @@ public sealed partial class BrowserActivity
 
     private void StartEditing()
     {
+        _dock.Close();
         Compact(false);
         _editing = true;
         HideFound();
@@ -786,7 +796,7 @@ public sealed partial class BrowserActivity
         _findEdit.SetTextColor(Ui.Text);
         _findEdit.SetHintTextColor(Ui.Muted);
         _findEdit.SetBackgroundDrawable(Ui.Round(this, Ui.Surface2, 12));
-        if (OperatingSystem.IsAndroidVersionAtLeast(29)) _findEdit.TextCursorDrawable = Ui.Round(this, Ui.Sig, 1);
+        if (OperatingSystem.IsAndroidVersionAtLeast(29)) _findEdit.TextCursorDrawable = Ui.Cursor(this);
         _findCount.SetTextColor(Ui.Muted);
         void Fill(FrameLayout f, string icon, string label, Action act)
         {

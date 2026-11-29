@@ -26,6 +26,13 @@ public static class PageAssets
         // A shortcut's site icon, kept from a visit (or none: the start page then draws a plain globe).
         if (path.StartsWith("icon/", StringComparison.Ordinal))
             return SiteIcons.Read(path[5..]) is { } png ? new WebResourceResponse("image/png", null, 200, "OK", new Dictionary<string, string> { ["Cache-Control"] = "no-store" }, new MemoryStream(png)) : NotFound();
+        // A tab's picture for the start page's "Jump back in" (thumb/<tab id>-<version>.jpg).
+        if (path.StartsWith("thumb/", StringComparison.Ordinal))
+        {
+            var id = path[6..].Split('-', '.')[0];
+            return int.TryParse(id, out var n) && VireoApp.Instance.Activity?.Thumb(n) is { } jpg
+                ? new WebResourceResponse("image/jpeg", null, 200, "OK", new Dictionary<string, string> { ["Cache-Control"] = "max-age=3600" }, new MemoryStream(jpg)) : NotFound();
+        }
         lock (s_cache)
         {
             if (!s_cache.TryGetValue(path, out body))

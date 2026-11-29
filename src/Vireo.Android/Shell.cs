@@ -26,6 +26,7 @@ public sealed class Sheet : IOverlay
     private readonly LinearLayout _card;
     private readonly LinearLayout _body;
     private bool _closing;
+    private float _y0;
     public event Action? Closed;
 
     public Sheet(BrowserActivity owner)
@@ -39,7 +40,10 @@ public sealed class Sheet : IOverlay
         _dim.Click += (_, _) => Dismiss();
         _layer.AddView(_dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
-        _card = new LinearLayout(c) { Orientation = Orientation.Vertical, Clickable = true };
+        // The card takes a drag from its rows once it clearly goes down (and the list is at its top), so the whole
+        // sheet follows the finger from anywhere on it, not only from the grab line.
+        var card = new GestureBar(c) { Orientation = Orientation.Vertical, Clickable = true };
+        _card = card;
         _card.SetBackgroundDrawable(Ui.Corners(c, Ui.Surface, 20, 20, 0, 0));
         var grab = new View(c);
         grab.SetBackgroundDrawable(Ui.Round(c, Ui.WithAlpha(Ui.Outline, 0.6f), 2));
@@ -54,6 +58,13 @@ public sealed class Sheet : IOverlay
         scroll.AddView(_body);
         _card.AddView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         _layer.AddView(_card, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom));
+        float ix = 0;
+        card.Intercept = ev =>
+        {
+            if (ev.ActionMasked == MotionEventActions.Down) { _y0 = ev.RawY; ix = ev.RawX; return false; }
+            var dy = ev.RawY - _y0;
+            return ev.ActionMasked == MotionEventActions.Move && dy > Ui.Dp(c, 10) && dy > Math.Abs(ev.RawX - ix) && scroll.ScrollY == 0;
+        };
         DragToClose(grabBox);
         DragToClose(_card);
     }
@@ -103,18 +114,18 @@ public sealed class Sheet : IOverlay
     /// <summary>A downward drag past a third of the panel (or a quick flick) closes it; otherwise it settles back.</summary>
     private void DragToClose(View handle)
     {
-        float startY = 0, lastY = 0; long lastT = 0; var dragging = false; float speed = 0;
+        float lastY = 0; long lastT = 0; var dragging = false; float speed = 0;
         handle.Touch += (_, e) =>
         {
             var ev = e.Event!;
             switch (ev.ActionMasked)
             {
                 case MotionEventActions.Down:
-                    startY = lastY = ev.RawY; lastT = ev.EventTime; dragging = false; speed = 0;
+                    _y0 = lastY = ev.RawY; lastT = ev.EventTime; dragging = false; speed = 0;
                     e.Handled = handle != _card;
                     return;
                 case MotionEventActions.Move:
-                    var dy = ev.RawY - startY;
+                    var dy = ev.RawY - _y0;
                     if (!dragging && dy > Ui.Dp(_owner, 8)) dragging = true;
                     if (dragging)
                     {
@@ -259,7 +270,7 @@ public sealed class Dialogs(BrowserActivity owner)
         edit.SetBackgroundDrawable(idle);
         edit.FocusChange += (_, e) => edit.SetBackgroundDrawable(e.HasFocus ? focused : idle);
         edit.SetPadding(Ui.Dp(c, 16), Ui.Dp(c, 12), Ui.Dp(c, 16), Ui.Dp(c, 12));
-        if (OperatingSystem.IsAndroidVersionAtLeast(29)) edit.TextCursorDrawable = Ui.Round(c, Ui.Sig, 1);
+        if (OperatingSystem.IsAndroidVersionAtLeast(29)) edit.TextCursorDrawable = Ui.Cursor(c);
         edit.SetHighlightColor(Ui.WithAlpha(Ui.Sig, 0.35f));
         return edit;
     }

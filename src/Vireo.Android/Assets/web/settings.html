@@ -4,6 +4,7 @@
 <title>Settings</title>
 <link rel="stylesheet" href="vireo.css">
 <script src="icons.js"></script>
+<script src="sheet.js"></script>
 <style>
   /* Settings (Signal): each section a group of rows on Surface-2 (12 dp at its ends, 4 inside), the control at the end. */
   /* Section names start where the rows' words do. */
@@ -47,7 +48,7 @@
   }
 
   function draw() {
-    $('ver').textContent = `Vireo ${s.version} · ${s.filters}`;
+    $('ver').textContent = `Vireo ${s.version}`;
     $('blocking').innerHTML = toggle('blockAds', 'Block ads and trackers', 'Every request is checked before it leaves the phone.')
       + toggle('communityLists', 'Use the community lists', 'EasyList, EasyPrivacy, Peter Lowe\'s list and the AdGuard DNS filter, refreshed once a day. Off: Vireo\'s own small list only.')
       + toggle('blockPopups', 'Block pop-ups', 'Windows nobody tapped for, and pages that open them in a loop.')
@@ -74,7 +75,8 @@
       + toggle('darkPages', 'Dark pages', 'Websites without a dark look of their own are darkened too.')
       + choice('textZoom', 'Text size', '', [[80, '80%'], [90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']])
       + choice('startWith', 'When Vireo opens', 'Your other tabs wait, using no memory, until you tap them.', [['last', 'Where you left off'], ['new', 'A new tab (tabs kept)'], ['fresh', 'A new tab (tabs closed)']])
-      + toggle('sleepTabs', 'Put unused tabs to sleep', 'A tab you have not looked at for ten minutes gives its memory back.');
+      + toggle('sleepTabs', 'Put unused tabs to sleep', 'A tab you have not looked at for ten minutes gives its memory back.')
+      + toggle('bgPlay', 'Keep playing in the background', 'Videos and music go on when you open another tab, your tabs, or leave Vireo; a notification lets you pause or stop. Off: they pause as soon as you leave them.');
     $('browser').innerHTML = action('default-browser', 'Default browser', 'Links from other apps open in Vireo.', 'Set')
       + action('import', 'Bring bookmarks', 'Export them from your other browser as a bookmarks file (bookmarks.html), then pick it here.', 'Pick file')
       + action('update', 'Updates', 'Vireo checks once a day and asks before installing.', 'Check now')

@@ -4,52 +4,83 @@
 <title>New tab</title>
 <link rel="stylesheet" href="vireo.css">
 <script src="icons.js"></script>
+<script src="sheet.js"></script>
 <style>
-  /* The start page (Signal): an instrument panel of real numbers, then your downloads and shortcuts. */
+  /* The start page (Signal, "Today"): Vireo's home. A greeting with the date, a search box (typing happens in the bar),
+     your sites, the pages you were on, and the week's blocking said in one sentence (tap it for the whole week). */
   .wrap { padding: 8px 16px 24px; }
   .top { height: 56px; display: flex; align-items: center; justify-content: space-between; margin-right: -12px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; letter-spacing: -.01em; }
   .mark { width: 28px; height: 28px; display: block; }
-  .label { margin-top: 24px; font-size: 12px; line-height: 16px; color: var(--muted); letter-spacing: .02em; }
+  .greet { font-size: 32px; line-height: 40px; font-weight: 600; letter-spacing: -.02em; margin-top: 24px; }
+  .date { color: var(--muted); font-size: 14px; line-height: 20px; margin-top: 2px; }
+  .search { width: 100%; height: 56px; border-radius: 28px; background: var(--surface2); display: flex; align-items: center; gap: 16px; padding: 0 20px; color: var(--muted); margin-top: 20px; text-align: left; }
+  .search:active { background: var(--pressed); }
+  .shortcuts { display: grid; grid-template-columns: repeat(5, 1fr); margin: 16px -8px 0; }
+  .sc { min-height: 80px; display: grid; justify-items: center; align-content: center; gap: 6px; border-radius: 12px; padding: 4px 2px; }
+  .sc:active { background: var(--pressed); }
+  .sct { width: 48px; height: 48px; border-radius: 14px; background: var(--surface2); display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+  .sct img { width: 24px; height: 24px; border-radius: 4px; }
+  .sc.add .sct { background: transparent; box-shadow: inset 0 0 0 1.5px var(--outline); }
+  .scl { font-size: 12px; line-height: 16px; color: var(--muted); max-width: 72px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hrow { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 0; height: 48px; }
+  .hrow .head { margin: 0; }
+  .hrow button { height: 48px; padding: 0 12px; margin-right: -12px; font-size: 14px; font-weight: 600; border-radius: 12px; }
+  .hrow button:active { background: var(--pressed); }
+  .jump { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scroll-snap-type: x mandatory; scroll-padding: 0 16px; }
+  .jc { width: 152px; flex: none; text-align: left; scroll-snap-align: start; border-radius: 12px; }
+  .jc .p { height: 112px; border-radius: 12px; background: var(--surface2); overflow: hidden; display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--muted); font-size: 12px; line-height: 16px; }
+  .jc .p img { width: 152px; height: 112px; object-fit: cover; object-position: top; display: block; }
+  .jc:active .p { opacity: .8; }
+  .jc .t { display: flex; align-items: center; gap: 8px; height: 40px; font-size: 14px; }
+  .jc .t span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .jc .t .fi { width: 20px; height: 20px; flex: none; border-radius: 6px; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+  .jc .t .fi img { width: 20px; height: 20px; }
+  .jc .t .fi svg { width: 18px; height: 18px; }
+  .dl { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px; background: var(--surface2); border-radius: 12px; margin-top: 16px; width: 100%; text-align: left; }
+  .dl > svg { color: var(--muted); }
+  .dlx { flex: 1; min-width: 0; font-weight: 500; font-size: 15px; }
+  .dlx > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dlx small { display: block; font: 500 12px/16px "Geist Mono", monospace; color: var(--sigtext); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dl.paused small { color: var(--muted); }
+  .weekline { width: 100%; background: var(--surface2); border-radius: 16px; padding: 16px; margin-top: 20px; font-size: 15px; line-height: 22px; display: flex; align-items: center; gap: 14px; text-align: left; }
+  .weekline:active { background: var(--pressed); }
+  .weekline > svg { color: var(--muted); }
+  .weekline > span { flex: 1; }
+  .weekline .num { font-size: 15px; }
+  .ptitle { font-size: 28px; line-height: 36px; font-weight: 600; margin-top: 24px; }
+  .pnote { color: var(--muted); font-size: 14px; line-height: 20px; margin: 8px 0 0; max-width: 34em; }
+  /* The whole week, in a sheet. */
+  .label { font-size: 12px; line-height: 16px; color: var(--muted); letter-spacing: .02em; }
   .hero { font-size: 56px; line-height: 60px; letter-spacing: -.03em; margin-top: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .chart { height: 40px; display: flex; gap: 8px; align-items: flex-end; margin: 16px 0 24px; }
   .chart i { display: block; width: 8px; border-radius: 2px; background: var(--chartoff); transform-origin: bottom; animation: bar var(--default) var(--ease) both; }
   .chart i.today { background: var(--charttoday); }
   @keyframes bar { from { transform: scaleY(0); } }
   .gr b.num { font-size: 16px; font-weight: 500; }
-  .dl { display: flex; align-items: center; gap: 12px; min-height: 64px; }
-  .dlt { width: 32px; height: 32px; border-radius: 8px; background: var(--surface2); display: grid; place-items: center; color: var(--muted); flex: none; }
-  .dlt svg { width: 20px; height: 20px; }
-  .dlx { flex: 1; min-width: 0; font-weight: 500; }
-  .dlx > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dlx small { display: block; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dl.running small { color: var(--sigtext); font-family: "Geist Mono", monospace; font-weight: 500; }
-  .shortcuts { display: grid; grid-template-columns: repeat(4, 1fr); }
-  .sc { min-height: 80px; display: grid; justify-items: center; align-content: center; gap: 4px; border-radius: 12px; padding: 4px 2px; }
-  .sc:active { background: var(--pressed); }
-  .sct { width: 48px; height: 48px; border-radius: 12px; background: var(--surface2); display: grid; place-items: center; color: var(--muted); overflow: hidden; }
-  .sct img { width: 24px; height: 24px; border-radius: 4px; }
-  .sc.add .sct { background: transparent; box-shadow: inset 0 0 0 1.5px var(--outline); }
-  .scl { font-size: 12px; line-height: 16px; color: var(--muted); max-width: 76px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ptitle { font-size: 28px; line-height: 36px; font-weight: 600; margin-top: 24px; }
-  .pnote { color: var(--muted); font-size: 14px; line-height: 20px; margin: 8px 0 8px; max-width: 34em; }
+  .psheet .grp { margin-bottom: 8px; }
 </style>
 </head><body>
 <div class="wrap">
   <div class="top"><span class="brand"><img class="mark" src="vireo-mark.svg" alt="">Vireo</span><button class="ic" id="priv" aria-label="New private tab"></button></div>
   <section id="normal" hidden>
-    <div class="label">Blocked this week</div>
-    <div class="hero" id="hero">0</div>
-    <div class="chart" id="chart" aria-hidden="true"></div>
-    <div class="grp" id="stats"></div>
-    <div id="dlBox" hidden><div class="head">Downloads</div><div id="dls"></div></div>
+    <div class="greet" id="greet"></div>
+    <div class="date" id="date"></div>
   </section>
   <section id="private" hidden>
     <div class="ptitle">Private tab</div>
     <p class="pnote">No history, cookies or site data are kept from private tabs. When you close the last one, everything from them is gone. Downloads you save stay on the phone.</p>
   </section>
-  <div class="head">Shortcuts</div>
+  <button class="search" id="search"><span id="searchIcon"></span><span>Search or type address</span></button>
   <div class="shortcuts" id="sites"></div>
+  <section id="more" hidden>
+    <div id="dls"></div>
+    <div id="jumpBox" hidden>
+      <div class="hrow"><div class="head">Jump back in</div><button id="all">All tabs</button></div>
+      <div class="jump" id="jump"></div>
+    </div>
+    <button class="weekline" id="week"></button>
+  </section>
 </div>
 <script>
   const wv = window.chrome && window.chrome.webview;
@@ -57,65 +88,110 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmt = n => Number(n).toLocaleString('en-US');
   const post = m => wv && wv.postMessage(m);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('priv').innerHTML = ic('private');
   $('priv').onclick = () => post({ t: 'home-private' });
+  $('searchIcon').outerHTML = ic('search');
+  $('search').onclick = () => post({ t: 'home-search' });
+  $('all').onclick = () => post({ t: 'home-tabs' });
+  $('week').onclick = () => openWeek();
 
   let last = {}, data = null, counted = false;
   const changed = (key, v) => { const s = JSON.stringify(v); if (last[key] === s) return false; last[key] = s; return true; };
 
-  // The week's number counts up the first time (no bounce), then follows the real count.
-  function hero(n) {
-    const el = $('hero');
-    if (counted || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(n); counted = true; return; }
-    counted = true;
+  // A number that counts up the first time it is shown (no bounce), then just follows the real count.
+  function countUp(el, n, first) {
+    if (!first || still) { el.textContent = fmt(n); return; }
     const t0 = performance.now(), dur = 600;
     const step = t => { const p = Math.min(1, (t - t0) / dur); const e = 1 - (1 + 9 * p) * Math.exp(-9 * p); el.textContent = fmt(Math.round(n * Math.min(1, e / 0.9988))); if (p < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   }
 
+  function greet() {
+    const now = new Date(), h = now.getHours();
+    $('greet').textContent = h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening';
+    $('date').textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+
   function kindIcon(k) { return k === 'Video' ? 'video' : k === 'Music' ? 'music' : k === 'Pictures' ? 'image' : k === 'Compressed' ? 'zip' : k === 'Programs' ? 'apk' : 'file'; }
-  function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return u; } }
+  const globe = "this.replaceWith(document.createRange().createContextualFragment(ic('globe')))";
 
   function draw(m) {
     data = m;
     const priv = !!m.priv;
-    $('normal').hidden = priv; $('private').hidden = !priv;
+    $('normal').hidden = priv; $('private').hidden = !priv; $('more').hidden = priv;
     $('priv').hidden = priv;
     if (!priv) {
-      if (changed('hero', m.weekTotal)) hero(m.weekTotal);
-      if (changed('week', m.week)) {
-        const max = Math.max(1, ...m.week);
-        $('chart').innerHTML = m.week.map((v, i) => `<i class="${i === 6 ? 'today' : ''}" style="height:${Math.max(2, Math.round(v / max * 40))}px;animation-delay:${i * 30}ms"></i>`).join('');
+      greet();
+      // Only a download that is still going shows here; the rest are in Downloads.
+      const going = m.downloads.filter(d => d.state === '' || d.state === 'queued' || d.state === 'paused');
+      if (changed('dls', going)) {
+        $('dls').innerHTML = going.map(d => `<button class="dl${d.state === 'paused' ? ' paused' : ''}" data-dl="${esc(d.id)}">${ic(kindIcon(d.kind))}<span class="dlx"><span>${esc(d.name)}</span><small>${esc(d.detail)}</small><span class="prog"><i style="width:${Math.round(d.pct * 100)}%"></i></span></span></button>`).join('');
       }
-      const stats = { today: m.today, tabs: m.tabs, asleep: m.asleep, awake: m.awake };
-      if (changed('stats', stats)) {
-        // The other tabs: how many sleep (they use no memory), how many are awake, and a button to send those to sleep.
-        const others = m.asleep + m.awake;
-        const title = m.asleep > 0 ? (m.asleep === 1 ? '1 tab asleep' : `${m.asleep} tabs asleep`) : (m.awake === 1 ? '1 other tab awake' : `${m.awake} other tabs awake`);
-        const note = m.asleep > 0 && m.awake > 0 ? `<small>${m.awake} awake</small>` : m.asleep > 0 ? '<small>They use no memory until you open them</small>' : '';
-        const end = m.awake > 0 ? `<button class="btn" id="free">Sleep all</button>` : '';
-        $('stats').innerHTML =
-          `<div class="gr"><span class="gi">${ic('bolt')}</span><span class="gt">Blocked today</span><b class="num">${fmt(m.today)}</b></div>` +
-          (others > 0 ? `<div class="gr${note ? ' note' : ''}"><span class="gi">${ic('memory')}</span><span class="gt">${title}${note}</span>${end}</div>` : '');
-        const f = $('free'); if (f) f.onclick = () => post({ t: 'home-free' });
+      if (changed('recent', m.recent)) {
+        $('jumpBox').hidden = !m.recent.length;
+        $('jump').innerHTML = m.recent.map(t => `<button class="jc" data-tab="${t.id}" aria-label="${esc(t.title)}">
+          <span class="p">${t.pic ? `<img src="${esc(t.pic)}" alt="" loading="lazy">` : ic('globe') + `<span>${esc(t.host)}</span>`}</span>
+          <span class="t"><span class="fi">${t.icon ? `<img src="icon/${esc(t.icon)}" alt="" onerror="${globe}">` : ic('globe')}</span><span>${esc(t.title)}</span></span></button>`).join('');
       }
-      if (changed('dls', m.downloads)) {
-        $('dlBox').hidden = !m.downloads.length;
-        $('dls').innerHTML = m.downloads.map(d => {
-          const running = d.state === '' || d.state === 'queued';
-          return `<div class="dl press${running ? ' running' : ''}" data-dl="${esc(d.id)}"><span class="dlt">${ic(kindIcon(d.kind))}</span><span class="dlx"><span>${esc(d.name)}</span><small>${esc(d.detail)}</small>${running || d.state === 'paused' ? `<span class="prog"><i style="width:${Math.round(d.pct * 100)}%"></i></span>` : ''}</span></div>`;
-        }).join('');
+      const wk = { total: m.weekTotal, asleep: m.asleep };
+      if (changed('week', wk)) {
+        // The week's blocking in one sentence; the number counts up the first time.
+        const tabs = m.asleep > 0 ? ` and kept ${m.asleep === 1 ? '1 tab' : m.asleep + ' tabs'} asleep` : '';
+        $('week').innerHTML = ic('shield') + (m.weekTotal > 0
+          ? `<span>This week Vireo blocked <b class="num" id="wn">0</b> ads and trackers${tabs}.</span>`
+          : `<span>Vireo blocks ads and trackers as you browse. Nothing to block yet this week.</span>`) + ic('chevron');
+        if (m.weekTotal > 0) countUp($('wn'), m.weekTotal, !counted);
+        counted = true;
       }
+      drawWeek(m);
     }
     if (changed('sites', m.top)) {
-      $('sites').innerHTML = m.top.map(s => `<button class="sc" data-url="${esc(s.url)}" aria-label="${esc(s.title)}"><span class="sct">${s.icon ? `<img src="icon/${esc(s.icon)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(ic('globe')))">` : ic('globe')}</span><span class="scl">${esc(s.title)}</span></button>`).join('')
+      $('sites').innerHTML = m.top.map(s => `<button class="sc" data-url="${esc(s.url)}" aria-label="${esc(s.title)}"><span class="sct">${s.icon ? `<img src="icon/${esc(s.icon)}" alt="" onerror="${globe}">` : ic('globe')}</span><span class="scl">${esc(s.title)}</span></button>`).join('')
         + (m.top.length < 12 ? `<button class="sc add" id="add" aria-label="Add a shortcut"><span class="sct">${ic('add')}</span><span class="scl">Add</span></button>` : '');
       const a = $('add'); if (a) a.onclick = () => editSite(null);
     }
   }
 
+  // The whole week: the big count, a bar for each day, today's count, and the tabs (with Sleep all).
+  let week = null;
+  function openWeek() {
+    if (week || !data) return;
+    const scrim = document.createElement('div'); scrim.className = 'scrim';
+    const sheet = document.createElement('div'); sheet.className = 'psheet';
+    sheet.innerHTML = `<div class="grab"></div><div class="label">Blocked this week</div><div class="hero">0</div><div class="chart" aria-hidden="true"></div><div class="grp"></div>`;
+    const close = () => { sheet.classList.add('closing'); scrim.classList.add('closing'); setTimeout(() => { scrim.remove(); sheet.remove(); }, 300); week = null; };
+    scrim.onclick = close;
+    document.body.append(scrim, sheet);
+    week = { sheet, first: true, last: {} };
+    drawWeek(data);
+  }
+  function drawWeek(m) {
+    if (!week || !m) return;
+    const w = week, q = c => w.sheet.querySelector(c);
+    const ch = (k, v) => { const s = JSON.stringify(v); if (w.last[k] === s) return false; w.last[k] = s; return true; };
+    if (ch('hero', m.weekTotal)) countUp(q('.hero'), m.weekTotal, w.first);
+    if (ch('chart', m.week)) {
+      const max = Math.max(1, ...m.week);
+      q('.chart').innerHTML = m.week.map((v, i) => `<i class="${i === 6 ? 'today' : ''}" style="height:${Math.max(2, Math.round(v / max * 40))}px;animation-delay:${i * 30}ms"></i>`).join('');
+    }
+    w.first = false;
+    if (ch('stats', { today: m.today, asleep: m.asleep, awake: m.awake })) {
+      // The other tabs: how many sleep (they use no memory), how many are awake, and a button to send those to sleep.
+      const others = m.asleep + m.awake;
+      const title = m.asleep > 0 ? (m.asleep === 1 ? '1 tab asleep' : `${m.asleep} tabs asleep`) : (m.awake === 1 ? '1 other tab awake' : `${m.awake} other tabs awake`);
+      const note = m.asleep > 0 && m.awake > 0 ? `<small>${m.awake} awake</small>` : m.asleep > 0 ? '<small>They use no memory until you open them</small>' : '';
+      const end = m.awake > 0 ? `<button class="btn" id="free">Sleep all</button>` : '';
+      q('.grp').innerHTML =
+        `<div class="gr"><span class="gi">${ic('bolt')}</span><span class="gt">Blocked today</span><b class="num">${fmt(m.today)}</b></div>` +
+        (others > 0 ? `<div class="gr${note ? ' note' : ''}"><span class="gi">${ic('memory')}</span><span class="gt">${title}${note}</span>${end}</div>` : '');
+      const f = q('#free'); if (f) f.onclick = () => post({ t: 'home-free' });
+    }
+  }
+
   document.addEventListener('click', e => {
-    const d = e.target.closest('[data-dl]'); if (d) { const it = data.downloads.find(x => x.id === d.dataset.dl); if (it && it.state === 'done') post({ t: 'home-dl', id: it.id }); else post({ t: 'open-panel' }); return; }
+    const d = e.target.closest('[data-dl]'); if (d) { post({ t: 'open-panel' }); return; }
+    const j = e.target.closest('[data-tab]'); if (j) { post({ t: 'home-tab', id: Number(j.dataset.tab) }); return; }
     const s = e.target.closest('.sc[data-url]'); if (s && !held) location.href = s.dataset.url;
   });
 

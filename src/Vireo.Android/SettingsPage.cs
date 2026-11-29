@@ -19,7 +19,7 @@ public static class SettingsPage
             httpsOnly = s.HttpsOnly, stripTracking = s.StripTrackingParams, clearOnExit = s.ClearDataOnExit,
             search = s.SearchTemplate, suggestions = s.SearchSuggestions, restoreTabs = s.RestoreTabs,
             connections = s.DownloadConnections, maxActive = s.MaxActiveDownloads, sortByType = s.SortByType, speedLimit = s.SpeedLimitKBps, wifiOnly = s.WifiOnly,
-            downloadButtons = s.ShowDownloadButtons, sleepTabs = s.SleepHiddenTabs,
+            downloadButtons = s.ShowDownloadButtons, sleepTabs = s.SleepHiddenTabs, bgPlay = s.BackgroundPlay,
             cookieNotices = s.HideCookieNotices, annoyances = s.HideAnnoyances, darkPages = s.DarkPages, look = s.Look, startWith = !s.RestoreTabs ? "fresh" : s.OpenWith == "new" ? "new" : "last", textZoom = s.TextZoom,
             allowSites = s.AdAllowSites,
             engines = SearchEngines.All.Select(e => new { name = e.Name, template = e.Template }),
@@ -60,6 +60,7 @@ public static class SettingsPage
             case "textZoom": s.TextZoom = I(60, 200); s.Commit(); owner.ApplyPageLook(); break;
             case "downloadButtons": s.ShowDownloadButtons = B(); break;
             case "sleepTabs": s.SleepHiddenTabs = B(); break;
+            case "bgPlay": s.BackgroundPlay = B(); s.Commit(); owner.BackgroundPlayChanged(); break;
             case "connections": s.DownloadConnections = I(0, 16); break;
             case "maxActive": s.MaxActiveDownloads = I(1, 6); break;
             case "speedLimit": s.SpeedLimitKBps = I(0, 1_000_000); break;

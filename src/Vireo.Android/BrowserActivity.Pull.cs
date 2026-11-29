@@ -347,6 +347,13 @@ public sealed class PageView : AWebView
         };
     }
 
+    /// <summary>While this is true (sound is playing and background play is on), the page is told its window is
+    /// visible even when Vireo is in the background or the screen is off, so the engine does not pause it.</summary>
+    public Func<bool>? KeepAwake { get; set; }
+
+    protected override void OnWindowVisibilityChanged(ViewStates visibility) =>
+        base.OnWindowVisibilityChanged(KeepAwake?.Invoke() == true ? ViewStates.Visible : visibility);
+
     protected override bool OverScrollBy(int deltaX, int deltaY, int scrollX, int scrollY, int scrollRangeX, int scrollRangeY, int maxOverScrollX, int maxOverScrollY, bool isTouchEvent)
     {
         // Pulled down (not flung) past the top of the page itself.

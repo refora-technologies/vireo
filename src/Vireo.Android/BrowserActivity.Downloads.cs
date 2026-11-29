@@ -135,10 +135,59 @@ public sealed partial class BrowserActivity
             week, weekTotal = week.Sum(), today = ads + trackers,
             tabs = _tabs.Count(t => !t.Private), asleep = hidden.Count(t => t.View is null), awake = hidden.Count(t => t.View is not null && !t.Playing && !t.Pinned),
             downloads = shown,
+            recent = priv ? [] : RecentTabs(),
             top = App.Settings.PinnedSites.Take(12).Select(p => new { title = p.Title, url = p.Url, icon = Uri.TryCreate(p.Url, UriKind.Absolute, out var u) ? SiteIcons.Key(u.Host) + ".png" : "" }),
             engine = SearchEngines.For(App.Settings.SearchTemplate, App.Settings)?.Name ?? "Search",
         };
     }
+
+    // ---- The start page's "Jump back in": the other tabs, last shown first, with the top of each page's picture ----
+
+    private readonly Dictionary<int, (Android.Graphics.Bitmap Src, byte[] Jpg)> _thumbs = [];
+
+    private object[] RecentTabs()
+    {
+        var list = _tabs.Where(t => !t.Private && t != _active && !t.IsStartPage && !t.IsInternal && t.Url.Length > 0)
+            .OrderByDescending(t => t.LastShown).Take(6).ToList();
+        lock (_thumbs)
+            foreach (var gone in _thumbs.Keys.Where(id => _tabs.All(t => t.Id != id)).ToList()) _thumbs.Remove(gone);
+        return [.. list.Select(t => (object)new
+        {
+            id = t.Id, title = t.Title.Length > 0 ? t.Title : t.Host, host = SiteIcons.Key(t.Host),
+            icon = t.Host.Length > 0 ? SiteIcons.Key(t.Host) + ".png" : "", pic = ThumbFor(t),
+        })];
+    }
+
+    /// <summary>The top of a tab's picture as a small JPEG (the card is 152 x 112), made again only when the picture changes.</summary>
+    private string ThumbFor(Tab t)
+    {
+        if (t.Picture is not { IsRecycled: false } bmp) return "";
+        lock (_thumbs)
+            if (_thumbs.TryGetValue(t.Id, out var c) && c.Src == bmp) return $"thumb/{t.Id}-{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(bmp)}.jpg";
+        try
+        {
+            var h = Math.Min(bmp.Height, bmp.Width * 112 / 152);
+            using var top = Android.Graphics.Bitmap.CreateBitmap(bmp, 0, 0, bmp.Width, h)!;
+            using var ms = new MemoryStream();
+            top.Compress(Android.Graphics.Bitmap.CompressFormat.Jpeg!, 80, ms);
+            lock (_thumbs) _thumbs[t.Id] = (bmp, ms.ToArray());
+            return $"thumb/{t.Id}-{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(bmp)}.jpg";
+        }
+        catch { return ""; }
+    }
+
+    /// <summary>For the page server (any thread): the picture made for a tab, if there is one.</summary>
+    public byte[]? Thumb(int id) { lock (_thumbs) return _thumbs.TryGetValue(id, out var c) ? c.Jpg : null; }
+
+    /// <summary>The start page's search box: typing happens in the bar, near the thumb.</summary>
+    public void HomeSearch() => StartEditing();
+
+    public void HomeShowTab(int id)
+    {
+        if (_tabs.FirstOrDefault(t => t.Id == id) is { } tab) Show(tab);
+    }
+
+    public void HomeAllTabs() => ShowTabGrid();
 
     /// <summary>The Downloads page: every download, newest first.</summary>
     public object DownloadsData()

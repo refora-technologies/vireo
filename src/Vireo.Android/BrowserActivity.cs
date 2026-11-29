@@ -70,6 +70,7 @@ public sealed partial class BrowserActivity : Activity
     public bool HandleBack()
     {
         if (_fullscreen.Visibility == ViewStates.Visible) { LeaveFullscreen(); return true; }
+        if (_dock.IsOpen) { _dock.Close(); return true; }
         if (_overlays.Count > 0) { _overlays[^1].Overlay.Close(); return true; }
         if (_tabsOpen) { HideTabGrid(); return true; }
         if (_editing) { StopEditing(); return true; }
@@ -127,7 +128,7 @@ public sealed partial class BrowserActivity : Activity
         base.OnResume();
         Startup.Mark("resume");
         _onScreen = true;
-        MediaKeeper.Stop(this);
+        UpdateMediaKeeper();
         _active?.View?.OnResume();
         Filters.EnsureFresh(this);
         BackgroundDownloads.Kick(this);
@@ -139,7 +140,9 @@ public sealed partial class BrowserActivity : Activity
     protected override void OnPause()
     {
         _onScreen = false;
-        if (_tabs.FirstOrDefault(t => t.Playing) is { } playing) StartBackgroundPlay(playing);
+        // Background play off: leaving Vireo pauses everything. On: a notification keeps it going.
+        if (!App.Settings.BackgroundPlay) PauseAll(except: null);
+        UpdateMediaKeeper();
         SaveSession();
         App.Library.Flush();
         BlockStats.Save();
@@ -281,7 +284,7 @@ public sealed partial class BrowserActivity : Activity
     {
         if (tab.View is not null) return;
         if (_pagesWait) { _waiting.RemoveAll(w => w.Tab == tab); _waiting.Add((tab, load)); return; }
-        var view = new PageView(this);
+        var view = new PageView(this) { KeepAwake = () => App.Settings.BackgroundPlay && tab.Playing };
         if (tab.Private) PrivateProfile.Use(view); // before anything else touches it
         Configure(view, tab);
         tab.View = view;
@@ -425,8 +428,18 @@ public sealed partial class BrowserActivity : Activity
         if (_active is { } old && old != tab)
         {
             old.TakePicture();
-            old.View?.OnPause();
-            if (old.View?.Parent is ViewGroup g) g.RemoveView(old.View);
+            if (old.Playing && App.Settings.BackgroundPlay && old.View is { } pv)
+            {
+                // Still playing: it waits behind the page on screen, attached and awake, so the sound goes on.
+                (pv.Parent as ViewGroup)?.RemoveView(pv);
+                _backstage.AddView(pv, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+            }
+            else
+            {
+                if (old.Playing && old.View is { } pause) Push(pause, new { t = "media-pause" });
+                old.View?.OnPause();
+                if (old.View?.Parent is ViewGroup g) g.RemoveView(old.View);
+            }
         }
         _active = tab;
         tab.LastShown = DateTime.Now;
@@ -436,6 +449,7 @@ public sealed partial class BrowserActivity : Activity
         TabChanged(tab);
         UpdateShield();
         ShowBar();
+        UpdateMediaKeeper();
     }
 
     /// <summary>The tab's page into the frame on screen.</summary>
@@ -574,9 +588,40 @@ public sealed partial class BrowserActivity : Activity
 
     public void PlayingChanged(Tab tab)
     {
-        if (_onScreen) return;
-        if (tab.Playing) StartBackgroundPlay(tab);
-        else if (!_tabs.Any(t => t.Playing) && !MediaKeeper.Paused) MediaKeeper.Stop(this);
+        // A tab that played out of sight and has stopped: it leaves the place behind the page and rests as usual.
+        if (!tab.Playing && tab != _active && tab.View is { } v && v.Parent == _backstage) { _backstage.RemoveView(v); v.OnPause(); }
+        // Background play off: sound that starts where you are not looking is paused at once.
+        if (tab.Playing && !App.Settings.BackgroundPlay && (!_onScreen || tab != _active || _tabsOpen) && tab.View is { } p) { Push(p, new { t = "media-pause" }); return; }
+        UpdateMediaKeeper();
+    }
+
+    /// <summary>
+    /// The "playing" notification (Pause, Play, Stop) is up while sound plays somewhere you cannot see it: from a tab
+    /// you left, or with Vireo in the background. It goes when that sound stops, unless it was paused from the
+    /// notification while Vireo was away (so it can be played again from there).
+    /// </summary>
+    private void UpdateMediaKeeper()
+    {
+        var hidden = App.Settings.BackgroundPlay ? _tabs.FirstOrDefault(t => t.Playing && (!_onScreen || t != _active)) : null;
+        if (hidden is not null) StartBackgroundPlay(hidden);
+        else if (_onScreen || !MediaKeeper.Paused) MediaKeeper.Stop(this);
+    }
+
+    private void PauseAll(Tab? except)
+    {
+        foreach (var t in _tabs)
+            if (t != except && t.Playing && t.View is { } v) Push(v, new { t = "media-pause" });
+    }
+
+    /// <summary>The setting changed: off pauses what plays out of sight and lets those tabs rest.</summary>
+    public void BackgroundPlayChanged()
+    {
+        if (!App.Settings.BackgroundPlay)
+        {
+            PauseAll(except: _active);
+            foreach (var t in _tabs.Where(t => t != _active && t.View?.Parent == _backstage).ToList()) { _backstage.RemoveView(t.View); t.View!.OnPause(); }
+        }
+        UpdateMediaKeeper();
     }
 
     // ---- Tabs kept for the next start ----

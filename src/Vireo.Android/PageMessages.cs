@@ -84,6 +84,15 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                 case "home-private":
                     owner.NewTab(null, isPrivate: true);
                     return;
+                case "home-search":
+                    owner.HomeSearch();
+                    return;
+                case "home-tab":
+                    owner.HomeShowTab(root.GetProperty("id").GetInt32());
+                    return;
+                case "home-tabs":
+                    owner.HomeAllTabs();
+                    return;
                 case "home-free":
                     owner.FreeMemory();
                     Reply(owner.HomeData());

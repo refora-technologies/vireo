@@ -268,7 +268,7 @@ public sealed partial class BrowserActivity
         sheet.AddFull(Rows.Row(this, Icons.Copy, "Copy link", null, null, () => { sheet.Dismiss(); Copy(tab.Url); }));
 
         var week = BlockStats.Week().Sum();
-        var total = Ui.Label(this, $"{week:N0} blocked this week. Lists: {Filters.Describe()}.", 12, Ui.Muted, Ui.Regular(this), 16);
+        var total = Ui.Label(this, $"{week:N0} blocked this week.", 12, Ui.Muted, Ui.Regular(this), 16);
         total.SetPadding(0, Ui.Dp(this, 12), 0, 0);
         sheet.Add(total);
         sheet.Show();

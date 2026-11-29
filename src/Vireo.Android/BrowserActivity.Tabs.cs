@@ -8,8 +8,8 @@ using Color = Android.Graphics.Color;
 namespace Vireo.Mobile;
 
 /// <summary>
-/// The tab screen (Signal): a plain dark page of cards, two to a row (3:4 pictures, 12 dp corners), "Tabs | Private" at
-/// the top as words with a 2 dp line under the one shown, "Close all" and "New tab" at the bottom. Opening it, the page
+/// The tab screen (Signal): a plain dark page of cards, two to a row (3:4 pictures, 12 dp corners), Tabs and Private at
+/// the top in the middle as icons (the one shown says its name), "Close all" and "New tab" at the bottom. Opening it, the page
 /// itself shrinks into its card (a shared element); tapping a card grows that card back into the page.
 /// </summary>
 public sealed partial class BrowserActivity
@@ -17,8 +17,16 @@ public sealed partial class BrowserActivity
     private FrameLayout _tabGrid = null!;
     private LinearLayout _tabList = null!, _gridHead = null!, _gridFoot = null!;
     private ScrollView _tabScroll = null!;
-    private TextView _segNormal = null!, _segPrivate = null!, _newTabButton = null!, _closeAll = null!;
-    private View _segLineNormal = null!, _segLinePrivate = null!;
+    private TextView _segCount = null!, _segPrivCount = null!, _segNormalWord = null!, _segPrivateWord = null!, _closeAll = null!;
+    // New tab: the plus, and the words in a clipped box (two labels, so one can roll out as the other rolls in).
+    private LinearLayout _newTabButton = null!;
+    private ImageView _newTabPlus = null!;
+    private FrameLayout _newTabWords = null!;
+    private TextView _newTabLabel = null!, _newTabOld = null!;
+    private ValueAnimator? _newTabAnim;
+    private LinearLayout _segs = null!, _segNormal = null!, _segPrivate = null!;
+    private ImageView _segMask = null!;
+    private bool? _segShown;
     private FrameLayout _gridClose = null!;
     private bool _tabsOpen, _gridPrivate, _flying;
     private readonly Dictionary<Tab, (View Card, FrameLayout Thumb)> _cards = [];
@@ -29,25 +37,41 @@ public sealed partial class BrowserActivity
         var column = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _tabGrid.AddView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
-        // Tabs | Private, and a cross.
+        // Tabs and Private as two icons in the middle; the one shown opens up to say its name. A cross at the right
+        // (an empty 48 dp at the left balances it, so the pair sits in the true middle).
         _gridHead = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         _gridHead.SetGravity(GravityFlags.CenterVertical);
-        _gridHead.SetPadding(Ui.Dp(this, 16), 0, Ui.Dp(this, 4), 0);
-        (TextView, View) Seg(bool priv)
+        _gridHead.SetPadding(Ui.Dp(this, 4), 0, Ui.Dp(this, 4), 0);
+        _gridHead.AddView(new View(this), new LinearLayout.LayoutParams(Ui.Dp(this, 48), 1));
+        _gridHead.AddView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        _segs = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        _segs.SetGravity(GravityFlags.CenterVertical);
+        LinearLayout Seg(bool priv, View icon, TextView word)
         {
-            // The words, and under them a 2 dp line as wide as they are, 8 dp above the bottom of the 48 dp target.
-            var box = new LinearLayout(this) { Orientation = Orientation.Vertical, Clickable = true };
-            var t = Ui.Label(this, "", 16, Ui.Muted, Ui.Medium(this), 24);
-            t.Gravity = GravityFlags.CenterVertical;
-            box.AddView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, 0, 1));
-            var line = new View(this);
-            box.AddView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, 2)) { BottomMargin = Ui.Dp(this, 8) });
-            box.Click += (_, _) => { if (_gridPrivate == priv) return; _gridPrivate = priv; RefreshTabGrid(animate: true); };
-            _gridHead.AddView(box, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Ui.Dp(this, 48)) { RightMargin = Ui.Dp(this, 24) });
-            return (t, line);
+            var pill = new LinearLayout(this) { Orientation = Orientation.Horizontal, Clickable = true };
+            pill.SetGravity(GravityFlags.CenterVertical);
+            pill.AddView(icon);
+            pill.AddView(word, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { LeftMargin = Ui.Dp(this, 8) });
+            pill.Click += (_, _) => { if (_gridPrivate == priv) return; SwitchGridSide(priv); };
+            // 40 dp to see, 48 to touch: the margins give the rest.
+            _segs.AddView(pill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Ui.Dp(this, 40)) { LeftMargin = Ui.Dp(this, priv ? 4 : 0), RightMargin = Ui.Dp(this, priv ? 0 : 4), TopMargin = Ui.Dp(this, 4), BottomMargin = Ui.Dp(this, 4) });
+            return pill;
         }
-        (_segNormal, _segLineNormal) = Seg(false);
-        (_segPrivate, _segLinePrivate) = Seg(true);
+        // The tabs icon is the bar's counted square, so it reads as "your tabs" at once.
+        _segCount = Ui.Label(this, "", 11, Ui.Text, Ui.MonoMedium(this));
+        _segCount.Gravity = GravityFlags.Center;
+        _segCount.LayoutParameters = new LinearLayout.LayoutParams(Ui.Dp(this, 20), Ui.Dp(this, 20)) { LeftMargin = Ui.Dp(this, 2), RightMargin = Ui.Dp(this, 2) };
+        _segNormalWord = Ui.Label(this, "Tabs", 14, Ui.Text, Ui.SemiBold(this), 20);
+        _segNormal = Seg(false, _segCount, _segNormalWord);
+        var maskBox = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        maskBox.SetGravity(GravityFlags.CenterVertical);
+        _segMask = new ImageView(this);
+        maskBox.AddView(_segMask, new LinearLayout.LayoutParams(Ui.Dp(this, 24), Ui.Dp(this, 24)));
+        _segPrivCount = Ui.Label(this, "", 12, Ui.Muted, Ui.MonoMedium(this), 16);
+        maskBox.AddView(_segPrivCount, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { LeftMargin = Ui.Dp(this, 4) });
+        _segPrivateWord = Ui.Label(this, "Private", 14, Ui.Text, Ui.SemiBold(this), 20);
+        _segPrivate = Seg(true, maskBox, _segPrivateWord);
+        _gridHead.AddView(_segs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Ui.Dp(this, 48)));
         _gridHead.AddView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         _gridClose = new FrameLayout(this);
         _gridHead.AddView(_gridClose, Ui.Box(this, 48, 48));
@@ -70,11 +94,22 @@ public sealed partial class BrowserActivity
         _closeAll.Click += (_, _) => CloseAllOnSide();
         _gridFoot.AddView(_closeAll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Ui.Dp(this, 48)));
         _gridFoot.AddView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        _newTabButton = Ui.Label(this, "New tab", 15, Ui.Bg, Ui.SemiBold(this));
-        _newTabButton.Gravity = GravityFlags.CenterVertical;
+        _newTabButton = new LinearLayout(this) { Orientation = Orientation.Horizontal, Clickable = true, ContentDescription = "New tab" };
+        _newTabButton.SetGravity(GravityFlags.CenterVertical);
         _newTabButton.SetPadding(Ui.Dp(this, 14), 0, Ui.Dp(this, 20), 0);
-        _newTabButton.CompoundDrawablePadding = Ui.Dp(this, 8);
-        _newTabButton.Clickable = true;
+        _newTabPlus = new ImageView(this);
+        _newTabPlus.SetScaleType(ImageView.ScaleType.Center);
+        _newTabButton.AddView(_newTabPlus, new LinearLayout.LayoutParams(Ui.Dp(this, 24), Ui.Dp(this, 24)) { RightMargin = Ui.Dp(this, 8) });
+        _newTabWords = new FrameLayout(this);
+        _newTabWords.SetClipChildren(true);
+        _newTabLabel = Ui.Label(this, "New tab", 15, Ui.Bg, Ui.SemiBold(this));
+        _newTabOld = Ui.Label(this, "", 15, Ui.Bg, Ui.SemiBold(this));
+        foreach (var l in new[] { _newTabLabel, _newTabOld }) { l.SetSingleLine(true); l.Gravity = GravityFlags.CenterVertical; }
+        _newTabOld.Visibility = ViewStates.Invisible;
+        _newTabWords.AddView(_newTabOld, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.MatchParent));
+        _newTabWords.AddView(_newTabLabel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.MatchParent));
+        // One line tall, so the words leave and arrive through its edges (never two lines on the button at once).
+        _newTabButton.AddView(_newTabWords, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Ui.Dp(this, 24)));
         _newTabButton.Click += (_, _) => { var priv = _gridPrivate; LeaveGrid(null); NewTab(null, isPrivate: priv); };
         _gridFoot.AddView(_newTabButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Ui.Dp(this, 48)));
         column.AddView(_gridFoot, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
@@ -114,9 +149,10 @@ public sealed partial class BrowserActivity
         _gridClose.SetOnClickListener(new Click(() => LeaveGrid(_active)));
         _closeAll.SetTextColor(Ui.Muted);
         _closeAll.SetBackgroundDrawable(Ui.Pressable(this, null));
-        _newTabButton.SetTextColor(Ui.Bg);
+        _newTabLabel.SetTextColor(Ui.Bg);
+        _newTabOld.SetTextColor(Ui.Bg);
         _newTabButton.SetBackgroundDrawable(Ui.Pressable(this, Ui.Round(this, Ui.Text, 12)));
-        _newTabButton.SetCompoundDrawablesWithIntrinsicBounds(Ui.Icon(this, Icons.Add, Ui.Bg), null, null, null);
+        _newTabPlus.SetImageDrawable(Ui.Icon(this, Icons.Add, Ui.Bg));
     }
 
     // ---- Opening: the page shrinks into its card ----
@@ -125,12 +161,17 @@ public sealed partial class BrowserActivity
     {
         if (_tabsOpen || _flying) return;
         StopEditing();
+        _dock.Close();
         HideFound();
+        // Background play off: the tab screen pauses what is playing.
+        if (!App.Settings.BackgroundPlay) PauseAll(except: null);
         _active?.TakePicture();
         _gridPrivate = _active?.Private ?? false;
         _tabsOpen = true;
         PaintGrid();
         RefreshTabGrid();
+        _tabScroll.Animate()?.Cancel();
+        _tabScroll.TranslationX = 0;
         _tabGrid.Visibility = ViewStates.Visible;
         _tabGrid.BringToFront();
         // The bar leaves at once.
@@ -254,7 +295,8 @@ public sealed partial class BrowserActivity
     /// <summary>After the page has flown, the screen's layers go back to their order: the page under everything else.</summary>
     private void RestoreOrder()
     {
-        foreach (var v in new View[] { _found, _dimPage, _suggestScroll, _barBox, _findBar, _fullscreen, _tabGrid }) v.BringToFront();
+        // Every layer that sits over the page, in its place (the dock and its dim too, or the page would cover them).
+        foreach (var v in new View?[] { _found, _dimPage, _suggestScroll, _dockScrim, _dock, _barBox, _hint, _findBar, _fullscreen, _tabGrid }) v?.BringToFront();
         if (_hub is { } h) h.KeepOnTop();
     }
 
@@ -295,22 +337,15 @@ public sealed partial class BrowserActivity
         UpdateTabCount();
     }
 
-    private void RefreshTabGrid(bool animate = false)
+    private void RefreshTabGrid(bool animate = false, bool slide = false)
     {
         _tabList.RemoveAllViews();
         _cards.Clear();
         var list = _tabs.Where(t => t.Private == _gridPrivate).ToList();
         var normal = _tabs.Count(t => !t.Private);
         var priv = _tabs.Count(t => t.Private);
-        _segNormal.TextFormatted = Counted("Tabs", normal);
-        _segPrivate.TextFormatted = Counted("Private", priv);
-        foreach (var (seg, line, on) in new[] { (_segNormal, _segLineNormal, !_gridPrivate), (_segPrivate, _segLinePrivate, _gridPrivate) })
-        {
-            seg.SetTextColor(on ? Ui.Text : Ui.Muted);
-            line.SetBackgroundColor(Ui.Text);
-            line.Visibility = on ? ViewStates.Visible : ViewStates.Invisible;
-        }
-        _newTabButton.Text = _gridPrivate ? "New private tab" : "New tab";
+        PaintSegs(normal, priv, animate);
+        NewTabWords(_gridPrivate ? "New private tab" : "New tab", animate && slide);
         _closeAll.Visibility = list.Count > 0 ? ViewStates.Visible : ViewStates.Invisible;
 
         if (list.Count == 0)
@@ -344,13 +379,178 @@ public sealed partial class BrowserActivity
             var (card, thumb) = TabCard(list[i], cardW, thumbH);
             row!.AddView(card, new LinearLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WrapContent) { LeftMargin = i % 2 == 1 ? gap : 0 });
             _cards[list[i]] = (card, thumb);
-            if (animate)
+            if (animate && !slide)
             {
                 card.Alpha = 0;
                 card.TranslationY = Ui.Dp(this, 8);
                 card.Animate()!.Alpha(1).TranslationY(0).SetStartDelay(Math.Min(i, 8) * 24).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default).Start();
             }
         }
+    }
+
+    /// <summary>
+    /// Changing between Tabs and Private, the whole grid moves sideways like turning a page: what was shown slides out
+    /// (a picture of it) while the other side slides in after it, 24 dp behind, on the default spring. Private is to the
+    /// right of Tabs, so going to Private moves everything left.
+    /// </summary>
+    private void SwitchGridSide(bool priv)
+    {
+        int w = _tabScroll.Width, h = _tabScroll.Height;
+        ImageView? old = null;
+        Bitmap? picture = null;
+        if (w > 0 && h > 0)
+        {
+            try
+            {
+                picture = Bitmap.CreateBitmap(w, h, Bitmap.Config.Argb8888!)!;
+                using (var canvas = new Canvas(picture))
+                {
+                    canvas.Translate(-_tabScroll.ScrollX, -_tabScroll.ScrollY);
+                    _tabScroll.Draw(canvas);
+                }
+                old = new ImageView(this);
+                old.SetScaleType(ImageView.ScaleType.FitXy!);
+                old.SetImageBitmap(picture);
+                _tabGrid.AddView(old, new FrameLayout.LayoutParams(w, h) { TopMargin = _tabScroll.Top, LeftMargin = _tabScroll.Left });
+            }
+            catch { old = null; picture?.Recycle(); picture = null; }
+        }
+        _gridPrivate = priv;
+        RefreshTabGrid(animate: true, slide: true);
+        _tabScroll.ScrollTo(0, 0);
+        var dir = priv ? 1 : -1;
+        var dist = Math.Max(w, Resources!.DisplayMetrics!.WidthPixels) + Ui.Dp(this, 24);
+        _tabScroll.Animate()?.Cancel();
+        _tabScroll.TranslationX = dir * dist;
+        _tabScroll.Animate()!.TranslationX(0).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default).Start();
+        if (old is null) return;
+        old.Animate()!.TranslationX(-dir * dist).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default)
+            .WithEndAction(new Java.Lang.Runnable(() => { _tabGrid.RemoveView(old); old.SetImageDrawable(null); picture?.Recycle(); }))!.Start();
+    }
+
+    /// <summary>
+    /// The two icons at the top: the side shown is lit (a 40 dp pill in the knob colour) and says its name; the other is
+    /// only its icon. Switching sides, the lit pill widens to show its name while the other narrows (its name fading),
+    /// on the default spring, and the lit colour moves across. The pills clip their names, so nothing spills.
+    /// </summary>
+    private void PaintSegs(int normal, int priv, bool animate)
+    {
+        var move = animate && _segShown is { } was && was != _gridPrivate;
+        _segShown = _gridPrivate;
+
+        var nc = _gridPrivate ? Ui.Muted : Ui.Text;
+        var pc = _gridPrivate ? Ui.Text : Ui.Muted;
+        _segCount.Text = normal > 99 ? "99+" : normal.ToString();
+        _segCount.SetTextSize(Android.Util.ComplexUnitType.Sp, normal > 99 ? 8 : normal > 9 ? 10 : 11);
+        _segCount.SetTextColor(nc);
+        _segCount.SetBackgroundDrawable(Ui.Round(this, Color.Transparent, 4, nc, 1.5f));
+        _segMask.SetImageDrawable(Ui.Icon(this, Icons.Private, pc));
+        // The number of private tabs shows beside the mask while that side is not shown (and there are some).
+        _segPrivCount.Text = priv.ToString();
+        _segPrivCount.SetTextColor(pc);
+        _segPrivCount.Visibility = priv > 0 && !_gridPrivate ? ViewStates.Visible : ViewStates.Gone;
+        _segPrivateWord.TextFormatted = Counted("Private", priv);
+        _segNormal.ContentDescription = normal == 1 ? "Tabs, 1 open" : $"Tabs, {normal} open";
+        _segPrivate.ContentDescription = priv == 1 ? "Private tabs, 1 open" : $"Private tabs, {priv} open";
+
+        foreach (var (pill, word, on) in new[] { (_segNormal, _segNormalWord, !_gridPrivate), (_segPrivate, _segPrivateWord, _gridPrivate) })
+        {
+            word.SetTextColor(Ui.Text);
+            var icon = pill.GetChildAt(0)!;
+            var u = View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
+            icon.Measure(u, u);
+            word.Measure(u, u);
+            // The name keeps its full width while the pill opens or closes over it (the pill clips it), so it is never
+            // squeezed into the room it has so far, which made it wrap and jump mid-way.
+            word.SetMaxLines(1);
+            word.LayoutParameters = new LinearLayout.LayoutParams(word.MeasuredWidth, ViewGroup.LayoutParams.WrapContent) { LeftMargin = Ui.Dp(this, 8) };
+            var iconW = icon.MeasuredWidth + (icon.LayoutParameters is ViewGroup.MarginLayoutParams m ? m.LeftMargin + m.RightMargin : 0);
+            var to = on ? Ui.Dp(this, 12 + 8 + 16) + iconW + word.MeasuredWidth : Ui.Dp(this, 24) + iconW;
+            pill.SetPadding(Ui.Dp(this, 12), 0, 0, 0);
+            pill.Selected = on;
+            var lp = (LinearLayout.LayoutParams)pill.LayoutParameters!;
+
+            var lit = Ui.Round(this, Ui.Knob, 20);
+            pill.SetBackgroundDrawable(Ui.Pressable(this, lit, radiusDp: 20));
+            if (move && lp.Width > 0)
+            {
+                var from = lp.Width;
+                lit.Alpha = on ? 0 : 255;
+                word.Alpha = on ? 0 : 1;
+                var a = ValueAnimator.OfFloat(0, 1)!;
+                a.SetDuration(Spring.Default.Ms);
+                a.SetInterpolator(Spring.Default);
+                a.Update += (_, e) =>
+                {
+                    var f = (float)e.Animation.AnimatedValue!;
+                    lp.Width = (int)Math.Round(from + (to - from) * f);
+                    pill.LayoutParameters = lp;
+                    lit.Alpha = (int)Math.Round(255 * (on ? f : 1 - f));
+                    word.Alpha = on ? f : 1 - f;
+                };
+                a.Start();
+            }
+            else
+            {
+                lp.Width = to;
+                pill.LayoutParameters = lp;
+                lit.Alpha = on ? 255 : 0;
+                word.Alpha = on ? 1 : 0;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The New tab button's words change with the side: the old words roll out (up toward Private, down coming back)
+    /// as the new ones roll in from the other edge, the plus stays where it is, and the button's width glides to fit,
+    /// all on the default spring. The words are clipped to their box, so nothing spills over the button's edge.
+    /// </summary>
+    private void NewTabWords(string text, bool animate)
+    {
+        if (_newTabLabel.Text == text && _newTabAnim is null) return;
+        _newTabAnim?.Cancel();
+        _newTabAnim = null;
+        var u = View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
+        var oldText = _newTabLabel.Text ?? "";
+        var from = _newTabWords.Width > 0 ? _newTabWords.Width : (int)_newTabLabel.Paint!.MeasureText(oldText);
+        _newTabLabel.Text = text;
+        _newTabButton.ContentDescription = text;
+        _newTabLabel.Measure(u, u);
+        var to = _newTabLabel.MeasuredWidth;
+        var lp = (LinearLayout.LayoutParams)_newTabWords.LayoutParameters!;
+        if (!animate || from <= 0 || oldText.Length == 0)
+        {
+            lp.Width = to; _newTabWords.LayoutParameters = lp;
+            _newTabLabel.TranslationY = 0; _newTabLabel.Alpha = 1;
+            _newTabOld.Visibility = ViewStates.Invisible;
+            return;
+        }
+        _newTabOld.Text = oldText;
+        _newTabOld.Visibility = ViewStates.Visible;
+        var dir = text.Contains("private") ? -1 : 1; // toward Private the words go up; back, they come down
+        var shift = Ui.Dp(this, 24);
+        var a = ValueAnimator.OfFloat(0, 1)!;
+        a.SetDuration(Spring.Default.Ms);
+        a.SetInterpolator(Spring.Default);
+        a.Update += (_, e) =>
+        {
+            var f = (float)e.Animation.AnimatedValue!;
+            lp.Width = (int)Math.Round(from + (to - from) * f);
+            _newTabWords.LayoutParameters = lp;
+            _newTabOld.TranslationY = dir * shift * f;
+            _newTabOld.Alpha = Math.Clamp(1 - f * 1.6f, 0, 1);
+            _newTabLabel.TranslationY = -dir * shift * (1 - f);
+            _newTabLabel.Alpha = Math.Clamp((f - 0.15f) / 0.85f, 0, 1);
+        };
+        a.AnimationEnd += (_, _) =>
+        {
+            if (_newTabAnim != a) return;
+            _newTabAnim = null;
+            _newTabOld.Visibility = ViewStates.Invisible;
+            _newTabLabel.TranslationY = 0; _newTabLabel.Alpha = 1;
+        };
+        _newTabAnim = a;
+        a.Start();
     }
 
     /// <summary>"Tabs 4": the word, then the number in mono.</summary>
@@ -536,68 +736,61 @@ public sealed partial class BrowserActivity
         Dialogs.Choose("", choices);
     }
 
-    // ---- Swiping the bar: sideways to the next or last tab, up for the tab screen ----
+    // ---- The bar's gestures: pull it up for the dock, sideways for the next or last tab ----
 
     private void SwipeBarForTabs(GestureBar bar)
     {
         float startX = 0, startY = 0;
-        var slop = Ui.Dp(this, 14);
+        var mode = 0; // 0 not yet known, 1 up (the dock), 2 sideways (tabs)
+        var openAtStart = false;
+        VelocityTracker? vt = null;
+        var slop = Ui.Dp(this, 10);
         // The bar takes the touch from its buttons only once the finger has clearly moved (a tap stays a tap).
         bar.Intercept = ev =>
         {
-            if (_editing) return false;
-            if (ev.ActionMasked == MotionEventActions.Down) { startX = ev.RawX; startY = ev.RawY; return false; }
+            if (_editing || _compact) return false;
+            if (ev.ActionMasked == MotionEventActions.Down) { startX = ev.RawX; startY = ev.RawY; mode = 0; return false; }
             return ev.ActionMasked == MotionEventActions.Move && (Math.Abs(ev.RawX - startX) > slop || Math.Abs(ev.RawY - startY) > slop);
         };
         bar.Touch += (_, e) =>
         {
             var ev = e.Event!;
             var dx = ev.RawX - startX; var dy = ev.RawY - startY;
+            vt ??= VelocityTracker.Obtain();
+            vt!.AddMovement(ev);
             switch (ev.ActionMasked)
             {
                 case MotionEventActions.Move:
-                    if (Math.Abs(dx) > Math.Abs(dy) && _pageFrame.Width > 0)
+                    if (mode == 0 && Math.Max(Math.Abs(dx), Math.Abs(dy)) > slop)
                     {
-                        _pageFrame.TranslationX = dx * 0.35f;
-                        _pageFrame.Alpha = 1 - Math.Min(0.35f, Math.Abs(dx) / _pageFrame.Width);
+                        mode = Math.Abs(dy) > Math.Abs(dx) ? 1 : 2;
+                        openAtStart = _dock.IsOpen;
+                        HintUsed();
+                        if (mode == 1) HideFound();
                     }
-                    else if (_pageFrame.TranslationX != 0) { _pageFrame.TranslationX = 0; _pageFrame.Alpha = 1; }
+                    if (mode == 1) _dock.Drag(-dy + (openAtStart ? Ui.Dp(this, 88) : 0), ev.RawX);
+                    else if (mode == 2) SideDrag(dx);
                     break;
-                case MotionEventActions.Up:
-                    if (-dy > Ui.Dp(this, 48) && -dy > Math.Abs(dx)) { ResetPageFrame(); ShowTabGrid(); }
-                    else if (Math.Abs(dx) > Ui.Dp(this, 72) && Math.Abs(dx) > Math.Abs(dy)) SwitchTabBy(dx < 0 ? 1 : -1, dx < 0);
-                    else ResetPageFrame();
-                    break;
-                case MotionEventActions.Cancel:
-                    ResetPageFrame();
+                case MotionEventActions.Up or MotionEventActions.Cancel:
+                    vt.ComputeCurrentVelocity(1000);
+                    var cancel = ev.ActionMasked == MotionEventActions.Cancel;
+                    if (mode == 1) _dock.Release(cancel ? 1 : vt.YVelocity);
+                    else if (mode == 2) { if (cancel) SideCancel(); else SideRelease(dx, vt.XVelocity); }
+                    vt.Recycle(); vt = null;
+                    mode = 0;
                     break;
             }
             e.Handled = true;
         };
     }
+}
 
-    private void ResetPageFrame() => _pageFrame.Animate()!.TranslationX(0).Alpha(1).SetDuration(Spring.Fast.Ms).SetInterpolator(Spring.Fast).Start();
-
-    /// <summary>The next (or last) tab on the same side (normal or private), sliding in from where the finger went.</summary>
-    private void SwitchTabBy(int by, bool toLeft)
-    {
-        var side = _tabs.Where(t => t.Private == (_active?.Private ?? false)).ToList();
-        var at = _active is null ? -1 : side.IndexOf(_active);
-        var next = at + by;
-        if (at < 0 || next < 0 || next >= side.Count)
-        {
-            ResetPageFrame();
-            Say(next < 0 ? "This is the first tab" : "This is the last tab");
-            return;
-        }
-        var w = _pageFrame.Width;
-        _pageFrame.Animate()!.TranslationX(toLeft ? -w * 0.5f : w * 0.5f).Alpha(0).SetDuration(Spring.Quick.Ms).WithEndAction(new Java.Lang.Runnable(() =>
-        {
-            Show(side[next]);
-            _pageFrame.TranslationX = toLeft ? w * 0.4f : -w * 0.4f;
-            _pageFrame.Animate()!.TranslationX(0).Alpha(1).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default).Start();
-        })).Start();
-    }
+/// <summary>Where tabs still playing wait behind the page on screen: never touched, never focused.</summary>
+public sealed class Backstage : FrameLayout
+{
+    public Backstage(Android.Content.Context c) : base(c) => DescendantFocusability = DescendantFocusability.BlockDescendants;
+    public override bool OnInterceptTouchEvent(MotionEvent? ev) => true;
+    public override bool OnTouchEvent(MotionEvent? e) => false;
 }
 
 /// <summary>A row that can take a touch from its children once it turns into a swipe (the address bar).</summary>

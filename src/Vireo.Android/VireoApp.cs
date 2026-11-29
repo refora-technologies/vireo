@@ -156,6 +156,8 @@ public sealed class VireoApp : AApplication
     {
         var changed = settings.IsNew;
         if (settings.DownloadButtonMode == "hover") { settings.DownloadButtonMode = "always"; changed = true; }
+        // The Download button on video players starts off on the phone (the bar offers the found video already).
+        if (settings.PhoneDefaults < 1) { settings.ShowDownloadButtons = false; settings.PhoneDefaults = 1; changed = true; }
         // The shared settings fill in a desktop-style default (a Downloads folder in the profile), which on a phone is
         // inside the app where nobody can see it: anything outside the phone's shared storage becomes Download/Vireo.
         var shared = Android.OS.Environment.ExternalStorageDirectory!.AbsolutePath;

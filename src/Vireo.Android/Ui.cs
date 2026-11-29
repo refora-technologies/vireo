@@ -90,6 +90,8 @@ public static class Ui
     public static Color On => P.On;
     public static Color OnInk => P.OnInk;
 
+    /// <summary>The lit part of a switch: white on the light look, a step above Pressed on the dark ones.</summary>
+    public static Color Knob => P.Light ? P.Surface : P.Private ? Color.ParseColor("#2C3752") : Color.ParseColor("#2E3634");
     public static Color WithAlpha(Color c, float a) => Color.Argb((int)(a * 255), c.R, c.G, c.B);
 
     // ---- Type: Geist for words, Geist Mono for numbers ----
@@ -115,6 +117,15 @@ public static class Ui
         d.SetColor(fill);
         d.SetCornerRadius(Dp(c, radiusDp));
         if (stroke is { } s) d.SetStroke(Math.Max(1, Dp(c, strokeDp)), s);
+        return d;
+    }
+
+    /// <summary>The text cursor: 2 dp wide in the signal colour. Android sizes the cursor from the drawable's own
+    /// width, so a plain shape with no size draws nothing.</summary>
+    public static GradientDrawable Cursor(Context c)
+    {
+        var d = Round(c, Sig, 1);
+        d.SetSize(Dp(c, 2), Dp(c, 20));
         return d;
     }
 

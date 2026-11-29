@@ -19,6 +19,9 @@ public sealed class Settings
 
     // Memory
     public bool SleepHiddenTabs { get; set; } = true;
+    /// <summary>Phone: videos and music keep playing when their tab is left, the tab screen is open or Vireo is in the
+    /// background (with a notification to pause or stop). Off: they pause as soon as you leave them.</summary>
+    public bool BackgroundPlay { get; set; } = true;
     /// <summary>Zero means automatic: faster on computers with little memory.</summary>
     public int SleepAfterSeconds { get; set; }
     public int FreeAfterMinutes { get; set; }
@@ -85,6 +88,10 @@ public sealed class Settings
     // Welcome
     /// <summary>The welcome this person has seen (0: none yet); a new welcome for an update raises the number.</summary>
     public int WelcomeSeen { get; set; }
+    /// <summary>Phone only: which one-time changes of the phone's defaults have been made (1: player download buttons off).</summary>
+    public int PhoneDefaults { get; set; }
+    /// <summary>Phone: how many times the "pull the bar up" note was shown (99 once the gesture was used or the note dismissed).</summary>
+    public int GestureHint { get; set; }
     /// <summary>No settings file existed: this is a first start (not someone updating).</summary>
     [JsonIgnore] public bool IsNew { get; private set; }
 

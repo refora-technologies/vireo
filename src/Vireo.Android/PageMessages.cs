@@ -149,11 +149,22 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                     Reply(LibraryData());
                     return;
                 case "lib-clear":
-                    owner.RunOnUiThread(() => owner.Dialogs.Confirm("Clear all history?", "Every page you visited goes from History. Bookmarks stay.", "Clear", ok =>
+                    // How far back: the last hour, today, 7 days, 4 weeks, or everything (asked once more first).
+                    var range = root.TryGetProperty("range", out var rg) ? rg.GetString() ?? "all" : "all";
+                    var (since, what) = range switch
+                    {
+                        "hour" => (DateTime.Now.AddHours(-1), "the last hour"),
+                        "today" => (DateTime.Today, "today"),
+                        "week" => (DateTime.Now.AddDays(-7), "the last 7 days"),
+                        "month" => (DateTime.Now.AddDays(-28), "the last 4 weeks"),
+                        _ => (DateTime.MinValue, ""),
+                    };
+                    owner.RunOnUiThread(() => owner.Dialogs.Confirm(what.Length == 0 ? "Clear all history?" : $"Clear history from {what}?",
+                        what.Length == 0 ? "Every page you visited goes from History. Bookmarks stay." : "Pages you visited in that time go from History. Bookmarks stay.", "Clear", ok =>
                     {
                         if (!ok) return;
-                        app.Library.ClearHistory();
-                        SiteIcons.Clear();
+                        if (what.Length == 0) { app.Library.ClearHistory(); SiteIcons.Clear(); }
+                        else app.Library.RemoveHistorySince(since);
                         Reply(LibraryData());
                     }));
                     return;
@@ -172,7 +183,7 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
         {
             t = "lib",
             bookmarks = lib.Bookmarks.Take(500).Select(b => new { url = b.Url, title = b.Title.Length > 0 ? b.Title : b.Url, when = Format.When(b.AddedAt) }),
-            history = lib.History.Take(500).Select(h => new { url = h.Url, title = h.Title.Length > 0 ? h.Title : h.Url, when = Format.When(h.LastVisit), day = h.LastVisit.Date.ToString("yyyy-MM-dd"), visits = h.Visits }),
+            history = lib.History.Take(3000).Select(h => new { url = h.Url, title = h.Title.Length > 0 ? h.Title : h.Url, at = new DateTimeOffset(h.LastVisit).ToUnixTimeMilliseconds(), visits = h.Visits }),
         };
     }
 }

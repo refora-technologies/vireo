@@ -19,15 +19,18 @@
   .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .meta { color: var(--muted); font-size: 14px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .day { margin: 20px 0 4px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--muted); }
-  #clearBox { margin-top: 16px; }
+  .qrow { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+  .qrow #qbox { flex: 1; margin-top: 0; }
+  .qrow .btn { height: 48px; flex: none; }
+  .when { color: var(--muted); font: 500 12px/16px "Geist Mono", monospace; flex: none; }
 </style>
 </head><body>
 <header>
   <h1 id="title">History</h1>
   <div class="seg"><button id="tabB">Bookmarks</button><button id="tabH">History</button></div>
-  <label class="field" id="qbox"><span id="qi"></span><input id="q" placeholder="Search bookmarks and history" autocomplete="off" aria-label="Search"></label>
+  <div class="qrow"><label class="field" id="qbox"><span id="qi"></span><input id="q" placeholder="Search bookmarks and history" autocomplete="off" aria-label="Search"></label><button class="btn" id="clear" hidden>Clear</button></div>
 </header>
-<main><div id="list"></div><div id="clearBox"><button class="btn" id="clear" hidden>Clear all history</button></div></main>
+<main><div id="list"></div></main>
 <script>
   const wv = window.chrome && window.chrome.webview;
   const $ = id => document.getElementById(id);
@@ -50,12 +53,13 @@
     const q = $('q').value.trim().toLowerCase();
     const list = (data[which] || []).filter(i => !q || i.title.toLowerCase().includes(q) || i.url.toLowerCase().includes(q));
     if (!list.length) { $('list').innerHTML = `<div class="empty">${q ? 'Nothing matches.' : which === 'bookmarks' ? 'Bookmark a page from the menu and it shows here.' : 'Pages you visit show here. Private tabs leave nothing.'}</div>`; return; }
-    let html = '', day = '', n = 0;
+    let html = '', group = '', n = 0;
     for (const i of list) {
-      if (which === 'history' && i.day !== day) { day = i.day; html += `<div class="day">${esc(i.when.startsWith('Today') ? 'Today' : i.when.startsWith('Yesterday') ? 'Yesterday' : i.day)}</div>`; }
+      // Groups: Today, Yesterday, the days of this week by name, then whole months.
+      if (which === 'history') { const g = groupOf(i.at); if (g !== group) { group = g; html += `<div class="day">${esc(g)}</div>`; } }
       const anim = firstDraw && n < 14 ? ` rise" style="animation-delay:${n * 16}ms` : '';
       n++;
-      html += `<div class="row${anim}"><a class="grow" data-open="${esc(i.url)}" style="display:flex;align-items:center;gap:16px">${fav(i.url)}<span class="grow"><div class="name">${esc(i.title)}</div><div class="meta">${esc(host(i.url))} · ${esc(i.when)}</div></span></a>
+      html += `<div class="row${anim}"><a class="grow" data-open="${esc(i.url)}" style="display:flex;align-items:center;gap:16px">${fav(i.url)}<span class="grow"><div class="name">${esc(i.title)}</div><div class="meta">${esc(host(i.url))}${which === 'history' && i.visits > 1 ? ` · ${i.visits} visits` : ''}${which === 'bookmarks' ? ' · ' + esc(i.when) : ''}</div></span>${which === 'history' ? `<span class="when">${esc(stamp(i.at))}</span>` : ''}</a>
         <button class="ic" data-remove="${esc(i.url)}" aria-label="Remove">${ic('close')}</button></div>`;
     }
     $('list').innerHTML = html;
@@ -65,7 +69,32 @@
     const o = e.target.closest('[data-open]'); if (o && wv) { wv.postMessage({ t: 'lib-open', url: o.dataset.open }); return; }
     const r = e.target.closest('[data-remove]'); if (r && wv) wv.postMessage({ t: 'lib-remove', which, url: r.dataset.remove });
   });
-  $('clear').onclick = () => wv && wv.postMessage({ t: 'lib-clear' }); // the app asks first
+  // How far back to clear: a sheet of choices; the app asks once more before anything goes.
+  $('clear').onclick = () => {
+    const scrim = document.createElement('div'); scrim.className = 'scrim';
+    const sheet = document.createElement('div'); sheet.className = 'psheet';
+    sheet.innerHTML = `<div class="grab"></div><h2>Clear history</h2><p class="note">Bookmarks, passwords and downloads stay.</p>`
+      + [['hour', 'The last hour'], ['today', 'Today'], ['week', 'The last 7 days'], ['month', 'The last 4 weeks'], ['all', 'Everything']]
+        .map(([v, l]) => `<button class="prow" data-range="${v}"><span>${l}</span></button>`).join('');
+    const close = () => { sheet.classList.add('closing'); scrim.classList.add('closing'); setTimeout(() => { sheet.remove(); scrim.remove(); }, 300); };
+    scrim.onclick = close;
+    sheet.onclick = e => { const b = e.target.closest('[data-range]'); if (!b) return; close(); wv && wv.postMessage({ t: 'lib-clear', range: b.dataset.range }); };
+    document.body.append(scrim, sheet);
+  };
+  const DAY = 86400000;
+  const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  function groupOf(ms) {
+    const now = new Date(), today = startOfDay(now), t = new Date(ms);
+    if (ms >= today) return 'Today';
+    if (ms >= today - DAY) return 'Yesterday';
+    if (ms >= today - 6 * DAY) return t.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+    return t.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  }
+  function stamp(ms) {
+    const t = new Date(ms), today = startOfDay(new Date());
+    const time = t.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+    return ms >= today - 6 * DAY ? time : t.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + time;
+  }
   if (wv) {
     wv.addEventListener('message', e => { if (e.data.t === 'lib') { data = e.data; draw(); } });
     wv.postMessage({ t: 'lib-hello' });

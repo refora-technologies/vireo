@@ -464,7 +464,8 @@ public sealed partial class BrowserActivity
             // squeezed into the room it has so far, which made it wrap and jump mid-way.
             word.SetMaxLines(1);
             word.LayoutParameters = new LinearLayout.LayoutParams(word.MeasuredWidth, ViewGroup.LayoutParams.WrapContent) { LeftMargin = Ui.Dp(this, 8) };
-            var iconW = icon.MeasuredWidth + (icon.LayoutParameters is ViewGroup.MarginLayoutParams m ? m.LeftMargin + m.RightMargin : 0);
+            // A fixed-size icon (the counted square) has its size in its layout, not in an unbounded measure.
+            var iconW = (icon.LayoutParameters is { Width: > 0 } fixedLp ? fixedLp.Width : icon.MeasuredWidth) + (icon.LayoutParameters is ViewGroup.MarginLayoutParams m ? m.LeftMargin + m.RightMargin : 0);
             var to = on ? Ui.Dp(this, 12 + 8 + 16) + iconW + word.MeasuredWidth : Ui.Dp(this, 24) + iconW;
             pill.SetPadding(Ui.Dp(this, 12), 0, 0, 0);
             pill.Selected = on;

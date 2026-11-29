@@ -168,6 +168,18 @@ public sealed class MediaHub(BrowserActivity owner, Tab tab)
         return false;
     }
 
+    /// <summary>
+    /// Reads a link on its own (a video page, a stream) for its qualities, as desktop's "download from a link" does: the
+    /// find, once read (up to 30 seconds), or the one already here for the same address.
+    /// </summary>
+    public async Task<DetectedMedia> ReadAsync(DetectedMedia m)
+    {
+        var key = MediaClassifier.Key(m.Url);
+        var found = Add(m) ?? Snapshot().FirstOrDefault(x => MediaClassifier.Key(x.Url) == key) ?? m;
+        for (var i = 0; i < 300 && found.Status == MediaStatus.Probing; i++) await Task.Delay(100);
+        return found;
+    }
+
     private DetectedMedia? Add(DetectedMedia m)
     {
         var key = MediaClassifier.Key(m.Url);

@@ -58,18 +58,38 @@ public sealed partial class BrowserActivity
         AskNotificationsOnce();
         var path = u.AbsolutePath.ToLowerInvariant();
         var engine = App.Downloads;
-        DownloadItem item;
-        if (path.EndsWith(".m3u8") || path.EndsWith(".mpd"))
+        // A video page or a stream (a YouTube link shared from its app, an .m3u8 or .mpd): read for its qualities and the
+        // best one saved, joined into one file when picture and sound come apart (desktop's way). Never the page itself.
+        var videoId = Vireo.Media.YouTube.VideoId(link);
+        var stream = path.EndsWith(".m3u8") || path.EndsWith(".mpd") || link.Contains(".m3u8", StringComparison.OrdinalIgnoreCase) || link.Contains(".mpd", StringComparison.OrdinalIgnoreCase);
+        if (videoId is not null || stream)
         {
-            var name = Path.GetFileNameWithoutExtension(u.AbsolutePath);
-            item = engine.Add(new DownloadRequest(link, (name.Length > 0 ? name : "video") + ".mp4", Stream: new StreamSpec(link)));
+            var hub = _linkHub ??= new MediaHub(this, new Tab { Media = null! });
+            var media = await hub.ReadAsync(new Vireo.Media.DetectedMedia
+            {
+                Url = videoId is not null ? $"https://www.youtube.com/watch?v={videoId}" : link,
+                Kind = videoId is not null ? Vireo.Media.MediaKind.YouTube : link.Contains(".mpd", StringComparison.OrdinalIgnoreCase) ? Vireo.Media.MediaKind.Dash : Vireo.Media.MediaKind.Hls,
+                VideoKey = videoId, Container = "mp4", Title = "",
+            });
+            switch (media.Status)
+            {
+                case Vireo.Media.MediaStatus.Protected: return (false, "This video is protected (DRM). Vireo does not download protected video.");
+                case Vireo.Media.MediaStatus.Failed: return (false, MediaHub.Explain(media));
+                case Vireo.Media.MediaStatus.Probing: return (false, "The link took too long to answer.");
+            }
+            if (media.Download is { } already) return (true, $"Already downloading {already.FileName}");
+            var best = media.Choices.FirstOrDefault(c => !c.AudioOnly) ?? media.Choices.FirstOrDefault();
+            if (best is null) return (false, "Nothing to download was found at that link.");
+            RunOnUiThread(() => hub.Start(media, best));
+            return (true, $"Downloading {best.Label}: {(media.Title.Length > 0 ? media.Title : u.Host)}");
         }
-        else item = engine.Add(new DownloadRequest(link));
+        var item = engine.Add(new DownloadRequest(link));
         RunOnUiThread(() => BackgroundDownloads.Kick(this));
         await Task.Yield();
         return (true, $"Downloading {(item.FileName.Length > 0 ? item.FileName : link)}");
     }
 
+    private MediaHub? _linkHub; // reads links handed to Vireo on their own (not a page's finds)
     private bool _askedNotifications;
     private void AskNotificationsOnce()
     {

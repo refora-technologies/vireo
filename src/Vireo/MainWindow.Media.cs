@@ -343,11 +343,11 @@ public partial class MainWindow
         var count = Active?.Media.Count(m => m.Showable) ?? 0;
         MediaCount.Text = count > 0 ? count.ToString() : "";
         MediaCountHost.Visibility = Visibility.Collapsed; // the pill says it in words
-        MediaIcon.Foreground = count > 0 ? UiKit.Brush("Accent") : UiKit.Brush("Text2");
+        MediaIcon.Foreground = count > 0 ? UiKit.Brush("AccentInk") : UiKit.Brush("Text");
         var audioOnly = count > 0 && Active!.Media.Where(m => m.Showable).All(m => m.IsAudio);
         MediaPillText.Text = count switch { 0 => "", 1 => audioOnly ? "Save audio" : "Save video", _ => $"{count} to save" };
         MediaPillText.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        MediaPill.Background = count > 0 ? UiKit.Brush("AccentSoft") : System.Windows.Media.Brushes.Transparent;
+        MediaPill.Background = count > 0 ? UiKit.Brush("AccentFill") : System.Windows.Media.Brushes.Transparent; // the one teal button
         // The best quality on offer, as a small label beside the words: "4K", "1080p".
         var best = count == 0 ? 0 : Active!.Media.Where(m => m.Showable).SelectMany(m => m.Choices.Select(c => QualityOf(c.Label)).Append(m.Height ?? 0)).DefaultIfEmpty(0).Max();
         MediaQualityText.Text = best >= 2160 ? "4K" : best >= 1440 ? "2K" : best > 0 ? $"{best}p" : "";

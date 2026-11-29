@@ -63,7 +63,9 @@ public partial class TabHeader : UserControl
         (Height, Margin, Root.CornerRadius) = side switch
         {
             // Pills floating on the frame, in a row or in a list.
-            TabSide.Top or TabSide.Bottom => (32.0, new Thickness(0, 6, 0, 6), new CornerRadius(10)),
+            // Signal: the shown tab joins the toolbar (square where they meet).
+            TabSide.Top => (34.0, new Thickness(0, 6, 0, 0), new CornerRadius(8, 8, 0, 0)),
+            TabSide.Bottom => (34.0, new Thickness(0, 0, 0, 6), new CornerRadius(0, 0, 8, 8)),
             _ => (double.NaN, new Thickness(6, 1, 6, 1), new CornerRadius(10)),
         };
         AccentBar.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
@@ -165,11 +167,11 @@ public partial class TabHeader : UserControl
     {
         var asleep = Tab.Life is TabLife.Suspended or TabLife.Discarded;
         // The shown tab is a lifted pill of light on the frame; others only glow faintly under the mouse.
-        var back = _active ? System.Windows.Media.Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF) : _hover ? Color("HoverColor") : Colors.Transparent;
-        Root.BorderBrush = new SolidColorBrush(_active ? System.Windows.Media.Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF) : Colors.Transparent);
+        // The shown tab is the toolbar's colour (they read as one piece); others only take a soft tone under the mouse.
+        var back = _active ? Color("Surface1Color") : _hover ? Color("HoverColor") : Colors.Transparent;
         Animate(Root.Background, SolidColorBrush.ColorProperty, back);
         Title.Foreground = _active ? (Brush)FindResource("Text") : (Brush)FindResource("Text2");
-        Title.FontWeight = _active ? FontWeights.SemiBold : FontWeights.Normal;
+        Title.FontWeight = _active ? FontWeights.Medium : FontWeights.Normal;
         Title.Opacity = asleep && !_active ? 0.55 : 1;
         Favicon.Opacity = asleep && !_active ? 0.55 : 1;
         Animate(AccentBar, OpacityProperty, _active ? 1.0 : 0.0);

@@ -340,7 +340,7 @@ public partial class MainWindow : Window
         if (!view.IsVisible || view.ActualWidth < 2) return;
         var dpi = VisualTreeHelper.GetDpi(view);
         Native.RoundWindow(view.Handle, (int)Math.Ceiling(view.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(view.ActualHeight * dpi.DpiScaleY),
-            _fullscreen ? 0 : (int)Math.Round(11 * dpi.DpiScaleX));
+            0); // Signal: the page is flat, edge to edge under the toolbar (no rounded card)
     }
 
     private async Task EnsureViewAsync(BrowserTab tab)
@@ -357,7 +357,7 @@ public partial class MainWindow : Window
         WebView2 view;
         for (var attempt = 1; ; attempt++)
         {
-            view = new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 22, 29, 28) };
+            view = new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = App.LightLook ? System.Drawing.Color.FromArgb(255, 255, 255, 255) : System.Drawing.Color.FromArgb(255, 21, 25, 24) };
             var shown = view;
             view.SizeChanged += (_, _) => (tab.Owner ?? this).RoundPage(shown);
             view.IsVisibleChanged += (_, _) => (tab.Owner ?? this).RoundPage(shown);
@@ -724,10 +724,9 @@ public partial class MainWindow : Window
 
     private void AnimateOmni(bool focused)
     {
-        var accent = (Color)FindResource("AccentColor");
-        var to = focused ? Color.FromArgb(0xC0, accent.R, accent.G, accent.B) : (Color)FindResource("LineColor");
+        // Signal: typing is shown by a 2 px outline in the text colour; the field keeps its tone.
+        var to = focused ? (Color)FindResource("TextColor") : Colors.Transparent;
         OmniBorder.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(to, TimeSpan.FromMilliseconds(140)));
-        OmniBox.Background = (Brush)FindResource(focused ? "Surface2" : "Bg");
     }
 
     private void SetLoadingBar(bool on)

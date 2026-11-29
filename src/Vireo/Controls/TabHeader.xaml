@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ClipToBounds="True"
              Cursor="Arrow" Focusable="False">
-    <Border x:Name="Root" CornerRadius="10" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Padding="10,0,6,0"
+    <Border x:Name="Root" CornerRadius="8,8,0,0" Background="Transparent" BorderThickness="0" BorderBrush="Transparent" Padding="10,0,6,0"
             MouseEnter="OnEnter" MouseLeave="OnLeave"
             MouseLeftButtonDown="OnDown" MouseUp="OnUp">
         <Grid>
@@ -21,7 +21,7 @@
 
             <!-- Page icon, or a spinner while the page loads. -->
             <Grid x:Name="IconHost" Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center">
-                <TextBlock x:Name="FallbackIcon" FontFamily="{StaticResource Icons}" FontSize="12" Text="&#xE774;"
+                <TextBlock x:Name="FallbackIcon" FontFamily="{StaticResource Icons}" FontSize="16" Text="&#xE774;"
                            Foreground="{StaticResource Text3}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 <Image x:Name="Favicon" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <Path x:Name="Spinner" Visibility="Collapsed" Stroke="{StaticResource Accent}" StrokeThickness="2"
@@ -31,11 +31,11 @@
                 </Path>
             </Grid>
 
-            <TextBlock x:Name="Title" Grid.Column="1" Margin="9,0,4,0" FontSize="12.5" VerticalAlignment="Center"
+            <TextBlock x:Name="Title" Grid.Column="1" Margin="9,0,4,0" FontSize="13" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" Foreground="{StaticResource Text2}" Text="New tab"/>
 
             <!-- Sound playing, or the tab has been put to sleep. -->
-            <TextBlock x:Name="Badge" Grid.Column="2" FontFamily="{StaticResource Icons}" FontSize="11"
+            <TextBlock x:Name="Badge" Grid.Column="2" FontFamily="{StaticResource Icons}" FontSize="14"
                        VerticalAlignment="Center" Margin="0,0,2,0" Visibility="Collapsed"
                        Foreground="{StaticResource Text3}"/>
 
@@ -44,7 +44,7 @@
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bg" CornerRadius="4" Background="Transparent">
-                            <TextBlock FontFamily="{StaticResource Icons}" FontSize="8" Text="&#xE8BB;"
+                            <TextBlock FontFamily="{StaticResource Icons}" FontSize="14" Text="&#xE8BB;"
                                        Foreground="{StaticResource Text2}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>

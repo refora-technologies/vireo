@@ -539,6 +539,12 @@ public sealed partial class DownloadEngine : IDisposable
             var proposed = FileNaming.Sanitize(FileNaming.FromDisposition(res.Content.Headers.ContentDisposition) ?? FileNaming.FromUrl(res.RequestMessage?.RequestUri?.ToString() ?? item.Url), res.Content.Headers.ContentType?.MediaType);
             Name(item, proposed);
         }
+        // A name given without its type (a page's picture called after its description): the server's type adds it.
+        else if (!Path.HasExtension(item.FileName) && res.Content.Headers.ContentType?.MediaType is { } named && item.Segments.Count == 0)
+        {
+            var typed = FileNaming.Sanitize(item.FileName, named);
+            if (typed != item.FileName) Name(item, typed);
+        }
 
         // A half-finished file is only good if it is still the same file on the server.
         bool changed;

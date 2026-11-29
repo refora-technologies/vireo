@@ -136,6 +136,15 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                     SettingsPage.Act(owner, root.GetProperty("a").GetString() ?? "");
                     Reply(SettingsPage.Data());
                     return;
+                case "grab-hello":
+                    Reply(owner.GrabData());
+                    return;
+                case "grab-go":
+                    owner.GrabDownload(root.GetProperty("picked").EnumerateArray().Select(x => x.GetInt32()).ToList());
+                    return;
+                case "grab-close":
+                    owner.GrabClosed();
+                    return;
                 case "lib-hello":
                     Reply(LibraryData());
                     return;

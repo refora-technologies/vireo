@@ -14,6 +14,7 @@ public static class PageAssets
     public const string BookmarksPage = "https://" + Host + "/library.html#bookmarks";
     public const string HistoryPage = "https://" + Host + "/library.html#history";
     public const string Welcome = "https://" + Host + "/welcome-phone.html";
+    public const string GrabberPage = "https://" + Host + "/grabber.html";
 
     private static readonly Dictionary<string, byte[]> s_cache = new(StringComparer.Ordinal);
 

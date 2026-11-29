@@ -12,9 +12,9 @@ public sealed class LibraryPanel : Grid
     private readonly bool _history;
     private readonly Action<string> _open;
     private readonly StackPanel _list = new() { Margin = new Thickness(10, 0, 10, 20) };
-    private readonly TextBox _search = new() { BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = UiKit.Brush("Text"), CaretBrush = UiKit.Brush("Accent"), FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(34, 0, 8, 0) };
+    private readonly TextBox _search = new() { BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = UiKit.Brush("Text"), CaretBrush = UiKit.Brush("Accent"), FontSize = 14, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(38, 0, 8, 0) };
     private readonly TextBlock _hint;
-    private bool _confirmClear;
+    private Dictionary<string, int> _visits = [];
 
     public LibraryPanel(Library library, bool history, Action<string> open)
     {
@@ -24,30 +24,36 @@ public sealed class LibraryPanel : Grid
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition());
 
-        _hint = new TextBlock { Text = history ? "Search history" : "Search bookmarks", Foreground = UiKit.Brush("Text3"), FontSize = 13, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(34, 0, 0, 0) };
+        _hint = new TextBlock { Text = history ? "Search history" : "Search bookmarks", Foreground = UiKit.Brush("Text2"), FontSize = 14, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(38, 0, 0, 0) };
         var box = new Grid();
-        var glass = UiKit.Icon(0xE721, 12, "Text3");
+        var glass = UiKit.Icon(0xE721, 18, "Text2");
         glass.HorizontalAlignment = HorizontalAlignment.Left;
         glass.Margin = new Thickness(12, 0, 0, 0);
         box.Children.Add(glass);
         box.Children.Add(_hint);
         box.Children.Add(_search);
-        var field = new Border { Background = UiKit.Brush("Bg"), BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Height = 36, Child = box };
-        _search.GotKeyboardFocus += (_, _) => field.BorderBrush = UiKit.Brush("Accent");
-        _search.LostKeyboardFocus += (_, _) => field.BorderBrush = UiKit.Brush("Line2");
+        // Signal's field: a tone up, outlined in the text colour only while typing.
+        var field = new Border { Background = UiKit.Brush("Surface2"), BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10), Height = 40, Child = box };
+        _search.GotKeyboardFocus += (_, _) => field.BorderBrush = UiKit.Brush("Text");
+        _search.LostKeyboardFocus += (_, _) => field.BorderBrush = Brushes.Transparent;
 
-        var top = new Grid { Margin = new Thickness(20, 0, 20, 8) };
+        var top = new Grid { Margin = new Thickness(12, 0, 12, 8) };
         top.ColumnDefinitions.Add(new ColumnDefinition());
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.Children.Add(field);
         if (history)
         {
-            var clear = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = "Clear all", Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            clear.Click += (_, _) =>
+            // Clear, always at the top: how far back (the choice in the menu is the confirmation; bookmarks stay).
+            var clear = new Button { Style = (Style)Application.Current.FindResource("SecondaryButton"), Content = "Clear…", Margin = new Thickness(8, 0, 0, 0), Height = 40, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Clear history from a time you choose" };
+            var menu = new ContextMenu { PlacementTarget = clear, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            foreach (var (label, since) in new (string, DateTime?)[] { ("Clear the last hour", DateTime.Now.AddHours(-1)), ("Clear today", DateTime.Today), ("Clear the last 7 days", DateTime.Now.AddDays(-7)), ("Clear the last 4 weeks", DateTime.Now.AddDays(-28)), ("Clear all history", null) })
             {
-                if (!_confirmClear) { _confirmClear = true; clear.Content = "Click again to clear"; clear.Foreground = UiKit.Brush("Danger"); return; }
-                _lib.ClearHistory();
-            };
+                var item = new MenuItem { Header = label };
+                var from = since;
+                item.Click += (_, _) => { if (from is { } f) _lib.RemoveHistorySince(f); else { _lib.ClearHistory(); BlockDays.Clear(); } };
+                menu.Items.Add(item);
+            }
+            clear.Click += (_, _) => menu.IsOpen = true;
             Grid.SetColumn(clear, 1);
             top.Children.Add(clear);
         }
@@ -67,15 +73,22 @@ public sealed class LibraryPanel : Grid
 
     private void OnChanged() => Dispatcher.BeginInvoke(Fill);
 
+    /// <summary>The group a visit is under: Today, Yesterday, the days of this week by name, then whole months.</summary>
     private static string DayLabel(DateTime t)
     {
         var today = DateTime.Now.Date;
-        return t.Date == today ? "Today" : t.Date == today.AddDays(-1) ? "Yesterday" : t.Year == today.Year ? t.ToString("dddd, d MMMM") : t.ToString("d MMMM yyyy");
+        if (t.Date == today) return "Today";
+        if (t.Date == today.AddDays(-1)) return "Yesterday";
+        if (t.Date > today.AddDays(-7)) return t.ToString("dddd, d MMMM");
+        return t.ToString("MMMM yyyy");
     }
+
+    private static bool Recent(DateTime t) => t.Date > DateTime.Now.Date.AddDays(-7);
 
     private void Fill()
     {
         _list.Children.Clear();
+        if (_history) { var all = _lib.History; _visits = new Dictionary<string, int>(all.Count); foreach (var h in all) _visits[h.Url] = h.Visits; }
         var query = _search.Text.Trim();
         var rows = new List<(string Url, string Title, DateTime? When)>();
         if (query.Length > 0)
@@ -84,7 +97,7 @@ public sealed class LibraryPanel : Grid
             rows.AddRange(hits.Where(h => !_history || !h.IsBookmark || true).Select(h => (h.Url, h.Title, (DateTime?)null)));
             if (!_history) rows = rows.Where(r => _lib.IsBookmarked(r.Url)).ToList();
         }
-        else if (_history) rows.AddRange(_lib.History.Take(400).Select(h => (h.Url, h.Title, (DateTime?)h.LastVisit)));
+        else if (_history) rows.AddRange(_lib.History.Take(800).Select(h => (h.Url, h.Title, (DateTime?)h.LastVisit)));
         else rows.AddRange(_lib.Bookmarks.Select(b => (b.Url, b.Title, (DateTime?)b.AddedAt)));
 
         if (rows.Count == 0)
@@ -101,7 +114,7 @@ public sealed class LibraryPanel : Grid
             if (_history && when is { } w && query.Length == 0 && DayLabel(w) != day)
             {
                 day = DayLabel(w);
-                _list.Children.Add(new TextBlock { Text = day, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = UiKit.Brush("Text2"), Margin = new Thickness(10, 16, 0, 6) });
+                _list.Children.Add(new TextBlock { Text = day, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = UiKit.Brush("Text2"), Margin = new Thickness(10, 20, 0, 6) });
             }
             _list.Children.Add(Row(url, title, when));
         }
@@ -111,10 +124,11 @@ public sealed class LibraryPanel : Grid
     {
         var host = Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : url;
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-        text.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(title) ? host : title, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
-        text.Children.Add(new TextBlock { Text = host, FontSize = 11.5, Foreground = UiKit.Brush("Text3"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0) });
+        var visits = _history && when is not null && _visits.TryGetValue(url, out var v) ? v : 0;
+        text.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(title) ? host : title, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis });
+        text.Children.Add(new TextBlock { Text = host + (visits > 1 ? $" · {visits} visits" : ""), FontSize = 12, Foreground = UiKit.Brush("Text2"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0) });
 
-        var remove = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = ((char)0xE711).ToString(), Width = 26, Height = 26, FontSize = 10, Opacity = 0, ToolTip = "Remove" };
+        var remove = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = ((char)0xE711).ToString(), Width = 28, Height = 28, FontSize = 16, Opacity = 0, ToolTip = "Remove" };
         remove.Click += (_, _) => { if (_history) _lib.RemoveHistory(url); else _lib.RemoveBookmark(url); };
 
         var grid = new Grid();
@@ -135,7 +149,7 @@ public sealed class LibraryPanel : Grid
         grid.Children.Add(text);
         if (_history && when is { } t)
         {
-            var time = new TextBlock { Text = t.ToString("HH:mm"), FontSize = 11.5, FontFamily = UiKit.Mono, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+            var time = new TextBlock { Text = Recent(t) ? t.ToString("HH:mm") : t.ToString("d MMM HH:mm"), FontSize = 12, FontFamily = UiKit.Mono, Foreground = UiKit.Brush("Text2"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
             Grid.SetColumn(time, 2);
             time.HorizontalAlignment = HorizontalAlignment.Right;
             grid.Children.Add(time);
@@ -146,6 +160,18 @@ public sealed class LibraryPanel : Grid
         card.MouseEnter += (_, _) => { card.Background = UiKit.Brush("Hover"); remove.Opacity = 1; };
         card.MouseLeave += (_, _) => { card.Background = Brushes.Transparent; remove.Opacity = 0; };
         card.MouseLeftButtonUp += (_, e) => { if (e.OriginalSource is not Button && !IsInside<Button>(e.OriginalSource)) _open(url); };
+        // Right-click: remove this page, or every visit to its site.
+        if (_history && Uri.TryCreate(url, UriKind.Absolute, out var site))
+        {
+            var menu = new ContextMenu();
+            var one = new MenuItem { Header = "Remove from history" };
+            one.Click += (_, _) => _lib.RemoveHistory(url);
+            var all = new MenuItem { Header = $"Remove everything from {site.Host.Replace("www.", "")}" };
+            all.Click += (_, _) => _lib.RemoveHistoryOfSite(site.Host);
+            menu.Items.Add(one);
+            menu.Items.Add(all);
+            card.ContextMenu = menu;
+        }
         return card;
     }
 

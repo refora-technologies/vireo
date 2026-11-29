@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Vireo.Downloads;
@@ -132,28 +132,6 @@ public partial class MainWindow
         if (targets.Count == 0) return;
         using var _crumb = Breadcrumbs.Scope("start page");
 
-        var items = Downloads.Items.Where(i => i.Parent is null && i.State != DownloadState.Cancelled).ToList();
-        var active = items.Count(i => i.State == DownloadState.Downloading);
-        var queued = items.Count(i => i.State == DownloadState.Queued);
-        var done = items.Count(i => i.State == DownloadState.Completed && i.CompletedAt?.Date == DateTime.Today);
-        var speed = _speeds.Count > 0 ? _speeds[^1] : 0;
-        var text = Format.Speed(speed);
-        var (number, unit) = text.Length == 0 ? ("0", "KB/s") : (text[..text.IndexOf(' ')], text[(text.IndexOf(' ') + 1)..]);
-        var shown = items.OrderByDescending(i => i.State is DownloadState.Downloading or DownloadState.Queued or DownloadState.Paused).ThenByDescending(i => i.CompletedAt ?? i.CreatedAt).Take(5)
-            .Select(i => new
-            {
-                name = i.FileName.Length > 0 ? i.FileName : i.Url,
-                pct = i.State == DownloadState.Completed ? 1.0 : i.Total > 0 ? Math.Clamp((double)i.Downloaded / i.Total, 0, 1) : 0,
-                state = i.State switch { DownloadState.Completed => "done", DownloadState.Paused => "paused", DownloadState.Failed => "failed", _ => "" },
-                detail = i.State switch
-                {
-                    DownloadState.Completed => $"{Format.Bytes(i.Total)} · {Format.When(i.CompletedAt ?? i.CreatedAt)}",
-                    DownloadState.Failed => i.Error ?? "Failed",
-                    DownloadState.Paused => $"Paused · {Format.Bytes(i.Downloaded)}",
-                    DownloadState.Queued => "Waiting for a free slot",
-                    _ => string.Join(" · ", new[] { Format.Bytes(i.Downloaded) + (i.Total > 0 ? " / " + Format.Bytes(i.Total) : ""), Format.Speed(i.Speed), i.Speed > 1 && i.Total > 0 ? Format.Eta(TimeSpan.FromSeconds((i.Total - i.Downloaded) / i.Speed)) : "", i.ActiveConnections > 1 ? $"×{i.ActiveConnections}" : "" }.Where(s => s.Length > 0)),
-                },
-            }).ToList();
         // Only the sites the person put there with "Add site" (up to ten): the start page is theirs, not a list of their
         // history. (It used to fill the rest with the most visited sites; history stays in History, Ctrl+H.)
         var top = _settings.PinnedSites.Select(p => new { title = p.Title, url = p.Url, pinned = true }).Take(10).ToList();
@@ -173,7 +151,8 @@ public partial class MainWindow
         var awake = _tabs.Count(t => t != Active && t.Life is TabLife.Background);
         var json = JsonSerializer.Serialize(new
         {
-            t = "home", speedNumber = number, speedUnit = unit, speeds = _speeds, active, queued, done, downloads = shown, top = topWithIcons,
+            // Downloads are not on the start page (they are in the toolbar and on Ctrl+J): it is not sent them.
+            t = "home", top = topWithIcons,
             week, weekTotal = week.Sum(), today = todayAds + todayTrackers, asleep, awake, recent,
             ads = BrowserTab.TotalAds, trackers = BrowserTab.TotalTrackers, found = _tabs.Sum(t => t.Media.Count(m => m.Status == MediaStatus.Ready)),
             engine = SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search",

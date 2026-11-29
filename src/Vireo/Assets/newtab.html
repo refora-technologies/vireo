@@ -20,32 +20,53 @@
   :root.light { color-scheme: light; --bg: #F1F4F2; --surface: #FFFFFF; --surface2: #E4EAE7; --pressed: #D6DEDA; --outline: #84908B; --text: #101614; --muted: #56625D;
           --sigtext: #08705C; --danger: #C21A3A; --chartoff: #C6CFCB; --line: rgba(16,22,20,.1); --scrim: rgba(0,0,0,.32); }
   :root.private { --bg: #0B0F1A; --surface: #141B2B; --surface2: #1C2538; --pressed: #26304A; --text: #EEF2FA; --muted: #A3A9B8; --chartoff: #2A3550; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--text); font: 400 14px/20px "Geist", system-ui, sans-serif; }
   button, input { font: inherit; color: inherit; }
   button { background: none; border: 0; padding: 0; cursor: pointer; }
   a { color: inherit; text-decoration: none; }
   svg.ms { width: 20px; height: 20px; flex: none; fill: currentColor; display: block; }
   .mono { font-family: "Geist Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; font-weight: 500; }
-  .col { width: min(760px, calc(100vw - 64px)); margin: 0 auto; padding: 56px 0 48px; }
+  /* One centred column, 640 wide; the whole group sits in the middle of the page when it is short. */
+  .col { width: min(640px, calc(100vw - 48px)); min-height: 100vh; margin: 0 auto; padding: 32px 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .col > * { width: 100%; }
   .rise { animation: rise 430ms var(--ease) both; }
   @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
   @media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
 
-  .greet { font-size: 40px; line-height: 48px; font-weight: 600; letter-spacing: -.02em; }
-  .date { color: var(--muted); margin-top: 4px; }
-  .search { height: 52px; border-radius: 26px; background: var(--surface2); display: flex; align-items: center; gap: 14px; padding: 0 20px; margin-top: 28px; box-shadow: inset 0 0 0 0 var(--text); transition: box-shadow 200ms var(--ease); }
+  .greet { font-size: 56px; line-height: 60px; font-weight: 600; letter-spacing: -.02em; }
+  .date { color: var(--muted); font-size: 16px; line-height: 24px; margin-top: 4px; }
+  .sbox { position: relative; margin-top: 32px; text-align: left; }
+  .search { height: 48px; border-radius: 12px; background: var(--surface2); display: flex; align-items: center; gap: 12px; padding: 0 4px 0 16px; box-shadow: inset 0 0 0 0 var(--text); transition: box-shadow 200ms var(--ease); }
   .search:focus-within { box-shadow: inset 0 0 0 2px var(--text); }
-  .search svg { color: var(--muted); }
-  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 15px; }
+  .search.bad { box-shadow: inset 0 0 0 2px var(--danger); }
+  .search > svg { color: var(--muted); }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 16px; }
   .search input::placeholder { color: var(--muted); }
+  /* Search | Download: the same field searches, or takes a link to download. */
+  .mode { display: flex; background: var(--bg); border-radius: 12px; padding: 4px; position: relative; flex: none; }
+  .mode button { height: 32px; padding: 0 12px; border-radius: 8px; display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 600; position: relative; z-index: 1; transition: color 200ms; }
+  .mode button svg { width: 16px; height: 16px; }
+  .mode button.on { color: var(--text); }
+  .mode button:not(.on):hover { color: var(--text); }
+  .mode i { position: absolute; top: 4px; bottom: 4px; left: 4px; border-radius: 8px; background: var(--pressed); transition: left 300ms var(--ease), width 300ms var(--ease), background 200ms; }
+  .search.dl .mode button.on { color: var(--ink); } .search.dl .mode i { background: var(--sig); }
+  .result { min-height: 20px; margin-top: 4px; padding-left: 16px; font-size: 12px; line-height: 20px; color: var(--muted); }
+  .result.bad { color: var(--danger); } .result.ok { color: var(--sigtext); }
+  .sugg { position: absolute; left: 0; right: 0; top: 52px; background: var(--surface); border-radius: 12px; padding: 4px; box-shadow: 0 16px 40px rgba(0,0,0,.35); z-index: 2; animation: drop 200ms var(--ease) both; }
+  .sugg button { width: 100%; height: 40px; border-radius: 8px; display: flex; align-items: center; gap: 12px; padding: 0 12px; text-align: left; }
+  .sugg button span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sugg button.on, .sugg button:hover { background: var(--surface2); } .sugg svg { color: var(--muted); } .sugg small { color: var(--muted); font-size: 12px; }
+  @keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
 
-  .sites { display: grid; grid-template-columns: repeat(8, 1fr); margin: 24px -8px 0; }
-  .site { display: grid; justify-items: center; gap: 8px; padding: 8px 2px; border-radius: 12px; position: relative; font-size: 12px; line-height: 16px; color: var(--muted); }
+  .sites { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 4px; }
+  .site { width: 88px; display: grid; justify-items: center; gap: 8px; padding: 8px 4px; box-sizing: border-box; border-radius: 12px; position: relative; font-size: 12px; line-height: 16px; color: var(--muted); }
   .site:hover { background: var(--surface); }
-  .site .tile { width: 48px; height: 48px; border-radius: 14px; background: var(--surface2); display: grid; place-items: center; overflow: hidden; }
+  .site .tile { width: 48px; height: 48px; border-radius: 12px; background: var(--surface2); display: grid; place-items: center; overflow: hidden; }
   .site .tile img { width: 24px; height: 24px; border-radius: 4px; }
-  .site .tile b { font-size: 18px; color: var(--text); font-weight: 600; }
-  .site span { max-width: 84px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .site .tile > svg { width: 24px; height: 24px; color: var(--muted); }
+  .site span { max-width: 80px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .site.in { animation: open 430ms var(--ease) both; } @keyframes open { from { opacity: 0; transform: translateX(var(--from)) scale(.9); } }
   .site.add .tile { background: transparent; box-shadow: inset 0 0 0 1.5px var(--outline); color: var(--muted); }
   .site .acts { position: absolute; top: 2px; right: 2px; display: flex; gap: 2px; opacity: 0; transition: opacity 150ms; }
   .site:hover .acts { opacity: 1; }
@@ -53,45 +74,27 @@
   .site .acts button:hover { color: var(--text); background: var(--pressed); }
   .site .acts svg { width: 14px; height: 14px; }
 
-  .hd { display: flex; justify-content: space-between; align-items: baseline; margin: 32px 0 10px; font-weight: 600; color: var(--muted); }
+  .hd { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-weight: 600; color: var(--muted); }
   .hd button { color: var(--text); font-weight: 600; }
-  .jump { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  #more { display: flex; flex-direction: column; align-items: center; }
+  #jumpBox { width: auto !important; min-width: 312px; margin-top: 40px; text-align: left; align-self: center; }
+  .jump { display: grid; grid-template-columns: repeat(var(--n, 4), 148px); gap: 16px; justify-content: center; }
   .jc { min-width: 0; text-align: left; border-radius: 12px; }
-  .jc .p { height: 120px; border-radius: 12px; overflow: hidden; background: var(--surface2); display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--muted); font-size: 12px; transition: transform 300ms var(--ease); }
+  .jc .p { height: 92px; border-radius: 12px; overflow: hidden; background: var(--surface2); display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--muted); font-size: 12px; transition: transform 300ms var(--ease); }
   .jc:hover .p { transform: translateY(-2px); }
-  .jc .p img { width: 100%; height: 120px; object-fit: cover; object-position: top; display: block; }
-  .jc .t { display: flex; align-items: center; gap: 8px; height: 36px; font-size: 13px; min-width: 0; }
+  .jc .p img { width: 100%; height: 92px; object-fit: cover; object-position: top; display: block; }
+  .jc .t { display: flex; align-items: center; gap: 8px; height: 32px; font-size: 12px; min-width: 0; }
   .jc .t span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .jc .t i { width: 16px; height: 16px; border-radius: 4px; flex: none; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
   .jc .t i img { width: 16px; height: 16px; } .jc .t i svg { width: 16px; height: 16px; }
 
-  .dls { display: flex; flex-direction: column; gap: 2px; }
-  .dl { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; background: var(--surface2); border-radius: 4px; }
-  .dls .dl:first-child { border-radius: 12px 12px 4px 4px; } .dls .dl:last-child { border-radius: 4px 4px 12px 12px; } .dls .dl:only-child { border-radius: 12px; }
-  .dl .tile { width: 32px; height: 32px; border-radius: 8px; background: var(--bg); display: grid; place-items: center; font: 600 9px/1 "Geist Mono", monospace; color: var(--muted); flex: none; }
-  .dl .x { flex: 1; min-width: 0; }
-  .dl .x b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dl .x small { display: block; font: 500 12px/16px "Geist Mono", monospace; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dl.live .x small { color: var(--sigtext); }
-  .dl .prog { height: 2px; background: var(--bg); margin-top: 6px; overflow: hidden; } .dl .prog i { display: block; height: 100%; background: var(--sig); transition: width .5s var(--ease); }
-  .paste { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 6px 6px 14px; background: var(--surface2); border-radius: 12px; margin-top: 8px; box-shadow: inset 0 0 0 0 var(--text); transition: box-shadow 200ms var(--ease); }
-  .paste:focus-within { box-shadow: inset 0 0 0 2px var(--text); }
-  .paste svg { color: var(--muted); }
-  .paste input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; }
-  .paste input::placeholder { color: var(--muted); }
-  .paste button { height: 40px; padding: 0 16px; border-radius: 10px; background: var(--sig); color: var(--ink); font-weight: 600; }
-  .paste button:disabled { opacity: .5; }
-  .result { min-height: 20px; margin-top: 6px; font-size: 13px; color: var(--muted); }
-  .result.bad { color: var(--danger); }
-
-  .wk { width: 100%; margin-top: 28px; background: var(--surface2); border-radius: 14px; padding: 14px 16px; display: flex; gap: 12px; align-items: center; text-align: left; }
-  .wk:hover { background: var(--pressed); }
-  .wk > svg { color: var(--muted); }
-  .wk > span { flex: 1; }
-  .wk b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* The week, as one line (the number in teal, as live numbers are); it opens the week's card. */
+  .wk { width: auto !important; align-self: center; margin-top: 32px; color: var(--muted); font-size: 14px; line-height: 20px; border-radius: 8px; padding: 4px 8px; }
+  .wk:hover { color: var(--text); }
+  .wk b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--sigtext); }
 
   .ptitle { font-size: 32px; line-height: 40px; font-weight: 600; }
-  .pnote { color: var(--muted); margin: 8px 0 0; max-width: 34em; }
+  .pnote { color: var(--muted); margin: 8px auto 0; max-width: 34em; }
 
   /* The whole week, in a card over the page. */
   .scrim { position: fixed; inset: 0; background: var(--scrim); animation: fade 215ms var(--ease) both; }
@@ -122,24 +125,23 @@
 </head>
 <body>
 <div class="col" id="col">
-  <section id="normal">
-    <div class="greet rise" id="greet"></div>
-    <div class="date rise" id="date" style="animation-delay:40ms"></div>
+  <section id="normal" class="rise">
+    <div class="greet" id="greet"></div>
+    <div class="date" id="date"></div>
   </section>
   <section id="private" hidden>
     <div class="ptitle rise">Private window</div>
     <p class="pnote rise" style="animation-delay:40ms">Nothing is kept from this window: no history, cookies or site data once it closes. Downloads you save stay on this computer.</p>
   </section>
-  <form class="search rise" id="search" style="animation-delay:80ms"><span id="si"></span><input name="q" id="q" placeholder="Search or type an address" autocomplete="off" aria-label="Search or type an address"></form>
-  <nav class="sites rise" id="sites" aria-label="Your sites" style="animation-delay:120ms"></nav>
+  <div class="sbox rise" style="animation-delay:60ms">
+    <form class="search" id="search"><span id="si"></span><input name="q" id="q" placeholder="Search or type an address" autocomplete="off" aria-label="Search or type an address">
+      <div class="mode" id="mode" role="radiogroup" aria-label="What the field does"><i></i><button type="button" id="modeSearch" class="on" role="radio" aria-checked="true" title="Search or open an address"></button><button type="button" id="modeDl" role="radio" aria-checked="false" title="Paste a link to download: a video page, a stream, a file"></button></div></form>
+    <div class="result" id="result" role="status"></div>
+  </div>
+  <nav class="sites" id="sites" aria-label="Your sites"></nav>
   <div id="more">
-    <div id="jumpBox" class="rise" style="animation-delay:160ms" hidden><div class="hd">Jump back in<button id="allTabs">All tabs</button></div><div class="jump" id="jump"></div></div>
-    <div class="rise" style="animation-delay:200ms"><div class="hd">Downloads<button id="openDl" title="Ctrl+J">All downloads</button></div>
-      <div class="dls" id="dls"></div>
-      <form class="paste" id="paste"><span id="pi"></span><input id="link" placeholder="Paste any link: a video page, a stream, a file" autocomplete="off" aria-label="Link to download"><button id="go" type="submit">Download</button></form>
-      <div class="result" id="result" role="status"></div>
-    </div>
-    <button class="wk rise" id="week" style="animation-delay:240ms"></button>
+    <div id="jumpBox" class="rise" style="animation-delay:220ms" hidden><div class="hd">Jump back in<button id="allTabs">All tabs</button></div><div class="jump" id="jump"></div></div>
+    <button class="wk rise" id="week" style="animation-delay:280ms" hidden></button>
   </div>
 </div>
 <dialog id="siteDlg"><form method="dialog" id="siteForm">
@@ -158,6 +160,7 @@
     add: 'M450-450H200v-60h250v-250h60v250h250v60H510v250h-60v-250Z',
     globe: 'M480-80q-84 0-157-31.5T196-197q-54-54-85-127.5T80-482q0-84 31-156.5T196-765q54-54 127-84.5T480-880q84 0 157 30.5T764-765q54 54 85 126.5T880-482q0 84-31 157.5T764-197q-54 54-127 85.5T480-80Zm0-58q35-36 58.5-82.5T577-331H384q14 60 37.5 108t58.5 85Zm-85-12q-25-38-43-82t-30-99H172q38 71 88 111.5T395-150Zm171-1q72-23 129.5-69T788-331H639q-13 54-30.5 98T566-151ZM152-391h159q-3-27-3.5-48.5T307-482q0-25 1-44.5t4-43.5H152q-7 24-9.5 43t-2.5 45q0 26 2.5 46.5T152-391Zm221 0h215q4-31 5-50.5t1-40.5q0-20-1-38.5t-5-49.5H373q-4 31-5 49.5t-1 38.5q0 21 1 40.5t5 50.5Zm275 0h160q7-24 9.5-44.5T820-482q0-26-2.5-45t-9.5-43H649q3 35 4 53.5t1 34.5q0 22-1.5 41.5T648-391Zm-10-239h150q-33-69-90.5-115T565-810q25 37 42.5 80T638-630Zm-254 0h194q-11-53-37-102.5T480-820q-32 27-54 71t-42 119Zm-212 0h151q11-54 28-96.5t43-82.5q-75 19-131 64t-91 115Z',
     edit: 'M180-180h44l472-471-44-44-472 471v44Zm-60 60v-128l617-616 128 128-617 616H120Zm659-617-41-41 41 41Zm-105 64-22-22 44 44-22-22Z',
+    link: 'M450-280H280q-83 0-141.5-58.5T80-480q0-83 58.5-141.5T280-680h170v60H280q-58.33 0-99.17 40.76-40.83 40.77-40.83 99Q140-422 180.83-381q40.84 41 99.17 41h170v60ZM325-450v-60h310v60H325Zm185 170v-60h170q58.33 0 99.17-40.76 40.83-40.77 40.83-99Q820-538 779.17-579q-40.84-41-99.17-41H510v-60h170q83 0 141.5 58.5T880-480q0 83-58.5 141.5T680-280H510Z',
     close: 'm249-207-42-42 231-231-231-231 42-42 231 231 231-231 42 42-231 231 231 231-42 42-231-231-231 231Z',
     bolt: 'm393-165 279-335H492l36-286-253 366h154l-36 255Zm-73 85 40-280H160l360-520h80l-40 320h240L400-80h-80Zm154-396Z',
     memory: 'M377-377v-205h205v205H377Zm60-60h85v-85h-85v85Zm-77 317v-80H200v-160h-80v-60h80v-124h-80v-60h80v-160h160v-76h60v76h124v-76h60v76h160v160h76v60h-76v124h76v60h-76v160H604v80h-60v-80H420v80h-60Zm344-140v-444H260v444h444ZM480-480Z',
@@ -173,7 +176,8 @@
   if (look === 'light' || look === 'private') document.documentElement.classList.add(look);
   const priv = look === 'private';
   $('normal').hidden = priv; $('private').hidden = !priv; $('more').hidden = priv;
-  $('si').outerHTML = ic('search'); $('pi').outerHTML = ic('download');
+  $('si').outerHTML = ic('search');
+  $('modeSearch').innerHTML = ic('search') + 'Search'; $('modeDl').innerHTML = ic('download') + 'Download';
 
   function greet() {
     const now = new Date(), h = now.getHours();
@@ -181,32 +185,85 @@
     $('date').textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   }
   greet();
+  requestAnimationFrame(slide);
+  addEventListener('resize', slide);
 
-  // Search goes through the browser, so it follows the engine chosen in Settings.
-  $('search').addEventListener('submit', e => { e.preventDefault(); const q = $('q').value.trim(); if (q) post({ t: 'search', q }); });
-  $('paste').addEventListener('submit', e => {
-    e.preventDefault();
-    const url = $('link').value.trim();
-    if (!url) { $('link').focus(); return; }
-    $('go').disabled = true; $('result').className = 'result'; $('result').textContent = 'Reading the link…';
+  // The field searches (through the browser, so it follows the engine chosen in Settings), or, in Download mode, takes a
+  // link to save: a video page, a stream or a file. A link typed in Search mode offers to download it too.
+  let dl = false, pick = 0;
+  const isLink = v => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/i.test(v.trim());
+  function setMode(down) {
+    dl = down; closeSugg();
+    $('search').classList.toggle('dl', dl); $('search').classList.remove('bad');
+    $('modeSearch').classList.toggle('on', !dl); $('modeDl').classList.toggle('on', dl);
+    $('modeSearch').setAttribute('aria-checked', String(!dl)); $('modeDl').setAttribute('aria-checked', String(dl));
+    $('search').firstElementChild.outerHTML = ic(dl ? 'link' : 'search');
+    $('q').placeholder = dl ? 'Paste a link: a video page, a stream, a file' : searchHint;
+    $('q').setAttribute('aria-label', $('q').placeholder);
+    $('result').textContent = ''; $('result').className = 'result';
+    slide(); $('q').focus();
+  }
+  // The switch's pill slides under the side that is on.
+  function slide() { const on = $('mode').querySelector('.on'), i = $('mode').querySelector('i'); i.style.left = on.offsetLeft + 'px'; i.style.width = on.offsetWidth + 'px'; }
+  $('modeSearch').onclick = () => setMode(false);
+  $('modeDl').onclick = () => setMode(true);
+  function download(url) {
+    if (!url) { $('q').focus(); return; }
+    closeSugg();
+    $('result').className = 'result'; $('result').textContent = 'Reading the link…';
     post({ t: 'quick-dl', url });
+  }
+  function closeSugg() { document.querySelector('.sugg')?.remove(); }
+  function sugg() {
+    closeSugg();
+    const v = $('q').value.trim(); $('search').classList.remove('bad');
+    if (dl) { $('result').textContent = ''; $('result').className = 'result'; return; }
+    if (!isLink(v)) return;
+    pick = 0;
+    const box = document.createElement('div'); box.className = 'sugg'; box.setAttribute('role', 'listbox');
+    box.innerHTML = `<button type="button" class="on" data-s="open">${ic('globe')}<span>Open ${esc(v.replace(/^https?:\/\//, ''))}</span><small>Enter</small></button><button type="button" data-s="dl">${ic('download')}<span>Download this link</span><small>Alt+Enter</small></button>`;
+    box.onmousedown = e => e.preventDefault();
+    box.onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; if (b.dataset.s === 'dl') download(v); else post({ t: 'search', q: v }); };
+    $('search').parentElement.append(box);
+  }
+  $('q').addEventListener('input', sugg);
+  $('q').addEventListener('blur', () => setTimeout(closeSugg, 100));
+  $('q').addEventListener('keydown', e => {
+    const box = document.querySelector('.sugg');
+    if (e.key === 'Escape') { closeSugg(); return; }
+    if (box && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); pick = pick ? 0 : 1; box.querySelectorAll('button').forEach((b, n) => b.classList.toggle('on', n === pick)); }
+    if (e.key === 'Enter' && e.altKey) { e.preventDefault(); download($('q').value.trim()); }
   });
-  $('openDl').onclick = () => post({ t: 'open-panel', panel: 'downloads' });
+  $('search').addEventListener('submit', e => {
+    e.preventDefault();
+    const q = $('q').value.trim(); if (!q) return;
+    if (dl || (document.querySelector('.sugg') && pick === 1)) {
+      if (!isLink(q)) { $('search').classList.add('bad'); $('result').className = 'result bad'; $('result').textContent = 'That is not a link. Paste the address of a video page, a stream or a file.'; return; }
+      download(q); return;
+    }
+    post({ t: 'search', q });
+  });
   $('allTabs').onclick = () => post({ t: 'home-tabs' });
 
   // Your sites (up to ten): hover one to change or remove it.
-  let sitesKey = '', editing = null;
+  let sitesKey = '', editing = null, first = true;
   function sites(top) {
     const key = JSON.stringify(top.map(s => [s.url, s.title, !!s.icon]));
     if (key === sitesKey) return;
     sitesKey = key;
     const tiles = top.slice(0, 10).map(s => {
       let host = ''; try { host = new URL(s.url).hostname.replace(/^www\./, ''); } catch {}
-      const mark = s.icon ? `<img src="${esc(s.icon)}" alt="">` : `<b>${esc((host[0] || '?').toUpperCase())}</b>`;
+      const mark = s.icon ? `<img src="${esc(s.icon)}" alt="">` : ic('globe');
       return `<a class="site" href="${esc(s.url)}" title="${esc(host)}" data-url="${esc(s.url)}" data-title="${esc(s.title || host)}"><div class="acts"><button data-act="edit" title="Change">${ic('edit')}</button><button data-act="remove" title="Remove">${ic('close')}</button></div><div class="tile">${mark}</div><span>${esc(s.title || host)}</span></a>`;
     });
     if (top.length < 10) tiles.push(`<a class="site add" data-act="add" title="Add a site" href="#"><div class="tile">${ic('add')}</div><span>Add site</span></a>`);
-    $('sites').innerHTML = tiles.join('');
+    // Rows of up to 7; the first time, each tile opens out from the middle of its row.
+    const per = 7;
+    $('sites').innerHTML = tiles.map((t, k) => {
+      const col = k % per, row = Math.floor(k / per), inRow = Math.min(per, tiles.length - row * per), mid = (inRow - 1) / 2;
+      return first ? t.replace('class="site', `style="--from:${(mid - col) * 24}px;animation-delay:${140 + Math.abs(col - mid) * 30}ms" class="site in`) : t;
+    }).join('');
+    first = false;
   }
   $('sites').addEventListener('click', e => {
     const btn = e.target.closest('[data-act]'); if (!btn) return;
@@ -226,7 +283,7 @@
     if (url) post(editing ? { t: 'site-edit', old: editing, title: $('siteName').value, url } : { t: 'site-add', title: $('siteName').value, url });
   });
 
-  let last = {}, data = null, counted = false;
+  let last = {}, data = null, counted = false, searchHint = 'Search or type an address';
   const changed = (k, v) => { const s = JSON.stringify(v); if (last[k] === s) return false; last[k] = s; return true; };
   function countUp(el, n, first) {
     if (!first || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(n); return; }
@@ -237,30 +294,23 @@
 
   function render(d) {
     data = d;
-    $('q').placeholder = `Search with ${d.engine || 'your search engine'} or type an address`;
+    searchHint = `Search with ${d.engine || 'your search engine'} or type an address`;
+    if (!dl) $('q').placeholder = searchHint;
     if (d.top) sites(d.top);
     if (priv) return;
     greet();
     if (changed('recent', d.recent)) {
       $('jumpBox').hidden = !(d.recent && d.recent.length);
+      $('jump').style.setProperty('--n', Math.min(4, (d.recent || []).length || 1));
       $('jump').innerHTML = (d.recent || []).map(r => `<button class="jc" data-i="${r.i}" data-url="${esc(r.url)}" title="${esc(r.title)}">
         <span class="p">${r.pic ? `<img src="${esc(r.pic)}" alt="">` : ic('globe') + `<span>${esc(r.host)}</span>`}</span>
         <span class="t"><i>${r.icon ? `<img src="${esc(r.icon)}" alt="">` : ic('globe')}</i><span>${esc(r.title)}</span></span></button>`).join('');
     }
-    if (changed('dls', d.downloads)) {
-      // What is going now, then the last two finished (the rest are in Downloads).
-      const live = (d.downloads || []).filter(x => x.state === '' || x.state === 'paused');
-      const done = (d.downloads || []).filter(x => x.state === 'done').slice(0, Math.max(0, 3 - live.length));
-      $('dls').innerHTML = [...live, ...done].map(x => {
-        const going = x.state === '' || x.state === 'paused';
-        return `<div class="dl${x.state === '' ? ' live' : ''}"><span class="tile">${esc(ext(x.name))}</span><span class="x"><b title="${esc(x.name)}">${esc(x.name)}</b><small>${esc(x.detail)}</small>${going ? `<span class="prog"><i style="width:${Math.round(x.pct * 100)}%"></i></span>` : ''}</span></div>`;
-      }).join('');
-    }
     if (changed('week', [d.weekTotal, d.asleep])) {
       const tabs = d.asleep > 0 ? ` and kept ${d.asleep === 1 ? '1 tab' : d.asleep + ' tabs'} asleep` : '';
-      $('week').innerHTML = ic('shield') + (d.weekTotal > 0
-        ? `<span>This week Vireo blocked <b id="wn">0</b> ads and trackers${tabs}.</span>`
-        : `<span>Vireo blocks ads and trackers as you browse. Nothing to block yet this week.</span>`) + ic('chevron');
+      // One line; on the first day (nothing blocked, nothing asleep) it waits.
+      $('week').hidden = !(d.weekTotal > 0 || d.asleep > 0);
+      $('week').innerHTML = d.weekTotal > 0 ? `This week Vireo blocked <b id="wn">0</b> ads and trackers${tabs}` : `Vireo kept ${d.asleep === 1 ? '1 tab' : d.asleep + ' tabs'} asleep`;
       if (d.weekTotal > 0) countUp($('wn'), d.weekTotal, !counted);
       counted = true;
     }
@@ -307,14 +357,14 @@
       const d = ev.data; if (!d) return;
       if (d.t === 'home') render(d);
       else if (d.t === 'quick-dl-result') {
-        $('go').disabled = false;
-        $('result').className = 'result' + (d.ok ? '' : ' bad');
+        $('result').className = 'result ' + (d.ok ? 'ok' : 'bad');
+        $('search').classList.toggle('bad', !d.ok);
         $('result').textContent = d.text;
-        if (d.ok) $('link').value = '';
+        if (d.ok) $('q').value = '';
       }
     });
     post({ t: 'home-hello' });
-  } else render({ top: [], recent: [], downloads: [], week: [0, 0, 0, 0, 0, 0, 0], weekTotal: 0, today: 0, asleep: 0, awake: 0, engine: 'Google' });
+  } else render({ top: [], recent: [], week: [0, 0, 0, 0, 0, 0, 0], weekTotal: 0, today: 0, asleep: 0, awake: 0, engine: 'Google' });
 </script>
 </body>
 </html>

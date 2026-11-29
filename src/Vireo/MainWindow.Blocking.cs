@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -456,58 +456,71 @@ public partial class MainWindow
 
     internal void ShowShield() => OpenDrawer("Privacy", BuildPrivacy());
 
+    private bool _allBlockedHosts;
+
     private UIElement BuildPrivacy()
     {
         var tab = Active;
         var host = tab is null ? "" : HostOnly(tab.Url);
         var site = FilterEngine.SiteOf(host);
         var hasSite = host.Length > 0 && !tab!.IsStartPage;
+        var allowed = hasSite && IsAllowedSite(tab!.Url);
+        var blocked = tab?.Blocked ?? 0;
 
-        // The headline: how many things this page tried to load and did not get to, in figures, then what they were.
-        var big = new Grid { Margin = new Thickness(2, 2, 2, 0) };
-        big.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        big.ColumnDefinitions.Add(new ColumnDefinition());
-        big.Children.Add(new TextBlock { Text = tab?.Blocked.ToString() ?? "0", FontSize = 34, FontFamily = UiKit.Mono, FontWeight = FontWeights.Medium, Foreground = UiKit.Brush(tab?.Blocked > 0 ? "Text" : "Text3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) });
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(new TextBlock { Text = hasSite ? $"blocked on {host}" : "blocked on this page", FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
-        words.Children.Add(new TextBlock { Text = tab is { Blocked: > 0 } ? $"{tab.BlockedAds} ads · {tab.BlockedTrackers} trackers" : "Nothing has tried yet", FontSize = 11.5, FontFamily = UiKit.Mono, Foreground = UiKit.Brush("Text3"), Margin = new Thickness(0, 2, 0, 0) });
-        Grid.SetColumn(words, 1);
-        big.Children.Add(words);
-
-        var children = new List<UIElement> { big };
-
+        // The summary: the number first (teal while blocking works), what it was, one bar for ads then trackers, and
+        // this site's switch, all in one card.
+        var sum = new StackPanel { Margin = new Thickness(16, 14, 16, 16) };
+        var line = new StackPanel { Orientation = Orientation.Horizontal };
+        var number = new TextBlock { Text = blocked.ToString("N0"), FontSize = 44, FontWeight = FontWeights.SemiBold, Foreground = UiKit.Brush(blocked > 0 && !allowed ? "Accent" : "Text2"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 12, 0) };
+        System.Windows.Documents.Typography.SetNumeralAlignment(number, FontNumeralAlignment.Tabular);
+        line.Children.Add(number);
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 7) };
+        words.Children.Add(new TextBlock { Text = blocked > 0 ? "blocked on this page" : "Nothing blocked on this page", FontSize = 14, FontWeight = FontWeights.Medium });
+        words.Children.Add(new TextBlock { Text = blocked > 0 ? $"{Plural(tab!.BlockedAds, "ad")}, {Plural(tab.BlockedTrackers, "tracker")}" : "Nothing has tried yet", FontSize = 12, Foreground = UiKit.Brush("Text2"), Margin = new Thickness(0, 2, 0, 0) });
+        line.Children.Add(words);
+        sum.Children.Add(line);
+        if (blocked > 0) sum.Children.Add(SplitBar(tab!.BlockedAds, tab.BlockedTrackers, dim: allowed));
+        var top = new List<UIElement> { sum };
         if (hasSite)
-        {
-            var allowed = IsAllowedSite(tab!.Url);
-            children.Add(UiKit.Heading("This site"));
-            children.Add(UiKit.Card(UiKit.Row($"Block on {site}", "Turn off if a page does not work with blocking on.", UiKit.Switch(!allowed, on =>
+            top.Add(UiKit.Row($"Block on {site}", allowed ? "Blocking is off here" : "Turn off if the site breaks", UiKit.Switch(!allowed, on =>
             {
                 _settings.AdAllowSites.RemoveAll(d => d == site);
                 if (!on) _settings.AdAllowSites.Add(site);
                 _settings.Commit();
-                tab.View?.CoreWebView2?.Reload();
+                tab!.View?.CoreWebView2?.Reload();
                 UpdateShield();
                 OpenDrawer("Privacy", BuildPrivacy());
-            }))));
-        }
+            })));
+        var children = new List<UIElement> { UiKit.Card([.. top]) };
 
-        if (tab is { Blocked: > 0 })
+        if (blocked > 0 && tab!.BlockedHosts.Count > 0)
         {
+            // Each site's share of this page's total as a bar behind its row; five, then all on request.
             children.Add(UiKit.Heading("Most blocked here"));
-            var rows = tab.BlockedHosts.OrderByDescending(kv => kv.Value).Take(6)
-                .Select(kv => (UIElement)UiKit.Row(kv.Key, null, UiKit.Number(kv.Value.ToString()))).ToArray();
-            children.Add(UiKit.Card(rows));
+            var hosts = tab.BlockedHosts.OrderByDescending(kv => kv.Value).ToList();
+            var total = Math.Max(1, hosts.Sum(kv => kv.Value));
+            var picked = hosts.Take(_allBlockedHosts ? 50 : 5).ToList();
+            var last = picked.Count - 1 + (hosts.Count > 5 && !_allBlockedHosts ? 1 : 0);
+            var rows = picked.Select((kv, i) => (UIElement)ShareRow(kv.Key, kv.Value, total, i == 0 ? 12 : 4, i == last ? 12 : 4)).ToList();
+            if (hosts.Count > 5 && !_allBlockedHosts)
+            {
+                var more = new Button { Style = (Style)FindResource("GhostButton"), Content = $"Show all {hosts.Count}", HorizontalAlignment = HorizontalAlignment.Stretch, Height = 40 };
+                more.Click += (_, _) => { _allBlockedHosts = true; OpenDrawer("Privacy", BuildPrivacy()); };
+                rows.Add(more);
+            }
+            children.Add(UiKit.Card([.. rows]));
         }
 
         children.Add(UiKit.Heading("Everywhere"));
         children.Add(UiKit.Card(
-            UiKit.Row("Block ads and trackers", "Stops them before they load and hides leftover boxes.", UiKit.Switch(_settings.BlockAds, on => { _settings.BlockAds = on; _settings.Commit(); UpdateShield(); })),
-            UiKit.Row("Block pop-up windows", "Prevent websites from opening unwanted popups and tabs.", UiKit.Switch(_settings.BlockPopups, on => { _settings.BlockPopups = on; _settings.Commit(); })),
-            UiKit.Row("Use the community lists", "EasyList, EasyPrivacy, and the ad and tracker host lists of Peter Lowe and AdGuard: far more coverage, at the cost of some memory.", UiKit.Switch(_settings.UseCommunityLists, on => { _settings.UseCommunityLists = on; _settings.Commit(); })),
+            UiKit.Row("Block ads and trackers", "Before they load; leftover boxes hidden.", UiKit.Switch(_settings.BlockAds, on => { _settings.BlockAds = on; _settings.Commit(); UpdateShield(); })),
+            UiKit.Row("Block pop-up windows", "Unwanted new windows and tabs.", UiKit.Switch(_settings.BlockPopups, on => { _settings.BlockPopups = on; _settings.Commit(); })),
+            UiKit.Row("Use the community lists", "Far more coverage, a little more memory.", UiKit.Switch(_settings.UseCommunityLists, on => { _settings.UseCommunityLists = on; _settings.Commit(); })),
             // The same two choices as on the phone (they use the community lists' cookie and nag lists).
-            UiKit.Row("Hide cookie notices", "The \"we use cookies\" boxes most sites show. With the community lists on.", UiKit.Switch(_settings.HideCookieNotices, on => { _settings.HideCookieNotices = on; _settings.Commit(); })),
-            UiKit.Row("Hide nags", "\"Get our app\" bars, newsletter pop-overs and similar. Can hide a part of a page you wanted.", UiKit.Switch(_settings.HideAnnoyances, on => { _settings.HideAnnoyances = on; _settings.Commit(); })),
-            UiKit.Block("Filters", FilterStatus, new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Update lists now", HorizontalAlignment = HorizontalAlignment.Left, Tag = "update" })));
+            UiKit.Row("Hide cookie notices", "The \"we use cookies\" boxes.", UiKit.Switch(_settings.HideCookieNotices, on => { _settings.HideCookieNotices = on; _settings.Commit(); })),
+            UiKit.Row("Hide nags", "\"Get our app\" bars and pop-overs.", UiKit.Switch(_settings.HideAnnoyances, on => { _settings.HideAnnoyances = on; _settings.Commit(); })),
+            // The one place the rule count shows: where the lists are updated.
+            UiKit.Row("Filter lists", FilterStatus, new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Update now", Tag = "update" })));
         if (UiKit.FindTagged<Button>(children[^1], "update") is { } update)
             update.Click += async (_, _) =>
             {
@@ -523,5 +536,45 @@ public partial class MainWindow
             };
 
         return UiKit.Page([.. children]);
+    }
+
+    private static string Plural(int n, string word) => $"{n:N0} {word}{(n == 1 ? "" : "s")}";
+
+    /// <summary>One 4 px bar: ads (teal), then trackers (the same teal, lighter), on the track colour.</summary>
+    private static Grid SplitBar(int ads, int trackers, bool dim)
+    {
+        var bar = new Grid { Height = 4, Margin = new Thickness(0, 14, 0, 0), Opacity = dim ? 0.3 : 1 };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(ads, 0.0001), GridUnitType.Star) });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(trackers, 0.0001), GridUnitType.Star) });
+        bar.Children.Add(new Border { Background = UiKit.Brush("Accent"), CornerRadius = new CornerRadius(2, 0, 0, 2), Margin = new Thickness(0, 0, trackers > 0 ? 1 : 0, 0) });
+        if (trackers == 0) ((Border)bar.Children[0]).CornerRadius = new CornerRadius(2);
+        var t = new Border { Background = UiKit.Brush("Accent"), Opacity = 0.45, CornerRadius = new CornerRadius(0, 2, 2, 0), Margin = new Thickness(ads > 0 ? 1 : 0, 0, 0, 0) };
+        Grid.SetColumn(t, 1);
+        bar.Children.Add(t);
+        return bar;
+    }
+
+    /// <summary>A blocked address with its share of the page's total behind it; the site's own name in full, the rest cut from the left.</summary>
+    private static Grid ShareRow(string host, int count, int total, double top, double bottom)
+    {
+        var row = new Grid { MinHeight = 44 };
+        var share = new Grid();
+        share.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(count, GridUnitType.Star) });
+        share.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, total - count), GridUnitType.Star) });
+        // The bar keeps to the row's own corners (the card rounds its ends), and rounds its right end only when it is full.
+        var full = count >= total;
+        share.Children.Add(new Border { Background = UiKit.Brush("Accent"), Opacity = App.LightLook ? 0.2 : 0.14, CornerRadius = new CornerRadius(top, full ? top : 0, full ? bottom : 0, bottom) });
+        row.Children.Add(share);
+        var site = FilterEngine.SiteOf(host);
+        var sub = host.Length > site.Length && host.EndsWith(site, StringComparison.OrdinalIgnoreCase) ? host[..^site.Length] : "";
+        if (sub.Length > 26) sub = "…" + sub[^25..];
+        var words = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 56, 0), FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis };
+        if (sub.Length > 0) words.Inlines.Add(new System.Windows.Documents.Run(sub) { Foreground = UiKit.Brush("Text2") });
+        words.Inlines.Add(new System.Windows.Documents.Run(site.Length > 0 ? site : host) { FontWeight = FontWeights.Medium });
+        row.Children.Add(words);
+        var n = new TextBlock { Text = count.ToString("N0"), FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        System.Windows.Documents.Typography.SetNumeralAlignment(n, FontNumeralAlignment.Tabular);
+        row.Children.Add(n);
+        return row;
     }
 }

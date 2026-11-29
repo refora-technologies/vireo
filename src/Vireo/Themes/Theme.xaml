@@ -219,8 +219,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
                     <Grid>
-                        <Border x:Name="Track" CornerRadius="10">
-                            <Border.Background><SolidColorBrush Color="{StaticResource Surface4Color}"/></Border.Background>
+                        <!-- Off: an outlined track (2 px, the knob's colour), so it reads as a switch on any tone; on: filled. -->
+                        <Border x:Name="Track" CornerRadius="10" BorderThickness="2">
+                            <Border.Background><SolidColorBrush Color="Transparent"/></Border.Background>
+                            <Border.BorderBrush><SolidColorBrush Color="{StaticResource KnobOffColor}"/></Border.BorderBrush>
                         </Border>
                         <Border x:Name="Knob" Width="14" Height="14" CornerRadius="7"
                                 HorizontalAlignment="Left" Margin="3,0,0,0">
@@ -236,6 +238,7 @@
                                         <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                                     </DoubleAnimation>
                                     <ColorAnimation Storyboard.TargetName="Track" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="{StaticResource TextColor}" Duration="0:0:0.15"/>
+                                    <ColorAnimation Storyboard.TargetName="Track" Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)" To="{StaticResource TextColor}" Duration="0:0:0.15"/>
                                     <ColorAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="{StaticResource KnobOnColor}" Duration="0:0:0.15"/>
                                 </Storyboard></BeginStoryboard>
                             </Trigger.EnterActions>
@@ -244,7 +247,8 @@
                                     <DoubleAnimation Storyboard.TargetName="Slide" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.18">
                                         <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                                     </DoubleAnimation>
-                                    <ColorAnimation Storyboard.TargetName="Track" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="{StaticResource Surface4Color}" Duration="0:0:0.15"/>
+                                    <ColorAnimation Storyboard.TargetName="Track" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="Transparent" Duration="0:0:0.15"/>
+                                    <ColorAnimation Storyboard.TargetName="Track" Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)" To="{StaticResource KnobOffColor}" Duration="0:0:0.15"/>
                                     <ColorAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="{StaticResource KnobOffColor}" Duration="0:0:0.15"/>
                                 </Storyboard></BeginStoryboard>
                             </Trigger.ExitActions>

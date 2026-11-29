@@ -273,6 +273,9 @@
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuPrivate">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8A7;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+Shift+N"/><TextBlock Text="New private window"/></DockPanel>
                     </Button>
+                    <Button Style="{StaticResource MenuItem}" Click="OnMenuOpenFile">
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8E5;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+O"/><TextBlock Text="Open file…"/></DockPanel>
+                    </Button>
                     <Border Style="{StaticResource MenuRule}"/>
 
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuDownloads">
@@ -313,6 +316,12 @@
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuPrint">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE749;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+P"/><TextBlock Text="Print…"/></DockPanel>
+                    </Button>
+                    <Button Style="{StaticResource MenuItem}" Click="OnMenuSavePdf">
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xEA90;"/><TextBlock Text="Save as PDF…"/></DockPanel>
+                    </Button>
+                    <Button Style="{StaticResource MenuItem}" Click="OnMenuScreenshot">
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE722;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+Shift+S"/><TextBlock Text="Screenshot of the page…"/></DockPanel>
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuDevTools">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE943;"/><TextBlock Style="{StaticResource MenuKey}" Text="F12"/><TextBlock Text="Developer tools"/></DockPanel>

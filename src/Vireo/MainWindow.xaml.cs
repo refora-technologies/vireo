@@ -130,7 +130,8 @@ public partial class MainWindow : Window
             await FiltersReady(TimeSpan.FromSeconds(3));
             var restored = !selfTest && !_private && _settings.RestoreTabs && await RestoreSessionAsync();
             if (first is not null) await OpenTabAsync(UrlInput.Resolve(first, _settings.SearchTemplate));
-            else if (!restored) await OpenTabAsync(null);
+            // "When Vireo opens: a new tab (tabs kept)": your tabs wait asleep, with a new one in front (as on the phone).
+            else if (!restored || (_settings.OpenWith == "new" && Active is not { IsStartPage: true })) await OpenTabAsync(null);
             // Once: the welcome (a first start, or the update that brings something new). Not when a link was being opened.
             if (first is null && WelcomeDue) await OpenWelcomeAsync();
         }
@@ -249,6 +250,8 @@ public partial class MainWindow : Window
             }
             previous.HiddenSince = DateTime.UtcNow;
             previous.Life = TabLife.Background;
+            // Background play off: what played in the tab you left stops (on, it goes on, as before).
+            if (!_settings.BackgroundPlay && previous.IsPlayingAudio) PauseMedia(previous);
             _headers[previous].SetActive(false);
         }
 
@@ -269,6 +272,7 @@ public partial class MainWindow : Window
         if (tab.View is { } view) view.Visibility = Visibility.Visible;
         tab.Life = TabLife.Active;
         _headers[tab].SetActive(true);
+        Tabs.KeepInView(_headers[tab]); // with more tabs than room, the row scrolls to the one shown
         if (FindOpen) CloseFind();
         RefreshToolbar();
         UpdateShield();
@@ -432,7 +436,14 @@ public partial class MainWindow : Window
     private void Navigate(BrowserTab tab, string? url)
     {
         if (tab.View?.CoreWebView2 is not { } core) return;
-        core.Navigate(string.IsNullOrEmpty(url) ? $"https://{StartHost}/newtab.html" : url);
+        var target = string.IsNullOrEmpty(url) ? $"https://{StartHost}/newtab.html" : url;
+        try { core.Navigate(target); }
+        catch (ArgumentException)
+        {
+            // The engine refuses an address it cannot read (a broken link, an odd saved session): say so, never fail.
+            ShowToast("That address could not be opened", target.Length > 80 ? target[..80] + "…" : target, null, isError: true);
+            if (tab.Url.Length == 0 && !tab.IsStartPage) core.Navigate($"https://{StartHost}/newtab.html");
+        }
     }
 
     private void OnSource(BrowserTab tab, string source)
@@ -780,6 +791,8 @@ public partial class MainWindow : Window
                 case Key.OemMinus or Key.Subtract: ZoomActive(1.0 / 1.15); return true;
                 case Key.D0 or Key.NumPad0: ResetZoomActive(); return true;
                 case Key.O when shift: ToggleDrawer("Bookmarks", ShowBookmarks); return true;
+                case Key.O: OpenLocalFile(); return true;
+                case Key.S when shift: _ = ScreenshotAsync(); return true;
                 case Key.OemComma: ToggleDrawer("Settings", ShowSettings); return true;
                 case Key.T: _ = OpenTabAsync(null); return true;
                 case Key.W: if (Active is { } w) _ = CloseTabAsync(w); return true;
@@ -839,6 +852,9 @@ public partial class MainWindow : Window
 
     private void OnStateChanged()
     {
+        // Background play off: minimizing the window pauses what its tabs play.
+        if (WindowState == WindowState.Minimized && !_settings.BackgroundPlay)
+            foreach (var t in _tabs.Where(t => t.IsPlayingAudio)) PauseMedia(t);
         MaxButton.Content = WindowState == WindowState.Maximized ? Glyph.Restore : Glyph.Maximize;
         // A maximized window with a custom frame overhangs the screen by its invisible border.
         Frame.Margin = WindowState == WindowState.Maximized && !_fullscreen ? new Thickness(8 / VisualTreeHelper.GetDpi(this).DpiScaleX) : new Thickness(0);
@@ -1034,6 +1050,38 @@ public partial class MainWindow : Window
     {
         if (Active?.View?.CoreWebView2 is not { } core) return;
         try { core.ShowPrintUI(CoreWebView2PrintDialogKind.Browser); } catch { }
+    }
+
+    /// <summary>
+    /// A file from this computer: pages, PDFs (the engine's own viewer), pictures, video, sound and plain text all open
+    /// in a tab. In the tab on screen when it is an empty start page, otherwise in a new one.
+    /// </summary>
+    public void OpenLocalFile()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Open a file",
+            Filter = "Files Vireo can show|*.html;*.htm;*.xhtml;*.mhtml;*.pdf;*.svg;*.png;*.jpg;*.jpeg;*.gif;*.webp;*.avif;*.bmp;*.ico;*.mp4;*.webm;*.mp3;*.m4a;*.ogg;*.wav;*.flac;*.txt;*.json;*.xml;*.csv;*.md;*.log" +
+                     "|All files|*.*",
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        var target = new Uri(dialog.FileName).AbsoluteUri;
+        if (Active is { IsStartPage: true } blank && blank.View is not null) Navigate(blank, target);
+        else _ = OpenTabAsync(target);
+    }
+
+    private void OnMenuOpenFile(object sender, RoutedEventArgs e)
+    {
+        MenuPopup.IsOpen = false;
+        OpenLocalFile();
+    }
+
+    /// <summary>Pauses every video and sound on a tab's page (and in its frames that allow it).</summary>
+    private static void PauseMedia(Models.BrowserTab tab)
+    {
+        if (tab.View?.CoreWebView2 is not { } core) return;
+        const string pause = "(()=>{const p=d=>{try{d.querySelectorAll('video,audio').forEach(m=>{try{m.pause()}catch(e){}});d.querySelectorAll('iframe').forEach(f=>{try{p(f.contentDocument)}catch(e){}})}catch(e){}};p(document)})()";
+        try { _ = core.ExecuteScriptAsync(pause).ContinueWith(t => _ = t.Exception); } catch { /* the page went away */ }
     }
 
     public void OpenDevTools()

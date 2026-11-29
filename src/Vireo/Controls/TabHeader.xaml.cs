@@ -105,10 +105,11 @@ public partial class TabHeader : UserControl
                 IconHost.HorizontalAlignment = HorizontalAlignment.Center;
                 Root.Padding = new Thickness(0);
             }
-            else if (w < 68)
+            else if (w < 150)
             {
+                // Narrow: the title keeps the room; the cross shows on the tab shown and under the mouse.
                 Title.Visibility = Visibility.Visible;
-                Close.Visibility = _active ? Visibility.Visible : Visibility.Collapsed;
+                Close.Visibility = _active || _hover ? Visibility.Visible : Visibility.Collapsed;
                 IconHost.HorizontalAlignment = HorizontalAlignment.Left;
                 Root.Padding = new Thickness(8, 0, 4, 0);
             }
@@ -133,8 +134,8 @@ public partial class TabHeader : UserControl
         SetSpinning(Tab.IsLoading);
 
         var asleep = Tab.Life is TabLife.Suspended or TabLife.Discarded;
-        // E767: speaker. E708: moon, for a tab that is asleep.
-        Badge.Text = Tab.IsPlayingAudio ? Glyph.Speaker : Tab.IsPinned ? ((char)0xE718).ToString() : asleep ? Glyph.Moon : "";
+        // E767: speaker; E718: pin. A sleeping tab has no mark of its own: it is drawn dimmed (ApplyLook), which costs no room.
+        Badge.Text = Tab.IsPlayingAudio ? Glyph.Speaker : Tab.IsPinned ? ((char)0xE718).ToString() : "";
         Badge.Visibility = Badge.Text.Length > 0 && !(_compact && _side is TabSide.Left or TabSide.Right) ? Visibility.Visible : Visibility.Collapsed;
         ToolTip = asleep ? $"{Tab.DisplayTitle}\nAsleep to save memory. Click to wake it." : Tab.IsPinned ? $"{Tab.DisplayTitle} (Pinned)" : Tab.DisplayTitle;
         UpdateVisibilityForWidth(ActualWidth);
@@ -190,8 +191,8 @@ public partial class TabHeader : UserControl
         target.BeginAnimation(property, anim);
     }
 
-    private void OnEnter(object sender, MouseEventArgs e) { _hover = true; ApplyLook(); }
-    private void OnLeave(object sender, MouseEventArgs e) { _hover = false; ApplyLook(); }
+    private void OnEnter(object sender, MouseEventArgs e) { _hover = true; UpdateVisibilityForWidth(ActualWidth); ApplyLook(); }
+    private void OnLeave(object sender, MouseEventArgs e) { _hover = false; UpdateVisibilityForWidth(ActualWidth); ApplyLook(); }
     private void OnDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;

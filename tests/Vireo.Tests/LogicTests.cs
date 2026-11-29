@@ -29,6 +29,14 @@ public class UrlInputTests
     public void Searches_everything_else(string typed, string expected) =>
         Assert.Equal(expected, UrlInput.Resolve(typed));
 
+    [Theory]
+    [InlineData(@"C:\Docs\report.pdf", "file:///C:/Docs/report.pdf")]
+    [InlineData(@"""C:\My files\page one.html""", "file:///C:/My%20files/page%20one.html")]
+    [InlineData("D:/notes/list.txt", "file:///D:/notes/list.txt")]
+    [InlineData(@"\\server\share\index.html", "file://server/share/index.html")]
+    public void Paths_to_files_open_the_file(string typed, string expected) =>
+        Assert.Equal(expected, UrlInput.Resolve(typed));
+
     [Fact]
     public void Empty_input_opens_nothing()
     {

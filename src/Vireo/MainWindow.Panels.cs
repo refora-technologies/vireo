@@ -66,7 +66,12 @@ public partial class MainWindow
         var tabs = UiKit.Card(
             UiKit.Block("Where the tabs go", "Top and bottom put them in a row. Left and right make a list, which can fold down to icons.",
                 UiKit.Segmented<TabSide>([("Top", TabSide.Top), ("Bottom", TabSide.Bottom), ("Left", TabSide.Left), ("Right", TabSide.Right)], s.TabSide, SetTabSide)),
-            UiKit.Row("Continue where you left off", "Opens the tabs from your last visit when Vireo starts. Only the one you were on loads at once; the others load when you click them.", UiKit.Switch(s.RestoreTabs, on => { s.RestoreTabs = on; Save(); if (!on) SessionStore.Delete(SessionPath); })),
+            // The same three choices as the phone. Your other tabs wait, using no memory, until you click them.
+            UiKit.Block("When Vireo opens", "Your other tabs wait, using no memory, until you click them.",
+                UiKit.Segmented<string>([("Where you left off", "last"), ("A new tab", "new"), ("New tab, tabs closed", "fresh")],
+                    !s.RestoreTabs ? "fresh" : s.OpenWith == "new" ? "new" : "last",
+                    v => { s.RestoreTabs = v != "fresh"; s.OpenWith = v == "new" ? "new" : "last"; Save(); if (v == "fresh") SessionStore.Delete(SessionPath); })),
+            UiKit.Row("Dark pages", "Sites that have a dark look of their own show it, whatever Windows uses.", UiKit.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })),
             UiKit.Row("Fold the side list to icons", "Only when tabs are on the left or right.", UiKit.Switch(s.VerticalCollapsed, on =>
             {
                 if (s.VerticalCollapsed != on) OnCollapseTabs(this, new RoutedEventArgs());
@@ -74,6 +79,8 @@ public partial class MainWindow
 
         var memory = UiKit.Card(
             UiKit.Row("Put hidden tabs to sleep", "A sleeping tab uses no processor time and wakes at once.", UiKit.Switch(s.SleepHiddenTabs, on => { s.SleepHiddenTabs = on; Save(); })),
+            // As on the phone: off pauses videos and music when you leave their tab or minimize the window.
+            UiKit.Row("Keep playing in the background", "Videos and music go on in tabs you leave and while the window is minimized. Off: they pause as soon as you leave them.", UiKit.Switch(s.BackgroundPlay, on => { s.BackgroundPlay = on; Save(); })),
             UiKit.Row("Sleep after", "Automatic picks 30 seconds, or 10 on a low-memory computer.",
                 UiKit.Stepper(s.SleepAfterSeconds, 0, 600, 10, v => v == 0 ? "Automatic" : $"{v} seconds", v => { s.SleepAfterSeconds = v; Save(); })),
             UiKit.Row("Free completely after", "Frees the page from memory. Its title and address are kept.",

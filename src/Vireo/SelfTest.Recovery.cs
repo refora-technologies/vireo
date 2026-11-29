@@ -51,7 +51,7 @@ internal sealed partial class SelfTest
         // ---- A page crashes ----
         var core = lazy.View!.CoreWebView2;
         var recoveries = w.RendererRecoveries;
-        await core.CallDevToolsProtocolMethodAsync("Page.crash", "{}").ContinueWith(_ => { }); // the call never answers: the page is gone
+        await core.CallDevToolsProtocolMethodAsync("Page.crash", "{}").ContinueWith(t => _ = t.Exception); // the call never answers: the page is gone (its error is read, so it is not logged later)
         await WaitFor(() => w.RendererRecoveries > recoveries, 15000);
         Check("a crashed page is noticed and reloaded", w.RendererRecoveries > recoveries);
         await WaitTitle(lazy, "Plain");

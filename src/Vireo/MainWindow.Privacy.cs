@@ -118,6 +118,8 @@ public partial class MainWindow
             if (!levelSet)
             {
                 try { core.Profile.PreferredTrackingPreventionLevel = Level(_settings.Tracking); } catch { /* older runtime */ }
+                // Dark pages: sites that have a dark look of their own show it (the engine asks them for it).
+                try { core.Profile.PreferredColorScheme = _settings.DarkPages ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Auto; } catch { /* older runtime */ }
                 levelSet = true; // the profile is shared by every tab
             }
             try

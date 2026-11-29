@@ -504,6 +504,9 @@ public partial class MainWindow
             UiKit.Row("Block ads and trackers", "Stops them before they load and hides leftover boxes.", UiKit.Switch(_settings.BlockAds, on => { _settings.BlockAds = on; _settings.Commit(); UpdateShield(); })),
             UiKit.Row("Block pop-up windows", "Prevent websites from opening unwanted popups and tabs.", UiKit.Switch(_settings.BlockPopups, on => { _settings.BlockPopups = on; _settings.Commit(); })),
             UiKit.Row("Use the community lists", "EasyList, EasyPrivacy, and the ad and tracker host lists of Peter Lowe and AdGuard: far more coverage, at the cost of some memory.", UiKit.Switch(_settings.UseCommunityLists, on => { _settings.UseCommunityLists = on; _settings.Commit(); })),
+            // The same two choices as on the phone (they use the community lists' cookie and nag lists).
+            UiKit.Row("Hide cookie notices", "The \"we use cookies\" boxes most sites show. With the community lists on.", UiKit.Switch(_settings.HideCookieNotices, on => { _settings.HideCookieNotices = on; _settings.Commit(); })),
+            UiKit.Row("Hide nags", "\"Get our app\" bars, newsletter pop-overs and similar. Can hide a part of a page you wanted.", UiKit.Switch(_settings.HideAnnoyances, on => { _settings.HideAnnoyances = on; _settings.Commit(); })),
             UiKit.Block("Filters", FilterStatus, new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Update lists now", HorizontalAlignment = HorizontalAlignment.Left, Tag = "update" })));
         if (((StackPanel)((Border)children[^1]).Child).Children.OfType<StackPanel>().Last().Children.OfType<Button>().FirstOrDefault() is { } update)
             update.Click += async (_, _) =>

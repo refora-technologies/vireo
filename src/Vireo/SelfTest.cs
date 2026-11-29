@@ -47,11 +47,10 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
     private async Task Shot(string name)
     {
         await Task.Delay(500); // let animations settle
-        var (x, y, width, height) = Native.WindowBounds(w);
         try
         {
-            using var bmp = new Bitmap(width, height);
-            using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(x, y, 0, 0, bmp.Size);
+            // Only Vireo's own windows are drawn into the picture: nothing else on the screen is ever captured.
+            using var bmp = Native.CaptureOwnWindows(w);
             Directory.CreateDirectory(outDir);
             bmp.Save(Path.Combine(outDir, name + ".png"), ImageFormat.Png);
         }

@@ -33,7 +33,7 @@
 
   <ItemGroup>
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Plus Jakarta Sans (SIL Open Font License, Fonts\OFL.txt), built into the program. -->
+    <!-- Geist and Geist Mono (SIL Open Font License, Fonts\Geist-OFL.txt) and Vireo Icons (Material Symbols, Apache 2.0), built in. -->
     <Resource Include="Fonts\*.ttf" />
     <!-- Refora's rules key (the public half), made with tools/vireo-sign. Until it exists, Vireo uses its built-in rules only. -->
     <EmbeddedResource Include="rules-key.pub" LogicalName="rules-key.pub" Condition="Exists('rules-key.pub')" />

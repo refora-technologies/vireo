@@ -16,7 +16,7 @@
 
             <!-- Marks the tab being shown when tabs are stacked in a side panel. -->
             <Border x:Name="AccentBar" Grid.ColumnSpan="4" Width="3" Height="16" CornerRadius="1.5" Opacity="0"
-                    Background="{StaticResource Accent}" VerticalAlignment="Center" HorizontalAlignment="Left"
+                    Background="{StaticResource AccentFill}" VerticalAlignment="Center" HorizontalAlignment="Left"
                     Margin="-8,0,0,0" Visibility="Collapsed" IsHitTestVisible="False"/>
 
             <!-- Page icon, or a spinner while the page loads. -->

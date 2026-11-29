@@ -168,7 +168,7 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Grid Width="20" Height="20">
                             <TextBlock x:Name="MediaIcon" Text="&#xE714;" FontFamily="{StaticResource Icons}" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Text2}"/>
-                            <Border x:Name="MediaCountHost" Visibility="Collapsed" Background="{StaticResource Accent}" CornerRadius="7" MinWidth="14" Height="14"
+                            <Border x:Name="MediaCountHost" Visibility="Collapsed" Background="{StaticResource AccentFill}" CornerRadius="7" MinWidth="14" Height="14"
                                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,-7,0">
                                 <TextBlock x:Name="MediaCount" FontFamily="{StaticResource MonoFont}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource AccentInk}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,0"/>
@@ -178,7 +178,7 @@
                             <TextBlock.Foreground><SolidColorBrush Color="{StaticResource AccentHoverColor}"/></TextBlock.Foreground>
                         </TextBlock>
                         <!-- The best quality found, as a small label: "4K", "1080p" -->
-                        <Border x:Name="MediaQuality" CornerRadius="4" Padding="5,1,5,1" Margin="7,0,1,0" VerticalAlignment="Center" Background="{StaticResource Accent}" Visibility="Collapsed">
+                        <Border x:Name="MediaQuality" CornerRadius="4" Padding="5,1,5,1" Margin="7,0,1,0" VerticalAlignment="Center" Background="{StaticResource AccentFill}" Visibility="Collapsed">
                             <TextBlock x:Name="MediaQualityText" FontFamily="{StaticResource UiFont}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource AccentInk}"/>
                         </Border>
                         </StackPanel>
@@ -196,7 +196,7 @@
                         <Grid Width="28" Height="28">
                             <c:ProgressRing x:Name="DownloadRing" Visibility="Collapsed"/>
                             <TextBlock Text="&#xE896;" FontFamily="{StaticResource Icons}" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            <Border x:Name="DownloadBadgeHost" Visibility="Collapsed" Background="{StaticResource Accent}" CornerRadius="7" MinWidth="14" Height="14"
+                            <Border x:Name="DownloadBadgeHost" Visibility="Collapsed" Background="{StaticResource AccentFill}" CornerRadius="7" MinWidth="14" Height="14"
                                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,-7,0">
                                 <TextBlock x:Name="DownloadBadge" FontFamily="{StaticResource MonoFont}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource AccentInk}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,0"/>
@@ -205,14 +205,14 @@
                     </Button>
                     <!-- Whose browser this is: the profile's first letter in its colour. -->
                     <Button x:Name="ProfileButton" Style="{StaticResource IconButton}" ToolTip="Profiles" Click="OnProfiles">
-                        <Border x:Name="ProfileBadge" Width="22" Height="22" CornerRadius="11" Background="{StaticResource Accent}">
+                        <Border x:Name="ProfileBadge" Width="22" Height="22" CornerRadius="11" Background="{StaticResource AccentFill}">
                             <TextBlock x:Name="ProfileInitial" Text="P" FontFamily="{StaticResource UiFont}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentInk}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                     </Button>
                     <Grid>
                         <Button x:Name="MenuButton" Style="{StaticResource IconButton}" Content="&#xE712;" ToolTip="Menu" Click="OnMenu"/>
                         <!-- An update is downloaded and waiting: a small dot, the way other browsers say so. -->
-                        <Ellipse x:Name="UpdateDot" Width="8" Height="8" Fill="{StaticResource Accent}" Stroke="{StaticResource Surface1}" StrokeThickness="1.5"
+                        <Ellipse x:Name="UpdateDot" Width="8" Height="8" Fill="{StaticResource AccentFill}" Stroke="{StaticResource Surface1}" StrokeThickness="1.5"
                                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,5,0" IsHitTestVisible="False" Visibility="Collapsed"/>
                     </Grid>
                 </StackPanel>

@@ -67,8 +67,8 @@ public partial class MainWindow
             UiKit.Block("Where the tabs go", "Top and bottom put them in a row. Left and right make a list, which can fold down to icons.",
                 UiKit.Segmented<TabSide>([("Top", TabSide.Top), ("Bottom", TabSide.Bottom), ("Left", TabSide.Left), ("Right", TabSide.Right)], s.TabSide, SetTabSide)),
             // The same three choices as the phone. Your other tabs wait, using no memory, until you click them.
-            UiKit.Block("When Vireo opens", "Your other tabs wait, using no memory, until you click them.",
-                UiKit.Segmented<string>([("Where you left off", "last"), ("A new tab", "new"), ("New tab, tabs closed", "fresh")],
+            UiKit.Block("When Vireo opens", "With a new tab, your other tabs wait, using no memory, until you click them. Start fresh closes them.",
+                UiKit.Segmented<string>([("Where you left off", "last"), ("New tab", "new"), ("Start fresh", "fresh")],
                     !s.RestoreTabs ? "fresh" : s.OpenWith == "new" ? "new" : "last",
                     v => { s.RestoreTabs = v != "fresh"; s.OpenWith = v == "new" ? "new" : "last"; Save(); if (v == "fresh") SessionStore.Delete(SessionPath); })),
             UiKit.Row("Dark pages", "Sites that have a dark look of their own show it, whatever Windows uses.", UiKit.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })),

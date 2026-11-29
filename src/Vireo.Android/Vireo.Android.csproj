@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <!-- Vireo for Android. Shares Vireo's core (streams, downloads, blocking, sync, history) with the Windows app, file for
        file: the sources below are the desktop's own, compiled again for Android. -->
   <PropertyGroup>
@@ -37,7 +37,7 @@
     <Compile Include="..\Vireo\Blocking\*.cs" Link="Core\Blocking\%(Filename)%(Extension)" />
     <Compile Include="..\Vireo\Downloads\*.cs" Link="Core\Downloads\%(Filename)%(Extension)" />
     <Compile Include="..\Vireo\Models\GrabbedItem.cs" Link="Core\Models\GrabbedItem.cs" />
-    <Compile Include="..\Vireo\Services\Format.cs;..\Vireo\Services\UrlCleaner.cs;..\Vireo\Services\Minisign.cs;..\Vireo\Services\YouTubeRules.cs;..\Vireo\Services\SearchEngines.cs;..\Vireo\Services\UrlInput.cs;..\Vireo\Services\PopupPolicy.cs;..\Vireo\Services\SuspensionPolicy.cs;..\Vireo\Services\Checksum.cs;..\Vireo\Services\Library.cs;..\Vireo\Services\BookmarksFile.cs;..\Vireo\Services\SiteSettings.cs;..\Vireo\Services\SessionStore.cs;..\Vireo\Services\Settings.cs" Link="Core\Services\%(Filename)%(Extension)" />
+    <Compile Include="..\Vireo\Services\Format.cs;..\Vireo\Services\UrlCleaner.cs;..\Vireo\Services\Minisign.cs;..\Vireo\Services\YouTubeRules.cs;..\Vireo\Services\SearchEngines.cs;..\Vireo\Services\UrlInput.cs;..\Vireo\Services\PopupPolicy.cs;..\Vireo\Services\SuspensionPolicy.cs;..\Vireo\Services\Checksum.cs;..\Vireo\Services\Library.cs;..\Vireo\Services\BookmarksFile.cs;..\Vireo\Services\SiteSettings.cs;..\Vireo\Services\SessionStore.cs;..\Vireo\Services\Settings.cs;..\Vireo\Services\PageGrab.cs" Link="Core\Services\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Desktop's page scripts, reader, lists and fonts, the same files (the start page is the phone's own, home.html). -->
@@ -48,6 +48,7 @@
     <AndroidAsset Include="..\Vireo\Assets\youtube.js" Link="Assets\web\youtube.js" />
     <AndroidAsset Include="..\Vireo\Assets\vireo-mark.svg" Link="Assets\web\vireo-mark.svg" />
     <AndroidAsset Include="..\Vireo\Assets\reader.html" Link="Assets\web\reader.html" />
+    <AndroidAsset Include="..\Vireo\Assets\grabber.html" Link="Assets\web\grabber.html" />
     <AndroidAsset Include="..\Vireo\Assets\reader\*" Link="Assets\web\reader\%(Filename)%(Extension)" />
     <AndroidAsset Include="..\Vireo\Assets\fonts\*.woff2" Link="Assets\web\fonts\%(Filename)%(Extension)" />
     <AndroidAsset Include="..\Vireo\Assets\filters\vireo-core.txt" Link="Assets\vireo-core.txt" />

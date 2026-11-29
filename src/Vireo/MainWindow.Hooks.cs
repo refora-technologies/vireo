@@ -48,7 +48,6 @@ public partial class MainWindow
 
     internal System.Windows.DependencyObject DrawerBodyForTest => DrawerBody;
 
-    internal Controls.BatchGrabberPanel? GrabberPanel => DrawerBody.Content as Controls.BatchGrabberPanel;
 
     internal bool HttpAllowedFor(string host) => _httpAllowed.Contains(host);
 

@@ -2,9 +2,69 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Page Grabber</title>
-<link rel="stylesheet" href="vireo.css">
-<script src="icons.js"></script>
 <style>
+@font-face { font-family: "Geist"; src: url(fonts/Geist-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
+@font-face { font-family: "Geist"; src: url(fonts/Geist-Medium.woff2) format("woff2"); font-weight: 500; font-display: block; }
+@font-face { font-family: "Geist"; src: url(fonts/Geist-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: block; }
+@font-face { font-family: "Geist Mono"; src: url(fonts/GeistMono-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
+@font-face { font-family: "Geist Mono"; src: url(fonts/GeistMono-Medium.woff2) format("woff2"); font-weight: 500; font-display: block; }
+  :root, [data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0A0D0C; --surface: #151918; --surface2: #1E2321; --pressed: #283029; --outline: #6B7572; --text: #EEF3F1; --muted: #9FAAA6;
+  --sig: #3DDBB9; --sigtext: #3DDBB9; --ink: #04241D; --warn: #F5B83D; --danger: #FF5C7A; --chartoff: #2E3533; --charttoday: #3DDBB9;
+  --on: #EEF3F1; --onink: #0A0D0C; --scrim: rgba(0,0,0,.48);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F1F4F2; --surface: #FFFFFF; --surface2: #E4EAE7; --pressed: #D6DEDA; --outline: #84908B; --text: #101614; --muted: #56625D;
+  --sig: #3DDBB9; --sigtext: #08705C; --ink: #04241D; --warn: #8A5A00; --danger: #C21A3A; --chartoff: #C6CFCB; --charttoday: #08705C;
+  --on: #101614; --onink: #F1F4F2; --scrim: rgba(0,0,0,.32);
+}
+[data-theme="private"] {
+  color-scheme: dark;
+  --bg: #0B0F1A; --surface: #141B2B; --surface2: #1C2538; --pressed: #26304A; --outline: #5E6A86; --text: #EEF2FA; --muted: #A3A9B8;
+  --sig: #3DDBB9; --sigtext: #3DDBB9; --ink: #04241D; --warn: #F5B83D; --danger: #FF5C7A; --chartoff: #2A3550; --charttoday: #3DDBB9;
+  --on: #8FB8FF; --onink: #0B0F1A; --scrim: rgba(0,0,0,.48);
+}
+/* Springs as curves (no bounce): fast 1.0/800, default 1.0/400, fades 1.0/1600. */
+:root { --ease: cubic-bezier(.22,.9,.3,1); --fast: 300ms; --default: 430ms; --fade: 215ms; }
+
+
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; }
+  html, body { margin: 0; color: var(--text); font: 400 16px/24px "Geist", system-ui, sans-serif; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  svg.ms { width: 24px; height: 24px; flex: none; fill: currentColor; display: block; }
+  @keyframes down { to { transform: translateY(100%); } }
+  @keyframes fadeout { to { opacity: 0; } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes up { from { transform: translateY(100%); } }
+  @keyframes pop { from { opacity: 0; transform: scale(.97) translateY(8px); } }
+
+  /* Desktop: the page is the dialog (its window has the corners and the shadow). */
+  .desk .dim { display: none; }
+  .desk, .desk body { background: transparent !important; }
+  .desk .gb { top: 0; border-radius: 16px; overflow: hidden; animation: pop var(--fast) var(--ease) both; }
+  .desk .gb.closing { animation: deskout 160ms cubic-bezier(.4,0,1,1) both; }
+  @keyframes deskout { to { opacity: 0; transform: scale(.97) translateY(6px); } }
+  .desk .grab { display: none; }
+  .desk .gh { padding: 20px 24px 0; display: flex; align-items: flex-start; gap: 12px; }
+  .desk .gh > div { flex: 1; min-width: 0; }
+  .desk .gh .shut { display: grid; width: 36px; height: 36px; border-radius: 8px; place-items: center; }
+  .desk .gh .shut:hover { background: var(--pressed); }
+  .desk .tabs { padding: 8px 24px 0; }
+  .desk .tools { padding: 12px 24px 4px; }
+  .desk .body { padding: 0 24px 100px; }
+  .desk .grid { grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .desk .th { border-radius: 8px; }
+  .desk .th:hover img { transform: scale(1.03); }
+  .desk .th.on:hover img { transform: scale(.88); }
+  .desk .foot { position: absolute; padding: 16px 24px 20px; display: flex; justify-content: flex-end; }
+  .desk .go { width: auto; padding: 0 24px; height: 44px; border-radius: 12px; font-size: 15px; }
+  .desk .file:hover, .desk .vid:hover { background: var(--pressed); }
+  .desk .file { border-radius: 10px; padding: 0 8px; margin: 0 -8px; width: calc(100% + 16px); }
+  .shut { display: none; }
   /* The Page Grabber (Signal): what a page offers, shown as itself. A sheet over the page: pictures as a grid of
      previews with their dimensions, video with its poster and quality, documents and archives as typed rows; small
      icons hidden unless asked for; one teal button that says how many and how much, its number rolling. */
@@ -68,7 +128,7 @@
 <div class="dim" id="dim"></div>
 <div class="gb" id="gb">
   <div class="grab" id="grab"></div>
-  <div class="gh"><h2>Page Grabber</h2><small id="sub">Looking at the page…</small></div>
+  <div class="gh"><div><h2>Page Grabber</h2><small id="sub">Looking at the page…</small></div><button class="shut" id="x" aria-label="Close (Esc)"></button></div>
   <div class="tabs" id="tabs"></div>
   <div class="tools"><button class="chip" id="all"></button><button class="chip" id="small" hidden></button></div>
   <div class="body" id="body"></div>
@@ -77,20 +137,37 @@
 <div class="peek" id="peek"><img alt=""><small></small></div>
 <script>
   const wv = window.chrome && window.chrome.webview;
+  // The phone's Material Symbols Sharp drawings (Apache 2.0) for what this page shows.
+  const ICONS = {
+    check: 'M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z',
+    image: 'M236-277h489L578-473 446-302l-93-127-117 152ZM120-120v-720h720v720H120Zm60-60h600v-600H180v600Zm0 0v-600 600Z',
+    video: 'm392-313 260-169-260-169v338ZM80-160v-640h800v640H80Zm60-60h680v-520H140v520Zm0 0v-520 520Z',
+    close: 'm249-207-42-42 231-231-231-231 42-42 231 231 231-231 42 42-231 231 231 231-42 42-231-231-231 231Z',
+  };
+  const ic = n => `<svg class="ms" viewBox="0 -960 960 960" aria-hidden="true"><path d="${ICONS[n] || ''}"/></svg>`;
+  // The look and the layout: the phone sets data-theme itself; the desktop says them after the # (desk, light, private).
+  const look = location.hash.slice(1).split(',');
+  if (look.includes('desk')) document.documentElement.classList.add('desk');
+  if (look.includes('light')) document.documentElement.dataset.theme = 'light';
+  if (look.includes('private')) document.documentElement.dataset.theme = 'private';
+  const desk = look.includes('desk');
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const post = m => wv && wv.postMessage(m);
   const KINDS = [['all', 'All'], ['media', 'Video and sound'], ['image', 'Pictures'], ['doc', 'Documents'], ['archive', 'Archives'], ['other', 'Other']];
   let items = [], page = '', kind = 'all', showSmall = false, first = true;
   const bytes = n => !n ? '' : n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB` : `${(n / 1073741824).toFixed(1)} GB`;
+  // The media tab is named for what it holds: Video, or Sound when there is only sound.
+  const SOUND = /^(mp3|wav|ogg|oga|m4a|flac|aac|opus|wma)$/;
+  const mediaName = list => list.filter(i => i.kind === 'media').every(i => SOUND.test(i.ext || '') || /^audio/i.test(i.label || '')) ? 'Sound' : 'Video';
   const usable = i => !i.broken && (showSmall || !i.small);
   const visible = () => items.filter(i => usable(i) && (kind === 'all' || i.kind === kind));
 
   function draw() {
-    const small = items.filter(i => i.small).length;
+    const small = items.filter(i => i.small && !i.broken).length;
     const shown = items.filter(usable);
     $('sub').textContent = items.length ? `${page} · ${shown.length} file${shown.length === 1 ? '' : 's'}${small && !showSmall ? `, ${small} small icon${small === 1 ? '' : 's'} hidden` : ''}` : page;
-    $('tabs').innerHTML = KINDS.map(([k, l]) => { const n = k === 'all' ? shown.length : shown.filter(i => i.kind === k).length; return n || k === 'all' ? `<button data-kind="${k}" class="${k === kind ? 'on' : ''}">${k === 'media' ? 'Video' : l}<b>${n}</b></button>` : ''; }).join('');
+    $('tabs').innerHTML = KINDS.map(([k, l]) => { const n = k === 'all' ? shown.length : shown.filter(i => i.kind === k).length; return n || k === 'all' ? `<button data-kind="${k}" class="${k === kind ? 'on' : ''}">${k === 'media' ? mediaName(shown) : l}<b>${n}</b></button>` : ''; }).join('');
     $('small').hidden = !small;
     $('small').innerHTML = ic('image') + (showSmall ? 'Hide small' : `Show ${small} small`);
     $('small').classList.toggle('on', showSmall);
@@ -173,7 +250,10 @@
   function recount() {
     const small = items.filter(i => i.small && !i.broken).length, shown = items.filter(usable);
     $('sub').textContent = `${page} · ${shown.length} file${shown.length === 1 ? '' : 's'}${small && !showSmall ? `, ${small} small icon${small === 1 ? '' : 's'} hidden` : ''}`;
-    $('tabs').querySelectorAll('[data-kind]').forEach(b => { const k = b.dataset.kind; b.querySelector('b').textContent = k === 'all' ? shown.length : shown.filter(i => i.kind === k).length; });
+    $('tabs').querySelectorAll('[data-kind]').forEach(b => { const k = b.dataset.kind, n = k === 'all' ? shown.length : shown.filter(i => i.kind === k).length; b.querySelector('b').textContent = n; if (!n && k !== 'all') b.remove(); });
+    // A section whose previews all folded away goes too (its heading would stand over nothing).
+    document.querySelectorAll('.grid').forEach(g => { if ([...g.querySelectorAll('.th')].every(t => items[t.dataset.i].broken)) { g.previousElementSibling?.classList.contains('sect') && g.previousElementSibling.remove(); g.remove(); } });
+    if (!visible().length) { if (kind !== 'all') kind = 'all'; draw(); return; }
     count();
   }
 
@@ -182,9 +262,16 @@
   function close() {
     if (closing) return; closing = true;
     $('gb').classList.add('closing'); $('dim').classList.add('closing');
-    setTimeout(() => post({ t: 'grab-close' }), 260);
+    setTimeout(() => post({ t: 'grab-close' }), desk ? 160 : 260);
   }
   $('dim').onclick = close;
+  $('x').innerHTML = ic('close'); $('x').onclick = close;
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  if (desk) {
+    let hover = 0;
+    $('body').addEventListener('mouseover', e => { const t = e.target.closest('.th'); if (!t) return; clearTimeout(hover); hover = setTimeout(() => { const i = items[t.dataset.i]; const p = $('peek'); p.querySelector('img').src = i.url; p.querySelector('small').textContent = [i.w ? `${i.w}×${i.h}` : '', i.name].filter(Boolean).join(' · '); p.classList.add('on'); }, 450); });
+    $('body').addEventListener('mouseout', e => { if (e.target.closest('.th')) { clearTimeout(hover); $('peek').classList.remove('on'); } });
+  }
   let y0 = null, dy = 0;
   const head = [$('grab'), document.querySelector('.gh')];
   head.forEach(h => h.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; dy = 0; $('gb').style.animation = 'none'; }, { passive: true }));

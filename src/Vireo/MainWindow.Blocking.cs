@@ -508,7 +508,7 @@ public partial class MainWindow
             UiKit.Row("Hide cookie notices", "The \"we use cookies\" boxes most sites show. With the community lists on.", UiKit.Switch(_settings.HideCookieNotices, on => { _settings.HideCookieNotices = on; _settings.Commit(); })),
             UiKit.Row("Hide nags", "\"Get our app\" bars, newsletter pop-overs and similar. Can hide a part of a page you wanted.", UiKit.Switch(_settings.HideAnnoyances, on => { _settings.HideAnnoyances = on; _settings.Commit(); })),
             UiKit.Block("Filters", FilterStatus, new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Update lists now", HorizontalAlignment = HorizontalAlignment.Left, Tag = "update" })));
-        if (((StackPanel)((Border)children[^1]).Child).Children.OfType<StackPanel>().Last().Children.OfType<Button>().FirstOrDefault() is { } update)
+        if (UiKit.FindTagged<Button>(children[^1], "update") is { } update)
             update.Click += async (_, _) =>
             {
                 update.Content = "Updating…";

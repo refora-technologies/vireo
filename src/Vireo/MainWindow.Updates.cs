@@ -100,6 +100,23 @@ public partial class MainWindow
 
     private static bool s_installing;
 
+    /// <summary>Starts Vireo again (for a new look): the session is saved, this one lets go of its place, the new one opens the tabs.</summary>
+    internal void RestartForLook()
+    {
+        SaveAnySession();
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (exe is null) return;
+            App.Instance?.Dispose(); // the new one must be the first Vireo of this profile
+            var start = new ProcessStartInfo(exe) { UseShellExecute = false };
+            if (App.ProfileId.Length > 0) { start.ArgumentList.Add("--profile"); start.ArgumentList.Add(App.ProfileId); }
+            Process.Start(start);
+            Application.Current.Shutdown();
+        }
+        catch (Exception e) { ShowToast("Vireo could not start again", e.Message, isError: true); }
+    }
+
     /// <summary>
     /// Vireo is closing: a downloaded update installs now, quietly, ready for next time. Not while another Vireo (another profile)
     /// is still open, since installing would close it; the update then waits for the next time.

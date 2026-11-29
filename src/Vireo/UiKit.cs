@@ -15,8 +15,8 @@ internal static class UiKit
     /// <summary>A section title: sentence case, quiet, with room above it.</summary>
     public static TextBlock Heading(string text) => new()
     {
-        Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold,
-        Foreground = Brush("Text2"), Margin = new Thickness(2, 22, 0, 8),
+        Text = text, FontSize = 13, FontWeight = FontWeights.SemiBold,
+        Foreground = Brush("Text2"), Margin = new Thickness(4, 24, 0, 8),
     };
 
     public static TextBlock Muted(string text, double size = 12) => new()
@@ -30,28 +30,35 @@ internal static class UiKit
         Text = text, FontSize = size, FontFamily = Mono, Foreground = Brush(brush), VerticalAlignment = VerticalAlignment.Center,
     };
 
-    /// <summary>A group of rows: an outline and hairlines between rows, no filled box.</summary>
+    /// <summary>
+    /// A group of rows (Signal, as on the phone): each row a tone up from the panel, 2 px apart, 12 px corners at the ends of
+    /// the group and 4 px inside. No outlines, no hairlines: the tones do the separating.
+    /// </summary>
     public static Border Card(params UIElement[] rows)
     {
         var stack = new StackPanel();
         for (var i = 0; i < rows.Length; i++)
         {
-            if (i > 0) stack.Children.Add(new Border { Height = 1, Background = Brush("Line") });
-            stack.Children.Add(rows[i]);
+            double top = i == 0 ? 12 : 4, bottom = i == rows.Length - 1 ? 12 : 4;
+            stack.Children.Add(new Border
+            {
+                Background = Brush("Surface2"), CornerRadius = new CornerRadius(top, top, bottom, bottom),
+                Margin = new Thickness(0, i == 0 ? 0 : 2, 0, 0), Child = rows[i],
+            });
         }
-        return new Border { BorderBrush = Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = stack };
+        return new Border { Child = stack };
     }
 
     /// <summary>A label (and optional hint) on the left, a control on the right.</summary>
     public static Grid Row(string label, string? hint, UIElement control)
     {
-        var grid = new Grid { Margin = new Thickness(14, 11, 12, 11) };
+        var grid = new Grid { Margin = new Thickness(16, 12, 14, 12), MinHeight = 28 };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         // The words always keep room to be read; a control that wants more than half the row belongs in a Block.
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0), MinWidth = 150 };
-        text.Children.Add(new TextBlock { Text = label, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
-        if (hint is not null) text.Children.Add(new TextBlock { Text = hint, FontSize = 12, Foreground = Brush("Text3"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), LineHeight = 17 });
+        text.Children.Add(new TextBlock { Text = label, FontSize = 14, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
+        if (hint is not null) text.Children.Add(new TextBlock { Text = hint, FontSize = 12, Foreground = Brush("Text2"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), LineHeight = 16 });
         grid.Children.Add(text);
         Grid.SetColumn((FrameworkElement)control, 1);
         ((FrameworkElement)control).VerticalAlignment = VerticalAlignment.Center;
@@ -62,9 +69,9 @@ internal static class UiKit
     /// <summary>A control that sits under its label, using the full width.</summary>
     public static StackPanel Block(string label, string? hint, UIElement control)
     {
-        var panel = new StackPanel { Margin = new Thickness(14, 11, 12, 12) };
-        panel.Children.Add(new TextBlock { Text = label, FontSize = 13 });
-        if (hint is not null) panel.Children.Add(new TextBlock { Text = hint, FontSize = 12, Foreground = Brush("Text3"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), LineHeight = 17 });
+        var panel = new StackPanel { Margin = new Thickness(16, 12, 14, 14) };
+        panel.Children.Add(new TextBlock { Text = label, FontSize = 14, FontWeight = FontWeights.Medium });
+        if (hint is not null) panel.Children.Add(new TextBlock { Text = hint, FontSize = 12, Foreground = Brush("Text2"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), LineHeight = 16 });
         ((FrameworkElement)control).Margin = new Thickness(0, 10, 0, 0);
         panel.Children.Add(control);
         return panel;
@@ -97,7 +104,7 @@ internal static class UiKit
     }
 
     /// <summary>The sunken strip a segmented choice sits in.</summary>
-    public static Border Track(UIElement choices) => new() { Background = Brush("Bg"), CornerRadius = new CornerRadius(7), Padding = new Thickness(2), Child = choices };
+    public static Border Track(UIElement choices) => new() { Background = Brush("Bg"), CornerRadius = new CornerRadius(10), Padding = new Thickness(3), Child = choices };
 
     /// <summary>A number with minus and plus buttons.</summary>
     public static StackPanel Stepper(int value, int min, int max, int step, Func<int, string> format, Action<int> changed)
@@ -105,7 +112,7 @@ internal static class UiKit
         var shown = new TextBlock { Text = format(value), FontSize = 12.5, MinWidth = 84, FontFamily = Mono, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         Button Make(string glyph, int delta)
         {
-            var b = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = glyph, Width = 28, Height = 28, FontSize = 11 };
+            var b = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = glyph, Width = 32, Height = 32, FontSize = 18 };
             b.Click += (_, _) =>
             {
                 value = Math.Clamp(value + delta * step, min, max);
@@ -124,7 +131,7 @@ internal static class UiKit
     /// <summary>A scrolling page of sections, with the slim scrollbar.</summary>
     public static ScrollViewer Page(params UIElement[] children)
     {
-        var stack = new StackPanel { Margin = new Thickness(18, 0, 18, 28) };
+        var stack = new StackPanel { Margin = new Thickness(12, 0, 12, 28) };
         foreach (var c in children) stack.Children.Add(c);
         return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
     }
@@ -139,9 +146,9 @@ internal static class UiKit
     public static StackPanel Empty(int icon, string title, string hint)
     {
         var p = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(30, 56, 30, 0) };
-        p.Children.Add(Icon(icon, 26, "Text3"));
-        p.Children.Add(new TextBlock { Text = title, FontSize = 13.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 4), HorizontalAlignment = HorizontalAlignment.Center });
-        p.Children.Add(new TextBlock { Text = hint, FontSize = 12, Foreground = Brush("Text3"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxWidth = 260, LineHeight = 17 });
+        p.Children.Add(Icon(icon, 32, "Text2"));
+        p.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 4), HorizontalAlignment = HorizontalAlignment.Center });
+        p.Children.Add(new TextBlock { Text = hint, FontSize = 13, Foreground = Brush("Text2"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxWidth = 280, LineHeight = 18 });
         return p;
     }
 
@@ -152,9 +159,19 @@ internal static class UiKit
         if (ext.Length is 0 or > 4) ext = "FILE";
         return new Border
         {
-            Width = size, Height = size, CornerRadius = new CornerRadius(6), BorderBrush = Brush("Line2"), BorderThickness = new Thickness(1), Background = Brush("Surface2"),
+            Width = size, Height = size, CornerRadius = new CornerRadius(8), Background = Brush("Surface3"),
             Child = new TextBlock { Text = ext, FontFamily = Mono, FontSize = ext.Length > 3 ? 9 : 10, FontWeight = FontWeights.Medium, Foreground = Brush(brush), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
+    }
+
+    /// <summary>The first element of a kind with this tag inside a built panel (its rows are wrapped, so look all the way down).</summary>
+    public static T? FindTagged<T>(object root, string tag) where T : FrameworkElement
+    {
+        if (root is T t && Equals(t.Tag, tag)) return t;
+        if (root is not DependencyObject d) return null;
+        foreach (var child in LogicalTreeHelper.GetChildren(d))
+            if (FindTagged<T>(child, tag) is { } found) return found;
+        return null;
     }
 
     /// <summary>A thin line across a list.</summary>

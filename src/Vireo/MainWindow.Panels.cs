@@ -63,6 +63,17 @@ public partial class MainWindow
         void Save() => _settings.Commit();
         var s = _settings;
 
+        // The look (as on the phone): it is set when Vireo starts, so a change offers a restart (the tabs come back).
+        var looks = UiKit.Card(
+            UiKit.Block("Look", "Light or dark for Vireo itself. Dark pages, below, darkens the sites too.",
+                UiKit.Segmented<string>([("Follow Windows", "system"), ("Light", "light"), ("Dark", "dark")], s.Look is "light" or "dark" ? s.Look : "system", v =>
+                {
+                    if (s.Look == v) return;
+                    s.Look = v; Save();
+                    var light = v == "light" || (v == "system" && App.WindowsAppsUseLight());
+                    if (light != App.LightLook) ShowToast("The new look comes in when Vireo starts again", "Your tabs come back.", null, actions: [("Restart now", RestartForLook)]);
+                })));
+
         var tabs = UiKit.Card(
             UiKit.Block("Where the tabs go", "Top and bottom put them in a row. Left and right make a list, which can fold down to icons.",
                 UiKit.Segmented<TabSide>([("Top", TabSide.Top), ("Bottom", TabSide.Bottom), ("Left", TabSide.Left), ("Right", TabSide.Right)], s.TabSide, SetTabSide)),
@@ -187,7 +198,7 @@ public partial class MainWindow
             UiKit.Row("Sort downloads into folders", "Video, Music, Pictures, Documents, Programs and Compressed, inside the download folder. A folder you pick yourself is left as it is.",
                 UiKit.Switch(s.SortByType, on => { s.SortByType = on; Save(); })));
 
-        return UiKit.Page(UiKit.Heading("Tabs"), tabs, UiKit.Heading("Privacy"), privacy, UiKit.Heading("Downloads"), downloads, UiKit.Heading("Download manager"), manager, UiKit.Heading("Memory"), memory, UiKit.Heading("Search"), search, UiKit.Heading("Make it yours"), yours, UiKit.Heading("About"), about);
+        return UiKit.Page(UiKit.Heading("Look"), looks, UiKit.Heading("Tabs"), tabs, UiKit.Heading("Privacy"), privacy, UiKit.Heading("Downloads"), downloads, UiKit.Heading("Download manager"), manager, UiKit.Heading("Memory"), memory, UiKit.Heading("Search"), search, UiKit.Heading("Make it yours"), yours, UiKit.Heading("About"), about);
     }
 
 }

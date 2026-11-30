@@ -317,17 +317,12 @@ public partial class MainWindow
     }
 
     /// <summary>Notifications are asked for by far too many pages and Vireo has no place to show them: they are refused.</summary>
-    private void OnPermission(BrowserTab tab, CoreWebView2 core, CoreWebView2PermissionRequestedEventArgs e)
-    {
-        if (e.PermissionKind != CoreWebView2PermissionKind.Notifications) return;
-        e.State = CoreWebView2PermissionState.Deny;
-        tab.NotificationsRefused++;
-    }
+    private void OnPermission(BrowserTab tab, CoreWebView2 core, CoreWebView2PermissionRequestedEventArgs e) => DecidePermission(tab, core, e);
 
     /// <summary>A page sending you somewhere else by itself (not because you clicked), to an address the lists know as an ad, is stopped.</summary>
     private void OnPageRedirect(BrowserTab tab, CoreWebView2 core, CoreWebView2NavigationStartingEventArgs e)
     {
-        if (!_settings.BlockAds || !_settings.BlockPopups || e.IsUserInitiated || IsAllowedSite(core.Source)) return;
+        if (!_settings.BlockAds || !BlockPopupsOn(core.Source) || e.IsUserInitiated || IsAllowedSite(core.Source)) return;
         if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var to) || to.Scheme is not ("http" or "https")) return;
         if (!Uri.TryCreate(core.Source, UriKind.Absolute, out var from) || from.Scheme is not ("http" or "https")) return; // the first page of a tab
         if (FilterEngine.SameSite(from.Host, to.Host)) return;

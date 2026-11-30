@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 
 namespace Vireo;
@@ -83,6 +83,14 @@ internal sealed partial class SelfTest
         Check("the leftover ad box is hidden", page.Banner == "none", page.Banner);
         Check("real content is untouched", page.Content == "block", page.Content);
         Check("the shield counts what was stopped", tab.Blocked == 2 && w.ShieldText == "2", $"{tab.Blocked} blocked, shield '{w.ShieldText}'");
+
+        // The shield in the address field opens the page card: the site, its connection, blocking with the count.
+        w.ShowPageInfo();
+        await Task.Delay(600);
+        Check("the shield opens the page card", w.PageInfoShowing);
+        await Shot("15-page-info");
+        w.ClosePageInfo();
+        await Task.Delay(300);
 
         w.ShowShield();
         await Task.Delay(700);

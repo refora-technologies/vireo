@@ -200,7 +200,6 @@ public partial class MainWindow
     private void OnMenuSettings(object sender, RoutedEventArgs e) => ShowSettings();
     private void OnMenuPrivate(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; OpenPrivateWindow(); }
     private void OnBookmark(object sender, RoutedEventArgs e) => BookmarkActive();
-    private void OnShield(object sender, RoutedEventArgs e) => ToggleDrawer("Privacy", ShowShield);
 
     // ---- For the self-test ----
 

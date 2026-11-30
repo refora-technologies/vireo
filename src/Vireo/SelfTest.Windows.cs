@@ -75,8 +75,13 @@ internal sealed partial class SelfTest
         await Shot("47-menu-many-tabs");
         Check("with many tabs open the menu still fits on the screen", menuHeight > 0 && menuHeight <= System.Windows.SystemParameters.WorkArea.Height - 100, $"{menuHeight:0} of {System.Windows.SystemParameters.WorkArea.Height:0}");
         w.HideMenu();
-        await w.ToggleOverviewAsync();
-        await Task.Delay(700);
+        // It opens as the phone's does: the page shrinks into its card (a picture mid-way, then the grid).
+        var opening = w.ToggleOverviewAsync();
+        await WaitFor(() => w.OverviewShowing, 3000);
+        await Shot("48-all-tabs-zooming");
+        await opening;
+        Check("the page flies into its card", w.OverviewFlight == "flew", w.OverviewFlight);
+        await Task.Delay(500);
         Check("Ctrl+Shift+A / All tabs shows every tab as a card", w.OverviewShowing && w.OverviewCardCount == w.AllTabs.Count, $"{w.OverviewCardCount} cards, {w.AllTabs.Count} tabs");
         await Shot("48-all-tabs");
         var target = w.AllTabs.First(t => t.Title == "Two" && t != w.Active);

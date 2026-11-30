@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -32,6 +32,9 @@ public static class Motion
     }
 
     public static Duration Ms(double ms) => new(TimeSpan.FromMilliseconds(ms));
+
+    /// <summary>Windows is set to show fewer animations (Settings, Accessibility, Animation effects off): big moves are skipped.</summary>
+    public static bool Reduced => !System.Windows.SystemParameters.ClientAreaAnimation;
 
     /// <summary>
     /// Slides <paramref name="element"/> (through <paramref name="slide"/>) and fades it, drawn as a cached picture while it

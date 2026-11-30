@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -143,9 +143,10 @@ public sealed partial class BrowserActivity : Activity
         // Background play off: leaving Vireo pauses everything. On: a notification keeps it going.
         if (!App.Settings.BackgroundPlay) PauseAll(except: null);
         UpdateMediaKeeper();
-        SaveSession();
-        App.Library.Flush();
-        BlockStats.Save();
+        // The tabs are read here (main thread); the writing, with the library and the counts, happens off it, so leaving
+        // Vireo is never held up by a long history being saved.
+        var session = SessionSnapshot();
+        _ = Task.Run(() => { WriteSession(session); App.Library.Flush(); BlockStats.Save(); });
         base.OnPause();
     }
 
@@ -629,15 +630,22 @@ public sealed partial class BrowserActivity : Activity
     private string SessionPath => Path.Combine(App.Profile, "session-android.json");
     private bool _restored;
 
-    private void SaveSession()
+    /// <summary>The tabs to keep (null: keep none), read on the main thread.</summary>
+    private List<SavedTab>? SessionSnapshot() => !App.Settings.RestoreTabs ? null
+        : _tabs.Where(t => !t.Private && !string.IsNullOrEmpty(t.Url) && Hub.SectionOf(t.Url) is null).Select(t => new SavedTab(t.Url, t.Title, t == _active, t.Pinned)).ToList();
+
+    private static readonly object s_sessionWrite = new();
+
+    /// <summary>Writes the kept tabs (any thread; one at a time).</summary>
+    private void WriteSession(List<SavedTab>? list)
     {
-        try
-        {
-            if (!App.Settings.RestoreTabs) { File.Delete(SessionPath); return; }
-            var list = _tabs.Where(t => !t.Private && !string.IsNullOrEmpty(t.Url) && Hub.SectionOf(t.Url) is null).Select(t => new SavedTab(t.Url, t.Title, t == _active, t.Pinned)).ToList();
-            File.WriteAllText(SessionPath, JsonSerializer.Serialize(list));
-        }
-        catch (Exception e) { Crash.Log("saving the tabs", e); }
+        lock (s_sessionWrite)
+            try
+            {
+                if (list is null) { File.Delete(SessionPath); return; }
+                File.WriteAllText(SessionPath, JsonSerializer.Serialize(list));
+            }
+            catch (Exception e) { Crash.Log("saving the tabs", e); }
     }
 
     private void RestoreSession()
@@ -675,7 +683,7 @@ public sealed partial class BrowserActivity : Activity
         _speeds.Add(items.Where(i => i.State == Vireo.Downloads.DownloadState.Downloading).Sum(i => i.Speed));
         if (_speeds.Count > 30) _speeds.RemoveAt(0);
         UpdateDownloads(items);
-        if (++_ticks % 30 == 0) BlockStats.Save();
+        if (++_ticks % 30 == 0) _ = Task.Run(BlockStats.Save); // written off the main thread
         if (_hub is { IsOpen: true, Current: Hub.Section.Downloads } hub) Push(hub.View, DownloadsData());
         else if (_active is { IsInternal: true } t && t.View is { } v)
         {

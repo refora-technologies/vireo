@@ -54,7 +54,7 @@ public partial class MainWindow
     {
         _homeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         var ticks = 0;
-        _homeTimer.Tick += (_, _) => { SampleSpeed(); SendHome(); if (++ticks % 30 == 0) BlockDays.Save(); };
+        _homeTimer.Tick += (_, _) => { SampleSpeed(); SendHome(); if (++ticks % 30 == 0) _ = Task.Run(BlockDays.Save); }; // the counts are written off the window's thread
         Closed += (_, _) => BlockDays.Save();
         _homeTimer.Start();
         Closed += (_, _) => _homeTimer?.Stop();

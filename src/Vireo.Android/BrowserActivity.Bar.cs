@@ -1,4 +1,4 @@
-using Android.Content;
+﻿using Android.Content;
 using Android.OS;
 using Android.Graphics;
 using Android.Text;
@@ -642,21 +642,23 @@ public sealed partial class BrowserActivity
         if (SearchEngines.KeywordOf(q, App.Settings) is { } kw)
         {
             AddSuggestion(kw.Query, "Search with " + kw.Engine.Name, q, Icons.Search, fill: false);
-            foreach (var s in App.Library.Search(kw.Query, 4)) AddSuggestion(s.Title.Length > 0 ? s.Title : s.Url, UrlInput.Display(s.Url), s.Url, Icons.History);
             ShowSuggestions();
+            _ = AddHistoryAsync(Task.Run(() => App.Library.Search(kw.Query, 4)), round);
             return;
         }
         var resolved = UrlInput.Resolve(q, App.Settings.SearchTemplate) ?? q;
         var isAddress = !resolved.Equals(string.Format(App.Settings.SearchTemplate, Uri.EscapeDataString(q)), StringComparison.Ordinal);
         if (isAddress) AddSuggestion(UrlInput.Display(resolved), "Go to this address", q, Icons.Globe, fill: false);
         else AddSuggestion(q, "Search with " + (SearchEngines.For(App.Settings.SearchTemplate, App.Settings)?.Name ?? "the web"), q, Icons.Search, fill: false);
-        foreach (var s in App.Library.Search(q, 5)) AddSuggestion(s.Title.Length > 0 ? s.Title : s.Url, UrlInput.Display(s.Url), s.Url, Icons.History);
         ShowSuggestions();
+        // Your own pages: searched off the main thread (history can hold 20,000 pages), added as soon as they are found.
+        var mine = AddHistoryAsync(Task.Run(() => App.Library.Search(q, 5)), round);
         if (!App.Settings.SearchSuggestions || (_active?.Private ?? false) || q.Contains("://")) return;
         _ = Task.Run(async () =>
         {
             try
             {
+                await mine; // the search engine's ideas come after your own pages
                 await Task.Delay(150);
                 if (round != _suggestRound) return;
                 var url = SearchEngines.SuggestUrl(App.Settings.SearchTemplate, q);
@@ -675,6 +677,24 @@ public sealed partial class BrowserActivity
     }
 
     private static readonly HttpClient s_suggestHttp = new() { Timeout = TimeSpan.FromSeconds(4) };
+
+    /// <summary>Adds the matching pages from history and bookmarks once found, if nothing newer was typed meanwhile.</summary>
+    private async Task AddHistoryAsync(Task<IReadOnlyList<Suggestion>> search, int round)
+    {
+        IReadOnlyList<Suggestion> found;
+        try { found = await search; } catch { return; }
+        var shown = new TaskCompletionSource();
+        RunOnUiThread(() =>
+        {
+            if (round == _suggestRound && _editing)
+            {
+                foreach (var s in found) AddSuggestion(s.Title.Length > 0 ? s.Title : s.Url, UrlInput.Display(s.Url), s.Url, Icons.History);
+                ShowSuggestions();
+            }
+            shown.TrySetResult();
+        });
+        await shown.Task;
+    }
 
     /// <summary>The list is drawn bottom-up, kept scrolled to the bottom (nearest the field).</summary>
     private void ShowSuggestions()

@@ -146,6 +146,7 @@ public sealed class Settings
 
     public static Settings Load(string folder)
     {
+        WaitForWrites(); // a save still on its way is read, not the file before it
         var path = System.IO.Path.Combine(folder, "settings.json");
         Settings s;
         var existed = File.Exists(path);
@@ -175,19 +176,43 @@ public sealed class Settings
         return s;
     }
 
-    /// <summary>Tells everything that listens, and saves.</summary>
+    private static readonly object s_writes = new();
+    private static Task s_lastWrite = Task.CompletedTask;
+    private long _version;
+
+    /// <summary>
+    /// Tells everything that listens, and saves: the settings are put into words here (a snapshot), and written to disk on
+    /// a background thread, in order, the newest winning (a burst of changes, like zooming, writes once or twice).
+    /// </summary>
     public void Commit()
     {
         Changed?.Invoke();
         if (Path is null) return;
-        try
-        {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-            var tmp = Path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, SettingsJson.Default.Settings));
-            File.Move(tmp, Path, overwrite: true);
-        }
-        catch { /* settings are a convenience; never crash over them */ }
+        string json;
+        try { json = JsonSerializer.Serialize(this, SettingsJson.Default.Settings); }
+        catch { return; /* settings are a convenience; never crash over them */ }
+        var path = Path;
+        var version = Interlocked.Increment(ref _version);
+        lock (s_writes)
+            s_lastWrite = s_lastWrite.ContinueWith(_ =>
+            {
+                if (Interlocked.Read(ref _version) != version) return; // a newer one is queued after this
+                try
+                {
+                    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+                    File.WriteAllText(path + ".tmp", json);
+                    File.Move(path + ".tmp", path, overwrite: true);
+                }
+                catch { /* the next change tries again */ }
+            }, TaskScheduler.Default);
+    }
+
+    /// <summary>Waits for settings still being written (before reading them, and when Vireo closes).</summary>
+    public static void WaitForWrites()
+    {
+        Task last;
+        lock (s_writes) last = s_lastWrite;
+        try { last.Wait(TimeSpan.FromSeconds(3)); } catch { /* written or not, go on */ }
     }
 
 }

@@ -160,7 +160,7 @@ public sealed partial class BrowserActivity
 
     // ---- The start page's "Jump back in": the other tabs, last shown first, with the top of each page's picture ----
 
-    private readonly Dictionary<int, (Android.Graphics.Bitmap Src, byte[] Jpg)> _thumbs = [];
+    private readonly Dictionary<int, (Android.Graphics.Bitmap Src, byte[]? Jpg)> _thumbs = [];
 
     private object[] RecentTabs()
     {
@@ -175,26 +175,41 @@ public sealed partial class BrowserActivity
         })];
     }
 
-    /// <summary>The top of a tab's picture as a small JPEG (the card is 152 x 112), made again only when the picture changes.</summary>
+    /// <summary>
+    /// Where the start page gets a tab's picture (the card is 152 x 112). Only the address is made here, on the main
+    /// thread; the small JPEG is made the first time the page asks for it, on the page server's thread (see Thumb).
+    /// </summary>
     private string ThumbFor(Tab t)
     {
         if (t.Picture is not { IsRecycled: false } bmp) return "";
         lock (_thumbs)
-            if (_thumbs.TryGetValue(t.Id, out var c) && c.Src == bmp) return $"thumb/{t.Id}-{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(bmp)}.jpg";
-        try
-        {
-            var h = Math.Min(bmp.Height, bmp.Width * 112 / 152);
-            using var top = Android.Graphics.Bitmap.CreateBitmap(bmp, 0, 0, bmp.Width, h)!;
-            using var ms = new MemoryStream();
-            top.Compress(Android.Graphics.Bitmap.CompressFormat.Jpeg!, 80, ms);
-            lock (_thumbs) _thumbs[t.Id] = (bmp, ms.ToArray());
-            return $"thumb/{t.Id}-{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(bmp)}.jpg";
-        }
-        catch { return ""; }
+            if (!_thumbs.TryGetValue(t.Id, out var c) || c.Src != bmp) _thumbs[t.Id] = (bmp, null);
+        return $"thumb/{t.Id}-{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(bmp)}.jpg";
     }
 
-    /// <summary>For the page server (any thread): the picture made for a tab, if there is one.</summary>
-    public byte[]? Thumb(int id) { lock (_thumbs) return _thumbs.TryGetValue(id, out var c) ? c.Jpg : null; }
+    /// <summary>For the page server (its own thread): a tab's picture as a small JPEG, made once per picture.</summary>
+    public byte[]? Thumb(int id)
+    {
+        Android.Graphics.Bitmap src;
+        lock (_thumbs)
+        {
+            if (!_thumbs.TryGetValue(id, out var c)) return null;
+            if (c.Jpg is { } done) return done;
+            src = c.Src;
+        }
+        try
+        {
+            if (src.IsRecycled) return null;
+            var h = Math.Min(src.Height, src.Width * 112 / 152);
+            using var top = Android.Graphics.Bitmap.CreateBitmap(src, 0, 0, src.Width, h)!;
+            using var ms = new MemoryStream();
+            top.Compress(Android.Graphics.Bitmap.CompressFormat.Jpeg!, 80, ms);
+            var jpg = ms.ToArray();
+            lock (_thumbs) if (_thumbs.TryGetValue(id, out var now) && now.Src == src) _thumbs[id] = (src, jpg);
+            return jpg;
+        }
+        catch { return null; } // the picture went away meanwhile
+    }
 
     /// <summary>The start page's search box: typing happens in the bar, near the thumb.</summary>
     public void HomeSearch() => StartEditing();

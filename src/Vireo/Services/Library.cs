@@ -449,14 +449,19 @@ public sealed class Library : IDisposable
     public void Flush()
     {
         if (_folder is null || !_dirty) return;
-        string b, f, h;
+        // Copies under the lock (quick: the entries are records, never changed in place), the writing out outside it, so
+        // the window (which asks the library things all the time) never waits for a long history to be saved.
+        List<Bookmark> bookmarks; List<BookmarkFolder> folders; List<HistoryEntry> history;
         lock (_lock)
         {
             _dirty = false;
-            b = JsonSerializer.Serialize(_bookmarks, LibraryJson.Default.ListBookmark);
-            f = JsonSerializer.Serialize(_folders, LibraryJson.Default.ListBookmarkFolder);
-            h = JsonSerializer.Serialize(_history, LibraryJson.Default.ListHistoryEntry);
+            bookmarks = [.. _bookmarks];
+            folders = [.. _folders];
+            history = [.. _history];
         }
+        var b = JsonSerializer.Serialize(bookmarks, LibraryJson.Default.ListBookmark);
+        var f = JsonSerializer.Serialize(folders, LibraryJson.Default.ListBookmarkFolder);
+        var h = JsonSerializer.Serialize(history, LibraryJson.Default.ListHistoryEntry);
         try
         {
             Directory.CreateDirectory(_folder);

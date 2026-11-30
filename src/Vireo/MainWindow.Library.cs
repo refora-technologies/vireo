@@ -114,16 +114,37 @@ public partial class MainWindow
         _suggestCts = new CancellationTokenSource();
         var ct = _suggestCts.Token;
 
-        var local = _library.Search(text, 5).ToList();
-        // "w fjord": a keyword search comes first, saying which engine it goes to.
-        if (SearchEngines.KeywordOf(text, _settings) is { } kw)
-            local.Insert(0, new Suggestion(SearchEngines.Resolve(text, _settings)!, kw.Query, false, IsSearch: true, Engine: kw.Engine.Name));
-        // What was typed comes first as a search of its own (unless it is plainly an address), so there is always something to pick at once.
+        // "w fjord": a keyword search comes first, saying which engine it goes to. What was typed comes as a search of its
+        // own (unless it is plainly an address), so there is always something to pick at once.
+        var keyword = SearchEngines.KeywordOf(text, _settings) is { } kw ? new Suggestion(SearchEngines.Resolve(text, _settings)!, kw.Query, false, IsSearch: true, Engine: kw.Engine.Name) : null;
         var asSearch = UrlInput.Resolve(text, _settings.SearchTemplate);
-        if (asSearch is not null && asSearch.StartsWith(_settings.SearchTemplate[.._settings.SearchTemplate.IndexOf("{0}", StringComparison.Ordinal)], StringComparison.OrdinalIgnoreCase))
-            local.Insert(Math.Min(local.Count, 3), new Suggestion(asSearch, text, false, IsSearch: true)); // after the best of your own pages
-        _suggestions = [.. local];
+        var typed = asSearch is not null && asSearch.StartsWith(_settings.SearchTemplate[.._settings.SearchTemplate.IndexOf("{0}", StringComparison.Ordinal)], StringComparison.OrdinalIgnoreCase)
+            ? new Suggestion(asSearch, text, false, IsSearch: true) : null;
+        List<Suggestion> With(List<Suggestion> mine)
+        {
+            var l = new List<Suggestion>(mine);
+            if (keyword is not null) l.Insert(0, keyword);
+            if (typed is not null) l.Insert(Math.Min(l.Count, 3), typed); // after the best of your own pages
+            return l;
+        }
+        _suggestions = With([]);
         RenderSuggestions();
+        // Your own pages: searched off the window's thread (history can hold 20,000 pages), shown as soon as they are found.
+        var localTask = Task.Run(() => _library.Search(text, 5).ToList(), ct);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var mine = await localTask;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || Address.Text.Trim() != text) return;
+                    _suggestions = With(mine);
+                    RenderSuggestions();
+                });
+            }
+            catch { /* typed on: a newer search took over */ }
+        }, ct);
 
         if (_settings.SearchSuggestions && !_private && text.Length >= 2 && !text.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !text.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
@@ -134,6 +155,7 @@ public partial class MainWindow
                     await Task.Delay(90, ct);
                     var engineQueries = await (SuggestSource?.Invoke(text, ct) ?? FetchEngineSuggestionsAsync(text, ct));
                     if (ct.IsCancellationRequested || engineQueries.Count == 0) return;
+                    var local = With(await localTask);
 
                     await Dispatcher.InvokeAsync(() =>
                     {

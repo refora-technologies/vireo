@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using Vireo.Services;
@@ -127,6 +127,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        Services.Settings.WaitForWrites(); // the last change is on disk before the process ends
         // A downloaded update installs as Vireo closes, ready for the next start.
         Vireo.MainWindow.InstallUpdateOnExit();
         base.OnExit(e);

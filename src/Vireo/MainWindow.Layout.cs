@@ -109,7 +109,9 @@ public partial class MainWindow
         {
             _newTabButton.Content = Glyph.Add;
             _newTabButton.Width = _newTabButton.Height = 30;
-            _newTabButton.Margin = new Thickness(4, 0, 0, 0);
+            // On the tabs' own centre line: a tab in the top row is 34 px tall under a 6 px gap (and the other way round at
+            // the bottom), so "+" takes the same gap rather than centring in the whole row.
+            _newTabButton.Margin = _settings.TabSide == TabSide.Bottom ? new Thickness(4, 0, 0, 6) : new Thickness(4, 6, 0, 0);
             _newTabButton.VerticalAlignment = VerticalAlignment.Center;
             _newTabButton.HorizontalAlignment = HorizontalAlignment.Left;
             return;
@@ -211,6 +213,18 @@ public partial class MainWindow
     internal double SideWidth => SideTabs.ActualWidth;
     internal double DrawerWidth => Drawer.ActualWidth;
     internal string DataFolder => _dataFolder;
+    /// <summary>What Windows makes of the empty tab strip, a tab and "+" (2 = drags the window, 1 = takes the click), and how far "+" sits off the tabs' centre line.</summary>
+    internal (int Empty, int Tab, int Plus, double PlusOffCentre) TitleBarForTest()
+    {
+        var header = Tabs.Children.OfType<Controls.TabHeader>().First();
+        Point Mid(FrameworkElement e) => e.PointToScreen(new Point(e.ActualWidth / 2, e.ActualHeight / 2));
+        // The strip's empty space: past "+" (the test asks in a window with one tab, so there is plenty).
+        var plusEnd = _newTabButton.TranslatePoint(new Point(_newTabButton.ActualWidth, 0), TopHost).X;
+        var empty = TopHost.PointToScreen(new Point(Math.Min(plusEnd + 60, TopHost.ActualWidth - 4), TopHost.ActualHeight / 2));
+        var off = Mid(_newTabButton).Y - Mid(header).Y;
+        return (Native.HitTest(this, empty), Native.HitTest(this, Mid(header)), Native.HitTest(this, Mid(_newTabButton)), off);
+    }
+
     internal int VisibleTabHeaders => Tabs.Children.OfType<Controls.TabHeader>().Count(h => h.ActualWidth > 20 && h.ActualHeight > 20);
     internal void ToggleCollapse() => OnCollapseTabs(this, new RoutedEventArgs());
     internal bool DownloadBadgeShown => DownloadRing.Visibility == Visibility.Visible;

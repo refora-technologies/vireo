@@ -51,6 +51,16 @@ public sealed class TabStrip : Panel
         Background = Brushes.Transparent; // so the wheel is caught between tabs too
     }
 
+    /// <summary>
+    /// Each tab and the "+" take clicks in the title bar; the strip itself does not, so its empty space (after the last
+    /// tab, and between tabs) drags the window and a double-click there maximizes it, as in Chrome.
+    /// </summary>
+    protected override void OnVisualChildrenChanged(DependencyObject? visualAdded, DependencyObject? visualRemoved)
+    {
+        base.OnVisualChildrenChanged(visualAdded, visualRemoved);
+        if (visualAdded is UIElement added) System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(added, true);
+    }
+
     private double TabWidth(double available, out double trailing)
     {
         var count = InternalChildren.Count;

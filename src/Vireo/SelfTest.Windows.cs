@@ -14,6 +14,11 @@ internal sealed partial class SelfTest
         await WaitFor(() => second.AllTabs.Count == 1 && second.Active is not null);
         Check("Ctrl+N opens a second window", MainWindow.NormalWindows.Count == 2 && second.AllTabs.Count == 1, $"{MainWindow.NormalWindows.Count} windows");
         Check("which shares the downloads, history and settings", second.Downloads == w.Downloads && second.Library == w.Library && second.Settings == w.Settings);
+        // The title bar, as in Chrome: the strip's empty space (here, past one tab and "+") drags the window; tabs and "+" take clicks.
+        await Task.Delay(300);
+        var bar = second.TitleBarForTest();
+        Check("the empty tab strip drags the window", bar.Empty == 2, $"hit {bar.Empty}");
+        Check("tabs and + take their clicks", bar.Tab == 1 && bar.Plus == 1, $"tab {bar.Tab}, + {bar.Plus}");
         second.Close();
         await WaitFor(() => MainWindow.NormalWindows.Count == 1);
         Check("and closing it leaves the first", MainWindow.NormalWindows.Count == 1 && w.AllTabs.Count > 0);

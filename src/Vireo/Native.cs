@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 
@@ -38,6 +38,17 @@ internal static class Native
 
     [DllImport("user32.dll")]
     private static extern bool IsWindowVisible(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    /// <summary>What Windows takes a point of the window to be (2 = title bar, which drags; 1 = Vireo's own), for the self-test.</summary>
+    public static int HitTest(Window window, Point screenPixels)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        var l = ((int)screenPixels.Y << 16) | ((int)screenPixels.X & 0xFFFF);
+        return (int)SendMessage(hwnd, 0x0084 /* WM_NCHITTEST */, IntPtr.Zero, l);
+    }
 
     /// <summary>
     /// A picture of the window's area made only from Vireo's own windows (the window, its menus, notices and boxes, in

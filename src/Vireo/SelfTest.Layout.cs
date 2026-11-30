@@ -40,6 +40,10 @@ internal sealed partial class SelfTest
         w.SetTabSide(TabSide.Top);
         await Task.Delay(500);
 
+        // "+" sits on the tabs' centre line (the title bar's empty space is checked in a window with one tab: see windows).
+        var bar = w.TitleBarForTest();
+        Check("+ is on the tabs' centre line", Math.Abs(bar.PlusOffCentre) < 1.5, $"{bar.PlusOffCentre:0.0} px");
+
         // Settings are saved
         var saved = JsonDocument.Parse(File.ReadAllText(Path.Combine(w.DataFolder, "settings.json")));
         Check("the tab position is saved", saved.RootElement.GetProperty("TabSide").GetString() == "Top");

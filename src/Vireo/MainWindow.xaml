@@ -111,7 +111,8 @@
         <Border x:Name="BottomHost" Grid.Row="3"/>
 
         <!-- Hosts for pieces that move between them. They are not in the layout until placed. -->
-        <c:TabStrip x:Name="Tabs" Visibility="Collapsed" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+        <!-- Only the tabs and "+" take clicks in the title bar (TabStrip marks each one); the strip's empty space drags the window, as in Chrome. -->
+        <c:TabStrip x:Name="Tabs" Visibility="Collapsed"/>
 
         <Border x:Name="Toolbar" Visibility="Collapsed" Background="{StaticResource Surface1}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
             <DockPanel>

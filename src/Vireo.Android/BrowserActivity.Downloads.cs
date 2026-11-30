@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Android.Content;
 using Android.Content.PM;
 using Android.Webkit;
@@ -137,15 +137,12 @@ public sealed partial class BrowserActivity
     private static double Pct(DownloadItem i) => i.State == DownloadState.Completed ? 1.0 : i.Total > 0 ? Math.Clamp((double)i.Downloaded / i.Total, 0, 1) : 0;
 
     /// <summary>
-    /// The start page's numbers (Signal): blocked this week with a bar for each day, today's count, sleeping tabs, the
-    /// latest downloads (a running one first) and the shortcuts, each with the icon kept from a visit.
+    /// The start page's numbers (Signal): blocked this week with a bar for each day, today's count, sleeping tabs and the
+    /// shortcuts, each with the icon kept from a visit. Downloads are not on the start page (they are in the dock).
     /// </summary>
     public object HomeData()
     {
         var priv = _active?.Private ?? false;
-        var items = priv ? [] : App.Downloads.Items.Where(i => i.Parent is null && i.State is not (DownloadState.Cancelled or DownloadState.Failed)).ToList();
-        var shown = items.OrderByDescending(i => i.State is DownloadState.Downloading or DownloadState.Queued or DownloadState.Paused).ThenByDescending(i => i.CompletedAt ?? i.CreatedAt).Take(2)
-            .Select(i => new { id = i.Id, name = i.FileName.Length > 0 ? i.FileName : i.Url, kind = FileTypes.KindOf(i.FileName), pct = Pct(i), state = StateName(i.State), detail = Detail(i) }).ToList();
         var week = BlockStats.Week();
         var (ads, trackers) = BlockStats.Today();
         var hidden = _tabs.Where(t => t != _active && !t.Private).ToList();
@@ -154,7 +151,6 @@ public sealed partial class BrowserActivity
             t = "home", priv,
             week, weekTotal = week.Sum(), today = ads + trackers,
             tabs = _tabs.Count(t => !t.Private), asleep = hidden.Count(t => t.View is null), awake = hidden.Count(t => t.View is not null && !t.Playing && !t.Pinned),
-            downloads = shown,
             recent = priv ? [] : RecentTabs(),
             top = App.Settings.PinnedSites.Take(12).Select(p => new { title = p.Title, url = p.Url, icon = Uri.TryCreate(p.Url, UriKind.Absolute, out var u) ? SiteIcons.Key(u.Host) + ".png" : "" }),
             engine = SearchEngines.For(App.Settings.SearchTemplate, App.Settings)?.Name ?? "Search",

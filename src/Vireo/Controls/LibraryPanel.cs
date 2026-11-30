@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Vireo.Services;
@@ -126,7 +126,9 @@ public sealed class LibraryPanel : Grid
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         var visits = _history && when is not null && _visits.TryGetValue(url, out var v) ? v : 0;
         text.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(title) ? host : title, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis });
-        text.Children.Add(new TextBlock { Text = host + (visits > 1 ? $" · {visits} visits" : ""), FontSize = 12, Foreground = UiKit.Brush("Text2"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0) });
+        // The site, not the whole address (that is in the row's tooltip), as in the Classic layout.
+        var siteName = u is not null && u.Host.Length > 0 ? (u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host) : host;
+        text.Children.Add(new TextBlock { Text = siteName + (visits > 1 ? $" · {visits} visits" : ""), FontSize = 12, Foreground = UiKit.Brush("Text2"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0), ToolTip = url });
 
         var remove = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = ((char)0xE711).ToString(), Width = 28, Height = 28, FontSize = 16, Opacity = 0, ToolTip = "Remove" };
         remove.Click += (_, _) => { if (_history) _lib.RemoveHistory(url); else _lib.RemoveBookmark(url); };

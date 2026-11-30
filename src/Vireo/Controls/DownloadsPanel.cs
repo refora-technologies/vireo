@@ -140,7 +140,7 @@ public sealed class DownloadsPanel : Grid
         var connections = active.Sum(i => i.ActiveConnections);
         var waiting = _engine.Items.Count(i => i.State == DownloadState.Queued);
         _speedNote.Text = active.Count == 0 ? (waiting > 0 ? $"{waiting} waiting" : "Idle")
-            : $"{active.Count} downloading{(waiting > 0 ? $", {waiting} waiting" : "")}\n{connections} connection{(connections == 1 ? "" : "s")}";
+            : $"{active.Count} downloading{(waiting > 0 ? $", {waiting} waiting" : "")} · {connections} connection{(connections == 1 ? "" : "s")}";
     }
 
     private void Submit()

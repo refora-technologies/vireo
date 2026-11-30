@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
@@ -35,21 +35,27 @@ public sealed class DownloadsPanel : Grid
         box.ColumnDefinitions.Add(new ColumnDefinition());
         box.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         box.Children.Add(_hint);
-        _url.Margin = new Thickness(12, 0, 4, 0);
+        _url.Margin = new Thickness(40, 0, 4, 0);
         box.Children.Add(_url);
         SetColumn(add, 1);
         box.Children.Add(add);
-        _field = new Border { Background = UiKit.Brush("Bg"), BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Height = 38, Child = box, Margin = new Thickness(20, 0, 20, 16) };
-        _url.GotKeyboardFocus += (_, _) => _field.BorderBrush = UiKit.Brush("Accent");
-        _url.LostKeyboardFocus += (_, _) => _field.BorderBrush = UiKit.Brush("Line2");
-        _url.TextChanged += (_, _) => { _hint.Visibility = _url.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; _url.Foreground = UiKit.Brush("Text"); };
+        var link = UiKit.Icon(0xE71B, 18, "Text2");
+        link.HorizontalAlignment = HorizontalAlignment.Left;
+        link.Margin = new Thickness(12, 0, 0, 0);
+        box.Children.Insert(0, link);
+        _hint.Margin = new Thickness(40, 0, 0, 0);
+        _field = new Border { Background = UiKit.Brush("Surface2"), BorderBrush = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10), Height = 40, Child = box, Margin = new Thickness(20, 0, 20, 12) };
+        _url.GotKeyboardFocus += (_, _) => _field.BorderBrush = UiKit.Brush("Text");
+        _url.LostKeyboardFocus += (_, _) => _field.BorderBrush = System.Windows.Media.Brushes.Transparent;
+        add.Visibility = Visibility.Collapsed;
+        _url.TextChanged += (_, _) => { _hint.Visibility = _url.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; add.Visibility = _url.Text.Trim().Length == 0 ? Visibility.Collapsed : Visibility.Visible; _url.Foreground = UiKit.Brush("Text"); };
         _url.KeyDown += (_, e) => { if (e.Key == Key.Enter) Submit(); };
-        SetRow(_field, 0);
+        SetRow(_field, 1);
         Children.Add(_field);
 
-        // Live speed
+        // Live speed, first
         var speed = SpeedStrip();
-        SetRow(speed, 1);
+        SetRow(speed, 0);
         Children.Add(speed);
         var sampler = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         sampler.Tick += (_, _) => Sample();
@@ -60,7 +66,7 @@ public sealed class DownloadsPanel : Grid
         // The list's title line
         _clear = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = "Clear finished", FontSize = 11.5, Padding = new Thickness(8, 4, 8, 4), HorizontalAlignment = HorizontalAlignment.Right };
         _clear.Click += (_, _) => ClearFinished();
-        var header = new Grid { Margin = new Thickness(20, 4, 14, 6) };
+        var header = new Grid { Margin = new Thickness(20, 0, 14, 0) };
         header.Children.Add(_summary);
         var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         tools.Children.Add(WhenDoneButton());
@@ -74,7 +80,8 @@ public sealed class DownloadsPanel : Grid
         Children.Add(scroll);
 
         // The engine lists newest first, and each row goes in at the top: so the oldest goes in first, and the newest ends on top.
-        foreach (var item in engine.Items.Reverse()) AddRow(item, animate: false);
+        foreach (var item in engine.Items) { _rows[item] = new DownloadRow(item, engine); _groupOf[item] = GroupOf(item); }
+        Regroup();
         UpdateSummary();
 
         engine.ItemAdded += OnAdded;
@@ -99,25 +106,23 @@ public sealed class DownloadsPanel : Grid
 
     private readonly List<double> _speeds = [];
     private readonly SpeedGraph _graph = new() { Height = 40, Margin = new Thickness(0, 12, 0, 0) };
-    private readonly TextBlock _speedNumber = new() { FontSize = 28, FontFamily = UiKit.Mono, FontWeight = FontWeights.Medium, Foreground = UiKit.Brush("Text"), VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly TextBlock _speedNumber = new() { FontSize = 34, FontFamily = UiKit.Mono, FontWeight = FontWeights.Medium, Foreground = UiKit.Brush("Text"), VerticalAlignment = VerticalAlignment.Bottom };
     private readonly TextBlock _speedUnit = new() { FontSize = 13, FontFamily = UiKit.Mono, Foreground = UiKit.Brush("Text3"), Margin = new Thickness(6, 0, 0, 4), VerticalAlignment = VerticalAlignment.Bottom };
     private readonly TextBlock _speedNote = new() { FontSize = 12, Foreground = UiKit.Brush("Text3"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4), TextAlignment = TextAlignment.Right, LineHeight = 17 };
 
     private UIElement SpeedStrip()
     {
-        var numbers = new Grid();
         var big = new StackPanel { Orientation = Orientation.Horizontal };
         big.Children.Add(_speedNumber);
         big.Children.Add(_speedUnit);
-        numbers.Children.Add(big);
-        numbers.Children.Add(_speedNote);
-        var stack = new StackPanel { Margin = new Thickness(20, 0, 20, 14) };
-        stack.Children.Add(numbers);
+        var stack = new StackPanel { Margin = new Thickness(20, 0, 20, 12) };
+        stack.Children.Add(big);
         stack.Children.Add(_graph);
-        var wrap = new StackPanel();
-        wrap.Children.Add(stack);
-        wrap.Children.Add(UiKit.Rule());
-        return wrap;
+        _speedNote.HorizontalAlignment = HorizontalAlignment.Left;
+        _speedNote.TextAlignment = TextAlignment.Left;
+        _speedNote.Margin = new Thickness(0, 8, 0, 0);
+        stack.Children.Add(_speedNote);
+        return stack;
     }
 
     private void Sample()
@@ -234,9 +239,38 @@ public sealed class DownloadsPanel : Grid
     {
         var row = new DownloadRow(item, _engine);
         _rows[item] = row;
-        _list.Children.Insert(0, row);
+        _groupOf[item] = GroupOf(item);
+        Regroup();
         if (animate) row.AnimateIn();
-        _list.Children.Remove(_empty);
+    }
+
+    private readonly Dictionary<DownloadItem, string> _groupOf = [];
+
+    /// <summary>Which group a download is in: Now while it runs, waits or is paused; then the day it finished.</summary>
+    private static string GroupOf(DownloadItem i)
+    {
+        if (i.State is DownloadState.Downloading or DownloadState.Queued or DownloadState.Paused) return "Now";
+        var day = (i.CompletedAt ?? i.CreatedAt).Date;
+        return day == DateTime.Today ? "Today" : day == DateTime.Today.AddDays(-1) ? "Yesterday" : day.Year == DateTime.Today.Year ? day.ToString("dddd, d MMMM") : day.ToString("d MMMM yyyy");
+    }
+
+    /// <summary>The list again in its groups, newest first in each (rows are kept, only their places change).</summary>
+    private void Regroup()
+    {
+        _list.Children.Clear();
+        if (_rows.Count == 0) { _list.Children.Add(_empty); return; }
+        var ordered = _rows.Keys.OrderBy(i => GroupOf(i) == "Now" ? 0 : 1).ThenByDescending(i => i.State is DownloadState.Downloading or DownloadState.Queued or DownloadState.Paused ? i.CreatedAt : i.CompletedAt ?? i.CreatedAt).ToList();
+        string? group = null;
+        foreach (var item in ordered)
+        {
+            var g = GroupOf(item);
+            if (g != group)
+            {
+                group = g;
+                _list.Children.Add(new TextBlock { Text = g, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = UiKit.Brush("Text2"), Margin = new Thickness(10, _list.Children.Count == 0 ? 4 : 16, 0, 6) });
+            }
+            _list.Children.Add(_rows[item]);
+        }
     }
 
     private void OnAdded(DownloadItem item) => Dispatcher.BeginInvoke(() =>
@@ -249,24 +283,31 @@ public sealed class DownloadsPanel : Grid
     private void OnRemoved(DownloadItem item) => Dispatcher.BeginInvoke(() =>
     {
         if (!_rows.Remove(item, out var row)) return;
+        _groupOf.Remove(item);
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160));
-        fade.Completed += (_, _) => { _list.Children.Remove(row); UpdateSummary(); };
+        fade.Completed += (_, _) => { Regroup(); UpdateSummary(); };
         row.BeginAnimation(OpacityProperty, fade);
     });
 
     private void OnChanged(DownloadItem item) => Dispatcher.BeginInvoke(() =>
     {
-        if (_rows.TryGetValue(item, out var row)) row.Refresh();
-        UpdateSummary();
+        if (!_rows.TryGetValue(item, out var row)) return;
+        row.Refresh();
+        // A download that moved between groups (it finished, or was resumed) takes its new place.
+        var g = GroupOf(item);
+        if (_groupOf.TryGetValue(item, out var was) && was != g) { _groupOf[item] = g; Regroup(); UpdateSummary(); }
+        else if (_summaryState != Summary()) UpdateSummary();
     });
 
+    private string _summaryState = "";
+    private string Summary() => string.Join(",", _engine.Items.Select(i => (int)i.State));
+
+    /// <summary>The tools line: Clear finished only when something has finished (the groups say the rest).</summary>
     private void UpdateSummary()
     {
-        var items = _engine.Items;
-        var running = items.Count(i => i.State is DownloadState.Downloading or DownloadState.Queued or DownloadState.Paused);
-        var finished = items.Count(i => i.State == DownloadState.Completed);
-        _summary.Text = items.Count == 0 ? "" : running > 0 ? $"In progress · {running}{(finished > 0 ? $"   Finished · {finished}" : "")}" : $"Finished · {finished}";
-        _clear.Visibility = items.Any(i => i.State is DownloadState.Completed or DownloadState.Cancelled or DownloadState.Failed) ? Visibility.Visible : Visibility.Collapsed;
+        _summaryState = Summary();
+        _summary.Text = "";
+        _clear.Visibility = _engine.Items.Any(i => i.State is DownloadState.Completed or DownloadState.Cancelled or DownloadState.Failed) ? Visibility.Visible : Visibility.Collapsed;
         if (_rows.Count == 0 && !_list.Children.Contains(_empty)) _list.Children.Add(_empty);
     }
 }

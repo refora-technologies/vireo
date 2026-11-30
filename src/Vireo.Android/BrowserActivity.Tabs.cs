@@ -37,8 +37,8 @@ public sealed partial class BrowserActivity
         var column = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _tabGrid.AddView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
-        // Tabs and Private as two icons in the middle; the one shown opens up to say its name. A cross at the right
-        // (an empty 48 dp at the left balances it, so the pair sits in the true middle).
+        // Tabs and Private as two icons in the middle; the one shown opens up to say its name. No close button: Back, or
+        // a tab, leaves the screen (48 dp kept free at each side, so the pair sits in the true middle).
         _gridHead = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         _gridHead.SetGravity(GravityFlags.CenterVertical);
         _gridHead.SetPadding(Ui.Dp(this, 4), 0, Ui.Dp(this, 4), 0);
@@ -52,7 +52,13 @@ public sealed partial class BrowserActivity
             pill.SetGravity(GravityFlags.CenterVertical);
             pill.AddView(icon);
             pill.AddView(word, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { LeftMargin = Ui.Dp(this, 8) });
-            pill.Click += (_, _) => { if (_gridPrivate == priv) return; SwitchGridSide(priv); };
+            pill.Click += (_, _) =>
+            {
+                if (_gridPrivate == priv) return;
+                // No private tabs yet: Private opens one at once (an empty list would only ask you to press New).
+                if (priv && !_tabs.Any(t => t.Private)) { LeaveGrid(null); NewTab(null, isPrivate: true); return; }
+                SwitchGridSide(priv);
+            };
             // 40 dp to see, 48 to touch: the margins give the rest.
             _segs.AddView(pill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Ui.Dp(this, 40)) { LeftMargin = Ui.Dp(this, priv ? 4 : 0), RightMargin = Ui.Dp(this, priv ? 0 : 4), TopMargin = Ui.Dp(this, 4), BottomMargin = Ui.Dp(this, 4) });
             return pill;
@@ -142,11 +148,6 @@ public sealed partial class BrowserActivity
     {
         _tabGrid.SetBackgroundColor(Ui.Bg);
         _gridClose.RemoveAllViews();
-        _gridClose.Clickable = true;
-        _gridClose.ContentDescription = "Back to the page";
-        _gridClose.SetBackgroundDrawable(Ui.Pressable(this, null));
-        _gridClose.AddView(Ui.IconView(this, Icons.Close, Ui.Text), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
-        _gridClose.SetOnClickListener(new Click(() => LeaveGrid(_active)));
         _closeAll.SetTextColor(Ui.Muted);
         _closeAll.SetBackgroundDrawable(Ui.Pressable(this, null));
         _newTabLabel.SetTextColor(Ui.Bg);

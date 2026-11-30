@@ -72,6 +72,15 @@ public partial class MainWindow
         if (!Uri.TryCreate(core.Source, UriKind.Absolute, out var from) || from.Host != StartHost) return false;
         switch (type)
         {
+            case "whatsnew-seen":
+                _settings.WhatsNewSeen = Updater.Label(Updater.Current);
+                _settings.Commit();
+                return true;
+            case "whatsnew-all":
+                _settings.WhatsNewSeen = Updater.Label(Updater.Current);
+                _settings.Commit();
+                _ = OpenTabAsync($"{Updater.ReleasesPage}/tag/v{Updater.Label(Updater.Current)}");
+                return true;
             case "home-hello":
                 SendHome(core);
                 return true;
@@ -162,8 +171,23 @@ public partial class MainWindow
             week, weekTotal = week.Sum(), weekAds = kinds.Ads, weekTrackers = kinds.Trackers, lastWeek = kinds.LastWeek, today = todayAds + todayTrackers, asleep, awake, recent,
             ads = BrowserTab.TotalAds, trackers = BrowserTab.TotalTrackers, found = _tabs.Sum(t => t.Media.Count(m => m.Status == MediaStatus.Ready)),
             engine = SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search",
+            whatsNew = WhatsNew(),
         });
         foreach (var core in targets) try { core.PostWebMessageAsJson(json); } catch { /* going away */ }
+    }
+
+    /// <summary>
+    /// "What's new", once after an update: this version's three biggest points (from its notes, built into Vireo). A fresh
+    /// install has nothing to tell; private windows never show it.
+    /// </summary>
+    private object? WhatsNew()
+    {
+        var version = Updater.Label(Updater.Current);
+        if (_private || _settings.WhatsNewSeen == version) return null;
+        var updatedInTest = SelfTesting && _settings.WhatsNewSeen.Length > 0; // the self-test plays an update by naming an older version
+        if (!updatedInTest && (_settings.IsNew || _settings.WhatsNewSeen.Length == 0 && WelcomeIsDue)) { _settings.WhatsNewSeen = version; _settings.Commit(); return null; }
+        var points = ReleaseNotes.Highlights(ReleaseNotes.Parse(ReleaseNotes.Bundled()), 3);
+        return points.Count == 0 ? null : new { version, points };
     }
 
     private static string SiteName(HistoryEntry h)

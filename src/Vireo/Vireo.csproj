@@ -37,6 +37,8 @@
     <Resource Include="Fonts\*.ttf" />
     <!-- Refora's rules key (the public half), made with tools/vireo-sign. Until it exists, Vireo uses its built-in rules only. -->
     <EmbeddedResource Include="rules-key.pub" LogicalName="rules-key.pub" Condition="Exists('rules-key.pub')" />
+    <!-- This version's release notes, for "What's new" after an update (read offline). -->
+    <EmbeddedResource Include="..\..\release-notes\$(Version).md" LogicalName="WhatsNew.md" Condition="Exists('..\..\release-notes\$(Version).md')" />
   </ItemGroup>
 
   <ItemGroup>

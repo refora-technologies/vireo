@@ -201,6 +201,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("manager", RunDownloadManagerStepsAsync);
         await Step("settingslook", RunSettingsLookStepsAsync);
         await Step("pagetools", RunPageToolStepsAsync);
+        await Step("updates", RunUpdateStepsAsync);
 
         // 8. Many tabs share the width
         for (var i = 0; i < 9; i++) await w.OpenTabAsync(null, activate: false);

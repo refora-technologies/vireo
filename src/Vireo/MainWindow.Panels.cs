@@ -124,9 +124,9 @@ public partial class MainWindow
             UiKit.Row("Profiles", "Separate browsers for work and personal: their own sign-ins, history and settings.", PanelButton("Manage…", ShowProfiles)));
 
         var about = UiKit.Card(
-            UiKit.Row("Vireo", "A small, quick browser built on the WebView2 engine, by Refora Technologies.", UiKit.Number(Services.Updater.Label(Services.Updater.Current))),
             UpdatesRow(),
-            UiKit.Row("Install updates automatically", "New versions download in the background and install when you close Vireo. Never asks for administrator rights.", UiKit.Switch(s.AutoUpdate, on => { s.AutoUpdate = on; Save(); if (on) CheckForUpdatesNow(); })),
+            UiKit.Row("Update by itself", "Checks once a day; new versions download quietly and install when you close Vireo. Never asks for administrator rights.", UiKit.Switch(s.AutoUpdate, on => { s.AutoUpdate = on; Save(); if (on) CheckForUpdatesNow(); })),
+            UiKit.Row("Release notes", "Everything that changed, version by version.", PanelButton("Open", () => (Updates ?? new Services.Updater()).OpenReleasePage())),
             UiKit.Row("Your data", _dataFolder, UiKit.Muted("")));
 
         var privacy = UiKit.Card(

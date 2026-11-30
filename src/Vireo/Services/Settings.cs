@@ -90,6 +90,8 @@ public sealed class Settings
     public bool TrayHintShown { get; set; }
     /// <summary>Desktop: the "Press Ctrl+K" note has been shown once.</summary>
     public bool PaletteHintShown { get; set; }
+    /// <summary>The version whose "What's new" has been shown (or was installed fresh, with nothing to tell).</summary>
+    public string WhatsNewSeen { get; set; } = "";
 
     // Welcome
     /// <summary>The welcome this person has seen (0: none yet); a new welcome for an update raises the number.</summary>

@@ -142,6 +142,17 @@
   dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
   dialog .acts button { height: 36px; padding: 0 16px; border-radius: 10px; font-weight: 600; }
   dialog .acts .go { background: var(--text); color: var(--bg); }
+  .wn { box-sizing: border-box; width: 100%; margin-top: 12px; background: var(--surface); border-radius: 12px; padding: 12px 8px 12px 16px; text-align: left; animation: wnIn 430ms var(--ease, cubic-bezier(.22,.9,.3,1)) both; transition: opacity 200ms, transform 200ms; }
+  .wn.going { opacity: 0; transform: translateY(-4px); }
+  @keyframes wnIn { from { opacity: 0; transform: translateY(6px); } }
+  .wn-h { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; }
+  .wn-v { color: var(--muted); font: 500 12px/16px "Geist Mono", monospace; }
+  .wn-x { margin-left: auto; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); }
+  .wn-x:hover { background: var(--surface2); color: var(--text); }
+  .wn-x svg { width: 18px; height: 18px; }
+  .wn ul { margin: 4px 24px 4px 0; padding-left: 18px; font-size: 13px; line-height: 19px; }
+  .wn li::marker { color: var(--muted); }
+  .wn-all { color: var(--sigtext, var(--accent)); font-weight: 600; font-size: 13px; padding: 4px 0; }
 </style>
 </head>
 <body>
@@ -159,6 +170,7 @@
       <div class="mode" id="mode" role="radiogroup" aria-label="What the field does"><i></i><button type="button" id="modeSearch" class="on" role="radio" aria-checked="true" title="Search or open an address"></button><button type="button" id="modeDl" role="radio" aria-checked="false" title="Paste a link to download: a video page, a stream, a file"></button></div></form>
     <div class="result" id="result" role="status"></div>
   </div>
+  <section class="wn" id="whatsNew" hidden aria-label="What's new"></section>
   <nav class="sites" id="sites" aria-label="Your sites"></nav>
   <div id="more">
     <div id="jumpBox" class="rise" style="animation-delay:220ms" hidden><div class="hd">Jump back in<button id="allTabs">All tabs</button></div><div class="jump" id="jump"></div></div>
@@ -336,6 +348,16 @@
       counted = true;
     }
     drawWeek();
+    if (changed('whatsNew', d.whatsNew)) {
+      const w = d.whatsNew, box = $('whatsNew');
+      box.hidden = !w;
+      if (w) {
+        box.innerHTML = `<div class="wn-h"><b>What's new</b><span class="wn-v">${esc(w.version)}</span><button class="wn-x" id="wnClose" aria-label="Close">${ic('close')}</button></div>`
+          + `<ul>${w.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul><button class="wn-all" id="wnAll">All notes</button>`;
+        $('wnClose').onclick = () => { post({ t: 'whatsnew-seen' }); box.classList.add('going'); setTimeout(() => box.hidden = true, 220); };
+        $('wnAll').onclick = () => { post({ t: 'whatsnew-all' }); box.hidden = true; };
+      }
+    }
   }
 
   document.addEventListener('click', e => {

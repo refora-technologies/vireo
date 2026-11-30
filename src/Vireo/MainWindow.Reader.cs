@@ -16,40 +16,48 @@ public partial class MainWindow
     internal string ReaderUrl => $"https://{StartHost}/reader.html";
     internal static bool IsReaderUrl(string url) => url.StartsWith($"https://{StartHost}/reader.html", StringComparison.Ordinal);
 
-    private static string? s_readerCheck, s_readerFull;
+    private static string? s_readerDoc, s_readerFull;
 
-    /// <summary>The reader's scripts, read from Vireo's files once and kept (off the window's thread).</summary>
-    private static async Task<(string Check, string Full)> ReaderScriptsAsync()
+    /// <summary>
+    /// The quick check, as part of the page's own start (never run from outside: a script the browser runs in a page
+    /// counts as a click there, and a page could open windows or redirect on the strength of it). Once the page has
+    /// loaded it says, in a message, whether it is an article. Everything stays inside it (no names left in the page).
+    /// </summary>
+    internal static string ReaderDocScript => s_readerDoc ??= BuildReaderDoc();
+
+    private static string BuildReaderDoc()
     {
-        if (s_readerCheck is not null && s_readerFull is not null) return (s_readerCheck, s_readerFull);
+        try
+        {
+            var dir = Path.Combine(AppContext.BaseDirectory, "Assets", "reader");
+            return "(() => {\n" + File.ReadAllText(Path.Combine(dir, "Readability-readerable.js")) + "\n" + File.ReadAllText(Path.Combine(dir, "reader.js")) + """
+
+                const say = () => { try { if (window.top !== window || !window.chrome || !window.chrome.webview) return; window.chrome.webview.postMessage({ t: 'readerable', ok: !!window.__vireoReader.check() }); } catch (e) { } };
+                const later = () => setTimeout(say, 600);
+                if (document.readyState === 'complete') later(); else addEventListener('load', later, { once: true });
+                })();
+                """;
+        }
+        catch { return ""; }
+    }
+
+    /// <summary>The reader itself (Readability), read from Vireo's files once and kept, off the window's thread.</summary>
+    private static async Task<string> ReaderFullAsync()
+    {
+        if (s_readerFull is not null) return s_readerFull;
         return await Task.Run(() =>
         {
             var dir = Path.Combine(AppContext.BaseDirectory, "Assets", "reader");
-            var readerable = File.ReadAllText(Path.Combine(dir, "Readability-readerable.js"));
-            var api = File.ReadAllText(Path.Combine(dir, "reader.js"));
-            var readability = File.ReadAllText(Path.Combine(dir, "Readability.js"));
-            s_readerCheck = readerable + "\n" + api;
-            s_readerFull = readability + "\n" + readerable + "\n" + api;
-            return (s_readerCheck, s_readerFull);
+            s_readerFull = "(() => {\n" + File.ReadAllText(Path.Combine(dir, "Readability.js")) + "\n" + File.ReadAllText(Path.Combine(dir, "Readability-readerable.js")) + "\n"
+                + File.ReadAllText(Path.Combine(dir, "reader.js")) + "\nreturn window.__vireoReader.extract();\n})()";
+            return s_readerFull;
         });
     }
 
-    /// <summary>After a page loads: is it an article? Shows or hides the reader button (never on Vireo's own pages).</summary>
-    private async Task CheckReaderableAsync(BrowserTab tab, CoreWebView2 core)
+    /// <summary>The page said whether it is an article (its top frame only).</summary>
+    internal void OnReaderable(BrowserTab tab, bool ok)
     {
-        tab.Readable = false;
-        if (tab == Active) UpdateReaderButton();
-        var url = core.Source;
-        if (!url.StartsWith("http", StringComparison.Ordinal) || Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Host == StartHost) return;
-        try
-        {
-            await Task.Delay(600); // after the page has settled
-            if (core.Source != url) return;
-            var (check, _) = await ReaderScriptsAsync();
-            var answer = await core.ExecuteScriptAsync(check + "\n;window.__vireoReader.check()");
-            tab.Readable = answer == "true";
-        }
-        catch { tab.Readable = false; }
+        tab.Readable = ok;
         if (tab == Active) UpdateReaderButton();
     }
 
@@ -67,8 +75,8 @@ public partial class MainWindow
         if (!tab.Url.StartsWith("http", StringComparison.Ordinal)) return;
         try
         {
-            var (_, full) = await ReaderScriptsAsync();
-            var raw = await core.ExecuteScriptAsync(full + "\n;window.__vireoReader.extract()");
+            var full = await ReaderFullAsync();
+            var raw = await core.ExecuteScriptAsync(full); // you asked for it: this runs only on your click or key
             var json = JsonSerializer.Deserialize<string?>(raw); // the page's string, given back as a JSON string
             if (string.IsNullOrEmpty(json)) { ShowToast("No article here", "This page has no text to show in the reader."); return; }
             tab.ReaderArticle = json;

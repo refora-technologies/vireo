@@ -258,11 +258,13 @@ public partial class MainWindow
         core.NavigationStarting += (_, e) =>
         {
             tab.ResetBlocked();
-            if (tab.Owner is { } owner && tab == owner.Active) owner.UpdateShield();
+            tab.Readable = false;
+            if (tab.Owner is { } owner && tab == owner.Active) { owner.UpdateShield(); owner.UpdateReaderButton(); }
         };
 
         core.AddScriptToExecuteOnDocumentCreatedAsync(CosmeticScript);
         if (_guardScript.Length > 0 && Environment.GetEnvironmentVariable("VIREO_NOGUARD") != "1") _ = core.AddScriptToExecuteOnDocumentCreatedAsync(_guardScript);
+        if (ReaderDocScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(ReaderDocScript); // is it an article? (the page says so itself)
         core.Settings.AreDefaultScriptDialogsEnabled = false; // Vireo draws them (the event is only raised when the engine's own are off)
         core.ScriptDialogOpening += (_, e) => (tab.Owner ?? this).OnScriptDialog(tab, e);
         core.PermissionRequested += (_, e) => (tab.Owner ?? this).OnPermission(tab, core, e);
@@ -355,6 +357,7 @@ public partial class MainWindow
             var root = doc.RootElement;
             var type = root.GetProperty("t").GetString() ?? "";
             if (type is "reader-hello" or "reader-close" && OnReaderMessage(tab, core, type)) return;
+            if (type == "readerable" && frame is null) { OnReaderable(tab, root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True); return; }
             if (type == "guard-hello")
             {
                 var json = JsonSerializer.Serialize(new { t = "guard-config", on = _settings.BlockPopups });

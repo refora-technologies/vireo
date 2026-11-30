@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
@@ -346,14 +346,19 @@ public partial class MainWindow
         MediaCount.Text = count > 0 ? count.ToString() : "";
         MediaCountHost.Visibility = Visibility.Collapsed; // the pill says it in words
         MediaIcon.Foreground = count > 0 ? UiKit.Brush("AccentInk") : UiKit.Brush("Text");
+        MediaIcon.Text = ""; // the download icon, as the phone's Save chip
         var audioOnly = count > 0 && Active!.Media.Where(m => m.Showable).All(m => m.IsAudio);
         MediaPillText.Text = count switch { 0 => "", 1 => audioOnly ? "Save audio" : "Save video", _ => $"{count} to save" };
         MediaPillText.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         MediaPill.Background = count > 0 ? UiKit.Brush("AccentFill") : System.Windows.Media.Brushes.Transparent; // the one teal button
         // The best quality on offer, as a small label beside the words: "4K", "1080p".
         var best = count == 0 ? 0 : Active!.Media.Where(m => m.Showable).SelectMany(m => m.Choices.Select(c => QualityOf(c.Label)).Append(m.Height ?? 0)).DefaultIfEmpty(0).Max();
-        MediaQualityText.Text = best >= 2160 ? "4K" : best >= 1440 ? "2K" : best > 0 ? $"{best}p" : "";
+        var quality = best >= 2160 ? "4K" : best >= 1440 ? "2K" : best > 0 ? $"{best}p" : "";
+        var one = count == 1 ? Active!.Media.First(m => m.Showable) : null;
+        var size = one?.Choices.Where(c => !c.AudioOnly).OrderByDescending(c => QualityOf(c.Label)).FirstOrDefault()?.SizeBytes ?? one?.Choices.FirstOrDefault()?.SizeBytes;
+        MediaQualityText.Text = string.Join(" · ", new[] { quality, size is > 0 ? Format.Bytes(size.Value) : "" }.Where(x => x.Length > 0));
         MediaQuality.Visibility = MediaQualityText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MediaButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         MediaButton.ToolTip = count > 0 ? $"{count} video or audio found on this page" : "Videos and audio on this page";
         if (count > _mediaShown) PopIn(MediaPill);
         _mediaShown = count;

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -225,7 +225,7 @@ public partial class MainWindow
     internal string DataFolder => _dataFolder;
     internal int VisibleTabHeaders => Tabs.Children.OfType<Controls.TabHeader>().Count(h => h.ActualWidth > 20 && h.ActualHeight > 20);
     internal void ToggleCollapse() => OnCollapseTabs(this, new RoutedEventArgs());
-    internal bool DownloadBadgeShown => DownloadBadgeHost.Visibility == Visibility.Visible;
+    internal bool DownloadBadgeShown => DownloadRing.Visibility == Visibility.Visible;
     internal string DownloadBadgeText => DownloadBadge.Text;
 
     internal async Task RunScriptAsync(Models.BrowserTab tab, string script)

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Media;
 using Vireo.Services;
 
@@ -14,7 +14,8 @@ public partial class MainWindow
     {
         var p = CurrentProfileInfo;
         ProfileInitial.Text = p.Name.Length > 0 ? p.Name[..1].ToUpperInvariant() : "?";
-        ProfileBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(p.Color));
+        ProfileBadge.Background = UiKit.Brush("Surface3");
+        ProfileInitial.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(p.Color));
         ProfileButton.ToolTip = $"Profile: {p.Name}";
         if (!_private) Title = Profiles.All().Count > 1 || App.ProfileId.Length > 0 ? $"Vireo — {p.Name}" : "Vireo";
     }

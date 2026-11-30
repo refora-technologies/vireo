@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -569,6 +569,9 @@ public partial class MainWindow : Window
         UpdateHint();
         UpdateBookmarkButton();
         OmniIcon.Text = IconFor(tab.Url);
+        var web = tab.Url.StartsWith("http://", StringComparison.Ordinal) || tab.Url.StartsWith("https://", StringComparison.Ordinal);
+        ShieldButton.Visibility = web && !tab.IsStartPage ? Visibility.Visible : Visibility.Collapsed;
+        OmniIcon.Visibility = ShieldButton.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         SetLoadingBar(tab.IsLoading);
     }
 
@@ -596,7 +599,10 @@ public partial class MainWindow : Window
         var at = text.IndexOf(host, StringComparison.OrdinalIgnoreCase);
         if (at < 0) { AddressView.Visibility = Visibility.Collapsed; Address.Opacity = 1; return; }
         AddressView.Inlines.Clear();
-        if (at > 0) AddressView.Inlines.Add(new System.Windows.Documents.Run(text[..at]) { Foreground = UiKit.Brush(u.Scheme == "http" ? "Warn" : "Text3") });
+        // No "https://" at rest (the site is what matters); a plain connection on the open internet says so with a warning.
+        if (IconFor(tab.Url) == Glyph.Warning)
+            AddressView.Inlines.Add(new System.Windows.Documents.Run(Glyph.Warning + " ") { FontFamily = (FontFamily)FindResource("Icons"), Foreground = UiKit.Brush("Warn"), ToolTip = "Not secure: what you send here can be read on the way" });
+        if (at > 0 && !text[..at].Contains("://")) AddressView.Inlines.Add(new System.Windows.Documents.Run(text[..at]) { Foreground = UiKit.Brush("Text3") });
         AddressView.Inlines.Add(new System.Windows.Documents.Run(host) { Foreground = UiKit.Brush("Text") });
         if (at + host.Length < text.Length) AddressView.Inlines.Add(new System.Windows.Documents.Run(text[(at + host.Length)..]) { Foreground = UiKit.Brush("Text3") });
         AddressView.Visibility = Visibility.Visible;

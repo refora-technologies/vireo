@@ -139,12 +139,22 @@
                     <Border.BorderBrush><SolidColorBrush x:Name="OmniBorder" Color="Transparent"/></Border.BorderBrush>
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="36"/>
+                            <ColumnDefinition Width="Auto" MinWidth="36"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="OmniIcon" Text="&#xE721;" FontFamily="{StaticResource Icons}" FontSize="18"
+                        <!-- Web pages: the shield with this page's count. The start page and Vireo's own pages: a search icon. -->
+                        <TextBlock x:Name="OmniIcon" Text="&#xE721;" FontFamily="{StaticResource Icons}" FontSize="18" Width="36" TextAlignment="Center"
                                    Foreground="{StaticResource Text3}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Button x:Name="ShieldButton" Style="{StaticResource IconButton}" ToolTip="Blocking" Click="OnShield" Width="Auto" MinWidth="28" Height="28" Margin="2,0,0,0" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal" Margin="6,0">
+                                <TextBlock x:Name="ShieldIcon" Text="&#xEA18;" FontFamily="{StaticResource Icons}" FontSize="18" VerticalAlignment="Center" Foreground="{StaticResource Text2}"/>
+                                    <!-- A steady width, so the toolbar and the address bar do not move as the number grows. -->
+                                <TextBlock x:Name="ShieldCount" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="Medium" Foreground="{StaticResource Text2}"
+                                           Margin="4,0,0,0" MinWidth="0" VerticalAlignment="Center" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5"/>
+                            </StackPanel>
+                        </Button>
+
                         <TextBox x:Name="Address" Grid.Column="1" BorderThickness="0" Background="Transparent"
                                  Foreground="{StaticResource Text}" CaretBrush="{StaticResource Accent}"
                                  SelectionBrush="{StaticResource AccentFill}" SelectionOpacity="0.35" FontFamily="{StaticResource UiFont}" FontSize="14"
@@ -164,7 +174,6 @@
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                     <!-- The buttons of installed extensions -->
                     <StackPanel x:Name="ExtensionStrip" Orientation="Horizontal"/>
-                    <!-- Blocked-count shield -->
                     <Button x:Name="MediaButton" Style="{StaticResource IconButton}" ToolTip="Videos and audio on this page" Click="OnMedia" Width="Auto" MinWidth="34">
                         <Border x:Name="MediaPill" CornerRadius="8" Height="36" Padding="9,0" Background="Transparent">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -183,14 +192,6 @@
                         </Border>
                         </StackPanel>
                         </Border>
-                    </Button>
-                    <Button x:Name="ShieldButton" Style="{StaticResource IconButton}" ToolTip="Blocking" Click="OnShield" Width="Auto" MinWidth="34">
-                        <StackPanel Orientation="Horizontal" Margin="9,0">
-                            <TextBlock x:Name="ShieldIcon" Text="&#xEA18;" FontFamily="{StaticResource Icons}" FontSize="18" VerticalAlignment="Center" Foreground="{StaticResource Text2}"/>
-                            <!-- A steady width, so the toolbar and the address bar do not move as the number grows. -->
-                            <TextBlock x:Name="ShieldCount" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="Medium" Foreground="{StaticResource Text2}"
-                                       Margin="5,0,0,0" MinWidth="27" VerticalAlignment="Center" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5"/>
-                        </StackPanel>
                     </Button>
                     <Button x:Name="DownloadsButton" Style="{StaticResource IconButton}" ToolTip="Downloads (Ctrl+J)" Click="OnDownloads">
                         <Grid Width="28" Height="28">

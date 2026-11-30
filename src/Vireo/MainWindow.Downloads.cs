@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -127,8 +127,8 @@ public partial class MainWindow
         var speed = active.Sum(i => i.Speed);
         DownloadBadge.Text = active.Count.ToString();
         var wasHidden = DownloadBadgeHost.Visibility != Visibility.Visible;
-        DownloadBadgeHost.Visibility = active.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (active.Count > 0 && wasHidden) PopIn(DownloadBadgeHost);
+        DownloadBadgeHost.Visibility = Visibility.Collapsed; // the ring around the button says it
+        if (active.Count > 0 && wasHidden) PopIn(DownloadRing);
         DownloadsButton.ToolTip = active.Count > 0 ? $"Downloads · {active.Count} active · {Format.Speed(speed)}" : "Downloads (Ctrl+J)";
         // The ring: how far all running downloads together have got (spinning while their sizes are not known yet)
         var sized = active.Where(i => i.Total > 0).ToList();

@@ -7,6 +7,8 @@ using Xunit;
 namespace Vireo.Tests;
 
 /// <summary>The start page's week: this week's ads and trackers apart, and last week's total for the comparison.</summary>
+// Both count into the same week (BlockDays), so they take turns.
+[Collection("BlockDays")]
 public class BlockDaysTests
 {
     [Fact]

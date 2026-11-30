@@ -14,8 +14,8 @@
     <ApplicationId Condition="'$(VireoRelease)' == 'true'">com.reforatech.vireo</ApplicationId>
     <ApplicationTitle Condition="'$(VireoRelease)' != 'true'">Vireo Preview</ApplicationTitle>
     <ApplicationTitle Condition="'$(VireoRelease)' == 'true'">Vireo</ApplicationTitle>
-    <ApplicationVersion>4</ApplicationVersion>
-    <ApplicationDisplayVersion>0.3.1</ApplicationDisplayVersion>
+    <ApplicationVersion>5</ApplicationVersion>
+    <ApplicationDisplayVersion>0.4.0</ApplicationDisplayVersion>
     <!-- Previews: 64-bit ARM phones and the x86_64 emulator. Releases: 64-bit and 32-bit ARM phones, one APK each. -->
     <RuntimeIdentifiers Condition="'$(VireoRelease)' != 'true'">android-arm64;android-x64</RuntimeIdentifiers>
     <RuntimeIdentifiers Condition="'$(VireoRelease)' == 'true'">android-arm64;android-arm</RuntimeIdentifiers>

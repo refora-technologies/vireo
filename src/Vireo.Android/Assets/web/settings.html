@@ -13,6 +13,28 @@
   .gr .gt b { display: block; font-weight: 500; }
   .tlink { color: var(--text); }
   .site { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+  /* Vireo itself (About): the version, what the updater is doing, one button; a new version's notes under it. */
+  .upd { background: var(--surface2); border-radius: 12px 12px 4px 4px; overflow: hidden; }
+  .uh { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+  .um { width: 40px; height: 40px; border-radius: 12px; background: var(--pressed); flex: none; display: grid; place-items: center; }
+  .um i { width: 16px; height: 16px; border-radius: 50%; background: var(--sig); display: block; }
+  .ut { flex: 1; min-width: 0; }
+  .ut b { display: block; font-weight: 600; font-size: 15px; line-height: 20px; }
+  .ut small { display: block; color: var(--muted); font-size: 12px; line-height: 16px; margin-top: 2px; }
+  .btn.p { background: var(--sig); color: var(--ink); }
+  .umeter { height: 3px; margin: 0 16px 14px; border-radius: 2px; background: var(--pressed); overflow: hidden; }
+  .umeter i { display: block; height: 100%; background: var(--sig); border-radius: 2px; transition: width 300ms; }
+  .unotes { border-top: 1px solid var(--line); padding: 4px 16px 14px; }
+  .ufold { max-height: 168px; overflow: hidden; position: relative; }
+  .ufold.open { max-height: none; }
+  .ufold:not(.open)::after { content: ""; position: absolute; inset: auto 0 0 0; height: 40px; background: linear-gradient(transparent, var(--surface2)); }
+  .ufold h4 { font-size: 14px; line-height: 20px; margin: 12px 0 2px; }
+  .ufold ul { margin: 0; padding-left: 18px; }
+  .ufold li { font-size: 14px; line-height: 21px; margin: 3px 0; }
+  .ufold li::marker { color: var(--muted); }
+  .ufold p { color: var(--muted); font-size: 14px; line-height: 21px; margin: 8px 0 0; }
+  .ufold code { font-family: "Geist Mono", monospace; font-size: 13px; }
+  .uall { color: var(--sigtext); font-weight: 600; font-size: 14px; padding: 12px 0 0; }
 </style>
 </head><body>
 <header><h1>Settings</h1><div class="sub" id="ver"></div></header>
@@ -47,6 +69,27 @@
     return `<div class="gr${help ? ' note' : ''}"><span class="gt"><b>${title}</b>${help ? `<small>${help}</small>` : ''}</span><button class="btn" data-a="${a}">${label}</button></div>`;
   }
 
+  // Vireo's own card: what the updater is doing in one line, one button, and a new version's notes folded under it.
+  function updateCard(u) {
+    const cur = esc(u.current || s.version), next = esc(u.latest || '');
+    let title = `Vireo <span class="num">${cur}</span>`, sub = 'Checked when Vireo opens, and once a day', btn = 'Check now', a = 'update', primary = false;
+    switch (u.state) {
+      case 'checking': sub = 'Checking…'; btn = ''; break;
+      case 'uptodate': sub = 'Up to date' + (u.checkedAt ? ` · checked ${esc(u.checkedAt)}` : ''); break;
+      case 'available': title = `Vireo <span class="num">${next}</span> is out`; sub = `You have ${cur}${u.size ? ' · ' + esc(u.size) : ''}${u.error ? ' · ' + esc(u.error) : ''}`; btn = 'Download'; a = 'update-download'; primary = true; break;
+      case 'downloading': title = `Downloading <span class="num">${next}</span>`; sub = `${u.progress}% · checked against its published checksum`; btn = ''; break;
+      case 'ready': title = `Vireo <span class="num">${next}</span> is ready`; sub = 'Android asks you to confirm. Your tabs, downloads and settings stay.'; btn = 'Install'; a = 'update-download'; primary = true; break;
+      case 'failed': sub = esc(u.error || 'Could not check'); btn = 'Try again'; break;
+    }
+    if (u.preview) { sub = 'A preview: it does not update itself'; btn = ''; }
+    else if (!u.enabled && u.state !== 'available' && u.state !== 'ready') { sub = 'Checking for updates is off'; }
+    return `<div class="upd" id="vireo"><div class="uh"><span class="um"><i></i></span><span class="ut"><b>${title}</b><small>${sub}</small></span>`
+      + (btn ? `<button class="btn${primary ? ' p' : ''}" data-a="${a}">${btn}</button>` : '') + `</div>`
+      + (u.state === 'downloading' ? `<div class="umeter"><i style="width:${u.progress}%"></i></div>` : '')
+      + (u.notes ? `<div class="unotes"><div class="ufold" id="ufold">${u.notes}</div><button class="uall" id="uall">All notes</button></div>` : '')
+      + `</div>`;
+  }
+
   function draw() {
     $('ver').textContent = `Vireo ${s.version}`;
     $('blocking').innerHTML = toggle('blockAds', 'Block ads and trackers', 'Every request is checked before it leaves the phone.')
@@ -79,9 +122,11 @@
       + toggle('bgPlay', 'Keep playing in the background', 'Videos and music go on when you open another tab, your tabs, or leave Vireo; a notification lets you pause or stop. Off: they pause as soon as you leave them.');
     $('browser').innerHTML = action('default-browser', 'Default browser', 'Links from other apps open in Vireo.', 'Set')
       + action('import', 'Bring bookmarks', 'Export them from your other browser as a bookmarks file (bookmarks.html), then pick it here.', 'Pick file')
-      + action('update', 'Updates', 'Vireo checks once a day and asks before installing.', 'Check now')
       + action('share-log', 'Problem log', 'What went wrong, if anything, to send with a report.', 'Share');
-    $('about').innerHTML = `<div class="gr note"><span class="gt"><b>Vireo <span class="num">${esc(s.version)}</span></b><small>A fast, private browser and download manager by Refora Technologies. Free and open source (GPL-3.0).</small></span></div>`
+    $('about').innerHTML = updateCard(s.update || {})
+      + toggle('autoUpdate', 'Check for updates', 'When Vireo opens, and once a day. Nothing downloads until you say.')
+      + action('release-notes', 'Release notes', 'Everything that changed, version by version.', 'Open')
+      + `<div class="gr note"><span class="gt"><small>A fast, private browser and download manager by Refora Technologies. Free and open source (GPL-3.0).</small></span></div>`
       + action('source', 'Source code', '', 'Open') + action('licenses', 'Licences of the parts Vireo uses', '', 'Open');
   }
 
@@ -111,11 +156,18 @@
 
   document.addEventListener('click', e => {
     const pk = e.target.closest('[data-pick]'); if (pk) { pick(pk.dataset.pick); return; }
+    if (e.target.closest('#uall')) { const f = $('ufold'); f.classList.toggle('open'); e.target.textContent = f.classList.contains('open') ? 'Fewer notes' : 'All notes'; return; }
     const a = e.target.closest('[data-a]'); if (a) act(a.dataset.a);
     const r = e.target.closest('[data-remove]'); if (r) send('allowRemove', r.dataset.remove);
   });
   if (wv) {
-    wv.addEventListener('message', e => { if (e.data.t === 'settings') { s = e.data; draw(); } });
+    wv.addEventListener('message', e => {
+      if (e.data.t === 'jump') { const el = $(e.data.to); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+      if (e.data.t !== 'settings') return;
+      const open = $('ufold') && $('ufold').classList.contains('open');
+      s = e.data; draw();
+      if (open && $('ufold')) { $('ufold').classList.add('open'); $('uall').textContent = 'Fewer notes'; }
+    });
     wv.postMessage({ t: 'set-hello' });
   }
 </script>

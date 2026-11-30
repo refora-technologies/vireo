@@ -29,6 +29,11 @@ public sealed partial class BrowserActivity
             sheet.Add(tag);
         }
 
+        // A new version waiting (the dot on the menu button says so): first in the menu, leading to its notes.
+        if (Updater.Waiting && Updater.LatestVersion is { } next)
+            sheet.AddFull(Rows.Row(this, Icons.Download, Updater.State == Updater.Stage.Ready ? $"Install Vireo {Updater.Label(next)}" : $"Vireo {Updater.Label(next)} is out",
+                Updater.State == Updater.Stage.Downloading ? $"Downloading · {Updater.Progress}%" : "See what is new, and update", click: () => { sheet.Dismiss(); OpenAbout(); }, iconColor: Ui.SigText));
+
         // The things a phone has no buttons for, in one row of 48 dp buttons.
         var nav = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         nav.SetGravity(GravityFlags.CenterVertical);

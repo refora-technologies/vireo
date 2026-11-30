@@ -256,6 +256,8 @@ public sealed partial class BrowserActivity
         _clear.SetImageDrawable(Ui.Icon(this, Icons.Close, Ui.Muted));
         _menuButton.RemoveAllViews();
         _menuButton.AddView(Ui.IconView(this, Icons.More, Ui.Text), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        _menuDot = null;
+        PaintMenuDot();
         _menuButton.SetBackgroundDrawable(Ui.Pressable(this, null));
         _tabsButton.SetBackgroundDrawable(Ui.Pressable(this, null));
         var tabColor = Ui.P.Private ? Ui.On : Ui.Text;

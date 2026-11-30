@@ -24,7 +24,7 @@ public static class SettingsPage
             allowSites = s.AdAllowSites,
             engines = SearchEngines.All.Select(e => new { name = e.Name, template = e.Template }),
             filters = Filters.Describe(), folder = "Download/Vireo",
-            version = info.VersionName, privateSupported = PrivateProfile.Supported,
+            version = info.VersionName, privateSupported = PrivateProfile.Supported, update = Updater.PageState(VireoApp.Instance), autoUpdate = s.AutoUpdate,
         };
     }
 
@@ -59,6 +59,7 @@ public static class SettingsPage
                 break;
             case "textZoom": s.TextZoom = I(60, 200); s.Commit(); owner.ApplyPageLook(); break;
             case "downloadButtons": s.ShowDownloadButtons = B(); break;
+            case "autoUpdate": s.AutoUpdate = B(); s.Commit(); if (s.AutoUpdate) _ = Updater.CheckAsync(owner, now: true); break;
             case "sleepTabs": s.SleepHiddenTabs = B(); break;
             case "bgPlay": s.BackgroundPlay = B(); s.Commit(); owner.BackgroundPlayChanged(); break;
             case "connections": s.DownloadConnections = I(0, 16); break;
@@ -90,7 +91,9 @@ public static class SettingsPage
             case "clear-cache": owner.ClearCache(); owner.Say("Cache cleared"); break;
             case "default-browser": owner.AskDefaultBrowser(); break;
             case "import": owner.ImportBookmarks(); break;
-            case "update": _ = Updater.CheckAsync(owner, now: true); if (!Updater.Enabled(owner)) owner.Say("This preview does not update itself"); break;
+            case "update": _ = Updater.CheckAsync(owner, now: true); if (!Updater.Enabled(owner)) owner.Say(owner.PackageName == "com.reforatech.vireo" ? "Turn on Check for updates first" : "This preview does not update itself"); break;
+            case "update-download": _ = Updater.DownloadAsync(owner); break;
+            case "release-notes": owner.NewTab(Updater.ReleasesPage); break;
             case "welcome-done": owner.Navigate(PageAssets.Start); break;
             case "share-log": owner.ShareLog(); break;
             case "licenses": owner.Open("https://github.com/refora-technologies/vireo/blob/main/THIRD-PARTY-NOTICES.txt"); break;

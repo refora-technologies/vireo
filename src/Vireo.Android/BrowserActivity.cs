@@ -113,6 +113,8 @@ public sealed partial class BrowserActivity : Activity
         // "Open with a new tab": your tabs are still there (asleep), with a new one in front.
         else if (!fromLink && App.Settings.OpenWith == "new" && _active is not { IsStartPage: true } && !_tabs.Any(t => t.Url == PageAssets.Welcome)) NewTab(null);
         Startup.Mark("tabs");
+        StartUpdateWatch();
+        MaybeShowWhatsNew();
         Startup.Mark("created");
         _root.ViewTreeObserver?.AddOnPreDrawListener(new FirstFrame(this));
     }
@@ -154,6 +156,7 @@ public sealed partial class BrowserActivity : Activity
 
     protected override void OnDestroy()
     {
+        StopUpdateWatch();
         _tick?.Dispose();
         if (App.Settings.ClearDataOnExit && IsFinishing) ClearEverything();
         foreach (var t in _tabs) { try { t.View?.Destroy(); } catch { } }

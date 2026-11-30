@@ -84,7 +84,6 @@ public partial class MainWindow
         SideTabs.Width = Compact ? 56 : 248;
         SideTitle.Visibility = Compact ? Visibility.Collapsed : Visibility.Visible;
         CollapseButton.HorizontalAlignment = Compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        foreach (var r in SideChooser.Children.OfType<RadioButton>()) r.IsChecked = (TabSide)r.Tag == side;
 
         if (!animate) return;
         foreach (var moved in new UIElement[] { Tabs, Toolbar })
@@ -147,17 +146,6 @@ public partial class MainWindow
         SideTitle.Visibility = Compact ? Visibility.Collapsed : Visibility.Visible;
         CollapseButton.HorizontalAlignment = Compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         StyleNewTabButton();
-    }
-
-    private void BuildSideChooser()
-    {
-        foreach (var (side, label) in new[] { (TabSide.Top, "Top"), (TabSide.Bottom, "Bottom"), (TabSide.Left, "Left"), (TabSide.Right, "Right") })
-        {
-            var r = new RadioButton { Style = (Style)FindResource("Segment"), Content = label, Tag = side, GroupName = "tabside", ToolTip = $"Tabs on the {label.ToLowerInvariant()}", FontSize = 11.5 };
-            var chosen = side;
-            r.Checked += (_, _) => SetTabSide(chosen);
-            SideChooser.Children.Add(r);
-        }
     }
 
     // ---- Drawer: one panel at a time, docked beside the page ----

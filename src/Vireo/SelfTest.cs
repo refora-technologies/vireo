@@ -1,4 +1,4 @@
-using System.Drawing;
+﻿using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Text.Json;
@@ -168,7 +168,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         // 7. Menu and memory panel
         w.ShowMenu();
         await Task.Delay(400);
-        Check("menu shows memory", w.MemoryText.Contains("MB"), w.MemoryText);
+        Check("the menu says how many tabs there are", w.MemoryText.Contains("tab"), w.MemoryText);
         await Shot("04-menu");
         w.HideMenu();
 

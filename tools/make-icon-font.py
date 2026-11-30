@@ -23,6 +23,8 @@ MAP = {
     # Vireo's own (new screens): private, reader, translate, tune, visibility, cookie, sleep.
     0xF000: 'domino_mask', 0xF001: 'chrome_reader_mode', 0xF002: 'translate', 0xF003: 'tune', 0xF004: 'visibility',
     0xF005: 'cookie', 0xF006: 'bedtime', 0xF007: 'download_done', 0xF008: 'undo', 0xF009: 'content_copy',
+    # The menu and the page card (Classic layout): share, what a site may use, a row that opens more, the sleeping tabs.
+    0xF00A: 'share', 0xF00B: 'location_on', 0xF00C: 'notifications', 0xF00D: 'chevron_right', 0xF00E: 'memory', 0xF00F: 'mic',
 }
 cache = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.icon-cache')
 os.makedirs(cache, exist_ok=True)

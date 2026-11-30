@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -105,10 +105,11 @@ internal sealed partial class SelfTest
         Check("and leaves out ordinary pages and scripts", !items.Any(i => i.FileName is "next.html" or "app.js"), Names());
         // Its page: previews drawn, the documents and sounds ticked to start with, pictures waiting to be picked.
         string drawn = "";
-        for (var i = 0; i < 40 && !drawn.Contains("Download"); i++)
+        // The grabber starts its own page engine: on a busy computer that takes a few seconds.
+        for (var i = 0; i < 100 && !drawn.Contains("pictures, Download") || i < 100 && drawn.StartsWith("\"0 "); i++)
         {
             await Task.Delay(200);
-            if (w.GrabberView?.CoreWebView2 is { } gc) try { drawn = await gc.ExecuteScriptAsync("document.querySelectorAll('.th').length + ' pictures, ' + document.getElementById('go').textContent"); } catch { /* loading */ }
+            if (w.GrabberView?.CoreWebView2 is { } gc) try { drawn = await gc.ExecuteScriptAsync("document.querySelectorAll('.th').length + ' pictures, ' + document.getElementById('go').textContent + ' | ' + location.href + ' | ' + document.getElementById('sub').textContent"); } catch { /* loading */ }
         }
         Check("its page shows the pictures as previews, with the ticked ones counted on Download", drawn.Contains("Download") && !drawn.StartsWith("\"0 "), drawn);
         await Task.Delay(400);

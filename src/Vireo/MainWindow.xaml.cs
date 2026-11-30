@@ -23,7 +23,6 @@ public partial class MainWindow : Window
 
     private readonly List<BrowserTab> _tabs = [];
     private readonly Dictionary<BrowserTab, TabHeader> _headers = [];
-    private readonly Stack<string> _closed = new();
     private readonly DispatcherTimer _sweep = new() { Interval = TimeSpan.FromSeconds(5) };
     private Button _newTabButton = null!;
     private CoreWebView2Environment? _env;
@@ -44,7 +43,6 @@ public partial class MainWindow : Window
         _newTabButton = new Button { Style = (Style)FindResource("IconButton"), Content = Glyph.Add, ToolTip = "New tab (Ctrl+T)" };
         _newTabButton.Click += async (_, _) => await OpenTabAsync(null);
         Tabs.Children.Add(_newTabButton);
-        BuildSideChooser();
 
         SourceInitialized += (_, _) => Native.StyleWindow(this);
         StateChanged += (_, _) => OnStateChanged();
@@ -294,7 +292,7 @@ public partial class MainWindow : Window
             Close();
             return;
         }
-        if (!tab.IsStartPage && !string.IsNullOrEmpty(tab.Url)) _closed.Push(tab.Url);
+        if (!tab.IsStartPage && !string.IsNullOrEmpty(tab.Url)) RememberClosed(tab);
 
         _tabs.Remove(tab);
         if (Active == tab)
@@ -320,7 +318,7 @@ public partial class MainWindow : Window
 
     private async Task ReopenClosedAsync()
     {
-        if (_closed.TryPop(out var url)) await OpenTabAsync(url);
+        if (_recentlyClosed.Count > 0) await ReopenAsync(_recentlyClosed[0]);
     }
 
     private void DisposeView(BrowserTab tab)
@@ -908,7 +906,7 @@ public partial class MainWindow : Window
     internal void ShowMenu() => MenuPopup.IsOpen = true;
     internal void HideMenu() => MenuPopup.IsOpen = false;
     internal double MenuHeight => MenuCard.ActualHeight;
-    internal string MemoryText => MemoryTotal.Text;
+    internal string MemoryText => AllTabsText.Text;
     internal double TabStripWidth => Tabs.DesiredSize.Width;
 
     private void OnMenuOpened()
@@ -922,20 +920,7 @@ public partial class MainWindow : Window
         MenuScale.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
         MenuScale.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
         UpdateMenuZoomText();
-        FillMemoryPanel();
-    }
-
-    private void FillMemoryPanel()
-    {
-        var (bytes, processes) = MeasureMemory();
-        MemoryTotal.Text = $"{bytes / 1048576.0:0} MB";
-        var awake = _tabs.Count(t => t.Life is TabLife.Active or TabLife.Background);
-        var asleep = _tabs.Count(t => t.Life == TabLife.Suspended);
-        var freed = _tabs.Count(t => t.Life == TabLife.Discarded);
-        MemorySummary.Text = $"{awake} awake · {asleep + freed} asleep · {processes} processes";
-        AllTabsText.Text = $"See all {_tabs.Count} tab{(_tabs.Count == 1 ? "" : "s")}";
-        // Never taller than the screen it opens on.
-        MenuScroll.MaxHeight = Math.Max(240, SystemParameters.WorkArea.Height - 120);
+        FillMenu();
     }
 
     private void OnMenuAllTabs(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; ShowAllTabs(); }
@@ -949,7 +934,7 @@ public partial class MainWindow : Window
     private async void OnMenuFreeNow(object sender, RoutedEventArgs e)
     {
         await FreeNowAsync();
-        FillMemoryPanel();
+        FillMenu();
     }
 
     public void ZoomActive(double factor)

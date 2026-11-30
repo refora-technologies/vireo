@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -27,6 +27,8 @@ public sealed class Settings
     public int FreeAfterMinutes { get; set; }
 
     // Blocking and privacy
+    /// <summary>Translate page has been explained once (it sends the address to Google Translate).</summary>
+    public bool TranslateAsked { get; set; }
     public bool BlockAds { get; set; } = true;
     public bool BlockPopups { get; set; } = true;
     /// <summary>Also load EasyList and EasyPrivacy (downloaded and refreshed in the background).</summary>

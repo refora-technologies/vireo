@@ -804,6 +804,7 @@ public partial class MainWindow : Window
                 case Key.G when shift: _ = ShowBatchGrabberAsync(); return true;
                 case Key.E when shift: ToggleDrawer("Extensions", ShowExtensions); return true;
                 case Key.A when shift: ShowAllTabs(); return true;
+                case Key.K when !shift: TogglePalette(); return true;
                 case Key.H: ToggleDrawer("History", ShowHistory); return true;
                 case Key.D: BookmarkActive(); return true;
                 case Key.F: ShowFind(); return true;

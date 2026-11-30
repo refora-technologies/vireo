@@ -87,6 +87,21 @@ internal sealed partial class SelfTest
         var target = w.AllTabs.First(t => t.Title == "Two" && t != w.Active);
         await w.OpenFromOverviewAsync(target);
         Check("and clicking one switches to it and closes the grid", w.Active == target && !w.OverviewShowing);
+
+        // Ctrl+K: one box for tabs, bookmarks, history and commands.
+        w.TogglePalette();
+        await Task.Delay(300);
+        w.PaletteTypeForTest("Two");
+        await WaitFor(() => w.PaletteResults > 0, 3000);
+        Check("Ctrl+K finds open tabs by their title", w.PaletteShowing && w.PaletteResults > 0, $"{w.PaletteResults} found");
+        w.PaletteTypeForTest("settings");
+        await WaitFor(() => w.PaletteResults > 0, 3000);
+        await Task.Delay(200);
+        await Shot("49-ctrl-k");
+        Check("and Vireo's own commands", w.PaletteResults > 0, $"{w.PaletteResults} found");
+        w.TogglePalette();
+        await Task.Delay(200);
+        Check("and closes again", !w.PaletteShowing);
         var count = w.AllTabs.Count;
         foreach (var t in w.AllTabs.Skip(2).ToList()) await w.CloseTabAsync(t);
         Check("tabs close from it", w.AllTabs.Count == 2, $"{count} -> {w.AllTabs.Count}");

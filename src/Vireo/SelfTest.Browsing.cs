@@ -92,7 +92,9 @@ internal sealed partial class SelfTest
                 </body></html>
                 """)
             .Html("/target.html", "<!doctype html><title>pending</title><script>document.title = window.opener ? 'has-opener' : 'no-opener';</script>")
-            .Html("/plain.html", "<!doctype html><title>Plain</title><body><p>hello</p></body>");
+            .Html("/plain.html", "<!doctype html><title>Plain</title><body><p>hello</p></body>")
+            .Html("/article.html", "<!doctype html><html lang=en><head><title>The red-eyed vireo</title></head><body><nav>Home | Birds | About</nav><article><h1>The red-eyed vireo</h1>"
+                + string.Concat(Enumerable.Range(0, 8).Select(i => $"<p>{ArticleText} ({i + 1})</p>")) + "</article><footer>Field notes</footer></body></html>");
 
         // ---- Page Grabber ----
         var grab = await w.OpenTabAsync(site.Base + "/grab.html");
@@ -120,6 +122,21 @@ internal sealed partial class SelfTest
         Check("Download saves them all", new[] { "a.png", "archive.zip", "b.jpg", "report.pdf" }.All(n => saved.Contains(n)) && saved.Any(n => n!.EndsWith(".mp3")), string.Join(",", saved));
         w.CloseGrabber();
         Check("and it closes", !w.GrabberShowing);
+
+        // ---- Reader: an article gets the reader button; F9 shows the text alone, and goes back ----
+        var article = await w.OpenTabAsync(site.Base + "/article.html");
+        await WaitFor(() => !article.IsLoading && article.Readable, 8000);
+        Check("an article gets the reader button", article.Readable && w.ReaderButtonShown);
+        await w.ToggleReaderAsync();
+        await WaitFor(() => MainWindow.IsReaderUrl(article.Url) && !article.IsLoading, 8000);
+        string shown = "";
+        for (var i = 0; i < 40 && !shown.Contains("vireo"); i++) { await Task.Delay(200); shown = await w.EvalAsync(article, "document.title + ' | ' + (document.querySelector('h1.title') ? document.querySelector('h1.title').textContent : '')"); }
+        Check("the reader shows the article on Vireo's own page", MainWindow.IsReaderUrl(article.Url) && shown.Contains("red-eyed vireo"), shown);
+        await Shot("50-reader");
+        await w.ToggleReaderAsync();
+        await WaitFor(() => article.Url.EndsWith("/article.html") && !article.IsLoading, 8000);
+        Check("and F9 goes back to the page", article.Url.EndsWith("/article.html"), article.Url);
+        await w.CloseTabAsync(article);
 
         // ---- Zoom is remembered per site ----
         var zoomTab = await w.OpenTabAsync(site.Base + "/plain.html");
@@ -201,4 +218,6 @@ internal sealed partial class SelfTest
         encoder.Save(stream);
         return stream.ToArray();
     }
+
+    private const string ArticleText = "The red-eyed vireo is a small songbird of the forests of North America. It sings through the long summer days, often hundreds of short phrases an hour, and goes on long after other birds have stopped for the heat of the afternoon. ";
 }

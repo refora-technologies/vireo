@@ -6,16 +6,15 @@
 <style>
   /* No scrollbar to be seen: the wheel and the keyboard scroll. */
   * { scrollbar-width: none; } *::-webkit-scrollbar { display: none; }
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: swap; }
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-Bold.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+  @font-face { font-family: "Geist"; src: url(fonts/Geist-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Geist"; src: url(fonts/Geist-SemiBold.woff2) format("woff2"); font-weight: 600 700; font-display: swap; }
   /* Three looks for reading; the bar and its menu follow the one picked. */
-  :root, [data-look="dark"] { --bg: #121B19; --text: #DCE6E3; --muted: #8FA39E; --line: rgba(255,255,255,.08); --card: #1A2624; --accent: #3DDBB9; --link: #6FE3CA; }
-  [data-look="light"] { --bg: #FBFAF7; --text: #1F2422; --muted: #6A716E; --line: rgba(0,0,0,.08); --card: #FFFFFF; --accent: #0E8C72; --link: #0B7A63; }
+  :root, [data-look="dark"] { --bg: #0A0D0C; --text: #EEF3F1; --muted: #9FAAA6; --line: rgba(238,243,241,.08); --card: #151918; --accent: #3DDBB9; --link: #6FE3CA; }
+  [data-look="light"] { --bg: #F1F4F2; --text: #101614; --muted: #56625D; --line: rgba(0,0,0,.08); --card: #FFFFFF; --accent: #0E8C72; --link: #0B7A63; }
   [data-look="sepia"] { --bg: #F4ECD8; --text: #3B3022; --muted: #7A6A55; --line: rgba(60,40,10,.12); --card: #FBF4E4; --accent: #8A5A1C; --link: #7A4B12; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent; }
-  body { font: 15px/1.5 "Jakarta", system-ui, sans-serif; transition: background .2s, color .2s; }
+  body { font: 15px/1.5 "Geist", system-ui, sans-serif; transition: background .2s, color .2s; }
   .bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 10px 14px; background: var(--bg); border-bottom: 1px solid var(--line); }
   .bar .site { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   button { font: inherit; color: var(--text); background: none; border: 0; border-radius: 12px; min-width: 44px; height: 44px; padding: 0 12px; cursor: pointer; }
@@ -90,7 +89,7 @@
     if (!frame || !frame.contentDocument) return;
     const cs = getComputedStyle(document.body);
     const css = `html,body{margin:0;background:transparent;color:${cs.getPropertyValue('--text')};}
-      body{font:${prefs.size * 0.185}px/1.65 ${prefs.font === 'serif' ? 'Georgia,"Times New Roman",serif' : '"Jakarta",system-ui,sans-serif'};overflow-wrap:break-word;}
+      body{font:${prefs.size * 0.185}px/1.65 ${prefs.font === 'serif' ? 'Georgia,"Times New Roman",serif' : '"Geist",system-ui,sans-serif'};overflow-wrap:break-word;}
       a{color:${cs.getPropertyValue('--link')};} img,video,figure{max-width:100%;height:auto;} figure{margin:1.2em 0;} figcaption{font-size:.85em;color:${cs.getPropertyValue('--muted')};}
       pre,code{font-family:Consolas,"Courier New",monospace;font-size:.88em;} pre{overflow:auto;padding:12px;border-radius:10px;background:${cs.getPropertyValue('--card')};}
       blockquote{margin:1em 0;padding-left:1em;border-left:3px solid ${cs.getPropertyValue('--line')};color:${cs.getPropertyValue('--muted')};}

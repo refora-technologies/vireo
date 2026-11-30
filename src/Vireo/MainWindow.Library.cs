@@ -68,7 +68,7 @@ public partial class MainWindow
     /// <summary>Remembers a page once it has loaded.</summary>
     private void RecordVisit(BrowserTab tab, CoreWebView2 core)
     {
-        if (_private || tab.IsStartPage || IsSettingsUrl(core.Source) || !core.Source.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
+        if (_private || tab.IsStartPage || IsSettingsUrl(core.Source) || IsReaderUrl(core.Source) || !core.Source.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
         using var _crumb = Breadcrumbs.Scope("history");
         _library.Visit(core.Source, core.DocumentTitle);
     }

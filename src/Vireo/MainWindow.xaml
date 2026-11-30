@@ -170,6 +170,7 @@
                         <TextBlock x:Name="Hint" Grid.Column="1" IsHitTestVisible="False" Text="Search or type an address"
                                    Foreground="{StaticResource Text2}" FontSize="14" VerticalAlignment="Center" Visibility="Collapsed"/>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,4,0" VerticalAlignment="Center">
+                            <Button x:Name="ReaderButton" Style="{StaticResource IconButton}" Content="&#xF001;" Width="28" Height="28" FontSize="18" ToolTip="Reader view (F9)" Click="OnReader" Visibility="Collapsed"/>
                             <Button x:Name="BookmarkButton" Style="{StaticResource IconButton}" Content="&#xE734;" Width="28" Height="28" FontSize="18" ToolTip="Bookmark this page (Ctrl+D)" Click="OnBookmark"/>
                         </StackPanel>
                     </Grid>

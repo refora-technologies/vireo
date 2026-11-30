@@ -354,6 +354,7 @@ public partial class MainWindow
             using var doc = JsonDocument.Parse(e.WebMessageAsJson);
             var root = doc.RootElement;
             var type = root.GetProperty("t").GetString() ?? "";
+            if (type is "reader-hello" or "reader-close" && OnReaderMessage(tab, core, type)) return;
             if (type == "guard-hello")
             {
                 var json = JsonSerializer.Serialize(new { t = "guard-config", on = _settings.BlockPopups });

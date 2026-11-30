@@ -404,7 +404,7 @@ public partial class MainWindow : Window
         core.DocumentTitleChanged += (_, _) => { tab.Title = core.DocumentTitle; if (!_private && !tab.IsStartPage) _library.UpdateTitle(core.Source, core.DocumentTitle); };
         core.SourceChanged += (_, _) => O().OnSource(tab, core.Source);
         core.NavigationStarting += (_, _) => { tab.IsLoading = true; if (tab == O().Active) O().RefreshToolbar(); };
-        core.NavigationCompleted += (_, e) => { tab.IsLoading = false; UpdateHistory(tab, core); if (e.IsSuccess) O().RecordVisit(tab, core); if (tab == O().Active) O().RefreshToolbar(); };
+        core.NavigationCompleted += (_, e) => { tab.IsLoading = false; UpdateHistory(tab, core); if (e.IsSuccess) { O().RecordVisit(tab, core); _ = O().CheckReaderableAsync(tab, core); } if (tab == O().Active) O().RefreshToolbar(); };
         core.HistoryChanged += (_, _) => { UpdateHistory(tab, core); if (tab == O().Active) O().RefreshToolbar(); };
         core.IsDocumentPlayingAudioChanged += (_, _) => tab.IsPlayingAudio = core.IsDocumentPlayingAudio;
         core.FaviconChanged += async (_, _) =>
@@ -453,7 +453,7 @@ public partial class MainWindow : Window
     private void OnSource(BrowserTab tab, string source)
     {
         using var _crumb = Breadcrumbs.Scope("address changed");
-        var onStart = Uri.TryCreate(source, UriKind.Absolute, out var u) && u.Host == StartHost && !IsSettingsUrl(source);
+        var onStart = Uri.TryCreate(source, UriKind.Absolute, out var u) && u.Host == StartHost && !IsSettingsUrl(source) && !IsReaderUrl(source);
         tab.IsStartPage = onStart;
         tab.Url = onStart ? "" : source;
         if (onStart) tab.Title = "";
@@ -573,7 +573,9 @@ public partial class MainWindow : Window
         UpdateHint();
         UpdateBookmarkButton();
         OmniIcon.Text = IconFor(tab.Url);
-        var web = (tab.Url.StartsWith("http://", StringComparison.Ordinal) || tab.Url.StartsWith("https://", StringComparison.Ordinal)) && !IsSettingsUrl(tab.Url);
+        var web = (tab.Url.StartsWith("http://", StringComparison.Ordinal) || tab.Url.StartsWith("https://", StringComparison.Ordinal)) && !IsSettingsUrl(tab.Url) && !IsReaderUrl(tab.Url);
+        if (IsReaderUrl(tab.Url)) OmniIcon.Text = "\uF001";
+        UpdateReaderButton();
         if (IsSettingsUrl(tab.Url)) OmniIcon.Text = "";
         ShieldButton.Visibility = web && !tab.IsStartPage ? Visibility.Visible : Visibility.Collapsed;
         OmniIcon.Visibility = ShieldButton.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
@@ -594,12 +596,14 @@ public partial class MainWindow : Window
     private void UpdateAddressView()
     {
         var text = Address.Text;
-        // Vireo's own Settings page reads "Vireo / Settings".
-        if (!Address.IsKeyboardFocused && Active is { } own && IsSettingsUrl(own.Url))
+        // Vireo's own pages read "Vireo / Settings" and "Reader / the article's site".
+        if (!Address.IsKeyboardFocused && Active is { } own && (IsSettingsUrl(own.Url) || IsReaderUrl(own.Url)))
         {
             AddressView.Inlines.Clear();
-            AddressView.Inlines.Add(new System.Windows.Documents.Run("Vireo") { Foreground = UiKit.Brush("Text") });
-            AddressView.Inlines.Add(new System.Windows.Documents.Run(" / Settings") { Foreground = UiKit.Brush("Text3") });
+            var reader = IsReaderUrl(own.Url);
+            var site = reader && own.ReaderArticle is { } art && System.Text.Json.JsonDocument.Parse(art).RootElement.TryGetProperty("site", out var sp) ? sp.GetString() ?? "" : "";
+            AddressView.Inlines.Add(new System.Windows.Documents.Run(reader ? "Reader" : "Vireo") { Foreground = UiKit.Brush("Text") });
+            AddressView.Inlines.Add(new System.Windows.Documents.Run(reader ? (site.Length > 0 ? " / " + site : "") : " / Settings") { Foreground = UiKit.Brush("Text3") });
             AddressView.Visibility = Visibility.Visible;
             Address.Opacity = 0;
             return;
@@ -848,6 +852,7 @@ public partial class MainWindow : Window
                 else ShowFind();
                 return true;
             case Key.F12: OpenDevTools(); return true;
+            case Key.F9: _ = ToggleReaderAsync(); return true;
             case Key.F5: OnReload(this, new RoutedEventArgs()); return true;
             case Key.F6: Address.Focus(); return true;
             case Key.F11: SetFullscreen(!_fullscreen); return true;

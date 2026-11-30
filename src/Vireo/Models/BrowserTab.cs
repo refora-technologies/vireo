@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using Vireo.Media;
@@ -153,6 +153,10 @@ public sealed class BrowserTab : INotifyPropertyChanged
     public string Url { get => _url; set => Set(ref _url, value); }
     /// <summary>A small picture of the page (a JPEG data address) for the start page's "Jump back in"; kept while it sleeps.</summary>
     public string? Picture { get; set; }
+
+    /// <summary>The page is an article (the reader button shows), and the article the reader was opened with.</summary>
+    public bool Readable { get; set; }
+    public string? ReaderArticle { get; set; }
     public ImageSource? Favicon { get => _favicon; set => Set(ref _favicon, value); }
     public bool IsLoading { get => _isLoading; set => Set(ref _isLoading, value); }
     public bool IsPlayingAudio

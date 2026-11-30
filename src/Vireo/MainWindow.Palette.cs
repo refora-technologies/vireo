@@ -43,6 +43,7 @@ public partial class MainWindow
         ("Screenshot of the page", "Ctrl+Shift+S", "", async () => await ScreenshotAsync()),
         ("Print", "Ctrl+P", "", () => { OnMenuPrint(this, new RoutedEventArgs()); return Task.CompletedTask; }),
         ("Translate page", "", "", () => { OnMenuTranslate(this, new RoutedEventArgs()); return Task.CompletedTask; }),
+        ("Reader view", "F9", "", ToggleReaderAsync),
         ("Sleep other tabs", "", "", FreeNowAsync),
         ("Developer tools", "F12", "", () => { OnMenuDevTools(this, new RoutedEventArgs()); return Task.CompletedTask; }),
         ("Extensions", "Ctrl+Shift+E", "", () => { ShowExtensions(); return Task.CompletedTask; }),

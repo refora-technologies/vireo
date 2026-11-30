@@ -90,6 +90,8 @@ public sealed class Settings
     public bool TrayHintShown { get; set; }
     /// <summary>Desktop: the "Press Ctrl+K" note has been shown once.</summary>
     public bool PaletteHintShown { get; set; }
+    /// <summary>Phone: Shred (every site's cookies, storage and cache) each time Vireo closes.</summary>
+    public bool ShredOnExit { get; set; }
     /// <summary>The version whose "What's new" has been shown (or was installed fresh, with nothing to tell).</summary>
     public string WhatsNewSeen { get; set; } = "";
 

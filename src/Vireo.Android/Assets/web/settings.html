@@ -81,7 +81,7 @@
       case 'ready': title = `Vireo <span class="num">${next}</span> is ready`; sub = 'Android asks you to confirm. Your tabs, downloads and settings stay.'; btn = 'Install'; a = 'update-download'; primary = true; break;
       case 'failed': sub = esc(u.error || 'Could not check'); btn = 'Try again'; break;
     }
-    if (u.preview) { sub = 'A preview: it does not update itself'; btn = ''; }
+    if (u.preview) { sub = 'A test build: it does not update itself'; btn = ''; }
     else if (!u.enabled && u.state !== 'available' && u.state !== 'ready') { sub = 'Checking for updates is off'; }
     return `<div class="upd" id="vireo"><div class="uh"><span class="um"><i></i></span><span class="ut"><b>${title}</b><small>${sub}</small></span>`
       + (btn ? `<button class="btn${primary ? ' p' : ''}" data-a="${a}">${btn}</button>` : '') + `</div>`

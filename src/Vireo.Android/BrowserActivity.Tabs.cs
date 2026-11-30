@@ -118,6 +118,7 @@ public sealed partial class BrowserActivity
         _newTabButton.AddView(_newTabWords, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Ui.Dp(this, 24)));
         _newTabButton.Click += (_, _) => { var priv = _gridPrivate; LeaveGrid(null); NewTab(null, isPrivate: priv); };
         _gridFoot.AddView(_newTabButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Ui.Dp(this, 48)));
+        BuildShredButton();
         column.AddView(_gridFoot, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
         _root.AddView(_tabGrid, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
@@ -154,6 +155,7 @@ public sealed partial class BrowserActivity
         _newTabOld.SetTextColor(Ui.Bg);
         _newTabButton.SetBackgroundDrawable(Ui.Pressable(this, Ui.Round(this, Ui.Text, 12)));
         _newTabPlus.SetImageDrawable(Ui.Icon(this, Icons.Add, Ui.Bg));
+        PaintShredButton();
     }
 
     // ---- Opening: the page shrinks into its card ----
@@ -348,6 +350,7 @@ public sealed partial class BrowserActivity
         PaintSegs(normal, priv, animate);
         NewTabWords(_gridPrivate ? "New private tab" : "New tab", animate && slide);
         _closeAll.Visibility = list.Count > 0 ? ViewStates.Visible : ViewStates.Invisible;
+        ShowShredButton(!_gridPrivate && list.Count > 0);
 
         if (list.Count == 0)
         {

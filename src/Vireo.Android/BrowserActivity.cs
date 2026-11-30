@@ -159,6 +159,7 @@ public sealed partial class BrowserActivity : Activity
         StopUpdateWatch();
         _tick?.Dispose();
         if (App.Settings.ClearDataOnExit && IsFinishing) ClearEverything();
+        else if (App.Settings.ShredOnExit && IsFinishing) ShredOnExit();
         foreach (var t in _tabs) { try { t.View?.Destroy(); } catch { } }
         if (_tabs.Any(t => t.Private)) PrivateProfile.Forget();
         base.OnDestroy();

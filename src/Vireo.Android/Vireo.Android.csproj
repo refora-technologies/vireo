@@ -12,7 +12,7 @@
     <!-- Preview builds have an id of their own, so the signed release later installs beside them, not over them. -->
     <ApplicationId Condition="'$(VireoRelease)' != 'true'">com.reforatech.vireo.preview</ApplicationId>
     <ApplicationId Condition="'$(VireoRelease)' == 'true'">com.reforatech.vireo</ApplicationId>
-    <ApplicationTitle Condition="'$(VireoRelease)' != 'true'">Vireo Preview</ApplicationTitle>
+    <ApplicationTitle Condition="'$(VireoRelease)' != 'true'">Vireo</ApplicationTitle>
     <ApplicationTitle Condition="'$(VireoRelease)' == 'true'">Vireo</ApplicationTitle>
     <!-- One version for both apps: the phone takes the desktop's (src/Vireo/Vireo.csproj), since every release carries both.
          Android's build number follows from it (1.2.3 -> 10203), so it always rises with the version. -->

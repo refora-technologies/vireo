@@ -91,7 +91,7 @@ public static class SettingsPage
             case "clear-cache": owner.ClearCache(); owner.Say("Cache cleared"); break;
             case "default-browser": owner.AskDefaultBrowser(); break;
             case "import": owner.ImportBookmarks(); break;
-            case "update": _ = Updater.CheckAsync(owner, now: true); if (!Updater.Enabled(owner)) owner.Say(owner.PackageName == "com.reforatech.vireo" ? "Turn on Check for updates first" : "This preview does not update itself"); break;
+            case "update": _ = Updater.CheckAsync(owner, now: true); if (!Updater.Enabled(owner)) owner.Say(owner.PackageName == "com.reforatech.vireo" ? "Turn on Check for updates first" : "This test build does not update itself"); break;
             case "update-download": _ = Updater.DownloadAsync(owner); break;
             case "release-notes": owner.NewTab(Updater.ReleasesPage); break;
             case "welcome-done": owner.Navigate(PageAssets.Start); break;

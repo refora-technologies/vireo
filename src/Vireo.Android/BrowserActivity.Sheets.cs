@@ -280,7 +280,7 @@ public sealed partial class BrowserActivity
     }
 
     /// <summary>A site's cookies (each one set to expire) and its stored data.</summary>
-    private void ClearSiteData(Tab tab)
+    private void ClearSiteData(Tab tab, bool reload = true)
     {
         try
         {
@@ -297,7 +297,7 @@ public sealed partial class BrowserActivity
             }
             cm.Flush();
             WebStorage.Instance?.DeleteOrigin($"{u.Scheme}://{u.Host}");
-            tab.View?.Reload();
+            if (reload) tab.View?.Reload();
         }
         catch (Exception e) { Crash.Log("clearing a site's data", e); }
     }

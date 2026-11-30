@@ -232,43 +232,42 @@ public partial class MainWindow
             return;
         }
         _toastTimer?.Stop();
-        // Bottom-right of the page, the way notices from the system arrive; it never covers the toolbar or the drawer's title.
+        // The Classic layout's notice: bottom left of the page, in the opposite colour (light on a dark window, dark on a
+        // light one), what happened in one or two short lines, and at most a couple of actions in teal.
         _toast ??= new Popup { AllowsTransparency = true, StaysOpen = true, PopupAnimation = PopupAnimation.None, Placement = PlacementMode.Relative, PlacementTarget = Pages };
-        var text = new StackPanel { Margin = new Thickness(12, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = title, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 11.5, Foreground = UiKit.Brush(isError ? "Danger" : "Text3") });
-        text.Children.Add(new TextBlock { Text = detail, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 13, MaxWidth = 250, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = UiKit.Brush("Text") });
+        var ink = UiKit.Brush("Bg");
+        var inkSoft = new SolidColorBrush(Color.FromArgb(0xB0, ((SolidColorBrush)ink).Color.R, ((SolidColorBrush)ink).Color.G, ((SolidColorBrush)ink).Color.B));
+        var act = new SolidColorBrush(App.LightLook ? Color.FromRgb(0x3D, 0xDB, 0xB9) : Color.FromRgb(0x08, 0x70, 0x5C));
+        var danger = new SolidColorBrush(App.LightLook ? Color.FromRgb(0xFF, 0x7A, 0x93) : Color.FromRgb(0xB0, 0x14, 0x34));
+        var text = new StackPanel { Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = title, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 12, Foreground = isError ? danger : inkSoft });
+        text.Children.Add(new TextBlock { Text = detail, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 14, MaxWidth = 300, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = ink });
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var iconCode = isError ? 0xE711
-            : title.StartsWith("Downloading", StringComparison.Ordinal) || title.StartsWith("Recording", StringComparison.Ordinal) ? 0xE896
-            : title.Contains("blocked", StringComparison.OrdinalIgnoreCase) ? 0xEA18
-            : title.Contains("Extension", StringComparison.OrdinalIgnoreCase) ? 0xEA86
-            : 0xE73E; // done, added, cleared, saved
-        var iconFg = isError ? "Danger" : iconCode == 0xE73E ? "Info" : "Accent";
-        row.Children.Add(new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(6), Background = UiKit.Brush("Surface3"), Child = UiKit.Icon(iconCode, 14, iconFg) });
         row.Children.Add(text);
         if (actions is { Length: > 0 })
         {
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, -6, 0) };
-            foreach (var (label, act) in actions)
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, -6, 0) };
+            foreach (var (label, act2) in actions)
             {
-                var b = new Button { Content = label, Style = (Style)FindResource("GhostButton"), FontSize = 12, Padding = new Thickness(9, 5, 9, 5), Margin = new Thickness(2, 0, 0, 0) };
-                b.Click += (_, e) => { e.Handled = true; _toast!.IsOpen = false; act(); };
+                var tb = new TextBlock { Text = label, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = act };
+                var b = new Button { Content = tb, Style = (Style)FindResource("GhostButton"), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(2, 0, 0, 0) };
+                b.Click += (_, e) => { e.Handled = true; _toast!.IsOpen = false; act2(); };
                 buttons.Children.Add(b);
             }
             row.Children.Add(buttons);
         }
         var card = new Border
         {
-            Margin = new Thickness(18), Padding = new Thickness(8, 8, 14, 8), CornerRadius = new CornerRadius(8), Background = UiKit.Brush("Surface2"), Cursor = System.Windows.Input.Cursors.Hand,
-            BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1), Child = row, Opacity = 0, RenderTransform = new TranslateTransform(0, 8),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Opacity = 0.5, Color = Colors.Black },
+            Margin = new Thickness(16), Padding = new Thickness(16, 10, 12, 10), MinHeight = 48, CornerRadius = new CornerRadius(12), Background = UiKit.Brush("Text"), Cursor = System.Windows.Input.Cursors.Hand,
+            Child = row, Opacity = 0, RenderTransform = new TranslateTransform(0, 8),
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Opacity = 0.35, Color = Colors.Black },
         };
         card.MouseLeftButtonUp += (_, _) => { _toast!.IsOpen = false; click?.Invoke(); }; // a button on it handles its own click
         _toast.Child = card;
         // Measured here, in the window's own units, so the corner is exact whatever the screen's scaling.
         card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         _toast.IsOpen = false;
-        _toast.HorizontalOffset = Math.Max(0, Pages.ActualWidth - card.DesiredSize.Width);
+        _toast.HorizontalOffset = 0; // the bottom left
         _toast.VerticalOffset = Math.Max(0, Pages.ActualHeight - card.DesiredSize.Height);
         _toast.IsOpen = true;
         Native.KeepJustAbove(_toast, this);

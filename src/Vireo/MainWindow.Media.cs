@@ -214,11 +214,25 @@ public partial class MainWindow
         return m;
     }
 
+    /// <summary>
+    /// Reads something from a page without it counting as a click there. (A script the host runs with ExecuteScriptAsync
+    /// gives the page "user activation": it could then open windows, go full screen or redirect on the strength of it.)
+    /// Used for everything Vireo looks at by itself; ExecuteScriptAsync stays for what you asked for (Grabber, Reader).
+    /// Gives back the value as JSON, as ExecuteScriptAsync does ("null" when there is none or the script failed).
+    /// </summary>
+    internal static async Task<string> EvaluateQuietlyAsync(CoreWebView2 core, string expression)
+    {
+        var args = JsonSerializer.Serialize(new { expression, returnByValue = true, userGesture = false, awaitPromise = false, silent = true });
+        using var result = JsonDocument.Parse(await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", args));
+        if (result.RootElement.TryGetProperty("exceptionDetails", out _)) return "null";
+        return result.RootElement.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v) ? v.GetRawText() : "null";
+    }
+
     private async Task ProbeAsync(BrowserTab tab, CoreWebView2 core, DetectedMedia m)
     {
         try
         {
-            var iframesJson = await core.ExecuteScriptAsync(
+            var iframesJson = await EvaluateQuietlyAsync(core,
                 "JSON.stringify([...document.querySelectorAll('iframe')].map(f => f.src).filter(s => s && s.startsWith('http')))"
             );
             if (!string.IsNullOrWhiteSpace(iframesJson) && iframesJson != "null")

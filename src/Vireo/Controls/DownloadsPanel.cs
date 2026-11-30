@@ -29,7 +29,7 @@ public sealed class DownloadsPanel : Grid
         RowDefinitions.Add(new RowDefinition());
 
         // Paste a link: one field with its button inside it.
-        var add = new Button { Style = (Style)Application.Current.FindResource("PrimaryButton"), Content = "Download", Padding = new Thickness(12, 4, 12, 4), FontSize = 12, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+        var add = new Button { Style = (Style)UiKit.Find("PrimaryButton"), Content = "Download", Padding = new Thickness(12, 4, 12, 4), FontSize = 12, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
         add.Click += (_, _) => Submit();
         var box = new Grid();
         box.ColumnDefinitions.Add(new ColumnDefinition());
@@ -64,7 +64,7 @@ public sealed class DownloadsPanel : Grid
         Sample();
 
         // The list's title line
-        _clear = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = "Clear finished", FontSize = 11.5, Padding = new Thickness(8, 4, 8, 4), HorizontalAlignment = HorizontalAlignment.Right };
+        _clear = new Button { Style = (Style)UiKit.Find("GhostButton"), Content = "Clear finished", FontSize = 11.5, Padding = new Thickness(8, 4, 8, 4), HorizontalAlignment = HorizontalAlignment.Right };
         _clear.Click += (_, _) => ClearFinished();
         var header = new Grid { Margin = new Thickness(20, 0, 14, 0) };
         header.Children.Add(_summary);
@@ -167,7 +167,7 @@ public sealed class DownloadsPanel : Grid
     /// </summary>
     private Button WhenDoneButton()
     {
-        var b = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), FontSize = 11.5, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 4, 0), Name = "Schedule" };
+        var b = new Button { Style = (Style)UiKit.Find("GhostButton"), FontSize = 11.5, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 4, 0), Name = "Schedule" };
         void Show()
         {
             var start = Schedule.At is { } at ? (at.Date == DateTime.Today ? $"Starts {at:HH:mm}" : $"Starts {at:ddd HH:mm}") : null;

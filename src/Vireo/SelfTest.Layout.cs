@@ -40,6 +40,19 @@ internal sealed partial class SelfTest
         w.SetTabSide(TabSide.Top);
         await Task.Delay(500);
 
+        // Files dropped on the window open in tabs (the first in an empty start page).
+        var dropped = Path.Combine(outDir, "dropped page.html");
+        File.WriteAllText(dropped, "<!doctype html><title>Dropped page</title><p>From this computer.</p>");
+        var before = w.AllTabs.Count;
+        w.OpenDroppedForTest(dropped);
+        await WaitFor(() => w.AllTabs.Any(t => t.Title == "Dropped page"), 8000);
+        Check("a file dropped on the window opens in a tab", w.AllTabs.Any(t => t.Title == "Dropped page" && t.Url.StartsWith("file:///")), $"{before} -> {w.AllTabs.Count} tabs");
+        if (w.AllTabs.FirstOrDefault(t => t.Title == "Dropped page") is { } droppedTab && w.AllTabs.Count > 1) await w.CloseTabAsync(droppedTab);
+
+        // Screen readers: every button on screen (toolbar, tabs, window buttons, the open menu) has a name.
+        var nameless = w.NamelessButtonsForTest();
+        Check("every button has a name a screen reader can say", nameless.Count == 0, string.Join(", ", nameless.Take(8)));
+
         // "+" sits on the tabs' centre line (the title bar's empty space is checked in a window with one tab: see windows).
         var bar = w.TitleBarForTest();
         Check("+ is on the tabs' centre line", Math.Abs(bar.PlusOffCentre) < 1.5, $"{bar.PlusOffCentre:0.0} px");

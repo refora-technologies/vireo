@@ -39,7 +39,7 @@
                        VerticalAlignment="Center" Margin="0,0,2,0" Visibility="Collapsed"
                        Foreground="{StaticResource Text3}"/>
 
-            <Button x:Name="Close" Grid.Column="3" Width="20" Height="20" Focusable="False" Cursor="Hand"
+            <Button x:Name="Close" Grid.Column="3" Width="20" Height="20" Focusable="False" Cursor="Hand" AutomationProperties.Name="Close tab"
                     VerticalAlignment="Center" Opacity="0" Click="OnClose">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">

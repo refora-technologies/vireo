@@ -44,7 +44,7 @@ public sealed class LibraryPanel : Grid
         if (history)
         {
             // Clear, always at the top: how far back (the choice in the menu is the confirmation; bookmarks stay).
-            var clear = new Button { Style = (Style)Application.Current.FindResource("SecondaryButton"), Content = "Clear…", Margin = new Thickness(8, 0, 0, 0), Height = 40, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Clear history from a time you choose" };
+            var clear = new Button { Style = (Style)UiKit.Find("SecondaryButton"), Content = "Clear…", Margin = new Thickness(8, 0, 0, 0), Height = 40, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Clear history from a time you choose" };
             var menu = new ContextMenu { PlacementTarget = clear, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             foreach (var (label, since) in new (string, DateTime?)[] { ("Clear the last hour", DateTime.Now.AddHours(-1)), ("Clear today", DateTime.Today), ("Clear the last 7 days", DateTime.Now.AddDays(-7)), ("Clear the last 4 weeks", DateTime.Now.AddDays(-28)), ("Clear all history", null) })
             {
@@ -130,7 +130,7 @@ public sealed class LibraryPanel : Grid
         var siteName = u is not null && u.Host.Length > 0 ? (u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host) : host;
         text.Children.Add(new TextBlock { Text = siteName + (visits > 1 ? $" · {visits} visits" : ""), FontSize = 12, Foreground = UiKit.Brush("Text2"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0), ToolTip = url });
 
-        var remove = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = ((char)0xE711).ToString(), Width = 28, Height = 28, FontSize = 16, Opacity = 0, ToolTip = "Remove" };
+        var remove = new Button { Style = (Style)UiKit.Find("IconButton"), Content = ((char)0xE711).ToString(), Width = 28, Height = 28, FontSize = 16, Opacity = 0, ToolTip = "Remove" };
         remove.Click += (_, _) => { if (_history) _lib.RemoveHistory(url); else _lib.RemoveBookmark(url); };
 
         var grid = new Grid();

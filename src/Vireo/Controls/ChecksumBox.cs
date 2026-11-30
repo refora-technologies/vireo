@@ -31,7 +31,7 @@ public sealed class ChecksumBox : StackPanel
         inner.Children.Add(_hint);
         inner.Children.Add(_input);
         field.Children.Add(inner);
-        _go = new Button { Content = "Check", Style = (Style)Application.Current.FindResource("SecondaryButton"), FontSize = 11.5, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 3, 3, 3) };
+        _go = new Button { Content = "Check", Style = (Style)UiKit.Find("SecondaryButton"), FontSize = 11.5, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 3, 3, 3) };
         _go.Click += async (_, _) => await CheckAsync();
         Grid.SetColumn(_go, 1);
         field.Children.Add(_go);

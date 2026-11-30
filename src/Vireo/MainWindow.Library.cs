@@ -299,7 +299,7 @@ public partial class MainWindow
         _findPopup.VerticalOffset = 6;
         _findPopup.IsOpen = true;
         Native.KeepJustAbove(_findPopup, this);
-        var card = (Border)_findPopup.Child;
+        var card = UiKit.CardOf<Border>(_findPopup)!;
         card.Opacity = 0;
         card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
         _findBox!.Focus();
@@ -329,7 +329,7 @@ public partial class MainWindow
             BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1),
             Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 22, ShadowDepth = 5, Opacity = 0.5, Color = Colors.Black },
         };
-        _findPopup = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative, PopupAnimation = PopupAnimation.None, Child = card };
+        _findPopup = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
         Pages.SizeChanged += (_, _) => UpdateFindPosition();
 
         _findBox.TextChanged += async (_, _) =>

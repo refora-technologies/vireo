@@ -73,6 +73,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         LoadLook();
+        Accessibility.NameButtonsEverywhere();
         // "Vireo.exe --register" lists Vireo among the browsers Windows can use, then quits.
         if (e.Args.Contains("--register")) { DefaultBrowser.Register(Environment.ProcessPath!); Shutdown(0); return; }
         // Uninstalling: out of the list of browsers, and the downloader no longer starts with Windows.

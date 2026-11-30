@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
+using System.Windows.Threading;
 using Vireo.Models;
 using Vireo.Services;
 
@@ -52,9 +53,71 @@ public partial class MainWindow
 
     internal void TogglePalette()
     {
+        HidePaletteHint();
         if (_palette is { IsOpen: true }) { _palette.IsOpen = false; return; }
         MenuPopup.IsOpen = false;
         ShowPalette();
+    }
+
+    // ---- The one-time note: "Press Ctrl+K" ----
+
+    private Popup? _paletteHint;
+    private DispatcherTimer? _paletteHintTimer;
+    internal bool PaletteHintShowing => _paletteHint?.IsOpen == true;
+
+    /// <summary>
+    /// The first time a page has loaded in a normal window (and after the welcome), a small note under the address says
+    /// Ctrl+K is there, once. It goes on a click, on Ctrl+K, after ten seconds, or when another program comes in front.
+    /// </summary>
+    private void MaybeShowPaletteHint()
+    {
+        if (_settings.PaletteHintShown || _private || SelfTesting || WelcomeIsDue) return;
+        _settings.PaletteHintShown = true;
+        _settings.Commit();
+        var wait = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
+        wait.Tick += (_, _) => { wait.Stop(); if (IsForeground && Active is { IsStartPage: false } && !OverviewShowing && !SettingsShowing) ShowPaletteHint(); };
+        wait.Start();
+    }
+
+    internal void ShowPaletteHintForTest() => ShowPaletteHint();
+
+    private void ShowPaletteHint()
+    {
+        var title = new TextBlock { Text = "Press Ctrl+K", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
+        var text = new TextBlock { Text = "One box for your tabs, bookmarks, history and commands.", FontSize = 13, LineHeight = 18, TextWrapping = TextWrapping.Wrap };
+        var stack = new StackPanel();
+        stack.Children.Add(title);
+        stack.Children.Add(text);
+        // The opposite colour of the window, as the notices: it reads as Vireo speaking, not as part of the page.
+        var card = new Border
+        {
+            Width = 280, Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(12), Background = UiKit.Brush("Text"), Child = stack, Cursor = Cursors.Hand,
+            Opacity = 0, RenderTransform = new TranslateTransform(0, -6),
+            Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 10, Direction = 270, Opacity = 0.35, Color = Colors.Black },
+        };
+        TextElement.SetForeground(card, UiKit.Brush("Bg"));
+        TextElement.SetFontFamily(card, (FontFamily)FindResource("UiFont"));
+        System.Windows.Automation.AutomationProperties.SetName(card, "Press Ctrl+K: one box for your tabs, bookmarks, history and commands.");
+        card.MouseLeftButtonUp += (_, _) => HidePaletteHint();
+        // The room for its shadow belongs to a plain frame (a popup lines up by where its content starts).
+        const double room = 16;
+        var frame = new Border { Padding = new Thickness(room), Child = card };
+        HidePaletteHint();
+        _paletteHint = new Popup { PlacementTarget = Pages, Placement = PlacementMode.Relative, HorizontalOffset = 160 - room, VerticalOffset = 12 - room, StaysOpen = true, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = frame };
+        _paletteHint.IsOpen = true;
+        Native.KeepJustAbove(_paletteHint, this);
+        Motion.CacheWhileMoving(card, 430);
+        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Motion.Ms(220)));
+        card.RenderTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-6, 0, Motion.Ms(430)) { EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut } });
+        _paletteHintTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        _paletteHintTimer.Tick += (_, _) => HidePaletteHint();
+        _paletteHintTimer.Start();
+    }
+
+    private void HidePaletteHint()
+    {
+        _paletteHintTimer?.Stop();
+        if (_paletteHint is { } hint) { hint.IsOpen = false; _paletteHint = null; }
     }
 
     private void ShowPalette()
@@ -77,12 +140,12 @@ public partial class MainWindow
         var card = new Border
         {
             Width = 640, Background = UiKit.Brush("Surface1"), BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Child = stack,
-            Margin = new Thickness(24), Opacity = 0, RenderTransform = new ScaleTransform(0.97, 0.97), RenderTransformOrigin = new Point(0.5, 0),
-            Effect = new DropShadowEffect { BlurRadius = 40, ShadowDepth = 12, Opacity = 0.4, Color = Colors.Black },
+            Margin = new Thickness(32, 32, 32, 64), Opacity = 0, RenderTransform = new ScaleTransform(0.97, 0.97), RenderTransformOrigin = new Point(0.5, 0),
+            Effect = new DropShadowEffect { BlurRadius = 28, ShadowDepth = 12, Direction = 270, Opacity = 0.4, Color = Colors.Black },
         };
         TextElement.SetForeground(card, UiKit.Brush("Text"));
         TextElement.SetFontFamily(card, (FontFamily)FindResource("UiFont"));
-        var popup = new Popup { PlacementTarget = Pages, Placement = PlacementMode.Relative, HorizontalOffset = Math.Max(0, (Pages.ActualWidth - 688) / 2), VerticalOffset = -8, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = card };
+        var popup = new Popup { PlacementTarget = Pages, Placement = PlacementMode.Relative, HorizontalOffset = Math.Max(0, (Pages.ActualWidth - 704) / 2), VerticalOffset = -16, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
         _palette = popup;
         Native.KeepWithWindow(popup, this);
 

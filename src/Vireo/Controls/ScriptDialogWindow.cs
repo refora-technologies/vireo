@@ -27,11 +27,11 @@ public sealed class ScriptDialogWindow : Window
 
         var leave = kind == CoreWebView2ScriptDialogKind.Beforeunload;
         var stack = new StackPanel { Margin = new Thickness(22, 20, 22, 18), MinWidth = 340, MaxWidth = 460 };
-        stack.Children.Add(new TextBlock { Text = leave ? "Leave this page?" : origin + " says", FontSize = 12, Foreground = UiKit.Brush("Text3"), FontFamily = (FontFamily)Application.Current.FindResource("UiFont") });
+        stack.Children.Add(new TextBlock { Text = leave ? "Leave this page?" : origin + " says", FontSize = 12, Foreground = UiKit.Brush("Text3"), FontFamily = (FontFamily)UiKit.Find("UiFont") });
         stack.Children.Add(new TextBlock
         {
             Text = leave ? "Changes you made may not be saved." : message, TextWrapping = TextWrapping.Wrap, FontSize = 15, Margin = new Thickness(0, 8, 0, 0),
-            Foreground = UiKit.Brush("Text"), FontFamily = (FontFamily)Application.Current.FindResource("UiFont"), MaxHeight = 220,
+            Foreground = UiKit.Brush("Text"), FontFamily = (FontFamily)UiKit.Find("UiFont"), MaxHeight = 220,
         });
 
         if (kind == CoreWebView2ScriptDialogKind.Prompt)
@@ -40,7 +40,7 @@ public sealed class ScriptDialogWindow : Window
             {
                 Text = defaultText, Margin = new Thickness(0, 14, 0, 0), Padding = new Thickness(8, 7, 8, 7), FontSize = 13.5,
                 Background = UiKit.Brush("Bg"), Foreground = UiKit.Brush("Text"), CaretBrush = UiKit.Brush("Accent"),
-                BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1), FontFamily = (FontFamily)Application.Current.FindResource("UiFont"),
+                BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1), FontFamily = (FontFamily)UiKit.Find("UiFont"),
             };
             stack.Children.Add(_input);
         }
@@ -48,7 +48,7 @@ public sealed class ScriptDialogWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
         Button Make(string text, string style, Action click)
         {
-            var b = new Button { Content = text, Style = (Style)Application.Current.FindResource(style), MinWidth = 80, Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(8, 0, 0, 0), FontSize = 12.5 };
+            var b = new Button { Content = text, Style = (Style)UiKit.Find(style), MinWidth = 80, Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(8, 0, 0, 0), FontSize = 12.5 };
             b.Click += (_, _) => click();
             return b;
         }

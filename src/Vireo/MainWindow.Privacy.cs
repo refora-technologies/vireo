@@ -17,9 +17,24 @@ public partial class MainWindow
     public MainWindow(bool isPrivate)
     {
         _private = isPrivate;
-        InitializeComponent();
-        Construct();
-        JoinWindows();
+        var outer = UiKit.Scope;
+        if (isPrivate)
+        {
+            // Navy, whatever the look: the theme is loaded again on the private colours (its StaticResources find them here).
+            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Palette.Private.xaml") });
+            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
+            UiKit.Scope = this;
+            Activated += (_, _) => UiKit.Scope = this;
+            Closed += (_, _) => { if (UiKit.Scope == this) UiKit.Scope = null; };
+        }
+        else Activated += (_, _) => UiKit.Scope = null;
+        try
+        {
+            InitializeComponent();
+            Construct();
+            JoinWindows();
+        }
+        finally { if (isPrivate) UiKit.Scope = outer; }
     }
 
     internal bool IsPrivate => _private;

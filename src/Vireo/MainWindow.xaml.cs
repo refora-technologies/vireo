@@ -45,6 +45,11 @@ public partial class MainWindow : Window
         Tabs.Children.Add(_newTabButton);
 
         SourceInitialized += (_, _) => Native.StyleWindow(this);
+        // Files (and links) dropped on the tabs, the toolbar or a panel open in tabs, as in other browsers. (A file dropped
+        // on the page itself is the engine's: it opens there.)
+        AllowDrop = true;
+        DragOver += (_, e) => { e.Effects = DroppedTargets(e.Data).Count > 0 ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+        Drop += (_, e) => { var targets = DroppedTargets(e.Data); if (targets.Count > 0) { OpenDropped(targets); e.Handled = true; } };
         StateChanged += (_, _) => OnStateChanged();
         PreviewKeyDown += (_, e) => { if (HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true; };
         Loaded += async (_, _) => await StartAsync();
@@ -63,6 +68,7 @@ public partial class MainWindow : Window
         {
             MenuPopup.IsOpen = false;
             HideSuggestions();
+            HidePaletteHint();
             if (_findPopup is { IsOpen: true }) { _findPopup.IsOpen = false; _findWaiting = true; }
         };
         Activated += (_, _) =>
@@ -405,7 +411,7 @@ public partial class MainWindow : Window
         core.DocumentTitleChanged += (_, _) => { tab.Title = core.DocumentTitle; if (!_private && !tab.IsStartPage) _library.UpdateTitle(core.Source, core.DocumentTitle); };
         core.SourceChanged += (_, _) => O().OnSource(tab, core.Source);
         core.NavigationStarting += (_, _) => { tab.IsLoading = true; if (tab == O().Active) O().RefreshToolbar(); };
-        core.NavigationCompleted += (_, e) => { tab.IsLoading = false; UpdateHistory(tab, core); if (e.IsSuccess) O().RecordVisit(tab, core); if (tab == O().Active) O().RefreshToolbar(); };
+        core.NavigationCompleted += (_, e) => { tab.IsLoading = false; UpdateHistory(tab, core); if (e.IsSuccess) { O().RecordVisit(tab, core); O().MaybeShowPaletteHint(); } if (tab == O().Active) O().RefreshToolbar(); };
         core.HistoryChanged += (_, _) => { UpdateHistory(tab, core); if (tab == O().Active) O().RefreshToolbar(); };
         core.IsDocumentPlayingAudioChanged += (_, _) => tab.IsPlayingAudio = core.IsDocumentPlayingAudio;
         core.FaviconChanged += async (_, _) =>
@@ -1084,6 +1090,36 @@ public partial class MainWindow : Window
         else _ = OpenTabAsync(target);
     }
 
+    /// <summary>What a drop carries that Vireo can open: files and folders from this computer, or a web link.</summary>
+    private static List<string> DroppedTargets(IDataObject data)
+    {
+        var list = new List<string>();
+        try
+        {
+            if (data.GetData(DataFormats.FileDrop) is string[] files)
+                list.AddRange(files.Where(f => File.Exists(f) || Directory.Exists(f)).Take(20).Select(f => new Uri(Directory.Exists(f) ? Path.TrimEndingDirectorySeparator(f) + Path.DirectorySeparatorChar : f).AbsoluteUri));
+            else if (data.GetData(DataFormats.UnicodeText) is string text && Uri.TryCreate(text.Trim(), UriKind.Absolute, out var u) && u.Scheme is "http" or "https")
+                list.Add(u.AbsoluteUri);
+        }
+        catch { /* a drop from a program that went away */ }
+        return list;
+    }
+
+    /// <summary>Opens what was dropped: the first in the tab on screen when it is an empty start page, the rest in new tabs.</summary>
+    private void OpenDropped(List<string> targets)
+    {
+        Activate();
+        var first = true;
+        foreach (var target in targets)
+        {
+            if (first && Active is { IsStartPage: true } blank && blank.View is not null) Navigate(blank, target);
+            else _ = OpenTabAsync(target);
+            first = false;
+        }
+    }
+
+    internal void OpenDroppedForTest(params string[] paths) => OpenDropped(paths.Select(p => new Uri(p).AbsoluteUri).ToList());
+
     private void OnMenuOpenFile(object sender, RoutedEventArgs e)
     {
         MenuPopup.IsOpen = false;
@@ -1095,7 +1131,7 @@ public partial class MainWindow : Window
     {
         if (tab.View?.CoreWebView2 is not { } core) return;
         const string pause = "(()=>{const p=d=>{try{d.querySelectorAll('video,audio').forEach(m=>{try{m.pause()}catch(e){}});d.querySelectorAll('iframe').forEach(f=>{try{p(f.contentDocument)}catch(e){}})}catch(e){}};p(document)})()";
-        try { _ = core.ExecuteScriptAsync(pause).ContinueWith(t => _ = t.Exception); } catch { /* the page went away */ }
+        try { _ = EvaluateQuietlyAsync(core, pause).ContinueWith(t => _ = t.Exception); } catch { /* the page went away */ }
     }
 
     public void OpenDevTools()

@@ -21,6 +21,8 @@ namespace Vireo.Mobile;
     Theme = "@style/VireoTheme", WindowSoftInputMode = SoftInput.AdjustResize,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.UiMode | ConfigChanges.Density)]
 [IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable], DataSchemes = ["http", "https"])]
+// Files from other apps ("Open with"): pages, text, pictures, video and sound, read only through Android (see LocalFiles).
+[IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault], DataSchemes = ["content"], DataMimeTypes = ["text/html", "application/xhtml+xml", "text/plain", "image/*", "video/*", "audio/*"])]
 [IntentFilter([Intent.ActionWebSearch], Categories = [Intent.CategoryDefault])]
 [IntentFilter([Intent.ActionSend], Categories = [Intent.CategoryDefault], DataMimeType = "text/plain")]
 public sealed partial class BrowserActivity : Activity
@@ -172,6 +174,10 @@ public sealed partial class BrowserActivity : Activity
         if (intent is null) return false;
         switch (intent.Action)
         {
+            case Intent.ActionView when intent.Data is { Scheme: "content" } file:
+                if (starting) RestoreSession();
+                NewTab(LocalFiles.Add(this, file, intent.Type));
+                return true;
             case Intent.ActionView when intent.DataString is { } url:
                 if (starting) RestoreSession();
                 if (Hub.SectionOf(url) is not null) { if (_tabs.Count == 0) NewTab(null); Open(url); } // Vireo's own pages open over the page

@@ -23,7 +23,7 @@ public sealed class ExtensionsPanel : Grid
         var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         Button Make(string text, bool primary, Func<Task<string>> install)
         {
-            var b = new Button { Content = text, Style = (Style)Application.Current.FindResource(primary ? "PrimaryButton" : "SecondaryButton"), Margin = new Thickness(0, 0, 8, 6) };
+            var b = new Button { Content = text, Style = (Style)UiKit.Find(primary ? "PrimaryButton" : "SecondaryButton"), Margin = new Thickness(0, 0, 8, 6) };
             b.Click += async (_, _) => { Say(await install()); await Fill(); };
             return b;
         }
@@ -91,11 +91,11 @@ public sealed class ExtensionsPanel : Grid
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-9, 6, 0, 0) };
         if (ext.OptionsUrl is { } options)
         {
-            var open = new Button { Content = "Options", Style = (Style)Application.Current.FindResource("GhostButton"), Margin = new Thickness(0, 0, 2, 0) };
+            var open = new Button { Content = "Options", Style = (Style)UiKit.Find("GhostButton"), Margin = new Thickness(0, 0, 2, 0) };
             open.Click += (_, _) => _ = _window.OpenTabAsync(options);
             actions.Children.Add(open);
         }
-        var remove = new Button { Content = "Remove", Style = (Style)Application.Current.FindResource("GhostButton") };
+        var remove = new Button { Content = "Remove", Style = (Style)UiKit.Find("GhostButton") };
         remove.Click += async (_, _) => { await _window.Extensions.RemoveAsync(_window.CurrentProfile!, ext.Id); await Fill(); };
         actions.Children.Add(remove);
         text.Children.Add(actions);

@@ -117,13 +117,14 @@ public partial class MainWindow
         var card = new Border
         {
             Width = 360, Background = UiKit.Brush("Surface1"), BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
-            Margin = new Thickness(14), Child = stack, RenderTransformOrigin = new Point(0, 0), Opacity = 0, RenderTransform = new ScaleTransform(0.96, 0.96),
-            Effect = new DropShadowEffect { BlurRadius = 32, ShadowDepth = 10, Opacity = 0.35, Color = Colors.Black },
+            // Room for the shadow all round (more below and to the right, where it falls): a popup cannot draw past its own edge.
+            Margin = new Thickness(24, 24, 24, 48), Child = stack, RenderTransformOrigin = new Point(0, 0), Opacity = 0, RenderTransform = new ScaleTransform(0.96, 0.96),
+            Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 10, Direction = 270, Opacity = 0.35, Color = Colors.Black },
         };
         TextElement.SetForeground(card, UiKit.Brush("Text"));
         TextElement.SetFontFamily(card, (FontFamily)FindResource("UiFont"));
         _pageInfo?.SetCurrentValue(Popup.IsOpenProperty, false);
-        popup = new Popup { PlacementTarget = ShieldButton, Placement = PlacementMode.Bottom, HorizontalOffset = -16, VerticalOffset = -6, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = card };
+        popup = new Popup { PlacementTarget = OmniBox, Placement = PlacementMode.Bottom, HorizontalOffset = -24, VerticalOffset = 6 - 24, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
         popup.Closed += (_, _) => { _pageInfoClosedAt = Environment.TickCount64; if (_pageInfo == popup) _pageInfo = null; };
         _pageInfo = popup;
         Native.KeepWithWindow(popup, this);

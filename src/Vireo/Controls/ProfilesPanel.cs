@@ -64,7 +64,7 @@ public sealed class ProfilesPanel : Grid
         var newName = new TextBox { MaxLength = 30, FontSize = 13.5, Padding = new Thickness(8, 6, 8, 6), Background = UiKit.Brush("Bg"), Foreground = UiKit.Brush("Text"), CaretBrush = UiKit.Brush("Accent"), BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1) };
         var color = Profiles.Colors[all.Count % Profiles.Colors.Length];
         var swatches = Swatches(color, c => color = c);
-        var add = new Button { Style = (Style)Application.Current.FindResource("PrimaryButton"), Content = "Add and open", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+        var add = new Button { Style = (Style)UiKit.Find("PrimaryButton"), Content = "Add and open", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
         add.Click += (_, _) =>
         {
             var text = newName.Text.Trim();
@@ -96,7 +96,7 @@ public sealed class ProfilesPanel : Grid
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var open = new Button { Style = (Style)Application.Current.FindResource("SecondaryButton"), Content = "Open", Margin = new Thickness(0, 0, 4, 0) };
+        var open = new Button { Style = (Style)UiKit.Find("SecondaryButton"), Content = "Open", Margin = new Thickness(0, 0, 4, 0) };
         open.Click += (_, _) => Profiles.Launch(p.Id);
         actions.Children.Add(open);
         actions.Children.Add(ShortcutButton(p, icon: true));
@@ -104,7 +104,7 @@ public sealed class ProfilesPanel : Grid
         {
             // Removing deletes the profile's data: a second click confirms.
             var confirming = _confirmRemove == p.Id;
-            var remove = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = confirming ? "Delete its data?" : "Remove", Foreground = UiKit.Brush(confirming ? "Danger" : "Text2") };
+            var remove = new Button { Style = (Style)UiKit.Find("GhostButton"), Content = confirming ? "Delete its data?" : "Remove", Foreground = UiKit.Brush(confirming ? "Danger" : "Text2") };
             remove.Click += (_, _) =>
             {
                 if (_confirmRemove != p.Id) { _confirmRemove = p.Id; Build(); return; }
@@ -122,8 +122,8 @@ public sealed class ProfilesPanel : Grid
     private Button ShortcutButton(Profile p, bool icon = false)
     {
         var b = icon
-            ? new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = ((char)0xE8A7).ToString(), FontSize = 13, ToolTip = "Desktop shortcut" }
-            : new Button { Style = (Style)Application.Current.FindResource("SecondaryButton"), Content = "Create" };
+            ? new Button { Style = (Style)UiKit.Find("IconButton"), Content = ((char)0xE8A7).ToString(), FontSize = 13, ToolTip = "Desktop shortcut" }
+            : new Button { Style = (Style)UiKit.Find("SecondaryButton"), Content = "Create" };
         b.Click += (_, _) =>
         {
             var made = Profiles.CreateShortcut(p);

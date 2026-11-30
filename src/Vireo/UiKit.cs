@@ -8,9 +8,32 @@ namespace Vireo;
 /// <summary>Small builders so every panel (settings, downloads, history...) looks the same.</summary>
 internal static class UiKit
 {
-    public static Brush Brush(string key) => (Brush)Application.Current.FindResource(key);
+    /// <summary>
+    /// The window whose look new parts take: a private window has its own (navy) colours and theme, so what is built for
+    /// it while it is in front is looked up through it. Null: the app's look (every normal window).
+    /// </summary>
+    internal static FrameworkElement? Scope { get; set; }
 
-    public static FontFamily Mono => (FontFamily)Application.Current.FindResource("MonoFont");
+    /// <summary>A colour, brush, style or font of the look in use (the private window's own while it is the scope).</summary>
+    public static object Find(string key) => Scope?.TryFindResource(key) ?? Application.Current.FindResource(key);
+
+    public static Brush Brush(string key) => (Brush)Find(key);
+
+    /// <summary>
+    /// A popup's content: the card inside a plain frame that holds the room around it (for its shadow). A popup lines itself
+    /// up by where its content starts, so a margin (or a grow-in transform) on the card itself would move the whole popup.
+    /// </summary>
+    public static Border Room(FrameworkElement card)
+    {
+        var room = card.Margin;
+        card.Margin = new Thickness(0);
+        return new Border { Padding = room, Child = card };
+    }
+
+    /// <summary>The card inside a popup made with <see cref="Room"/>.</summary>
+    public static T? CardOf<T>(System.Windows.Controls.Primitives.Popup popup) where T : class => (popup.Child as Border)?.Child as T;
+
+    public static FontFamily Mono => (FontFamily)Find("MonoFont");
 
     /// <summary>A section title: sentence case, quiet, with room above it.</summary>
     public static TextBlock Heading(string text) => new()
@@ -79,7 +102,7 @@ internal static class UiKit
 
     public static ToggleButton Switch(bool on, Action<bool> changed)
     {
-        var t = new ToggleButton { Style = (Style)Application.Current.FindResource("Switch"), IsChecked = on };
+        var t = new ToggleButton { Style = (Style)Find("Switch"), IsChecked = on };
         t.Click += (_, _) => changed(t.IsChecked == true);
         return t;
     }
@@ -94,7 +117,7 @@ internal static class UiKit
         foreach (var (label, value) in options)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(label.Length + 5, GridUnitType.Star) });
-            var r = new RadioButton { Style = (Style)Application.Current.FindResource("Segment"), Content = label, GroupName = group, IsChecked = EqualityComparer<T>.Default.Equals(value, current) };
+            var r = new RadioButton { Style = (Style)Find("Segment"), Content = label, GroupName = group, IsChecked = EqualityComparer<T>.Default.Equals(value, current) };
             var chosen = value;
             r.Checked += (_, _) => changed(chosen);
             Grid.SetColumn(r, grid.Children.Count);
@@ -117,8 +140,8 @@ internal static class UiKit
         label.Text = shown.Label ?? options[0].Label;
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(label);
-        row.Children.Add(new TextBlock { Text = ((char)0xE70D).ToString(), FontFamily = (FontFamily)Application.Current.FindResource("Icons"), FontSize = 16, Foreground = Brush("Text2"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) });
-        var b = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = row, Height = 32, Padding = new Thickness(10, 0, 6, 0) };
+        row.Children.Add(new TextBlock { Text = ((char)0xE70D).ToString(), FontFamily = (FontFamily)Find("Icons"), FontSize = 16, Foreground = Brush("Text2"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) });
+        var b = new Button { Style = (Style)Find("GhostButton"), Content = row, Height = 32, Padding = new Thickness(10, 0, 6, 0) };
         var now = current;
         void Pick(string text, T value)
         {
@@ -152,7 +175,7 @@ internal static class UiKit
         var shown = new TextBlock { Text = format(value), FontSize = 12.5, MinWidth = 84, FontFamily = Mono, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         Button Make(string glyph, int delta)
         {
-            var b = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = glyph, Width = 32, Height = 32, FontSize = 18 };
+            var b = new Button { Style = (Style)Find("IconButton"), Content = glyph, Width = 32, Height = 32, FontSize = 18 };
             b.Click += (_, _) =>
             {
                 value = Math.Clamp(value + delta * step, min, max);
@@ -178,7 +201,7 @@ internal static class UiKit
 
     public static TextBlock Icon(int code, double size = 14, string brush = "Text2") => new()
     {
-        Text = ((char)code).ToString(), FontFamily = (FontFamily)Application.Current.FindResource("Icons"),
+        Text = ((char)code).ToString(), FontFamily = (FontFamily)Find("Icons"),
         FontSize = size, Foreground = Brush(brush), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
     };
 

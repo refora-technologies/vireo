@@ -225,6 +225,34 @@ public partial class MainWindow
         return (Native.HitTest(this, empty), Native.HitTest(this, Mid(header)), Native.HitTest(this, Mid(_newTabButton)), off);
     }
 
+    /// <summary>For tests: buttons in the window and the open menu that a screen reader could not name (their kind and place).</summary>
+    internal List<string> NamelessButtonsForTest()
+    {
+        MenuPopup.IsOpen = true;
+        UpdateLayout();
+        MenuPopup.Child?.UpdateLayout();
+        var missing = Accessibility.Nameless(this).Concat(MenuPopup.Child is { } menu ? Accessibility.Nameless(menu) : [])
+            .Select(b => $"{(b.Name.Length > 0 ? b.Name : b.GetType().Name)} '{b.Content}'").ToList();
+        MenuPopup.IsOpen = false;
+        return missing;
+    }
+
+    /// <summary>For tests: where a popup's card sits against an element of the window, in the window's units (left, top, right, bottom gaps).</summary>
+    internal (double Left, double Top, double Right, double Bottom) CardAgainst(System.Windows.Controls.Primitives.Popup? popup, FrameworkElement against)
+    {
+        if (popup is null || UiKit.CardOf<FrameworkElement>(popup) is not { IsVisible: true } card) return (double.NaN, double.NaN, double.NaN, double.NaN);
+        var scale = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
+        var c = card.PointToScreen(new Point(0, 0));
+        var c2 = card.PointToScreen(new Point(card.ActualWidth, card.ActualHeight));
+        var a = against.PointToScreen(new Point(0, 0));
+        var a2 = against.PointToScreen(new Point(against.ActualWidth, against.ActualHeight));
+        return ((c.X - a.X) / scale, (c.Y - a.Y) / scale, (a2.X - c2.X) / scale, (a2.Y - c2.Y) / scale);
+    }
+
+    internal double OmniBoxHeight => OmniBox.ActualHeight;
+    internal (double Left, double Top, double Right, double Bottom) PageCardPlace => CardAgainst(_pageInfo, OmniBox);
+    internal (double Left, double Top, double Right, double Bottom) PalettePlace => CardAgainst(_palette, Pages);
+
     internal int VisibleTabHeaders => Tabs.Children.OfType<Controls.TabHeader>().Count(h => h.ActualWidth > 20 && h.ActualHeight > 20);
     internal void ToggleCollapse() => OnCollapseTabs(this, new RoutedEventArgs());
     internal bool DownloadBadgeShown => DownloadRing.Visibility == Visibility.Visible;

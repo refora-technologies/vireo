@@ -60,6 +60,8 @@
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let prefs = { size: 100, font: 'serif', look: 'dark' };
   try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem('reader') || '{}')); } catch (e) { }
+  // Until you pick colours here, the reader follows Vireo's look (light or dark).
+  if (!prefs.lookChosen) prefs.look = location.hash === '#light' ? 'light' : 'dark';
   let article = null, frame = null;
 
   function save() { try { localStorage.setItem('reader', JSON.stringify(prefs)); } catch (e) { } }
@@ -136,7 +138,7 @@
   $('smaller').onclick = () => { prefs.size = Math.max(70, prefs.size - 10); save(); look(); };
   $('bigger').onclick = () => { prefs.size = Math.min(200, prefs.size + 10); save(); look(); };
   $('fonts').onclick = e => { const b = e.target.closest('button'); if (b) { prefs.font = b.dataset.v; save(); look(); } };
-  $('looks').onclick = e => { const b = e.target.closest('button'); if (b) { prefs.look = b.dataset.v; save(); look(); } };
+  $('looks').onclick = e => { const b = e.target.closest('button'); if (b) { prefs.look = b.dataset.v; prefs.lookChosen = true; save(); look(); } };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   look();
   if (wv) {

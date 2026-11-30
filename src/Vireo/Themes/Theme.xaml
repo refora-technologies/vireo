@@ -15,6 +15,18 @@
     <FontFamily x:Key="UiFont">pack://application:,,,/Fonts/#Geist</FontFamily>
     <FontFamily x:Key="MonoFont">pack://application:,,,/Fonts/#Geist Mono</FontFamily>
 
+    <!-- Keyboard focus, for every control that can take it: a 2 px ring in the text colour just outside it, round like the
+         controls. WPF shows it only when moving with the keyboard, never after a click. -->
+    <Style x:Key="{x:Static SystemParameters.FocusVisualStyleKey}">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Border Margin="-3" BorderBrush="{StaticResource Text}" BorderThickness="2" CornerRadius="10" SnapsToDevicePixels="True"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Figures (text set in MonoFont) get tabular digits; all other text is drawn without the OpenType feature. -->
     <Style TargetType="TextBlock">
         <Style.Triggers>

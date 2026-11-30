@@ -59,8 +59,8 @@ internal sealed partial class SelfTest
             $"dm {w.Settings.DownloadManager}, clipboard {w.Settings.WatchClipboard}, autostart {AutoStart.IsOn(App.ProfileId, TestRunKey)}, tray {MainWindow.TrayShown}");
         await Click("sort");
         await Click("done");
-        await WaitFor(() => tab.IsStartPage && tab.View?.CoreWebView2?.Source.EndsWith("/newtab.html") == true, 5000);
-        Check("\"Start browsing\" goes to the start page", tab.View?.CoreWebView2?.Source.EndsWith("/newtab.html") == true, tab.View?.CoreWebView2?.Source);
+        await WaitFor(() => tab.IsStartPage && tab.View?.CoreWebView2?.Source.Split('#')[0].EndsWith("/newtab.html") == true, 5000);
+        Check("\"Start browsing\" goes to the start page", tab.View?.CoreWebView2?.Source.Split('#')[0].EndsWith("/newtab.html") == true, tab.View?.CoreWebView2?.Source);
     }
 
     /// <summary>

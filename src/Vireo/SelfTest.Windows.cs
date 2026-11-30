@@ -93,8 +93,15 @@ internal sealed partial class SelfTest
         await w.OpenFromOverviewAsync(target);
         Check("and clicking one switches to it and closes the grid", w.Active == target && !w.OverviewShowing);
 
+        // The one-time note says Ctrl+K is there; Ctrl+K itself puts it away.
+        w.ShowPaletteHintForTest();
+        await Task.Delay(700);
+        await Shot("49a-ctrl-k-hint");
+        Check("a note says Ctrl+K is there", w.PaletteHintShowing);
+
         // Ctrl+K: one box for tabs, bookmarks, history and commands.
         w.TogglePalette();
+        Check("and Ctrl+K puts the note away", !w.PaletteHintShowing);
         await Task.Delay(300);
         w.PaletteTypeForTest("Two");
         await WaitFor(() => w.PaletteResults > 0, 3000);
@@ -103,6 +110,8 @@ internal sealed partial class SelfTest
         await WaitFor(() => w.PaletteResults > 0, 3000);
         await Task.Delay(200);
         await Shot("49-ctrl-k");
+        var box = w.PalettePlace;
+        Check("the box is centred over the page, 16 px under the toolbar", Math.Abs(box.Left - box.Right) < 2 && Math.Abs(box.Top - 16) < 1.5, $"left {box.Left:0}, right {box.Right:0}, top {box.Top:0}");
         Check("and Vireo's own commands", w.PaletteResults > 0, $"{w.PaletteResults} found");
         w.TogglePalette();
         await Task.Delay(200);

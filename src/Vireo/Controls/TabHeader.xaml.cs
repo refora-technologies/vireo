@@ -130,6 +130,7 @@ public partial class TabHeader : UserControl
     private void Refresh()
     {
         Title.Text = Tab.DisplayTitle;
+        System.Windows.Automation.AutomationProperties.SetName(this, Tab.DisplayTitle);
         Favicon.Source = Tab.Favicon;
         Favicon.Visibility = Tab.Favicon is not null && !Tab.IsLoading ? Visibility.Visible : Visibility.Collapsed;
         FallbackIcon.Visibility = Tab.Favicon is null && !Tab.IsLoading ? Visibility.Visible : Visibility.Collapsed;
@@ -178,7 +179,7 @@ public partial class TabHeader : UserControl
         Animate(Close, OpacityProperty, (_active || _hover) && Close.Visibility == Visibility.Visible ? 1.0 : 0.0);
     }
 
-    private static Color Color(string key) => (Color)Application.Current.FindResource(key);
+    private Color Color(string key) => (Color)(TryFindResource(key) ?? UiKit.Find(key));
 
     private static void Animate(Animatable target, DependencyProperty property, object to)
     {

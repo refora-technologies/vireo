@@ -88,6 +88,8 @@ public sealed class Settings
     public DateTime? ScheduledStart { get; set; }
     /// <summary>The "Vireo Downloads stays here" message has been shown once.</summary>
     public bool TrayHintShown { get; set; }
+    /// <summary>Desktop: the "Press Ctrl+K" note has been shown once.</summary>
+    public bool PaletteHintShown { get; set; }
 
     // Welcome
     /// <summary>The welcome this person has seen (0: none yet); a new welcome for an update raises the number.</summary>

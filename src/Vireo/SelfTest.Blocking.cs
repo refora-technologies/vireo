@@ -88,6 +88,8 @@ internal sealed partial class SelfTest
         w.ShowPageInfo();
         await Task.Delay(600);
         Check("the shield opens the page card", w.PageInfoShowing);
+        var place = w.PageCardPlace;
+        Check("under the address field, on its left edge", Math.Abs(place.Left) < 1.5 && Math.Abs(place.Top - w.OmniBoxHeight - 6) < 1.5, $"left {place.Left:0.0}, {place.Top - w.OmniBoxHeight:0.0} below it");
         await Shot("15-page-info");
         w.ClosePageInfo();
         await Task.Delay(300);

@@ -29,7 +29,7 @@ public sealed class CloseDownloadsDialog : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.NoResize;
-        var font = (FontFamily)Application.Current.FindResource("UiFont");
+        var font = (FontFamily)UiKit.Find("UiFont");
 
         var stack = new StackPanel { Margin = new Thickness(24, 22, 24, 20), Width = 420 };
         stack.Children.Add(new TextBlock { Text = "Downloads", FontSize = 12, Foreground = UiKit.Brush("Text3"), FontFamily = font });
@@ -51,7 +51,7 @@ public sealed class CloseDownloadsDialog : Window
             text.Children.Add(new TextBlock { Text = detail, FontSize = 11.5, Foreground = UiKit.Brush("Text3"), FontFamily = font, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) });
             var b = new Button
             {
-                Style = (Style)Application.Current.FindResource("GhostButton"), Content = text, HorizontalContentAlignment = HorizontalAlignment.Left,
+                Style = (Style)UiKit.Find("GhostButton"), Content = text, HorizontalContentAlignment = HorizontalAlignment.Left,
                 Padding = new Thickness(14, 11, 14, 11), Margin = new Thickness(0, 10, 0, 0), Cursor = Cursors.Hand,
                 Background = UiKit.Brush(main ? "AccentSoft" : "Bg"), BorderBrush = UiKit.Brush(main ? "Accent" : "Line2"), BorderThickness = new Thickness(1),
             };
@@ -67,7 +67,7 @@ public sealed class CloseDownloadsDialog : Window
         remember.Checked += (_, _) => Remember = true;
         remember.Unchecked += (_, _) => Remember = false;
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 0) };
-        var cancel = new Button { Content = "Cancel", Style = (Style)Application.Current.FindResource("SecondaryButton"), Padding = new Thickness(16, 7, 16, 7), FontSize = 12.5, Margin = new Thickness(0, 12, 0, 0) };
+        var cancel = new Button { Content = "Cancel", Style = (Style)UiKit.Find("SecondaryButton"), Padding = new Thickness(16, 7, 16, 7), FontSize = 12.5, Margin = new Thickness(0, 12, 0, 0) };
         cancel.Click += (_, _) => Finish(CloseChoice.Cancel);
         DockPanel.SetDock(cancel, Dock.Right);
         row.Children.Add(cancel);

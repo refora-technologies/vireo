@@ -1,4 +1,4 @@
-<Window x:Class="Vireo.MainWindow"
+﻿<Window x:Class="Vireo.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
@@ -56,7 +56,8 @@
             <!-- The mark opens the tab row, the way an app's icon starts its title bar. -->
             <Image x:Name="TabRowMark" Grid.Column="0" Source="{StaticResource AppMark}" Width="20" Height="20" Margin="14,0,10,0" VerticalAlignment="Center"
                    RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Vireo"/>
-            <Border x:Name="TopHost" Grid.Column="1"/>
+            <!-- 56 px always left free before the window buttons, as Chrome does: somewhere to grab the window, however many tabs. -->
+            <Border x:Name="TopHost" Grid.Column="1" Margin="0,0,56,0"/>
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                 <Button x:Name="MinButton" Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="OnMinimize"/>
                 <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="OnMaximize"/>

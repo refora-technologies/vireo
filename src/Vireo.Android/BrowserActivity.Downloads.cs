@@ -145,11 +145,12 @@ public sealed partial class BrowserActivity
         var priv = _active?.Private ?? false;
         var week = BlockStats.Week();
         var (ads, trackers) = BlockStats.Today();
+        var kinds = BlockStats.WeekKinds();
         var hidden = _tabs.Where(t => t != _active && !t.Private).ToList();
         return new
         {
             t = "home", priv,
-            week, weekTotal = week.Sum(), today = ads + trackers,
+            week, weekTotal = week.Sum(), weekAds = kinds.Ads, weekTrackers = kinds.Trackers, lastWeek = kinds.LastWeek, today = ads + trackers,
             tabs = _tabs.Count(t => !t.Private), asleep = hidden.Count(t => t.View is null), awake = hidden.Count(t => t.View is not null && !t.Playing && !t.Pinned),
             recent = priv ? [] : RecentTabs(),
             top = App.Settings.PinnedSites.Take(12).Select(p => new { title = p.Title, url = p.Url, icon = Uri.TryCreate(p.Url, UriKind.Absolute, out var u) ? SiteIcons.Key(u.Host) + ".png" : "" }),

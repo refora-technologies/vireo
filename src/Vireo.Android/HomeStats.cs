@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Android.Graphics;
 
 namespace Vireo.Mobile;
@@ -44,6 +44,22 @@ public static class BlockStats
         {
             var days = Days();
             return Enumerable.Range(0, 7).Select(i => days.TryGetValue(Key(DateTime.Today.AddDays(i - 6)), out var d) ? d.Ads + d.Trackers : 0).ToArray();
+        }
+    }
+
+    /// <summary>The last seven days' ads and trackers apart (for the week's split), and the seven days before them in all.</summary>
+    public static (int Ads, int Trackers, int LastWeek) WeekKinds()
+    {
+        lock (s_gate)
+        {
+            var days = Days();
+            int ads = 0, trackers = 0, last = 0;
+            for (var i = 0; i < 14; i++)
+            {
+                if (!days.TryGetValue(Key(DateTime.Today.AddDays(-i)), out var d)) continue;
+                if (i < 7) { ads += d.Ads; trackers += d.Trackers; } else last += d.Ads + d.Trackers;
+            }
+            return (ads, trackers, last);
         }
     }
 

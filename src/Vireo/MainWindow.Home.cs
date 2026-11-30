@@ -147,13 +147,14 @@ public partial class MainWindow
             .Select(t => new { i = _tabs.IndexOf(t), url = t.Url, title = t.DisplayTitle, host = Uri.TryCreate(t.Url, UriKind.Absolute, out var hu) ? hu.Host.Replace("www.", "") : "", icon = SiteIcons.DataUri(t.Url), pic = t.Picture }).ToList();
         var week = BlockDays.Week();
         var (todayAds, todayTrackers) = BlockDays.Today();
+        var kinds = BlockDays.WeekKinds();
         var asleep = _tabs.Count(t => t.Life is TabLife.Suspended or TabLife.Discarded);
         var awake = _tabs.Count(t => t != Active && t.Life is TabLife.Background);
         var json = JsonSerializer.Serialize(new
         {
             // Downloads are not on the start page (they are in the toolbar and on Ctrl+J): it is not sent them.
             t = "home", top = topWithIcons,
-            week, weekTotal = week.Sum(), today = todayAds + todayTrackers, asleep, awake, recent,
+            week, weekTotal = week.Sum(), weekAds = kinds.Ads, weekTrackers = kinds.Trackers, lastWeek = kinds.LastWeek, today = todayAds + todayTrackers, asleep, awake, recent,
             ads = BrowserTab.TotalAds, trackers = BrowserTab.TotalTrackers, found = _tabs.Sum(t => t.Media.Count(m => m.Status == MediaStatus.Ready)),
             engine = SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search",
         });

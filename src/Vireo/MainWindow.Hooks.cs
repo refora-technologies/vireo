@@ -1,4 +1,4 @@
-using Microsoft.Web.WebView2.Core;
+﻿using Microsoft.Web.WebView2.Core;
 using Vireo.Models;
 using Vireo.Services;
 
@@ -27,23 +27,22 @@ public partial class MainWindow
     internal CoreWebView2TrackingPreventionLevel TrackingLevelNow =>
         _tabs.Select(t => t.View?.CoreWebView2?.Profile).FirstOrDefault(p => p is not null)?.PreferredTrackingPreventionLevel ?? CoreWebView2TrackingPreventionLevel.None;
 
-    /// <summary>Presses a choice in the open settings panel by its label.</summary>
+    /// <summary>Picks a choice by its label in the Settings page or the open panel (a short list's entry, or a segment).</summary>
     internal bool PickInPanel(string label)
     {
-        System.Windows.Controls.RadioButton? Find(System.Windows.DependencyObject parent)
+        bool Find(System.Windows.DependencyObject parent)
         {
             for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
             {
                 var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
-                if (child is System.Windows.Controls.RadioButton r && Equals(r.Content, label)) return r;
-                if (Find(child) is { } found) return found;
+                if (child is System.Windows.Controls.RadioButton r && Equals(r.Content, label)) { r.IsChecked = true; return true; }
+                if (child is System.Windows.Controls.Button { Tag: UiKit.ChoiceTag tag } && tag.Pick.TryGetValue(label, out var pick)) { pick(); return true; }
+                if (Find(child)) return true;
             }
-            return null;
+            return false;
         }
-        var radio = Find(DrawerBody);
-        if (radio is null) return false;
-        radio.IsChecked = true;
-        return true;
+        if (SettingsShowing) SettingsHost.UpdateLayout(); // a page just shown is laid out first
+        return (SettingsShowing && Find(SettingsHost)) || Find(DrawerBody);
     }
 
     internal System.Windows.DependencyObject DrawerBodyForTest => DrawerBody;

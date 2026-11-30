@@ -80,6 +80,8 @@
             <!-- The page floats as a card in the frame. (Its web view is rounded to match in code: a window cannot be clipped by WPF.) -->
             <Border x:Name="PageCard" Grid.Column="1" Background="{StaticResource Surface1}"/>
             <Grid x:Name="Pages" Grid.Column="1" Margin="0"/>
+            <!-- Settings, drawn by Vireo while the Settings tab is shown (its web page is hidden under it). -->
+            <Border x:Name="SettingsHost" Grid.Column="1" Visibility="Collapsed"/>
             <Border x:Name="RightHost" Grid.Column="2"/>
 
             <!-- Drawer: downloads, settings, bookmarks, history. It takes space from the page, so it never hides behind it. -->

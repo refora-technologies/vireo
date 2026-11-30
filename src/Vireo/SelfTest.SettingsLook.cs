@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
@@ -16,10 +16,10 @@ internal sealed partial class SelfTest
         {
             w.Width = width;
             await Task.Delay(400);
-            w.ShowSettings();
-            await Task.Delay(700);
-            var body = w.DrawerContent as DependencyObject;
-            var scroll = body as ScrollViewer ?? FindAll<ScrollViewer>(body).FirstOrDefault();
+            await w.ShowSettingsAsync();
+            await WaitFor(() => w.SettingsShowing, 5000);
+            await Task.Delay(500);
+            var scroll = w.SettingsScroll;
             if (scroll is null) { Check("the settings panel scrolls", false); return; }
             var overflow = new List<string>();
             for (var page = 0; page < 12; page++)
@@ -52,7 +52,7 @@ internal sealed partial class SelfTest
                 if (natural > shown + 1.5) overflow.Add($"text '{tb.Text}' needs {natural:0} px, has {shown:0}");
             }
             Check($"nothing in Settings is cut off at a {width} px window", overflow.Count == 0, string.Join(" | ", overflow.Distinct().Take(8)));
-            w.CloseDrawer();
+            await w.CloseSettingsAsync();
             await Task.Delay(400);
         }
         w.Width = 1280;

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using Vireo.Services;
 
@@ -38,8 +38,6 @@ public partial class MainWindow
         return b;
     }
 
-    internal void ShowSettings() => OpenDrawer("Settings", BuildSettings());
-
     /// <summary>Where "start with Windows" is written: Windows' Run key, or a key of their own for tests.</summary>
     internal static string AutoStartKey = AutoStart.DefaultRunKey;
 
@@ -58,31 +56,32 @@ public partial class MainWindow
         ApplyDownloadManagerChoices();
     }
 
-    private UIElement BuildSettings()
+    /// <summary>Settings, section by section: its name, its icon in the list on the left, and its cards of rows.</summary>
+    private List<(string Name, string Glyph, FrameworkElement[] Cards)> SettingsSections()
     {
         void Save() => _settings.Commit();
         var s = _settings;
 
         // The look (as on the phone): it is set when Vireo starts, so a change offers a restart (the tabs come back).
         var looks = UiKit.Card(
-            UiKit.Block("Look", "Light or dark for Vireo itself. Dark pages, below, darkens the sites too.",
-                UiKit.Segmented<string>([("Follow Windows", "system"), ("Light", "light"), ("Dark", "dark")], s.Look is "light" or "dark" ? s.Look : "system", v =>
+            UiKit.Row("Look", "Light or dark for Vireo itself",
+                UiKit.Choice<string>([("Follow Windows", "system"), ("Light", "light"), ("Dark", "dark")], s.Look is "light" or "dark" ? s.Look : "system", v =>
                 {
                     if (s.Look == v) return;
                     s.Look = v; Save();
                     var light = v == "light" || (v == "system" && App.WindowsAppsUseLight());
                     if (light != App.LightLook) ShowToast("The new look comes in when Vireo starts again", "Your tabs come back.", null, actions: [("Restart now", RestartForLook)]);
-                })));
+                })),
+            UiKit.Row("Dark pages", "Sites that have a dark look show it", UiKit.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })));
 
         var tabs = UiKit.Card(
-            UiKit.Block("Where the tabs go", "Top and bottom put them in a row. Left and right make a list, which can fold down to icons.",
-                UiKit.Segmented<TabSide>([("Top", TabSide.Top), ("Bottom", TabSide.Bottom), ("Left", TabSide.Left), ("Right", TabSide.Right)], s.TabSide, SetTabSide)),
+            UiKit.Row("Where the tabs go", "Left and right make a list that can fold to icons",
+                UiKit.Choice<TabSide>([("Top", TabSide.Top), ("Bottom", TabSide.Bottom), ("Left", TabSide.Left), ("Right", TabSide.Right)], s.TabSide, SetTabSide)),
             // The same three choices as the phone. Your other tabs wait, using no memory, until you click them.
-            UiKit.Block("When Vireo opens", "With a new tab, your other tabs wait, using no memory, until you click them. Start fresh closes them.",
-                UiKit.Segmented<string>([("Where you left off", "last"), ("New tab", "new"), ("Start fresh", "fresh")],
+            UiKit.Row("When Vireo opens", "Your other tabs wait, using no memory",
+                UiKit.Choice<string>([("Where you left off", "last"), ("New tab", "new"), ("Start fresh", "fresh")],
                     !s.RestoreTabs ? "fresh" : s.OpenWith == "new" ? "new" : "last",
                     v => { s.RestoreTabs = v != "fresh"; s.OpenWith = v == "new" ? "new" : "last"; Save(); if (v == "fresh") SessionStore.Delete(SessionPath); })),
-            UiKit.Row("Dark pages", "Sites that have a dark look of their own show it, whatever Windows uses.", UiKit.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })),
             UiKit.Row("Fold the side list to icons", "Only when tabs are on the left or right.", UiKit.Switch(s.VerticalCollapsed, on =>
             {
                 if (s.VerticalCollapsed != on) OnCollapseTabs(this, new RoutedEventArgs());
@@ -98,8 +97,8 @@ public partial class MainWindow
                 UiKit.Stepper(s.FreeAfterMinutes, 0, 120, 1, v => v == 0 ? "Automatic" : $"{v} minutes", v => { s.FreeAfterMinutes = v; Save(); })));
 
         var search = UiKit.Card(
-            UiKit.Block("Search engine", null,
-                UiKit.Segmented(SearchEngines.All.Select(e => (e.Name, e.Template)).ToList(), s.SearchTemplate, t => { s.SearchTemplate = t; Save(); })),
+            UiKit.Row("Search engine", "For what you type in the address bar",
+                UiKit.Choice(SearchEngines.All.Select(e => (e.Name, e.Template)).ToList(), s.SearchTemplate, t => { s.SearchTemplate = t; Save(); })),
             UiKit.Row("Suggest searches as you type", "Asks your search engine for ideas, which tells it what you type in the address bar. Not used in private windows.", UiKit.Switch(s.SearchSuggestions, on => { s.SearchSuggestions = on; Save(); })));
 
         var status = new TextBlock { FontSize = 12, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
@@ -129,8 +128,8 @@ public partial class MainWindow
             UiKit.Row("Your data", _dataFolder, UiKit.Muted("")));
 
         var privacy = UiKit.Card(
-            UiKit.Block("Tracking prevention", "The browser's own list of trackers. Strict stops the most but can break a few sites.",
-                UiKit.Segmented<TrackingLevel>([("Off", TrackingLevel.Off), ("Basic", TrackingLevel.Basic), ("Balanced", TrackingLevel.Balanced), ("Strict", TrackingLevel.Strict)], s.Tracking, v => { s.Tracking = v; Save(); })),
+            UiKit.Row("Tracking prevention", "The engine's own list; Strict can break a few sites",
+                UiKit.Choice<TrackingLevel>([("Off", TrackingLevel.Off), ("Basic", TrackingLevel.Basic), ("Balanced", TrackingLevel.Balanced), ("Strict", TrackingLevel.Strict)], s.Tracking, v => { s.Tracking = v; Save(); })),
             UiKit.Row("Clean links", "Removes utm_, fbclid, gclid and similar tags that follow you between sites.", UiKit.Switch(s.StripTrackingParams, on => { s.StripTrackingParams = on; Save(); })),
             UiKit.Row("Prefer secure connections", "Opens https:// instead of http://. If a site has no secure version you are asked first.", UiKit.Switch(s.HttpsOnly, on => { s.HttpsOnly = on; Save(); })),
             UiKit.Row("Hide your network address from calls", "Stops video-call technology from revealing your local address. Applies after a restart.", UiKit.Switch(s.BlockWebRtcLeak, on => { s.BlockWebRtcLeak = on; Save(); })),
@@ -178,13 +177,13 @@ public partial class MainWindow
 
         var downloads = UiKit.Card(
             UiKit.Row("Download buttons on videos and audio", "A button appears on the video or song a page is playing, with its qualities.", UiKit.Switch(s.ShowDownloadButtons, on => { s.ShowDownloadButtons = on; Save(); })),
-            UiKit.Block("When to show them", null, UiKit.Segmented<string>([("On hover", "hover"), ("Always", "always")], s.DownloadButtonMode, v => { s.DownloadButtonMode = v; Save(); })),
+            UiKit.Row("When to show them", null, UiKit.Choice<string>([("On hover", "hover"), ("Always", "always")], s.DownloadButtonMode, v => { s.DownloadButtonMode = v; Save(); })),
             UiKit.Row("Connections per download", "Automatic starts with a few and adds more only while that makes the download faster (up to 16), and never pushes a server that allows fewer.",
                 UiKit.Stepper(s.DownloadConnections, 0, 16, 1, v => v == 0 ? "Automatic" : v.ToString(), v => { s.DownloadConnections = v; Save(); })),
             UiKit.Row("Downloads at once", null, UiKit.Stepper(s.MaxActiveDownloads, 1, 8, 1, v => v.ToString(), v => { s.MaxActiveDownloads = v; Save(); })),
             UiKit.Row("Speed limit", "Shared by all downloads, so the rest of your connection stays free.", UiKit.Stepper(s.SpeedLimitKBps, 0, 102400, 256, Speed, v => { s.SpeedLimitKBps = v; Save(); })),
-            UiKit.Block("Closing Vireo while downloads run", "Keep downloading: the browser closes and only the downloader stays, in the notification area, until they are done.",
-                UiKit.Segmented<string>([("Ask", "ask"), ("Keep downloading", "background"), ("Stop them", "stop")], s.CloseWithDownloads, v => { s.CloseWithDownloads = v; Save(); })),
+            UiKit.Row("Closing Vireo while downloads run", "Keep downloading leaves only the downloader, by the clock",
+                UiKit.Choice<string>([("Ask", "ask"), ("Keep downloading", "background"), ("Stop them", "stop")], s.CloseWithDownloads, v => { s.CloseWithDownloads = v; Save(); })),
             UiKit.Block("Save to", null, where),
             UiKit.Block("Private window downloads", "Asked once, at the first download in a private window. Vireo keeps no record of what was saved.", privateWhere));
 
@@ -198,7 +197,16 @@ public partial class MainWindow
             UiKit.Row("Sort downloads into folders", "Video, Music, Pictures, Documents, Programs and Compressed, inside the download folder. A folder you pick yourself is left as it is.",
                 UiKit.Switch(s.SortByType, on => { s.SortByType = on; Save(); })));
 
-        return UiKit.Page(UiKit.Heading("Look"), looks, UiKit.Heading("Tabs"), tabs, UiKit.Heading("Privacy"), privacy, UiKit.Heading("Downloads"), downloads, UiKit.Heading("Download manager"), manager, UiKit.Heading("Memory"), memory, UiKit.Heading("Search"), search, UiKit.Heading("Make it yours"), yours, UiKit.Heading("About"), about);
+        return
+        [
+            ("Look", "\uF004", [looks]),
+            ("Privacy and blocking", "\uEA18", [BlockingCard(), privacy]),
+            ("Search", "\uE721", [search]),
+            ("Downloads", "\uE896", [downloads, manager]),
+            ("Tabs and memory", "\uF00E", [tabs, memory]),
+            ("Browser", "\uE774", [yours]),
+            ("About", "\uE713", [about]),
+        ];
     }
 
 }

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -101,6 +101,46 @@ internal static class UiKit
             grid.Children.Add(r);
         }
         return Track(grid);
+    }
+
+    /// <summary>What a <see cref="Choice{T}"/> offers, by label (tests pick through it).</summary>
+    public sealed record ChoiceTag(IReadOnlyDictionary<string, Action> Pick);
+
+    /// <summary>
+    /// A choice of several (the Classic layout's Settings): the current one with a chevron, at the right of its row; a click
+    /// opens the short list, the chosen one ticked.
+    /// </summary>
+    public static Button Choice<T>(IReadOnlyList<(string Label, T Value)> options, T current, Action<T> changed)
+    {
+        var label = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var shown = options.FirstOrDefault(o => EqualityComparer<T>.Default.Equals(o.Value, current));
+        label.Text = shown.Label ?? options[0].Label;
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(label);
+        row.Children.Add(new TextBlock { Text = ((char)0xE70D).ToString(), FontFamily = (FontFamily)Application.Current.FindResource("Icons"), FontSize = 16, Foreground = Brush("Text2"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) });
+        var b = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = row, Height = 32, Padding = new Thickness(10, 0, 6, 0) };
+        var now = current;
+        void Pick(string text, T value)
+        {
+            label.Text = text;
+            if (EqualityComparer<T>.Default.Equals(now, value)) return;
+            now = value;
+            changed(value);
+        }
+        b.Tag = new ChoiceTag(options.ToDictionary(o => o.Label, o => (Action)(() => Pick(o.Label, o.Value))));
+        b.Click += (_, _) =>
+        {
+            var menu = new ContextMenu { PlacementTarget = b, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            foreach (var (text, value) in options)
+            {
+                var item = new MenuItem { Header = text, IsChecked = EqualityComparer<T>.Default.Equals(value, now) };
+                var (t, v) = (text, value);
+                item.Click += (_, _) => Pick(t, v);
+                menu.Items.Add(item);
+            }
+            menu.IsOpen = true;
+        };
+        return b;
     }
 
     /// <summary>The sunken strip a segmented choice sits in.</summary>

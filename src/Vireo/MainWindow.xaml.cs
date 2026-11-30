@@ -269,6 +269,7 @@ public partial class MainWindow : Window
         }
         if (wasFreed && !string.IsNullOrEmpty(tab.Url)) Navigate(tab, tab.Url);
         if (tab.View is { } view) view.Visibility = Visibility.Visible;
+        UpdateSettingsHost(tab);
         tab.Life = TabLife.Active;
         _headers[tab].SetActive(true);
         Tabs.KeepInView(_headers[tab]); // with more tabs than room, the row scrolls to the one shown
@@ -276,7 +277,8 @@ public partial class MainWindow : Window
         RefreshToolbar();
         UpdateShield();
         UpdateMediaButton();
-        if ((tab.IsStartPage || string.IsNullOrEmpty(tab.Url)) && !tab.OpenedByPage) Address.Focus();
+        if (IsSettingsUrl(tab.Url)) _settingsPage?.Focus();
+        else if ((tab.IsStartPage || string.IsNullOrEmpty(tab.Url)) && !tab.OpenedByPage) Address.Focus();
         else tab.View?.Focus();
     }
 
@@ -406,6 +408,8 @@ public partial class MainWindow : Window
         core.IsDocumentPlayingAudioChanged += (_, _) => tab.IsPlayingAudio = core.IsDocumentPlayingAudio;
         core.FaviconChanged += async (_, _) =>
         {
+            // Vireo's own Settings page wears Vireo's mark.
+            if (IsSettingsUrl(core.Source)) { tab.Favicon = (ImageSource)FindResource("AppMark"); return; }
             tab.Favicon = await LoadFaviconAsync(core);
             if (!_private) SiteIcons.Remember(core.Source, tab.Favicon);
         };
@@ -448,11 +452,12 @@ public partial class MainWindow : Window
     private void OnSource(BrowserTab tab, string source)
     {
         using var _crumb = Breadcrumbs.Scope("address changed");
-        var onStart = Uri.TryCreate(source, UriKind.Absolute, out var u) && u.Host == StartHost;
+        var onStart = Uri.TryCreate(source, UriKind.Absolute, out var u) && u.Host == StartHost && !IsSettingsUrl(source);
         tab.IsStartPage = onStart;
         tab.Url = onStart ? "" : source;
         if (onStart) tab.Title = "";
-        if (tab == Active) RefreshToolbar();
+        if (IsSettingsUrl(source)) tab.Favicon = (ImageSource)FindResource("AppMark");
+        if (tab == Active) { RefreshToolbar(); UpdateSettingsHost(tab); }
     }
 
     private static void UpdateHistory(BrowserTab tab, CoreWebView2 core)
@@ -567,7 +572,8 @@ public partial class MainWindow : Window
         UpdateHint();
         UpdateBookmarkButton();
         OmniIcon.Text = IconFor(tab.Url);
-        var web = tab.Url.StartsWith("http://", StringComparison.Ordinal) || tab.Url.StartsWith("https://", StringComparison.Ordinal);
+        var web = (tab.Url.StartsWith("http://", StringComparison.Ordinal) || tab.Url.StartsWith("https://", StringComparison.Ordinal)) && !IsSettingsUrl(tab.Url);
+        if (IsSettingsUrl(tab.Url)) OmniIcon.Text = "";
         ShieldButton.Visibility = web && !tab.IsStartPage ? Visibility.Visible : Visibility.Collapsed;
         OmniIcon.Visibility = ShieldButton.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         SetLoadingBar(tab.IsLoading);
@@ -587,6 +593,16 @@ public partial class MainWindow : Window
     private void UpdateAddressView()
     {
         var text = Address.Text;
+        // Vireo's own Settings page reads "Vireo / Settings".
+        if (!Address.IsKeyboardFocused && Active is { } own && IsSettingsUrl(own.Url))
+        {
+            AddressView.Inlines.Clear();
+            AddressView.Inlines.Add(new System.Windows.Documents.Run("Vireo") { Foreground = UiKit.Brush("Text") });
+            AddressView.Inlines.Add(new System.Windows.Documents.Run(" / Settings") { Foreground = UiKit.Brush("Text3") });
+            AddressView.Visibility = Visibility.Visible;
+            Address.Opacity = 0;
+            return;
+        }
         if (Address.IsKeyboardFocused || text.Length == 0 || Active is not { } tab || !Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https"))
         {
             AddressView.Visibility = Visibility.Collapsed;
@@ -797,7 +813,7 @@ public partial class MainWindow : Window
                 case Key.O when shift: ToggleDrawer("Bookmarks", ShowBookmarks); return true;
                 case Key.O: OpenLocalFile(); return true;
                 case Key.S when shift: _ = ScreenshotAsync(); return true;
-                case Key.OemComma: ToggleDrawer("Settings", ShowSettings); return true;
+                case Key.OemComma: ShowSettings(); return true;
                 case Key.T: _ = OpenTabAsync(null); return true;
                 case Key.W: if (Active is { } w) _ = CloseTabAsync(w); return true;
                 case Key.L: Address.Focus(); return true;

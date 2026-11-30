@@ -507,6 +507,14 @@ public partial class MainWindow
         }
 
         children.Add(UiKit.Heading("Everywhere"));
+        children.Add(BlockingCard());
+        return UiKit.Page([.. children]);
+    }
+
+    /// <summary>Blocking everywhere (Settings and the Privacy panel): the switches, and the lists with their Update button.</summary>
+    private Border BlockingCard()
+    {
+        var children = new List<UIElement>();
         children.Add(UiKit.Card(
             UiKit.Row("Block ads and trackers", "Before they load; leftover boxes hidden.", UiKit.Switch(_settings.BlockAds, on => { _settings.BlockAds = on; _settings.Commit(); UpdateShield(); })),
             UiKit.Row("Block pop-up windows", "Unwanted new windows and tabs.", UiKit.Switch(_settings.BlockPopups, on => { _settings.BlockPopups = on; _settings.Commit(); })),
@@ -527,10 +535,10 @@ public partial class MainWindow
                 _settings.Commit();
                 _filters = await Task.Run(Rebuild);
                 FilterStatus = Describe();
-                OpenDrawer("Privacy", BuildPrivacy());
+                if (IsDrawerShowing("Privacy")) OpenDrawer("Privacy", BuildPrivacy());
             };
 
-        return UiKit.Page([.. children]);
+        return (Border)children[^1];
     }
 
     private static string Plural(int n, string word) => $"{n:N0} {word}{(n == 1 ? "" : "s")}";

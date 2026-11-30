@@ -1,4 +1,4 @@
-using Vireo.Services;
+﻿using Vireo.Services;
 
 namespace Vireo;
 
@@ -13,8 +13,8 @@ internal sealed partial class SelfTest
         Check("an address is still opened as an address", w.TypedTarget("example.com/a") == "https://example.com/a");
 
         // Switching in Settings changes where the next search goes, with no restart.
-        w.ShowSettings();
-        await Task.Delay(500);
+        await w.ShowSettingsAsync();
+        await WaitFor(() => w.SettingsShowing, 5000);
         Check("the settings list the engines", w.PickInPanel("Bing"));
         Check("picking Bing sends searches to Bing", w.TypedTarget("blue whales")?.StartsWith("https://www.bing.com/search?q=blue%20whales") == true, w.TypedTarget("blue whales"));
         Check("and it is remembered", w.Settings.SearchTemplate.Contains("bing.com"), w.Settings.SearchTemplate);
@@ -24,6 +24,7 @@ internal sealed partial class SelfTest
         Check("and Brave", w.TypedTarget("blue whales")?.StartsWith("https://search.brave.com/search?q=blue%20whales") == true, w.TypedTarget("blue whales"));
         w.PickInPanel("Google");
         Check("and back to Google", w.TypedTarget("blue whales")?.StartsWith("https://www.google.com/search?q=") == true);
+        await w.CloseSettingsAsync();
 
         // Ideas while typing: a word with no history still gets the engine's suggestions (this used to cancel its own request)
         w.SuggestSource = (q, _) => Task.FromResult(new List<string> { q + " begins", q + " movies", q + " arkham" });

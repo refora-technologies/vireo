@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=6, viewport-fit=cover">
+<title>PDF</title>
+<style>
+  /* Vireo's PDF reader (pdf.js, drawn here; the document's own scripts never run). Served at pdf.vireo.test, which has none of
+     Vireo's own pages' rights. */
+  :root { --bg: #0A0D0C; --surface: #151918; --surface2: #1E2321; --text: #EEF3F1; --muted: #9FAAA6; --sig: #3DDBB9; --ink: #04241D; }
+  :root.light { --bg: #F1F4F2; --surface: #FFFFFF; --surface2: #E4EAE7; --text: #101614; --muted: #56625D; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 400 14px/20px system-ui, sans-serif; }
+  .bar { position: sticky; top: 0; z-index: 2; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 16px; background: var(--surface); }
+  .nm { flex: 1; min-width: 0; }
+  .nm b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nm small { display: block; color: var(--muted); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+  .dl { height: 40px; padding: 0 14px; border-radius: 12px; background: var(--surface2); color: var(--text); font: 600 14px/1 system-ui, sans-serif; border: 0; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+  .dl svg { width: 20px; height: 20px; fill: currentColor; }
+  #pages { display: grid; gap: 8px; padding: 12px 8px 120px; justify-items: center; }
+  .pg { width: 100%; max-width: 900px; background: #fff; border-radius: 4px; overflow: hidden; position: relative; }
+  .pg canvas { width: 100%; height: 100%; display: block; }
+  .chip { position: fixed; top: 68px; right: 12px; z-index: 2; height: 28px; padding: 0 10px; border-radius: 14px; background: var(--text); color: var(--bg); font: 600 12px/28px system-ui, sans-serif; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 300ms; pointer-events: none; }
+  .chip.on { opacity: .92; }
+  .msg { max-width: 34em; margin: 80px auto; padding: 0 24px; text-align: center; color: var(--muted); }
+  .msg b { display: block; color: var(--text); font-size: 18px; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="bar"><div class="nm"><b id="name">PDF</b><small id="info">Opening…</small></div>
+  <a class="dl" id="save" href="#"><svg viewBox="0 -960 960 960"><path d="M480-313 287-506l43-43 120 120v-371h60v371l120-120 43 43-193 193ZM160-160v-203h60v143h520v-143h60v203H160Z"/></svg>Download</a></div>
+<div id="pages"></div>
+<div class="chip" id="chip"></div>
+<script type="module">
+  import * as pdfjs from './pdf.min.mjs';
+  pdfjs.GlobalWorkerOptions.workerSrc = './pdf.worker.min.mjs';
+  const q = new URLSearchParams(location.hash.slice(1));
+  const src = q.get('src') || '';
+  if (q.get('look') === 'light') document.documentElement.classList.add('light');
+  const $ = id => document.getElementById(id);
+  const name = q.get('name') || decodeURIComponent((src.split('?')[0].split('/').pop() || 'Document.pdf'));
+  $('name').textContent = name; document.title = name;
+  // Download: Vireo's own downloader saves the original (web PDFs only; a file from another app is already on the phone).
+  if (src.startsWith('local:')) $('save').hidden = true;
+  else $('save').onclick = e => { e.preventDefault(); fetch('/save?u=' + encodeURIComponent(src)).catch(() => { }); $('info').textContent = 'Saving to Download/Vireo'; };
+  try {
+    const doc = await pdfjs.getDocument({ url: '/get?u=' + encodeURIComponent(src), isEvalSupported: false, enableXfa: false, disableAutoFetch: true }).promise;
+    $('info').textContent = doc.numPages === 1 ? '1 page' : `${doc.numPages} pages`;
+    const first = await doc.getPage(1);
+    const vp1 = first.getViewport({ scale: 1 });
+    const holder = $('pages');
+    const boxes = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const d = document.createElement('div');
+      d.className = 'pg'; d.dataset.n = i; d.style.aspectRatio = `${vp1.width} / ${vp1.height}`;
+      holder.appendChild(d); boxes.push(d);
+    }
+    const drawn = new Map();
+    async function draw(box) {
+      const n = +box.dataset.n; if (drawn.has(n)) return;
+      drawn.set(n, null);
+      const page = await doc.getPage(n);
+      const base = page.getViewport({ scale: 1 });
+      box.style.aspectRatio = `${base.width} / ${base.height}`;
+      const scale = (box.clientWidth * Math.min(2, devicePixelRatio || 1)) / base.width;
+      const vp = page.getViewport({ scale });
+      const c = document.createElement('canvas');
+      c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      box.appendChild(c);
+      const task = page.render({ canvasContext: c.getContext('2d'), viewport: vp });
+      drawn.set(n, { c, task });
+      try { await task.promise; } catch (e) { }
+    }
+    // Pages far from the screen give their memory back (a long document stays light).
+    function forget(box) {
+      const n = +box.dataset.n, d = drawn.get(n); if (!d) return;
+      try { d.task.cancel(); } catch (e) { }
+      d.c.remove(); drawn.delete(n);
+    }
+    const near = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) draw(e.target); }), { rootMargin: '1200px 0px' });
+    const far = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) forget(e.target); }), { rootMargin: '5000px 0px' });
+    boxes.forEach(b => { near.observe(b); far.observe(b); });
+    // Which page you are on, for a moment after scrolling.
+    let hideChip;
+    addEventListener('scroll', () => {
+      const mid = innerHeight / 2;
+      const on = boxes.find(b => { const r = b.getBoundingClientRect(); return r.top <= mid && r.bottom >= mid; });
+      if (!on) return;
+      $('chip').textContent = `${on.dataset.n} / ${doc.numPages}`;
+      $('chip').classList.add('on');
+      clearTimeout(hideChip); hideChip = setTimeout(() => $('chip').classList.remove('on'), 900);
+    }, { passive: true });
+  } catch (e) {
+    $('info').textContent = '';
+    $('pages').innerHTML = `<div class="msg"><b>This PDF could not be opened</b>It may be damaged, or the site did not send it. Download keeps a copy you can open with another app.</div>`;
+  }
+</script>
+</body>
+</html>

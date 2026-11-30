@@ -23,6 +23,7 @@ public sealed class PageClient(BrowserActivity owner, Tab tab) : WebViewClient
         var uri = request?.Url;
         if (uri is null) return Pass;
         if (uri.Host == PageAssets.Host && uri.Scheme == "https") return PageAssets.Serve(uri);
+        if (uri.Host == PdfViewer.Host && uri.Scheme == "https") { if (request!.IsForMainFrame) tab.Top = uri.ToString()!; return PdfViewer.Serve(owner, tab, uri, request.IsForMainFrame); }
         if (uri.Host == LocalFiles.Host && uri.Scheme == "https") { if (request!.IsForMainFrame) tab.Top = uri.ToString()!; return LocalFiles.Serve(owner, uri); }
         var url = uri.ToString()!;
         if (request!.IsForMainFrame) { tab.Top = url; return Pass; }

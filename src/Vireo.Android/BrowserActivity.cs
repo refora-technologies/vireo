@@ -22,7 +22,7 @@ namespace Vireo.Mobile;
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.UiMode | ConfigChanges.Density)]
 [IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable], DataSchemes = ["http", "https"])]
 // Files from other apps ("Open with"): pages, text, pictures, video and sound, read only through Android (see LocalFiles).
-[IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault], DataSchemes = ["content"], DataMimeTypes = ["text/html", "application/xhtml+xml", "text/plain", "image/*", "video/*", "audio/*"])]
+[IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault], DataSchemes = ["content"], DataMimeTypes = ["text/html", "application/xhtml+xml", "text/plain", "image/*", "video/*", "audio/*", "application/pdf"])]
 [IntentFilter([Intent.ActionWebSearch], Categories = [Intent.CategoryDefault])]
 [IntentFilter([Intent.ActionSend], Categories = [Intent.CategoryDefault], DataMimeType = "text/plain")]
 public sealed partial class BrowserActivity : Activity

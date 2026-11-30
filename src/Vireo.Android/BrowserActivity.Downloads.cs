@@ -296,6 +296,8 @@ public sealed class DownloadHandler(BrowserActivity owner, Tab tab) : Java.Lang.
     public void OnDownloadStart(string? url, string? userAgent, string? contentDisposition, string? mimetype, long contentLength)
     {
         if (url is null) return;
+        // A PDF to read opens in Vireo's reader, in this tab (Download is there); an explicit attachment still downloads.
+        if (PdfViewer.IsReadable(url, mimetype, contentDisposition)) { owner.RunOnUiThread(() => tab.View?.LoadUrl(PdfViewer.For(url))); return; }
         // A moment's wait: the page's note of the name it gave the link (netwatch.js) comes in just after this call.
         owner.RunOnUiThread(() => owner.Root.PostDelayed(() => owner.StartDownload(tab, url, userAgent, contentDisposition, mimetype), 350));
     }

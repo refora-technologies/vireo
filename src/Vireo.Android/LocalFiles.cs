@@ -30,7 +30,24 @@ public static class LocalFiles
         catch { /* no name: "file" */ }
         var id = Guid.NewGuid().ToString("N")[..16];
         s_open[id] = (uri, mime);
+        // A PDF: in Vireo's reader (Android's engine cannot show one).
+        if (mime == "application/pdf") return PdfViewer.For("local:" + id, name);
         return $"https://{Host}/{id}/{Uri.EscapeDataString(name)}";
+    }
+
+    /// <summary>An opened file by its id (for the PDF reader), or a "gone" note.</summary>
+    public static WebResourceResponse ServeId(Context context, string id, string mime)
+    {
+        if (s_open.TryGetValue(id, out var file))
+        {
+            try
+            {
+                if (context.ContentResolver?.OpenInputStream(file.Uri) is { } stream)
+                    return new WebResourceResponse(mime, null, 200, "OK", new Dictionary<string, string> { ["Cache-Control"] = "no-store" }, stream);
+            }
+            catch { /* the other app took its permission back */ }
+        }
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", new Dictionary<string, string>(), new MemoryStream());
     }
 
     /// <summary>The file for an address made by <see cref="Add"/> (on the engine's thread), or a short note when it is gone.</summary>

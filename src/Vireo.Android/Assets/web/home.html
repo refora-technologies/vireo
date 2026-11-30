@@ -51,14 +51,34 @@
   .ptitle { font-size: 28px; line-height: 36px; font-weight: 600; }
   .pnote { color: var(--muted); font-size: 14px; line-height: 20px; margin: 8px auto 0; max-width: 34em; }
   /* The whole week, in a sheet. */
-  .label { font-size: 12px; line-height: 16px; color: var(--muted); letter-spacing: .02em; }
-  .hero { font-size: 56px; line-height: 60px; letter-spacing: -.03em; margin-top: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .chart { height: 40px; display: flex; gap: 8px; align-items: flex-end; margin: 16px 0 24px; }
-  .chart i { display: block; width: 8px; border-radius: 2px; background: var(--chartoff); transform-origin: bottom; animation: bar var(--default) var(--ease) both; }
-  .chart i.today { background: var(--charttoday); }
-  @keyframes bar { from { transform: scaleY(0); } }
-  .gr b.num { font-size: 16px; font-weight: 500; }
+  .psheet { --bar: 80; --dayoff: color-mix(in srgb, var(--text) 18%, var(--surface)); }
+  .wk-label { font-size: 14px; line-height: 20px; color: var(--muted); }
+  .wk-head { display: flex; align-items: flex-end; gap: 16px; margin-top: 4px; }
+  .wk-hero { font-size: 64px; line-height: 64px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--sigtext); }
+  .wk-hero.none { color: var(--muted); }
+  .wk-kinds { margin-left: auto; display: grid; gap: 4px; padding-bottom: 6px; text-align: right; }
+  .wk-kinds div { display: flex; align-items: center; justify-content: flex-end; gap: 8px; color: var(--muted); font-size: 14px; line-height: 20px; }
+  .wk-kinds b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .wk-kinds i { width: 8px; height: 8px; border-radius: 2px; background: var(--sigtext); } .wk-kinds div + div i { opacity: .45; }
+  .wk-split { display: flex; gap: 2px; height: 4px; margin-top: 16px; border-radius: 2px; overflow: hidden; }
+  .wk-split i { height: 100%; background: var(--sigtext); transition: width 430ms var(--ease); } .wk-split i + i { opacity: .45; }
+  .wk-vs { color: var(--muted); font-size: 14px; line-height: 20px; margin-top: 12px; } .wk-vs b { color: var(--text); font-weight: 600; }
+  .wk-empty { color: var(--muted); font-size: 14px; line-height: 20px; margin-top: 8px; }
+  /* Seven days across the whole width: today in teal with its number, the others quiet; a day with nothing is a stub. */
+  .wk-chart { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 24px; }
+  /* Each day's number sits right on its bar (the column ends at the day's name). */
+  .wk-day { height: 124px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; }
+  .wk-day .v { font-size: 12px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 150ms; }
+  .wk-day.today .v, .wk-day.peek .v { opacity: 1; } .wk-day.today .v { color: var(--text); font-weight: 600; }
+  .wk-day .b { width: 100%; max-width: 32px; border-radius: 6px 6px 2px 2px; background: var(--dayoff); transform-origin: bottom; animation: wkgrow 430ms var(--ease) both; }
+  .wk-day.today .b { background: var(--sigtext); }
+  .wk-day .b.zero { height: 4px !important; background: var(--chartoff); border-radius: 2px; }
+  .wk-day .d { font-size: 12px; line-height: 20px; color: var(--muted); } .wk-day.today .d { color: var(--text); font-weight: 600; }
+  @keyframes wkgrow { from { transform: scaleY(0); } }
+  @media (prefers-reduced-motion: reduce) { .wk-day .b { animation: none; } }
+  .psheet .grp { margin-top: 24px; }
   .psheet .grp { margin-bottom: 8px; }
+  .gr b.num { font-size: 16px; font-weight: 600; }
 </style>
 </head><body>
 <div class="wrap">
@@ -157,13 +177,42 @@
     }
   }
 
-  // The whole week: the big count, a bar for each day, today's count, and the tabs (with Sleep all).
+  // The week (shared with the other app's start page): the number with ads and trackers beside it, one bar for the
+  // split, last week once there is one, then the seven days across the width, each named, today in teal.
+  function weekHtml() {
+    return '<div class="wk-label">Blocked this week</div><div class="wk-head"><span class="wk-hero">0</span><div class="wk-kinds"></div></div><div class="wk-more"></div><div class="wk-chart" aria-hidden="true"></div>';
+  }
+  function weekDraw(root, m, first, ch) {
+    const q = s => root.querySelector(s), total = m.weekTotal || 0;
+    if (ch('hero', total)) { q('.wk-hero').classList.toggle('none', !total); countUp(q('.wk-hero'), total, first); }
+    if (ch('kinds', [total, m.weekAds, m.weekTrackers, m.lastWeek])) {
+      const ads = m.weekAds || 0, tr = m.weekTrackers || 0;
+      q('.wk-kinds').innerHTML = total ? `<div><i></i><b>${fmt(ads)}</b> ${ads === 1 ? 'ad' : 'ads'}</div><div><i></i><b>${fmt(tr)}</b> ${tr === 1 ? 'tracker' : 'trackers'}</div>` : '';
+      const change = m.lastWeek > 0 ? Math.round(Math.abs(total - m.lastWeek) / m.lastWeek * 100) : 0;
+      q('.wk-more').innerHTML = total
+        ? `<div class="wk-split"><i style="width:${ads / total * 100}%"></i><i style="width:${tr / total * 100}%"></i></div>`
+          + (m.lastWeek > 0 ? `<div class="wk-vs">${change === 0 ? '<b>The same</b> as last week' : `<b>${change}% ${total < m.lastWeek ? 'fewer' : 'more'}</b> than last week`} (${fmt(m.lastWeek)})</div>` : '')
+        : '<div class="wk-empty">Nothing has tried to load yet this week. Vireo counts ads and trackers as it stops them.</div>';
+    }
+    if (ch('chart', m.week)) {
+      const max = Math.max(1, ...m.week), full = parseInt(getComputedStyle(root).getPropertyValue('--bar')) || 80;
+      const names = m.week.map((_, i) => { if (i === 6) return 'Today'; const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d.toLocaleDateString(undefined, { weekday: 'short' }); });
+      q('.wk-chart').innerHTML = m.week.map((v, i) => `<div class="wk-day${i === 6 ? ' today' : ''}"><span class="v">${v ? fmt(v) : ''}</span><span class="b${v ? '' : ' zero'}" style="height:${v ? Math.max(6, Math.round(v / max * full)) : 4}px;animation-delay:${first ? i * 30 : 0}ms${first ? '' : ';animation:none'}"></span><span class="d">${names[i]}</span></div>`).join('');
+      // Touch or point at a day to see its number.
+      q('.wk-chart').querySelectorAll('.wk-day').forEach(d => {
+        d.onpointerenter = d.onpointerdown = () => d.classList.add('peek');
+        d.onpointerleave = d.onpointerup = d.onpointercancel = () => d.classList.remove('peek');
+      });
+    }
+  }
+
+  // The whole week, in a sheet, with the tabs (and Sleep all) under it.
   let week = null;
   function openWeek() {
     if (week || !data) return;
     const scrim = document.createElement('div'); scrim.className = 'scrim';
     const sheet = document.createElement('div'); sheet.className = 'psheet';
-    sheet.innerHTML = `<div class="grab"></div><div class="label">Blocked this week</div><div class="hero">0</div><div class="chart" aria-hidden="true"></div><div class="grp"></div>`;
+    sheet.innerHTML = `<div class="grab"></div>${weekHtml()}<div class="grp"></div>`;
     const close = () => { sheet.classList.add('closing'); scrim.classList.add('closing'); setTimeout(() => { scrim.remove(); sheet.remove(); }, 300); week = null; };
     scrim.onclick = close;
     document.body.append(scrim, sheet);
@@ -174,21 +223,18 @@
     if (!week || !m) return;
     const w = week, q = c => w.sheet.querySelector(c);
     const ch = (k, v) => { const s = JSON.stringify(v); if (w.last[k] === s) return false; w.last[k] = s; return true; };
-    if (ch('hero', m.weekTotal)) countUp(q('.hero'), m.weekTotal, w.first);
-    if (ch('chart', m.week)) {
-      const max = Math.max(1, ...m.week);
-      q('.chart').innerHTML = m.week.map((v, i) => `<i class="${i === 6 ? 'today' : ''}" style="height:${Math.max(2, Math.round(v / max * 40))}px;animation-delay:${i * 30}ms"></i>`).join('');
-    }
+    weekDraw(w.sheet, m, w.first, ch);
     w.first = false;
-    if (ch('stats', { today: m.today, asleep: m.asleep, awake: m.awake })) {
+    if (ch('stats', { today: m.today, total: m.weekTotal, asleep: m.asleep, awake: m.awake })) {
       // The other tabs: how many sleep (they use no memory), how many are awake, and a button to send those to sleep.
       const others = m.asleep + m.awake;
       const title = m.asleep > 0 ? (m.asleep === 1 ? '1 tab asleep' : `${m.asleep} tabs asleep`) : (m.awake === 1 ? '1 other tab awake' : `${m.awake} other tabs awake`);
       const note = m.asleep > 0 && m.awake > 0 ? `<small>${m.awake} awake</small>` : m.asleep > 0 ? '<small>They use no memory until you open them</small>' : '';
       const end = m.awake > 0 ? `<button class="btn" id="free">Sleep all</button>` : '';
-      q('.grp').innerHTML =
-        `<div class="gr"><span class="gi">${ic('bolt')}</span><span class="gt">Blocked today</span><b class="num">${fmt(m.today)}</b></div>` +
+      // Today only when it says something the week does not (on the first day they are the same number).
+      const rows = (m.today && m.today !== m.weekTotal ? `<div class="gr"><span class="gi">${ic('bolt')}</span><span class="gt">Blocked today</span><b class="num">${fmt(m.today)}</b></div>` : '') +
         (others > 0 ? `<div class="gr${note ? ' note' : ''}"><span class="gi">${ic('memory')}</span><span class="gt">${title}${note}</span>${end}</div>` : '');
+      q('.grp').innerHTML = rows; q('.grp').hidden = !rows;
       const f = q('#free'); if (f) f.onclick = () => post({ t: 'home-free' });
     }
   }

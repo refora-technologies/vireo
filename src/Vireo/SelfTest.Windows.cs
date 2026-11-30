@@ -1,4 +1,4 @@
-namespace Vireo;
+﻿namespace Vireo;
 
 internal sealed partial class SelfTest
 {
@@ -75,18 +75,13 @@ internal sealed partial class SelfTest
         await Shot("47-menu-many-tabs");
         Check("with many tabs open the menu still fits on the screen", menuHeight > 0 && menuHeight <= System.Windows.SystemParameters.WorkArea.Height - 100, $"{menuHeight:0} of {System.Windows.SystemParameters.WorkArea.Height:0}");
         w.HideMenu();
-        w.ShowAllTabs();
-        await Task.Delay(400);
-        var panel = w.DrawerContent as Controls.TabsPanel;
-        Check("Ctrl+Shift+A / See all tabs opens the Tabs panel listing every tab", panel is not null && panel.RowCount == w.AllTabs.Count, $"{panel?.RowCount} rows, {w.AllTabs.Count} tabs");
-        await Shot("48-tabs-panel");
-        panel?.Search("Two");
-        await Task.Delay(200);
-        var twos = w.AllTabs.Count(t => t.Title == "Two");
-        Check("typing in it narrows the list", panel?.RowCount == twos, $"{panel?.RowCount} rows, {twos} named Two");
+        await w.ToggleOverviewAsync();
+        await Task.Delay(700);
+        Check("Ctrl+Shift+A / All tabs shows every tab as a card", w.OverviewShowing && w.OverviewCardCount == w.AllTabs.Count, $"{w.OverviewCardCount} cards, {w.AllTabs.Count} tabs");
+        await Shot("48-all-tabs");
         var target = w.AllTabs.First(t => t.Title == "Two" && t != w.Active);
-        if (panel is not null) await panel.OpenAsync(target);
-        Check("and clicking one switches to it and closes the panel", w.Active == target && w.DrawerContent is null);
+        await w.OpenFromOverviewAsync(target);
+        Check("and clicking one switches to it and closes the grid", w.Active == target && !w.OverviewShowing);
         var count = w.AllTabs.Count;
         foreach (var t in w.AllTabs.Skip(2).ToList()) await w.CloseTabAsync(t);
         Check("tabs close from it", w.AllTabs.Count == 2, $"{count} -> {w.AllTabs.Count}");

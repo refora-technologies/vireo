@@ -270,6 +270,7 @@ public partial class MainWindow : Window
         if (wasFreed && !string.IsNullOrEmpty(tab.Url)) Navigate(tab, tab.Url);
         if (tab.View is { } view) view.Visibility = Visibility.Visible;
         UpdateSettingsHost(tab);
+        if (OverviewShowing && tab.View is { } under) under.Visibility = Visibility.Collapsed; // the grid is still over it
         tab.Life = TabLife.Active;
         _headers[tab].SetActive(true);
         Tabs.KeepInView(_headers[tab]); // with more tabs than room, the row scrolls to the one shown
@@ -802,7 +803,7 @@ public partial class MainWindow : Window
                 case Key.M when shift: ToggleDrawer("Media", ShowMedia); return true;
                 case Key.G when shift: _ = ShowBatchGrabberAsync(); return true;
                 case Key.E when shift: ToggleDrawer("Extensions", ShowExtensions); return true;
-                case Key.A when shift: ToggleDrawer("Tabs", ShowAllTabs); return true;
+                case Key.A when shift: ShowAllTabs(); return true;
                 case Key.H: ToggleDrawer("History", ShowHistory); return true;
                 case Key.D: BookmarkActive(); return true;
                 case Key.F: ShowFind(); return true;
@@ -940,7 +941,6 @@ public partial class MainWindow : Window
     }
 
     private void OnMenuAllTabs(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; ShowAllTabs(); }
-    internal void ShowAllTabs() => OpenDrawer("Tabs", new Controls.TabsPanel(this));
 
     /// <summary>Puts every hidden tab to sleep (the menu's and the Tabs panel's "Free now").</summary>
     internal Task FreeMemoryNowAsync() => FreeNowAsync();

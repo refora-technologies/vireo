@@ -20,27 +20,32 @@ public partial class MainWindow
     internal string StartPageUrl => $"https://{StartHost}/newtab.html" + (_private ? "#private" : App.LightLook ? "#light" : "");
 
     /// <summary>A picture of a page once it has loaded (320 px wide, a JPEG), for "Jump back in". Never in a private window.</summary>
-    internal async Task KeepPictureAsync(BrowserTab tab, CoreWebView2 core)
+    internal async Task KeepPictureAsync(BrowserTab tab, CoreWebView2 core, bool settle = true)
     {
         if (_private || tab.IsStartPage) return;
-        await Task.Delay(900); // let it settle (fonts, the first pictures)
+        if (settle) await Task.Delay(900); // let it settle (fonts, the first pictures)
         if (tab != Active || tab.View is not { IsVisible: true } || tab.IsStartPage) return;
         try
         {
             using var shot = new System.IO.MemoryStream();
             await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, shot);
-            shot.Position = 0;
-            var image = new System.Windows.Media.Imaging.BitmapImage();
-            image.BeginInit();
-            image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-            image.DecodePixelWidth = 320;
-            image.StreamSource = shot;
-            image.EndInit();
-            var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 72 };
-            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
-            using var small = new System.IO.MemoryStream();
-            encoder.Save(small);
-            tab.Picture = "data:image/jpeg;base64," + Convert.ToBase64String(small.ToArray());
+            var bytes = shot.ToArray();
+            // Shrinking and saving it again happen off the window's thread (the picture is full size until then).
+            tab.Picture = await Task.Run(() =>
+            {
+                var image = new System.Windows.Media.Imaging.BitmapImage();
+                image.BeginInit();
+                image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                image.DecodePixelWidth = 480;
+                image.StreamSource = new System.IO.MemoryStream(bytes);
+                image.EndInit();
+                image.Freeze();
+                var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 72 };
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                using var small = new System.IO.MemoryStream();
+                encoder.Save(small);
+                return "data:image/jpeg;base64," + Convert.ToBase64String(small.ToArray());
+            });
         }
         catch { /* the page went away, or the engine could not draw it */ }
     }
@@ -107,7 +112,7 @@ public partial class MainWindow
                 else if (_tabs.FirstOrDefault(t => t.Url == want) is { } found) _ = ActivateAsync(found);
                 return true;
             case "home-tabs":
-                ToggleDrawer("Tabs", ShowAllTabs);
+                ShowAllTabs();
                 return true;
             case "home-free":
                 _ = Dispatcher.InvokeAsync(async () => { await FreeMemoryNowAsync(); SendHome(core); });

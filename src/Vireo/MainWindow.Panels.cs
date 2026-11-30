@@ -70,7 +70,7 @@ public partial class MainWindow
                     if (s.Look == v) return;
                     s.Look = v; Save();
                     var light = v == "light" || (v == "system" && App.WindowsAppsUseLight());
-                    if (light != App.LightLook) ShowToast("The new look comes in when Vireo starts again", "Your tabs come back.", null, actions: [("Restart now", RestartForLook)]);
+                    if (light != App.LightLook) ShowToast("The new look needs a restart", "", null, actions: [("Restart now", RestartForLook)]);
                 })),
             UiKit.Row("Dark pages", "Sites that have a dark look show it", UiKit.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })),
             UiKit.Row("Bookmarks bar", "Under the toolbar, with your folders",

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using Vireo.Controls;
 using Vireo.Downloads;
@@ -77,7 +77,7 @@ public partial class MainWindow
     private void OnMenuTranslate(object sender, RoutedEventArgs e)
     {
         CloseMenu();
-        if (_private) { ShowToast("Not in private windows", "Translating sends the page's address to Google."); return; }
+        if (_private) { ShowToast("Not in private windows", "Translate sends the address to Google."); return; }
         if (Active is not { } tab || tab.IsStartPage || !tab.Url.StartsWith("http", StringComparison.Ordinal)) return;
         if (!_settings.TranslateAsked)
         {

@@ -70,6 +70,13 @@ internal static class Native
             if (!GetWindowRect(hwnd, out var r)) continue;
             int w = r.Right - r.Left, h = r.Bottom - r.Top;
             if (w <= 0 || h <= 0 || r.Right <= x || r.Left >= x + width || r.Bottom <= y || r.Top >= y + height) continue;
+            // A see-through popup (a notice, a card with its shadow) is drawn with its own transparency, as it is on screen;
+            // a plain window is drawn whole.
+            if ((GetWindowLong(hwnd, -20 /* GWL_EXSTYLE */) & 0x80000 /* WS_EX_LAYERED */) != 0 && PrintSeeThrough(hwnd, w, h) is { } layered)
+            {
+                using (layered) g.DrawImage(layered, r.Left - x, r.Top - y);
+                continue;
+            }
             using var part = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using (var pg = System.Drawing.Graphics.FromImage(part))
             {
@@ -79,6 +86,30 @@ internal static class Native
             }
             g.DrawImage(part, r.Left - x, r.Top - y);
         }
+        return picture;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+    /// <summary>
+    /// A see-through popup of Vireo's own (a notice, a card with its shadow) drawn by WPF with its transparency, as it is on
+    /// screen (Windows' own copy of such a window comes back black where it is clear). Null when it holds a web page (a
+    /// window of its own, which WPF cannot draw): then it is copied as a plain window.
+    /// </summary>
+    private static System.Drawing.Bitmap? PrintSeeThrough(IntPtr hwnd, int w, int h)
+    {
+        if (GetWindow(hwnd, 5 /* GW_CHILD */) != IntPtr.Zero) return null;
+        if (HwndSource.FromHwnd(hwnd) is not { RootVisual: System.Windows.Media.Visual root }) return null;
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(root);
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
+        rtb.Render(root);
+        var data = new byte[w * h * 4];
+        rtb.CopyPixels(data, w * 4, 0);
+        var picture = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        var locked = picture.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.WriteOnly, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        for (var row = 0; row < h; row++) Marshal.Copy(data, row * w * 4, locked.Scan0 + row * locked.Stride, w * 4);
+        picture.UnlockBits(locked);
         return picture;
     }
 

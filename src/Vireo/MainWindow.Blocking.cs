@@ -289,7 +289,7 @@ public partial class MainWindow
             if (tab.DialogCount > 2)
             {
                 tab.DialogsSuppressed++;
-                if (tab.DialogCount == 3) ShowToast("Message boxes blocked", HostOnly(tab.Url) + " kept opening them", null);
+                if (tab.DialogCount == 3) ShowToast("Message boxes blocked", HostOnly(tab.Url), null);
                 if (e.Kind == CoreWebView2ScriptDialogKind.Alert) e.Accept(); // an alert has no answer to give; the others are answered "no"
                 return;
             }

@@ -96,11 +96,11 @@ public partial class MainWindow
             if (item.State == DownloadState.Completed)
             {
                 var path = item.FinalPath;
-                ShowToast("Download complete", item.FileName, ShowDownloads, actions: [("Open", () => Format.Open(path)), ("Show in folder", () => Format.ShowInFolder(path))]);
+                ShowToast("Saved", item.FileName, ShowDownloads, actions: [("Open", () => Format.Open(path)), ("Show in folder", () => Format.ShowInFolder(path))]);
             }
             else if (item.State == DownloadState.Failed && item.Parent is null)
             {
-                ShowToast("Download failed", item.FileName.Length > 0 ? item.FileName : item.Url, ShowDownloads, isError: true);
+                ShowToast("Failed", item.FileName.Length > 0 ? item.FileName : item.Url, ShowDownloads, isError: true, actions: [("Try again", () => Downloads.Resume(item))]);
             }
         }
     }
@@ -164,11 +164,11 @@ public partial class MainWindow
         {
             e.Cancel = true;
             e.Handled = true;
-            ShowToast("Downloads blocked", $"{site} kept starting downloads. Click to allow it.", () =>
+            ShowToast("Downloads blocked", site, null, isError: true, actions: [("Allow", () =>
             {
                 _settings.AutoDownloadSites.Add(site);
                 _settings.Commit();
-            }, isError: true);
+            })]);
             return;
         }
         _autoDownloads.Add((site, now));
@@ -184,7 +184,7 @@ public partial class MainWindow
             try { cookie = string.Join("; ", (await core.CookieManager.GetCookiesAsync(uri.ToString())).Select(c => $"{c.Name}={c.Value}")); } catch { /* download without cookies */ }
             var item = Downloads.Add(new DownloadRequest(uri.ToString(), string.IsNullOrWhiteSpace(name) ? null : name, referer, agent, string.IsNullOrEmpty(cookie) ? null : cookie), out var continued);
             // The same file again while it is unfinished: the download carries on, no second copy.
-            if (continued) ShowToast("Carrying on", $"{item.FileName} continues from where it stopped", ShowDownloads);
+            if (continued) ShowToast("Carrying on", item.FileName, ShowDownloads);
             else ShowToast("Downloading", string.IsNullOrEmpty(name) ? uri.Host : name, ShowDownloads);
 
             // Clean tab management: if this tab was opened solely to trigger the download (e.g. target="_blank")
@@ -204,13 +204,25 @@ public partial class MainWindow
     /// <summary>For tests: whether a notice is on screen now, and whether one is waiting for the window to come forward.</summary>
     internal bool ToastShowing => _toast is { IsOpen: true };
     internal bool ToastWaiting => _waitingToast is not null;
+    /// <summary>For tests: the notice's gap to the page's left and bottom edges, as the screen has it.</summary>
+    internal (double Left, double Bottom) ToastGaps()
+    {
+        if (ToastCard is not { IsVisible: true } card) return (-1, -1);
+        var c = card.PointToScreen(new Point(0, card.ActualHeight));
+        var p = Pages.PointToScreen(new Point(0, Pages.ActualHeight));
+        var scale = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
+        return ((c.X - p.X) / scale, (p.Y - c.Y) / scale);
+    }
+
+    private FrameworkElement? ToastCard => (_toast?.Child as Border)?.Child as FrameworkElement;
+    internal double ToastHeight => ToastCard?.ActualHeight ?? 0;
     /// <summary>For tests: behaves as if another program were in front (a test window is not always the foreground one).</summary>
     internal bool? ForegroundForTest;
 
     private bool IsForeground => ForegroundForTest ?? (IsActive && WindowState != WindowState.Minimized);
 
     /// <summary>
-    /// A notice at the bottom right of the page. <paramref name="click"/> is what clicking it does; <paramref name="actions"/>
+    /// A one-line notice at the bottom left of the page. <paramref name="click"/> is what clicking it does; <paramref name="actions"/>
     /// are buttons on it ("Open", "Show in folder").
     /// </summary>
     internal void ShowToast(string title, string detail, Action? click = null, bool isError = false, (string Label, Action Do)[]? actions = null)
@@ -232,43 +244,64 @@ public partial class MainWindow
             return;
         }
         _toastTimer?.Stop();
-        // The Classic layout's notice: bottom left of the page, in the opposite colour (light on a dark window, dark on a
-        // light one), what happened in one or two short lines, and at most a couple of actions in teal.
+        // The notice (type A): one line, 48 px, bottom left of the page in the opposite colour of the window. A mark, what
+        // happened in bold with its name beside it (the name is cut with "..." first), then a hairline and the actions as
+        // real buttons in teal. Everything sits on one centre line.
         _toast ??= new Popup { AllowsTransparency = true, StaysOpen = true, PopupAnimation = PopupAnimation.None, Placement = PlacementMode.Relative, PlacementTarget = Pages };
-        var ink = UiKit.Brush("Bg");
-        var inkSoft = new SolidColorBrush(Color.FromArgb(0xB0, ((SolidColorBrush)ink).Color.R, ((SolidColorBrush)ink).Color.G, ((SolidColorBrush)ink).Color.B));
+        var inkColor = ((SolidColorBrush)UiKit.Brush("Bg")).Color;
+        var ink = new SolidColorBrush(inkColor);
+        Brush Ink(byte alpha) => new SolidColorBrush(Color.FromArgb(alpha, inkColor.R, inkColor.G, inkColor.B));
         var act = new SolidColorBrush(App.LightLook ? Color.FromRgb(0x3D, 0xDB, 0xB9) : Color.FromRgb(0x08, 0x70, 0x5C));
         var danger = new SolidColorBrush(App.LightLook ? Color.FromRgb(0xFF, 0x7A, 0x93) : Color.FromRgb(0xB0, 0x14, 0x34));
-        var text = new StackPanel { Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = title, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 12, Foreground = isError ? danger : inkSoft });
-        text.Children.Add(new TextBlock { Text = detail, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 14, MaxWidth = 300, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = ink });
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(text);
-        if (actions is { Length: > 0 })
+        var ui = (FontFamily)FindResource("UiFont");
+        var hasActions = actions is { Length: > 0 };
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var markGlyph = isError ? 0xE7BA : title.StartsWith("Downloading", StringComparison.Ordinal) || title is "Recording" or "Carrying on" ? 0xE896 : 0xE73E;
+        row.Children.Add(new TextBlock
         {
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, -6, 0) };
-            foreach (var (label, act2) in actions)
+            Text = ((char)markGlyph).ToString(), FontFamily = (FontFamily)FindResource("Icons"), FontSize = 20, Width = 20, TextAlignment = TextAlignment.Center,
+            Foreground = isError ? danger : act, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
+        });
+        // What happened, and its name: the name gives way first (the title too, only past the whole width).
+        var what = new DockPanel { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center, MaxWidth = Math.Max(160, Math.Min(hasActions ? 320 : 460, Pages.ActualWidth - (hasActions ? 260 : 80))) };
+        var head = new TextBlock { Text = title, FontFamily = ui, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = isError ? danger : ink, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(head, Dock.Left);
+        what.Children.Add(head);
+        if (!string.IsNullOrWhiteSpace(detail))
+            what.Children.Add(new TextBlock { Text = detail, FontFamily = ui, FontSize = 14, Foreground = ink, Margin = new Thickness(6, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = detail });
+        row.Children.Add(what);
+        if (hasActions)
+        {
+            row.Children.Add(new Border { Width = 1, Height = 24, Background = Ink(App.LightLook ? (byte)0x24 : (byte)0x1F), Margin = new Thickness(16, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
+            var first = true;
+            foreach (var (label, run) in actions!)
             {
-                var tb = new TextBlock { Text = label, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = act };
-                var b = new Button { Content = tb, Style = (Style)FindResource("GhostButton"), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(2, 0, 0, 0) };
-                b.Click += (_, e) => { e.Handled = true; _toast!.IsOpen = false; act2(); };
-                buttons.Children.Add(b);
+                var b = new Button { Content = label, Style = ToastActionStyle(act, Ink(0x14)), Margin = new Thickness(first ? 0 : 4, 0, 0, 0), FontFamily = ui };
+                System.Windows.Automation.AutomationProperties.SetName(b, label);
+                b.Click += (_, e) => { e.Handled = true; _toast!.IsOpen = false; run(); };
+                row.Children.Add(b);
+                first = false;
             }
-            row.Children.Add(buttons);
         }
         var card = new Border
         {
-            Margin = new Thickness(16), Padding = new Thickness(16, 10, 12, 10), MinHeight = 48, CornerRadius = new CornerRadius(12), Background = UiKit.Brush("Text"), Cursor = System.Windows.Input.Cursors.Hand,
+            Padding = new Thickness(14, 0, hasActions ? 6 : 16, 0), Height = 48, CornerRadius = new CornerRadius(12), Background = UiKit.Brush("Text"),
+            Cursor = click is null ? null : System.Windows.Input.Cursors.Hand,
             Child = row, Opacity = 0, RenderTransform = new TranslateTransform(0, 8),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Opacity = 0.35, Color = Colors.Black },
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 30, ShadowDepth = 10, Direction = 270, Opacity = 0.35, Color = Colors.Black },
         };
+        System.Windows.Automation.AutomationProperties.SetName(card, string.IsNullOrWhiteSpace(detail) ? title : $"{title}: {detail}");
         card.MouseLeftButtonUp += (_, _) => { _toast!.IsOpen = false; click?.Invoke(); }; // a button on it handles its own click
-        _toast.Child = card;
+        // The 16 px around the card (room for its shadow) belongs to a plain frame, not the card: a popup lines itself up
+        // by where its content starts, so a margin on the card itself (and its slide-in) would move the whole notice.
+        var room = new Border { Padding = new Thickness(16), Child = card };
+        _toast.Child = room;
         // Measured here, in the window's own units, so the corner is exact whatever the screen's scaling.
-        card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        room.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         _toast.IsOpen = false;
         _toast.HorizontalOffset = 0; // the bottom left
-        _toast.VerticalOffset = Math.Max(0, Pages.ActualHeight - card.DesiredSize.Height);
+        _toast.VerticalOffset = Math.Max(0, Pages.ActualHeight - room.DesiredSize.Height);
         _toast.IsOpen = true;
         Native.KeepJustAbove(_toast, this);
         Motion.CacheWhileMoving(card, 280); // its shadow is drawn once while it slides in
@@ -288,6 +321,35 @@ public partial class MainWindow
             card.BeginAnimation(OpacityProperty, fade);
         };
         _toastTimer.Start();
+    }
+
+    /// <summary>The notice's buttons: 36 px tall, 10 px at the sides, 8 px corners, teal text, a light tone of the ink under the pointer.</summary>
+    private static Style ToastActionStyle(Brush text, Brush hover)
+    {
+        var bg = new FrameworkElementFactory(typeof(Border), "Bg");
+        bg.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+        bg.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        bg.SetValue(Border.PaddingProperty, new Thickness(10, 0, 10, 0));
+        var content = new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        bg.AppendChild(content);
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = bg };
+        foreach (var dp in new[] { UIElement.IsMouseOverProperty, UIElement.IsKeyboardFocusedProperty })
+        {
+            var t = new Trigger { Property = dp, Value = true };
+            t.Setters.Add(new Setter(Border.BackgroundProperty, hover, "Bg"));
+            template.Triggers.Add(t);
+        }
+        var style = new Style(typeof(Button));
+        style.Setters.Add(new Setter(Control.TemplateProperty, template));
+        style.Setters.Add(new Setter(HeightProperty, 36.0));
+        style.Setters.Add(new Setter(Control.ForegroundProperty, text));
+        style.Setters.Add(new Setter(Control.FontSizeProperty, 14.0));
+        style.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
+        style.Setters.Add(new Setter(CursorProperty, System.Windows.Input.Cursors.Hand));
+        style.Setters.Add(new Setter(FocusVisualStyleProperty, null));
+        style.Seal();
+        return style;
     }
 
     private void HideToast()

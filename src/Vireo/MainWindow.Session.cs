@@ -128,7 +128,7 @@ public partial class MainWindow
         tab.LastCrash = DateTime.UtcNow;
         if (again)
         {
-            ShowToast("This page keeps crashing", "Reload it to try again", () => { try { core.Reload(); } catch { /* gone */ } }, isError: true);
+            ShowToast("This page keeps crashing", "", null, isError: true, actions: [("Reload", () => { try { core.Reload(); } catch { /* gone */ } })]);
             return;
         }
         _renderRecoveries++;

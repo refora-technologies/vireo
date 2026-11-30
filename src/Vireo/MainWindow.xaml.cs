@@ -270,6 +270,7 @@ public partial class MainWindow : Window
         if (wasFreed && !string.IsNullOrEmpty(tab.Url)) Navigate(tab, tab.Url);
         if (tab.View is { } view) view.Visibility = Visibility.Visible;
         UpdateSettingsHost(tab);
+        UpdateBookmarksBar();
         if (OverviewShowing && tab.View is { } under) under.Visibility = Visibility.Collapsed; // the grid is still over it
         tab.Life = TabLife.Active;
         _headers[tab].SetActive(true);
@@ -458,7 +459,7 @@ public partial class MainWindow : Window
         tab.Url = onStart ? "" : source;
         if (onStart) tab.Title = "";
         if (IsSettingsUrl(source)) tab.Favicon = (ImageSource)FindResource("AppMark");
-        if (tab == Active) { RefreshToolbar(); UpdateSettingsHost(tab); }
+        if (tab == Active) { RefreshToolbar(); UpdateSettingsHost(tab); UpdateBookmarksBar(); }
     }
 
     private static void UpdateHistory(BrowserTab tab, CoreWebView2 core)

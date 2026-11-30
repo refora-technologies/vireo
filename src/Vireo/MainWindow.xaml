@@ -114,6 +114,11 @@
         <c:TabStrip x:Name="Tabs" Visibility="Collapsed" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
 
         <Border x:Name="Toolbar" Visibility="Collapsed" Background="{StaticResource Surface1}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <DockPanel>
+            <!-- The bookmarks bar (Settings: off, always, or on the start page). -->
+            <Border x:Name="BookmarksBar" DockPanel.Dock="Bottom" Height="32" Visibility="Collapsed" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                <StackPanel x:Name="BookmarksBarItems" Orientation="Horizontal" Margin="10,0,10,4" VerticalAlignment="Center"/>
+            </Border>
             <Grid Margin="6,0,6,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -238,6 +243,7 @@
                     </Border>
                 </Border>
             </Grid>
+            </DockPanel>
         </Border>
 
         <!-- The side panel that holds the tab list when tabs are on the left or right. -->

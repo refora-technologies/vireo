@@ -46,14 +46,15 @@ public partial class MainWindow
 
         Tabs.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
         Tabs.Visibility = Toolbar.Visibility = SideTabs.Visibility = Visibility.Visible;
-        TopRow.Height = new GridLength(merged ? 52 : 44);
-        ToolbarRow.Height = new GridLength(merged ? 0 : 50);
-        BottomRow.Height = new GridLength(side == TabSide.Bottom ? 44 : 0);
+        TopRow.Height = new GridLength(merged ? 48 : 40);
+        ToolbarRow.Height = new GridLength(merged ? 0 : 48);
+        BottomRow.Height = new GridLength(side == TabSide.Bottom ? 40 : 0);
         // A private window's frame glows violet instead of green, so it is never mistaken for a normal one.
         if (_private) Background = (Brush)FindResource("PrivateFrameBrush");
         Brand.Visibility = merged ? Visibility.Visible : Visibility.Collapsed;
         TabRowMark.Visibility = side == TabSide.Top ? Visibility.Visible : Visibility.Collapsed;
-        Body.Margin = side == TabSide.Bottom ? new Thickness(8, 0, 8, 0) : new Thickness(8, 0, 8, 8);
+        Body.Margin = new Thickness(0); // the page runs edge to edge under the toolbar
+        Dispatcher.BeginInvoke(UpdateBookmarksBar);
 
         switch (side)
         {

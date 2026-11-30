@@ -29,6 +29,8 @@ public sealed class Settings
     // Blocking and privacy
     /// <summary>Translate page has been explained once (it sends the address to Google Translate).</summary>
     public bool TranslateAsked { get; set; }
+    /// <summary>The bookmarks bar: "off", "always", or "start" (only on the start page).</summary>
+    public string BookmarksBar { get; set; } = "start";
     public bool BlockAds { get; set; } = true;
     public bool BlockPopups { get; set; } = true;
     /// <summary>Also load EasyList and EasyPrivacy (downloaded and refreshed in the background).</summary>

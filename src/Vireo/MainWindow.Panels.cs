@@ -72,7 +72,9 @@ public partial class MainWindow
                     var light = v == "light" || (v == "system" && App.WindowsAppsUseLight());
                     if (light != App.LightLook) ShowToast("The new look comes in when Vireo starts again", "Your tabs come back.", null, actions: [("Restart now", RestartForLook)]);
                 })),
-            UiKit.Row("Dark pages", "Sites that have a dark look show it", UiKit.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })));
+            UiKit.Row("Dark pages", "Sites that have a dark look show it", UiKit.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })),
+            UiKit.Row("Bookmarks bar", "Under the toolbar, with your folders",
+                UiKit.Choice<string>([("On the start page", "start"), ("Always", "always"), ("Off", "off")], s.BookmarksBar, v => { s.BookmarksBar = v; Save(); UpdateBookmarksBar(); })));
 
         var tabs = UiKit.Card(
             UiKit.Row("Where the tabs go", "Left and right make a list that can fold to icons",

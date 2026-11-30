@@ -1,4 +1,4 @@
-namespace Vireo;
+﻿namespace Vireo;
 
 internal sealed partial class SelfTest
 {
@@ -20,6 +20,15 @@ internal sealed partial class SelfTest
         await Task.Delay(400);
         Check("pressing the star bookmarks the page", w.Library.IsBookmarked(tab.Url) && w.BookmarkFilled);
         await Shot("18-bookmarked");
+
+        // The bookmarks bar: on the start page (the usual choice), with the bookmark on it; not on other pages.
+        Check("the bookmarks bar stays off a normal page", !w.BookmarksBarShown);
+        var start = await w.OpenTabAsync(null);
+        await Task.Delay(600);
+        Check("and shows on the start page", w.BookmarksBarShown);
+        await Shot("18-bookmarks-bar");
+        await w.CloseTabAsync(start);
+        await Task.Delay(300);
 
         // Suggestions while typing
         w.TypeInAddress("sho");

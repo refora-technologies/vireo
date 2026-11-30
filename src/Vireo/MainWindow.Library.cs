@@ -34,7 +34,7 @@ public partial class MainWindow
     private void StartLibrary(string folder)
     {
         _library = _private ? new Library(null) : (s_library ??= new Library(Path.Combine(folder, "library")));
-        void Changed() => Dispatcher.BeginInvoke(UpdateBookmarkButton);
+        void Changed() => Dispatcher.BeginInvoke(() => { UpdateBookmarkButton(); UpdateBookmarksBar(); });
         _library.Changed += Changed;
         Closed += (_, _) => { _library.Changed -= Changed; if (_private) _library.Dispose(); };
     }

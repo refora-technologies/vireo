@@ -92,6 +92,8 @@ public sealed class Settings
     public bool PaletteHintShown { get; set; }
     /// <summary>Phone: Shred (every site's cookies, storage and cache) each time Vireo closes.</summary>
     public bool ShredOnExit { get; set; }
+    /// <summary>Phone: how the tabs go when shredded: bubble, ribbons, button, slash or crosscut.</summary>
+    public string ShredMotion { get; set; } = "bubble";
     /// <summary>The version whose "What's new" has been shown (or was installed fresh, with nothing to tell).</summary>
     public string WhatsNewSeen { get; set; } = "";
 

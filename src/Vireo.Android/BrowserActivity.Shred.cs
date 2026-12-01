@@ -18,7 +18,7 @@ public sealed partial class BrowserActivity
     /// <summary>A sheet of paper going into a shredder: the page, the slot, and the strips coming out.</summary>
     private const string ShredGlyph = "M240-520v-360h330l150 150v210h-80v-170H540v-110H320v280h-80Z M120-480h720v80H120v-80Z M260-360h60v240h-60v-240Zm150 0h60v300h-60v-300Zm150 0h60v220h-60v-220Zm150 0h60v280h-60v-280Z";
     private FrameLayout? _shredButton;
-    private View? _mouth;
+    private Android.Graphics.Drawables.GradientDrawable? _chewing;
     private bool _shredding;
 
     private void BuildShredButton()
@@ -26,9 +26,6 @@ public sealed partial class BrowserActivity
         _shredButton = new FrameLayout(this) { Clickable = true, ContentDescription = "Shred" };
         _shredButton.Click += (_, _) => ShowShredSheet();
         _gridFoot.AddView(_shredButton, _gridFoot.IndexOfChild(_newTabButton), new LinearLayout.LayoutParams(Ui.Dp(this, 48), Ui.Dp(this, 48)) { RightMargin = Ui.Dp(this, 8) });
-        // The shredder's mouth: the bottom row's top edge, which lights up while it works.
-        _mouth = new View(this) { Alpha = 0 };
-        _tabGrid.AddView(_mouth, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, 2)));
     }
 
     private void PaintShredButton()
@@ -37,7 +34,28 @@ public sealed partial class BrowserActivity
         _shredButton.RemoveAllViews();
         _shredButton.SetBackgroundDrawable(Ui.Pressable(this, null));
         _shredButton.AddView(Ui.IconView(this, ShredGlyph, Ui.Text), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
-        _mouth?.SetBackgroundColor(Ui.Text);
+        _chewing = null;
+    }
+
+    /// <summary>The shred button chewing (Into the button): a red disc behind its icon, and a wobble.</summary>
+    private void Chew(float amount, float t)
+    {
+        if (_shredButton is null) return;
+        if (amount <= .01f)
+        {
+            if (_chewing is null) return;
+            _chewing = null;
+            _shredButton.Rotation = 0;
+            _shredButton.SetBackgroundDrawable(Ui.Pressable(this, null));
+            return;
+        }
+        if (_chewing is null)
+        {
+            _chewing = Ui.Round(this, ShredRed, 24);
+            _shredButton.SetBackgroundDrawable(_chewing);
+        }
+        _chewing.Alpha = (int)(Math.Min(1, amount) * 230);
+        _shredButton.Rotation = amount * 7 * MathF.Sin(t * .06f);
     }
 
     private void ShowShredButton(bool on) { if (_shredButton is not null) _shredButton.Visibility = on ? ViewStates.Visible : ViewStates.Gone; }
@@ -85,11 +103,15 @@ public sealed partial class BrowserActivity
                 dot.SetBackgroundDrawable(both);
             }
         }
+        // The dots keep their 24 dp: an empty view left to wrap its content in a row takes the row's whole height.
+        void Fixed(View dot) => dot.LayoutParameters = new LinearLayout.LayoutParams(Ui.Dp(this, 24), Ui.Dp(this, 24)) { LeftMargin = Ui.Dp(this, 8) };
         sheet.AddFull(Rows.Row(this, null, "All tabs", $"{tabs.Count} {(tabs.Count == 1 ? "tab" : "tabs")}{(sites > 1 ? $" · {sites} sites" : "")}", end: allDot, click: () => { all = true; Paint(); }));
+        Fixed(allDot);
         if (site is not null)
         {
             var n = tabs.Count(t => SameSite(t, site));
             sheet.AddFull(Rows.Row(this, null, $"Only {site}", n == 1 ? "1 tab" : $"{n} tabs", end: siteDot, click: () => { all = false; Paint(); }));
+            Fixed(siteDot);
         }
         sheet.AddFull(Rows.Row(this, Icons.Cookie, "Cookies and sign-ins", "Signs you out", iconColor: Ui.Muted));
         sheet.AddFull(Rows.Row(this, Icons.Shield, "Storage, cache and permissions", null, iconColor: Ui.Muted));
@@ -187,103 +209,81 @@ public sealed partial class BrowserActivity
     }
 
     /// <summary>
-    /// The shredder: each card on screen is cut into strips (they part a little, so it reads as cut), then pulled down into
-    /// the bottom row's top edge at slightly different speeds, so its lower edge turns into a comb as it is eaten. Cards go
-    /// one after another, top to bottom. The mouth lights up and the shred button shivers while it works. With animations
-    /// off in Android's settings: a plain fade.
+    /// Plays the shred animation picked in Settings (Bubble unless changed; a plain fade with Android's animations off)
+    /// over the cards on screen, on three layers over the grid: the scene and the liquid end at the bottom row, so what
+    /// leaves goes behind it. <paramref name="done"/> runs when the tabs are gone; the last bits finish falling after it.
     /// </summary>
     private void ShredCards(List<Tab> doomed, Action done)
     {
-        var grid = new int[2];
-        _tabGrid.GetLocationOnScreen(grid);
-        var foot = new int[2];
-        _gridFoot.GetLocationOnScreen(foot);
-        var mouth = foot[1] - grid[1];
-        // Strips live in a layer that ends at the mouth: whatever passes it is gone.
-        var layer = new FrameLayout(this);
-        layer.SetClipChildren(true);
-        _tabGrid.AddView(layer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, mouth));
+        var (gx, gy) = Where(_tabGrid);
+        var mouth = Where(_gridFoot).Y - gy;
+        var top = Where(_tabScroll).Y - gy;
         var reduced = Android.Provider.Settings.Global.GetFloat(ContentResolver, Android.Provider.Settings.Global.AnimatorDurationScale, 1f) == 0f;
-        var bitmaps = new List<Bitmap>();
-        long last = 0;
         var visible = doomed.Where(t => _cards.ContainsKey(t)).Select(t => _cards[t].Card).Where(c => c.IsShown && c.Width > 0 && c.GetGlobalVisibleRect(new Rect())).OrderBy(c => Where(c).Y).ThenBy(c => Where(c).X).ToList();
-        var rnd = new Random();
-        for (var ci = 0; ci < visible.Count; ci++)
+        var cards = new List<ShredCard>();
+        foreach (var card in visible)
         {
-            var card = visible[ci];
-            var (x, y) = Where(card);
-            x -= grid[0];
-            y -= grid[1];
-            Bitmap picture;
             try
             {
-                picture = Bitmap.CreateBitmap(card.Width, card.Height, Bitmap.Config.Argb8888!)!;
+                var picture = Bitmap.CreateBitmap(card.Width, card.Height, Bitmap.Config.Argb8888!)!;
                 using (var canvas = new Canvas(picture)) card.Draw(canvas);
-                bitmaps.Add(picture);
+                var (x, y) = Where(card);
+                cards.Add(ShredCard.From(picture, x - gx, y - gy, cards.Count));
+                card.Alpha = 0;
             }
-            catch { continue; }
-            card.Alpha = 0;
-            const int strips = 9;
-            var w = card.Width / strips;
-            var cardDelay = ci * 70L;
-            for (var k = 0; k < strips; k++)
-            {
-                var sw = k == strips - 1 ? card.Width - w * k : w;
-                Bitmap slice;
-                try { slice = Bitmap.CreateBitmap(picture, w * k, 0, sw, card.Height)!; bitmaps.Add(slice); } catch { continue; }
-                var strip = new ImageView(this);
-                strip.SetImageBitmap(slice);
-                strip.SetScaleType(ImageView.ScaleType.FitXy!);
-                layer.AddView(strip, new FrameLayout.LayoutParams(sw, card.Height) { LeftMargin = x + w * k, TopMargin = y });
-                if (reduced)
-                {
-                    strip.Animate()!.Alpha(0).SetDuration(250).Start();
-                    last = Math.Max(last, 250);
-                    continue;
-                }
-                // 1: the cut. The strips part (each a little narrower) and jitter, as the blades catch.
-                strip.ScaleX = 1;
-                var jitter = Ui.Dp(this, rnd.Next(0, 4));
-                strip.Animate()!.ScaleX(.88f).TranslationY(jitter).SetStartDelay(cardDelay).SetDuration(90).SetInterpolator(new DecelerateInterpolator()).Start();
-                // 2: pulled in. Each strip at its own speed (85-115%), accelerating, a slight turn.
-                var drop = mouth - y + Ui.Dp(this, 6);
-                var ms = (long)(Math.Max(380, drop * 0.9) * (0.85 + rnd.NextDouble() * 0.3));
-                var start = cardDelay + 90 + rnd.Next(0, 60);
-                var pull = ObjectAnimator.OfFloat(strip, "translationY", jitter, drop)!;
-                pull.SetDuration(ms);
-                pull.StartDelay = start;
-                pull.SetInterpolator(new AccelerateInterpolator(1.6f));
-                var turn = ObjectAnimator.OfFloat(strip, "rotation", 0f, (k % 2 == 0 ? 1 : -1) * (1.5f + (float)rnd.NextDouble() * 2.5f))!;
-                turn.SetDuration(ms);
-                turn.StartDelay = start;
-                pull.Start();
-                turn.Start();
-                last = Math.Max(last, start + ms);
-            }
+            catch (Exception e) { Crash.Log("shred picture", e); }
         }
-        if (!reduced && visible.Count > 0)
+        if (cards.Count == 0) { done(); return; }
+        var button = new Android.Graphics.PointF(_tabGrid.Width / 2f, mouth + Ui.Dp(this, 36));
+        if (_shredButton is { Width: > 0 } b) { var (bx, by) = Where(b); button = new Android.Graphics.PointF(bx - gx + b.Width / 2f, by - gy + b.Height / 2f); }
+        var scene = new ShredScene { Cards = cards, Width = _tabGrid.Width, Top = top, Mouth = mouth, D = Resources!.DisplayMetrics!.Density, Button = button, Light = Ui.P.Light, Bg = Ui.Bg };
+        ShredPlay play;
+        try { play = reduced ? new ShredFade(scene) : ShredMotion.Make(App.Settings.ShredMotion, scene); }
+        catch (Exception e) { Crash.Log("shred motion", e); play = new ShredFade(scene); }
+
+        var t = 0f;
+        var layers = new List<View>();
+        void Add(View v) { layers.Add(v); _tabGrid.AddView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)); }
+        Add(new ShredLayer(this, c => { c.Save(); c.ClipRect(0, top, scene.Width, mouth); play.Scene(c, t); c.Restore(); }));
+        ShredLayer? goo = null;
+        if (play.Liquid)
         {
-            // The mouth: a line in the text colour at the bottom row's edge, and the button shivering while it works.
-            if (_mouth is not null)
+            goo = new ShredLayer(this, c => { c.Save(); c.ClipRect(0, top, scene.Width, mouth); play.Goo(c, t); c.Restore(); });
+            // Blurred, then cut back to a hard edge: shapes that come close join with a neck, as water does.
+            if (OperatingSystem.IsAndroidVersionAtLeast(31))
             {
-                _mouth.TranslationY = mouth - Ui.Dp(this, 1);
-                _mouth.BringToFront();
-                _mouth.Animate()!.Alpha(.9f).SetDuration(120).Start();
+                var blur = Ui.Dp(this, 10);
+                var hard = new ColorMatrix([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 20, -8 * 255]);
+                goo.SetRenderEffect(RenderEffect.CreateColorFilterEffect(new ColorMatrixColorFilter(hard), RenderEffect.CreateBlurEffect(blur, blur, Shader.TileMode.Decal!)));
             }
-            if (_shredButton is not null)
-            {
-                var shiver = ObjectAnimator.OfFloat(_shredButton, "translationX", 0, Ui.Dp(this, 1.5f), -Ui.Dp(this, 1.5f), Ui.Dp(this, 1), -Ui.Dp(this, 1), 0)!;
-                shiver.SetDuration(160);
-                shiver.RepeatCount = (int)Math.Max(1, last / 160);
-                shiver.Start();
-            }
+            Add(goo);
         }
-        _root.PostDelayed(() =>
+        Add(new ShredLayer(this, c => play.Over(c, t)));
+
+        var ticks = play.Ticks.OrderBy(x => x).ToList();
+        var next = 0;
+        bool ended = false, popped = false;
+        var pop = OperatingSystem.IsAndroidVersionAtLeast(30) ? FeedbackConstants.Confirm : FeedbackConstants.ContextClick;
+        var anim = ValueAnimator.OfFloat(0, play.Tail)!;
+        anim.SetDuration((long)play.Tail);
+        anim.SetInterpolator(new LinearInterpolator());
+        anim.Update += (_, e) =>
         {
-            _mouth?.Animate()!.Alpha(0).SetDuration(200).Start();
-            _tabGrid.RemoveView(layer);
-            foreach (var b in bitmaps) { try { b.Recycle(); } catch { } }
-            done();
-        }, (visible.Count == 0 ? 0 : last) + 40);
+            t = (float)e.Animation.AnimatedValue!;
+            foreach (var v in layers) v.Invalidate();
+            if (goo is not null) goo.Alpha = play.GooAlpha(t);
+            Chew(play.Chew(t), t);
+            for (; next < ticks.Count && t >= ticks[next]; next++) _root.PerformHapticFeedback(FeedbackConstants.ClockTick);
+            if (!popped && play.Pop >= 0 && t >= play.Pop) { popped = true; _root.PerformHapticFeedback(pop); }
+            if (!ended && t >= play.End) { ended = true; done(); }
+        };
+        anim.AnimationEnd += (_, _) =>
+        {
+            if (!ended) { ended = true; done(); }
+            Chew(0, 0);
+            foreach (var v in layers) _tabGrid.RemoveView(v);
+            foreach (var c in cards) { try { c.Img.Recycle(); } catch { } }
+        };
+        anim.Start();
     }
 }

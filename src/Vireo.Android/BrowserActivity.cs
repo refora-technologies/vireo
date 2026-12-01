@@ -642,7 +642,7 @@ public sealed partial class BrowserActivity : Activity
 
     /// <summary>The tabs to keep (null: keep none), read on the main thread.</summary>
     private List<SavedTab>? SessionSnapshot() => !App.Settings.RestoreTabs ? null
-        : _tabs.Where(t => !t.Private && !string.IsNullOrEmpty(t.Url) && Hub.SectionOf(t.Url) is null).Select(t => new SavedTab(t.Url, t.Title, t == _active, t.Pinned)).ToList();
+        : _tabs.Where(t => !t.Private && !string.IsNullOrEmpty(t.Url) && Hub.SectionOf(t.Url) is null).Select(t => new SavedTab(t.Url, t.Title, t == _active, t.Pinned, t.LastShown)).ToList();
 
     private static readonly object s_sessionWrite = new();
 
@@ -672,7 +672,7 @@ public sealed partial class BrowserActivity : Activity
             foreach (var s in list.Where(s => Hub.SectionOf(s.Url) is null))
             {
                 // Only the tab you were on loads; the others wait, using no memory, under their old title.
-                var tab = Made(new Tab { Url = s.Url, Title = s.Title, Pinned = s.Pinned });
+                var tab = Made(new Tab { Url = s.Url, Title = s.Title, Pinned = s.Pinned, LastShown = s.Seen is { } seen && seen <= DateTime.Now ? seen : DateTime.Now });
                 _tabs.Add(tab);
                 if (s.Active) front = tab;
             }
@@ -682,7 +682,7 @@ public sealed partial class BrowserActivity : Activity
         catch (Exception e) { Crash.Log("bringing the tabs back", e); }
     }
 
-    private sealed record SavedTab(string Url, string Title, bool Active, bool Pinned);
+    private sealed record SavedTab(string Url, string Title, bool Active, bool Pinned, DateTime? Seen = null);
 
     // ---- Once a second ----
 

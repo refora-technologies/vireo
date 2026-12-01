@@ -84,6 +84,7 @@ public sealed partial class BrowserActivity
         column.AddView(_gridHead, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, 56)));
 
         _tabScroll = new ScrollView(this) { VerticalScrollBarEnabled = false, OverScrollMode = OverScrollMode.Never };
+        _tabScroll.Touch += (_, e) => e.Handled = PullStack(e.Event!);
         _tabList = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _tabList.SetPadding(Ui.Dp(this, 16), Ui.Dp(this, 8), Ui.Dp(this, 16), Ui.Dp(this, 8));
         _tabScroll.AddView(_tabList, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
@@ -171,6 +172,7 @@ public sealed partial class BrowserActivity
         _active?.TakePicture();
         _gridPrivate = _active?.Private ?? false;
         _tabsOpen = true;
+        GroupTabs();
         PaintGrid();
         RefreshTabGrid();
         _tabScroll.Animate()?.Cancel();
@@ -185,8 +187,7 @@ public sealed partial class BrowserActivity
         // Once the cards have their places: the current one in view, then the page flies into it.
         _tabGrid.Post(() =>
         {
-            var at = _tabs.Where(t => t.Private == _gridPrivate).ToList().IndexOf(_active!);
-            if (at >= 2 && _tabList.ChildCount > at / 2) _tabScroll.ScrollTo(0, _tabList.GetChildAt(at / 2)!.Top - Ui.Dp(this, 8));
+            ScrollToActive();
             _tabGrid.Post(() => { if (_active is { } a && _cards.TryGetValue(a, out var c)) Fly(c.Thumb, toCard: true, then: () => Ring(c.Thumb)); });
         });
     }
@@ -344,6 +345,10 @@ public sealed partial class BrowserActivity
     {
         _tabList.RemoveAllViews();
         _cards.Clear();
+        _groupViews.Clear();
+        _deck = _deckFront = _deckLabel = null;
+        _deckHint = null;
+        _deckBacks = [];
         var list = _tabs.Where(t => t.Private == _gridPrivate).ToList();
         var normal = _tabs.Count(t => !t.Private);
         var priv = _tabs.Count(t => t.Private);
@@ -372,6 +377,15 @@ public sealed partial class BrowserActivity
         var width = (_root.Width > 0 ? _root.Width : Resources!.DisplayMetrics!.WidthPixels) - Ui.Dp(this, 32) - gap;
         var cardW = width / 2;
         var thumbH = (int)(cardW * 4 / 3f);
+        var shown = 0;
+        if (!_gridPrivate && ShownGroups(list) is { } groups) { BuildGrouped(groups, cardW, thumbH, gap, animate && !slide); return; }
+        AddCardRows(list, cardW, thumbH, gap, animate && !slide, ref shown);
+    }
+
+    /// <summary>The cards two to a row; returns the rows it added.</summary>
+    private List<View> AddCardRows(List<Tab> list, int cardW, int thumbH, int gap, bool rise, ref int shown)
+    {
+        var rows = new List<View>();
         LinearLayout? row = null;
         for (var i = 0; i < list.Count; i++)
         {
@@ -379,17 +393,20 @@ public sealed partial class BrowserActivity
             {
                 row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
                 _tabList.AddView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = gap });
+                rows.Add(row);
             }
             var (card, thumb) = TabCard(list[i], cardW, thumbH);
             row!.AddView(card, new LinearLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WrapContent) { LeftMargin = i % 2 == 1 ? gap : 0 });
             _cards[list[i]] = (card, thumb);
-            if (animate && !slide)
+            if (rise)
             {
                 card.Alpha = 0;
                 card.TranslationY = Ui.Dp(this, 8);
-                card.Animate()!.Alpha(1).TranslationY(0).SetStartDelay(Math.Min(i, 8) * 24).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default).Start();
+                card.Animate()!.Alpha(1).TranslationY(0).SetStartDelay(Math.Min(shown, 8) * 24).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default).Start();
             }
+            shown++;
         }
+        return rows;
     }
 
     /// <summary>

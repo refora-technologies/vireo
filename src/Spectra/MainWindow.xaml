@@ -208,6 +208,10 @@
                         </StackPanel>
                         </Border>
                     </Button>
+                    <!-- Prism: your Google apps and profile in a small widget (Alt+G anywhere in Windows). -->
+                    <Button x:Name="PrismButton" Style="{StaticResource IconButton}" ToolTip="Google apps (Alt+G)" Click="OnPrism" AutomationProperties.Name="Google apps">
+                        <Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="18" Height="18" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </Button>
                     <Button x:Name="DownloadsButton" Style="{StaticResource IconButton}" ToolTip="Downloads (Ctrl+J)" Click="OnDownloads">
                         <Grid Width="28" Height="28">
                             <c:ProgressRing x:Name="DownloadRing" Visibility="Collapsed"/>
@@ -291,6 +295,9 @@
                     </UniformGrid>
                     <Border Style="{StaticResource MenuRule}"/>
 
+                    <Button Style="{StaticResource MenuItem}" Click="OnPrism">
+                        <DockPanel><Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="18" Height="18" Margin="1,0,13,0" DockPanel.Dock="Left"/><TextBlock Style="{StaticResource MenuKey}" Text="Alt+G"/><TextBlock Text="Google apps"/></DockPanel>
+                    </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuNewTab">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE710;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+T"/><TextBlock Text="New tab"/></DockPanel>
                     </Button>

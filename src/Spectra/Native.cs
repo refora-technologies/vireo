@@ -180,7 +180,10 @@ internal static class Native
     /// so the browser takes its colour from the person's own wallpaper the way Windows' own apps do. WPF then leaves every part it
     /// does not paint see-through. False (and nothing changed) where Windows cannot do it.
     /// </summary>
-    public static bool UseMica(Window window)
+    /// <summary>The materials Windows 11 can draw behind a window (DWM_SYSTEMBACKDROP_TYPE).</summary>
+    public enum Backdrop { Mica = 2, Acrylic = 3, MicaAlt = 4 }
+
+    public static bool UseMica(Window window, Backdrop kind = Backdrop.Mica)
     {
         if (!CanUseMica) return false;
         var hwnd = new WindowInteropHelper(window).Handle;
@@ -188,9 +191,27 @@ internal static class Native
         target.BackgroundColor = System.Windows.Media.Colors.Transparent;
         var all = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
         _ = DwmExtendFrameIntoClientArea(hwnd, ref all);
-        var mica = 2; // DWMSBT_MAINWINDOW
+        var mica = (int)kind;
         return DwmSetWindowAttribute(hwnd, SystemBackdropType, ref mica, sizeof(int)) == 0;
     }
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    /// <summary>Moves the window with the mouse, as its title bar would (for a window whose "title bar" is drawn by a web page).</summary>
+    public static void DragWindow(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        ReleaseCapture();
+        SendMessage(hwnd, 0x00A1 /* WM_NCLBUTTONDOWN */, new IntPtr(2) /* HTCAPTION */, IntPtr.Zero);
+    }
+
+    [DllImport("user32.dll")]
+    public static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
+
+    [DllImport("user32.dll")]
+    public static extern bool UnregisterHotKey(IntPtr hwnd, int id);
 
     public static (int X, int Y, int Width, int Height) WindowBounds(Window window)
     {

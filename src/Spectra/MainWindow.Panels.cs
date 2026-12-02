@@ -157,7 +157,7 @@ public partial class MainWindow
 
         string PrivateText() => s.PrivateDownloadFolder switch
         {
-            "" => "Asked at the first private download",
+            "" => "Ask on first download",
             Controls.PrivateFolderDialog.SameAsNormal => "Same as normal downloads",
             var p => p,
         };

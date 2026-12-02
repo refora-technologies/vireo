@@ -1,5 +1,10 @@
-﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="clr-namespace:Spectra.Controls">
+
+    <!-- Water: every button, menu row and tab carries a RippleLayer (Controls/Ripple.cs) over its content, so a press sends
+         a soft ring out from the exact point touched, clipped to the control's rounded shape. Hover fills ease in like
+         liquid (≈140 ms in, ≈220 ms out) instead of snapping. -->
 
     <!-- Signal (the phone's approved look): the colours are in Palette.Dark / Palette.Light / Palette.Private, one of which
          the app merges before this file (App.LoadLook), so every StaticResource here finds the chosen look's colours. -->
@@ -50,9 +55,12 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bg" CornerRadius="8" Background="Transparent" RenderTransformOrigin="0.5,0.5" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Bg" CornerRadius="8" Background="Transparent" RenderTransformOrigin="0.5,0.5">
                         <Border.RenderTransform><ScaleTransform x:Name="Scale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Grid>
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <c:RippleLayer CornerRadius="8"/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -71,8 +79,8 @@
                         <Trigger Property="IsPressed" Value="True">
                             <Trigger.EnterActions>
                                 <BeginStoryboard><Storyboard>
-                                    <DoubleAnimation Storyboard.TargetName="Scale" Storyboard.TargetProperty="ScaleX" To="0.92" Duration="0:0:0.06"/>
-                                    <DoubleAnimation Storyboard.TargetName="Scale" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.06"/>
+                                    <DoubleAnimation Storyboard.TargetName="Scale" Storyboard.TargetProperty="ScaleX" To="0.94" Duration="0:0:0.1"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                    <DoubleAnimation Storyboard.TargetName="Scale" Storyboard.TargetProperty="ScaleY" To="0.94" Duration="0:0:0.1"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
                                 </Storyboard></BeginStoryboard>
                             </Trigger.EnterActions>
                             <Trigger.ExitActions>
@@ -104,12 +112,21 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bg" CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                    <Grid>
+                        <Border Background="{TemplateBinding Background}" CornerRadius="8"/>
+                        <!-- the hover fill eases in over the button's own background, like liquid -->
+                        <Border x:Name="Fill" CornerRadius="8" Background="{StaticResource Hover}" Opacity="0"/>
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <c:RippleLayer CornerRadius="8"/>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource Hover}"/>
+                            <Trigger.EnterActions>
+                                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Fill" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Fill" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+                            </Trigger.ExitActions>
                             <Setter Property="Foreground" Value="{StaticResource Text}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
@@ -131,7 +148,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bg" Background="Transparent">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Grid>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <c:RippleLayer/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -149,7 +169,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bg" Background="Transparent">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Grid>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <c:RippleLayer/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -173,12 +196,24 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bg" CornerRadius="8" Background="Transparent" Padding="10,7">
-                        <ContentPresenter/>
+                    <Border x:Name="Bg" CornerRadius="8" Background="Transparent">
+                        <Grid>
+                            <ContentPresenter Margin="10,7"/>
+                            <c:RippleLayer CornerRadius="8"/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource Hover}"/>
+                            <Trigger.EnterActions>
+                                <BeginStoryboard><Storyboard>
+                                    <ColorAnimation Storyboard.TargetName="Bg" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="{StaticResource HoverColor}" Duration="0:0:0.14"><ColorAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></ColorAnimation.EasingFunction></ColorAnimation>
+                                </Storyboard></BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard><Storyboard>
+                                    <ColorAnimation Storyboard.TargetName="Bg" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="Transparent" Duration="0:0:0.22"><ColorAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></ColorAnimation.EasingFunction></ColorAnimation>
+                                </Storyboard></BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -237,9 +272,15 @@
                             <Border.BorderBrush><SolidColorBrush Color="{StaticResource KnobOffColor}"/></Border.BorderBrush>
                         </Border>
                         <Border x:Name="Knob" Width="14" Height="14" CornerRadius="7"
-                                HorizontalAlignment="Left" Margin="3,0,0,0">
+                                HorizontalAlignment="Left" Margin="3,0,0,0" RenderTransformOrigin="0.5,0.5">
                             <Border.Background><SolidColorBrush Color="{StaticResource KnobOffColor}"/></Border.Background>
-                            <Border.RenderTransform><TranslateTransform x:Name="Slide" X="0"/></Border.RenderTransform>
+                            <!-- Like a droplet, the knob stretches a little as it slides and settles round again. -->
+                            <Border.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="Drop" ScaleX="1" ScaleY="1"/>
+                                    <TranslateTransform x:Name="Slide" X="0"/>
+                                </TransformGroup>
+                            </Border.RenderTransform>
                         </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -265,6 +306,37 @@
                                 </Storyboard></BeginStoryboard>
                             </Trigger.ExitActions>
                         </Trigger>
+                        <!-- The droplet stretch, both ways; skipped when Windows shows fewer animations. -->
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <MultiDataTrigger.EnterActions>
+                                <BeginStoryboard><Storyboard>
+                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Drop" Storyboard.TargetProperty="ScaleX" Duration="0:0:0.26">
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.09" Value="1.28" KeySpline="0.2,0.8,0.2,1"/>
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.26" Value="1" KeySpline="0.2,0.8,0.2,1"/>
+                                    </DoubleAnimationUsingKeyFrames>
+                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Drop" Storyboard.TargetProperty="ScaleY" Duration="0:0:0.26">
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.09" Value="0.9" KeySpline="0.2,0.8,0.2,1"/>
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.26" Value="1" KeySpline="0.2,0.8,0.2,1"/>
+                                    </DoubleAnimationUsingKeyFrames>
+                                </Storyboard></BeginStoryboard>
+                            </MultiDataTrigger.EnterActions>
+                            <MultiDataTrigger.ExitActions>
+                                <BeginStoryboard><Storyboard>
+                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Drop" Storyboard.TargetProperty="ScaleX" Duration="0:0:0.26">
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.09" Value="1.28" KeySpline="0.2,0.8,0.2,1"/>
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.26" Value="1" KeySpline="0.2,0.8,0.2,1"/>
+                                    </DoubleAnimationUsingKeyFrames>
+                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Drop" Storyboard.TargetProperty="ScaleY" Duration="0:0:0.26">
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.09" Value="0.9" KeySpline="0.2,0.8,0.2,1"/>
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.26" Value="1" KeySpline="0.2,0.8,0.2,1"/>
+                                    </DoubleAnimationUsingKeyFrames>
+                                </Storyboard></BeginStoryboard>
+                            </MultiDataTrigger.ExitActions>
+                        </MultiDataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -282,8 +354,11 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bg" CornerRadius="7" Background="Transparent" Padding="4,6" Margin="1">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Border x:Name="Bg" CornerRadius="7" Background="Transparent" Margin="1">
+                        <Grid>
+                            <ContentPresenter Margin="4,6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <c:RippleLayer CornerRadius="7"/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -312,10 +387,13 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bg" CornerRadius="9" Padding="{TemplateBinding Padding}">
-                        <Border.Background><SolidColorBrush Color="{StaticResource AccentColor}"/></Border.Background>
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Bg" CornerRadius="9">
+                            <Border.Background><SolidColorBrush Color="{StaticResource AccentColor}"/></Border.Background>
+                        </Border>
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <c:RippleLayer CornerRadius="9"/>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bg" Property="Background"><Setter.Value><SolidColorBrush Color="{StaticResource AccentHoverColor}"/></Setter.Value></Setter>
@@ -340,8 +418,11 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bg" CornerRadius="9" Background="Transparent" BorderBrush="{StaticResource Line2}" BorderThickness="1" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Border x:Name="Bg" CornerRadius="9" Background="Transparent" BorderBrush="{StaticResource Line2}" BorderThickness="1">
+                        <Grid>
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <c:RippleLayer CornerRadius="8"/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background"><Setter.Value><SolidColorBrush Color="{StaticResource HoverColor}"/></Setter.Value></Setter></Trigger>
@@ -434,8 +515,10 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
-                    <Border x:Name="Bg" CornerRadius="7" Background="Transparent" Padding="10,6">
+                    <Border x:Name="Bg" CornerRadius="7" Background="Transparent">
                         <Grid>
+                        <c:RippleLayer CornerRadius="7"/>
+                        <Grid Margin="10,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -443,9 +526,17 @@
                             <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
                             <TextBlock Grid.Column="1" Text="{TemplateBinding InputGestureText}" Margin="28,0,0,0" FontSize="12" Foreground="{StaticResource Text3}" VerticalAlignment="Center"/>
                         </Grid>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Bg" Property="Background" Value="{StaticResource Surface4}"/></Trigger>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard><Storyboard><ColorAnimation Storyboard.TargetName="Bg" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="{StaticResource Surface4Color}" Duration="0:0:0.14"><ColorAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></ColorAnimation.EasingFunction></ColorAnimation></Storyboard></BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard><Storyboard><ColorAnimation Storyboard.TargetName="Bg" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="Transparent" Duration="0:0:0.2"><ColorAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></ColorAnimation.EasingFunction></ColorAnimation></Storyboard></BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

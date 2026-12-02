@@ -5,7 +5,7 @@ import { GOOGLE_APPS, APP_MAP } from './apps.js';
 const $ = (s) => document.querySelector(s);
 const api = window.prism;
 const ICONS = 'app-icons/';
-const DARK_ICONS = new Set(['notebooklm']);
+const DARK_ICONS = new Set([]); // the 2026 icons are all in colour (NotebookLM's used to be black and was inverted)
 const DEFAULT_FAVS = ['gmail', 'drive', 'youtube', 'gemini', 'maps', 'calendar', 'photos', 'meet', 'docs', 'keep', 'translate', 'news'];
 
 let prefs = {};
@@ -56,7 +56,7 @@ function tile(a, i) {
   b.dataset.id = a.id;
   b.title = a.name;
   b.style.setProperty('--c', a.accent || '#8ab4f8');
-  b.style.setProperty('--d', Math.min(i, 30) * 18 + 'ms');
+  b.style.setProperty('--d', Math.min(i, 24) * 24 + 'ms'); // flow: 24 ms apart (water)
   const icon = document.createElement('span');
   icon.className = 'icon';
   icon.append(iconImg(a));
@@ -85,7 +85,7 @@ function render() {
   const more = document.createElement('button');
   more.className = 'app more enter';
   more.title = 'Find more Google apps';
-  more.style.setProperty('--d', favs().length * 18 + 'ms');
+  more.style.setProperty('--d', Math.min(favs().length, 24) * 24 + 'ms');
   more.innerHTML = '<span class="icon"><span class="plus"></span></span><span class="label">More</span>';
   more.addEventListener('click', () => { $('#q').focus(); showAll(); });
   grid.append(more);
@@ -122,7 +122,10 @@ function fitWindow() {
     const first = content.querySelector('.app:not(.gone)');
     const rowH = first ? first.offsetHeight + 4 : cell; // offsetHeight ignores the entrance animation's scale
     const searching = !!content.dataset.searching;
-    const height = Math.round(top + Math.min(rows, searching ? 5 : 99) * rowH + 30);
+    let height = Math.round(top + Math.min(rows, searching ? 5 : 99) * rowH + 30);
+    // Options open: tall enough for the whole panel (with a short grid its last rows fell below the window).
+    const prefs = $('#prefs');
+    if (!prefs.hidden && !prefs.classList.contains('closing')) height = Math.max(height, prefs.offsetTop + prefs.offsetHeight + 12);
     api.fitWidget(width, height);
   }, 30);
 }
@@ -163,7 +166,7 @@ function filter(instant) {
     const b = before.get(el), r = el.getBoundingClientRect();
     if (!b.width) return;
     const dx = b.left - r.left, dy = b.top - r.top;
-    if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.34,1.3,.64,1)' });
+    if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.22,1.06,.36,1)' });
   });
 }
 
@@ -257,7 +260,7 @@ function setUi(k, v) {
   before.forEach((b, el) => {
     const r = el.getBoundingClientRect();
     const dx = b.left - r.left, dy = b.top - r.top;
-    if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.34,1.3,.64,1)' });
+    if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.22,1.06,.36,1)' });
   });
 }
 function togglePrefs(force) {
@@ -266,12 +269,13 @@ function togglePrefs(force) {
   if (open) {
     p.classList.remove('closing'); p.hidden = false; $('#btnPrefs').classList.add('on');
     requestAnimationFrame(() => placeThumb($('#segSize')));
+    fitWindow();
     return;
   }
   if (p.hidden) return;
   $('#btnPrefs').classList.remove('on');
   p.classList.add('closing');
-  setTimeout(() => { p.hidden = true; p.classList.remove('closing'); }, 190);
+  setTimeout(() => { p.hidden = true; p.classList.remove('closing'); fitWindow(); }, 190);
 }
 function closeMenus() { $('#menu').hidden = true; togglePrefs(false); }
 

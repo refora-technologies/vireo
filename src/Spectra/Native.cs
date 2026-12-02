@@ -281,4 +281,138 @@ internal static class Native
         try { SetProcessWorkingSetSize(System.Diagnostics.Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1)); }
         catch { /* best effort */ }
     }
+
+    // ---- Screens and window places (session memory) ----
+
+    private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, ref Rect rect, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfoEx
+    {
+        public int Size;
+        public Rect Monitor, Work;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfoEx info);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
+
+    private static Services.ScreenInfo? Describe(IntPtr monitor)
+    {
+        var info = new MonitorInfoEx { Size = Marshal.SizeOf<MonitorInfoEx>() };
+        if (!GetMonitorInfo(monitor, ref info)) return null;
+        var dpi = GetDpiForMonitor(monitor, 0 /* effective */, out var dx, out _) == 0 ? (int)dx : 96;
+        static Services.PixelRect R(Rect r) => new(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+        return new Services.ScreenInfo(info.Device ?? "", R(info.Monitor), R(info.Work), dpi, (info.Flags & 1) != 0);
+    }
+
+    /// <summary>Every screen connected now.</summary>
+    public static List<Services.ScreenInfo> Screens()
+    {
+        var list = new List<Services.ScreenInfo>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr m, IntPtr _, ref Rect _, IntPtr _) => { if (Describe(m) is { } s) list.Add(s); return true; }, IntPtr.Zero);
+        return list;
+    }
+
+    /// <summary>The screen most of the window is on.</summary>
+    public static Services.ScreenInfo? ScreenOf(IntPtr hwnd) => hwnd == IntPtr.Zero ? null : Describe(MonitorFromWindow(hwnd, 2 /* nearest */));
+
+    [DllImport("user32.dll")]
+    private static extern bool IsZoomed(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hwnd);
+
+    /// <summary>Windows' own word on it (WPF learns of a maximize only after the window has already changed size).</summary>
+    public static bool IsNormalShown(IntPtr hwnd) => hwnd != IntPtr.Zero && IsWindowVisible(hwnd) && !IsZoomed(hwnd) && !IsIconic(hwnd);
+
+    /// <summary>The window's rectangle in screen pixels.</summary>
+    public static Services.PixelRect PixelBounds(IntPtr hwnd)
+    {
+        GetWindowRect(hwnd, out var r);
+        return new Services.PixelRect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+    }
+
+    /// <summary>Moves and sizes a window in screen pixels, without bringing it forward.</summary>
+    public static void MoveWindow(IntPtr hwnd, Services.PixelRect r)
+    {
+        const uint NoZOrder = 0x4, NoActivate = 0x10;
+        if (hwnd != IntPtr.Zero) _ = SetWindowPos(hwnd, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, NoZOrder | NoActivate);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int size);
+
+    /// <summary>
+    /// Starting with Windows: the window goes just behind the program the person is using, never in front of it. With nothing
+    /// of theirs in front (the desktop, the taskbar), it is left where Windows put it.
+    /// </summary>
+    public static void TuckBehindForeground(Window window)
+    {
+        var me = new WindowInteropHelper(window).Handle;
+        var front = GetForegroundWindow();
+        if (me == IntPtr.Zero || front == IntPtr.Zero || front == me) return;
+        if (GetWindowThreadProcessId(front, out var pid) != 0 && pid == (uint)Environment.ProcessId) return;
+        var cls = new System.Text.StringBuilder(64);
+        _ = GetClassName(front, cls, cls.Capacity);
+        if (cls.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return;
+        const uint NoSize = 0x1, NoMove = 0x2, NoActivate = 0x10;
+        _ = SetWindowPos(me, front, 0, 0, 0, 0, NoSize | NoMove | NoActivate);
+    }
+
+    /// <summary>A picture of one window as it is now, page included (for the mini-mode move); null if it cannot be drawn.</summary>
+    public static System.Windows.Media.Imaging.BitmapSource? Picture(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var r)) return null;
+        int w = r.Right - r.Left, h = r.Bottom - r.Top;
+        if (w <= 0 || h <= 0) return null;
+        try
+        {
+            using var bmp = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var g = System.Drawing.Graphics.FromImage(bmp))
+            {
+                var dc = g.GetHdc();
+                try { if (!PrintWindow(hwnd, dc, 2)) return null; }
+                finally { g.ReleaseHdc(dc); }
+            }
+            var data = bmp.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            try
+            {
+                // The frame's corners and the Mica edge come through without alpha: the picture is drawn opaque.
+                var source = System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, data.Scan0, data.Stride * h, data.Stride);
+                source.Freeze();
+                return source;
+            }
+            finally { bmp.UnlockBits(data); }
+        }
+        catch { return null; }
+    }
+
+    // ---- Windows Restart Manager ----
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegisterApplicationRestart(string? commandLine, int flags);
+
+    /// <summary>
+    /// Asks Windows to start Spectra again with <paramref name="arguments"/> after it restarts the computer for an update (and
+    /// when it signs back in with "restart apps" on). Not after a crash or a hang: the next start restores the tabs itself.
+    /// </summary>
+    public static void RegisterRestart(string arguments)
+    {
+        const int NoCrash = 1, NoHang = 2;
+        try { _ = RegisterApplicationRestart(arguments, NoCrash | NoHang); } catch { /* older Windows */ }
+    }
 }

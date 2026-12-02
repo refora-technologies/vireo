@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
 using Spectra.Models;
@@ -40,6 +40,7 @@ public partial class MainWindow
             Construct();
             JoinWindows();
             InitTopBar();
+            InitMemory();
         }
         finally { if (isPrivate) UiKit.Scope = outer; }
     }

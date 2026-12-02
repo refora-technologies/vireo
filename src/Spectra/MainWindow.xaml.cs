@@ -161,6 +161,8 @@ public partial class MainWindow : Window
         var args = Environment.GetCommandLineArgs();
         var selfTest = SelfTest.TryParse(args, out var outDir, out var baseUrl);
         SelfTesting = selfTest;
+        var crashed = false;
+        SessionState? restoredSession = null;
         if (_fill is not null || !IsFirstWindow)
         {
             // A window opened for something (a tab moved here, a window of the last session) or a plain new window.
@@ -172,18 +174,24 @@ public partial class MainWindow : Window
             var first = selfTest ? null : args.Skip(1).FirstOrDefault(a => !a.StartsWith("--") && !App.IsOptionValue(a));
             // The first pages wait (briefly) for the ad and tracker lists, so none of them loads before blocking is complete.
             await FiltersReady(TimeSpan.FromSeconds(3));
-            var restored = !selfTest && !_private && _settings.RestoreTabs && await RestoreSessionAsync();
+            if (!selfTest) { s_places ??= new PlaceMemory(Path.Combine(data, "places.json")); crashed = CheckCrashMarker(); }
+            var last = selfTest ? null : LastSession();
+            restoredSession = last;
+            var restored = !selfTest && !_private && _settings.RestoreTabs && last is not null && await RestoreSessionAsync(last);
             if (first is not null) await OpenTabAsync(UrlInput.Resolve(first, _settings.SearchTemplate));
             // "When Spectra opens: a new tab (tabs kept)": your tabs wait asleep, with a new one in front (as on the phone).
             else if (!restored || (_settings.OpenWith == "new" && Active is not { IsStartPage: true })) await OpenTabAsync(null);
             // Once: the welcome (a first start, or the update that brings something new). Not when a link was being opened.
-            if (first is null && WelcomeDue) await OpenWelcomeAsync();
+            if (first is null && WelcomeDue && !QuietStart) await OpenWelcomeAsync();
+            if (crashed && restored) ShowToast("Spectra closed unexpectedly", "Your tabs are back.");
         }
         if (IsFirstWindow) { StartSession(); StartUpdates(); ForgetOldSync(); }
+        if (IsFirstWindow && !selfTest) AfterRestore(restoredSession);
         StartHome();
         if (IsFirstWindow) { Watchdog = new UiWatchdog(Dispatcher); Closed += (_, _) => Watchdog?.Dispose(); }
         _ = RefreshExtensionsAsync();
         _settings.Changed += () => Dispatcher.BeginInvoke(ApplyEngineSettings);
+        ApplyStartFullscreen();
         _ready.TrySetResult();
         if (IsFirstWindow && !selfTest) ReopenApps(); // the apps that were open when Spectra closed come back (Prism's memory)
         if (selfTest && IsFirstWindow) _ = new SelfTest(this, outDir, baseUrl).RunAsync();
@@ -196,11 +204,12 @@ public partial class MainWindow : Window
     /// <paramref name="lazy"/> makes a sleeping tab that shows <paramref name="title"/> and loads when clicked (used to bring back a
     /// session without starting a page process for every tab).
     /// </summary>
-    public async Task<BrowserTab> OpenTabAsync(string? url, bool activate = true, CoreWebView2NewWindowRequestedEventArgs? popup = null, bool lazy = false, string? title = null, bool pinned = false)
+    public async Task<BrowserTab> OpenTabAsync(string? url, bool activate = true, CoreWebView2NewWindowRequestedEventArgs? popup = null, bool lazy = false, string? title = null, bool pinned = false, Action<BrowserTab>? prepare = null)
     {
         // An app window keeps its one tab: anything more (links to new windows, Ctrl+T, pop-ups) goes to the browser.
-        if (IsApp && _tabs.Count > 0) return await (await BrowserForAppsAsync()).OpenTabAsync(url, activate, popup, lazy, title, pinned);
+        if (IsApp && _tabs.Count > 0) return await (await BrowserForAppsAsync()).OpenTabAsync(url, activate, popup, lazy, title, pinned, prepare);
         var tab = new BrowserTab { IsStartPage = url is null && popup is null, Url = url ?? "", OpenedByPage = popup is not null, IsPinned = pinned, Owner = this, CountsDays = !_private };
+        prepare?.Invoke(tab); // a restored tab knows where it was before its page loads
         _tabs.Add(tab);
         AttachHeader(tab);
 
@@ -312,6 +321,7 @@ public partial class MainWindow : Window
                 if (pv.CoreWebView2 is { } pc) TrySetMemory(pc, CoreWebView2MemoryUsageTargetLevel.Low);
             }
             previous.HiddenSince = DateTime.UtcNow;
+            previous.LastShown = DateTime.UtcNow;
             previous.Life = TabLife.Background;
             // Background play off: what played in the tab you left stops (on, it goes on, as before).
             if (!_settings.BackgroundPlay && previous.IsPlayingAudio) PauseMedia(previous);
@@ -320,6 +330,7 @@ public partial class MainWindow : Window
 
         Active = tab;
         tab.HiddenSince = null;
+        tab.LastShown = DateTime.UtcNow;
         var wasFreed = tab.View is null;
         if (wasFreed) await EnsureViewAsync(tab);
         if (tab.View?.CoreWebView2 is { } core)
@@ -355,9 +366,12 @@ public partial class MainWindow : Window
         var index = _tabs.IndexOf(tab);
         if (_tabs.Count == 1)
         {
-            // Closing the last tab ends the visit; the next start is a fresh one, as in other browsers.
+            // Closing the last tab ends the visit; the next start is a fresh one, as in other browsers (the window's place and
+            // the recently closed tabs are still remembered).
+            if (!tab.IsStartPage && !string.IsNullOrEmpty(tab.Url)) RememberClosed(tab);
+            _visitEnded = true;
+            SaveSession();
             _noSessionSave = true;
-            SessionStore.Delete(SessionPath);
             Close();
             return;
         }
@@ -468,6 +482,7 @@ public partial class MainWindow : Window
         AttachBlocking(tab, core);
         await UpdateYouTubeAdsAsync(tab, core); // before the first page loads, so YouTube's first page is covered too
         AttachMedia(tab, core);
+        AttachMemory(tab, core);
         core.NavigationStarting += (_, e) => O().OnPrivacyNavigation(tab, core, e);
         core.NavigationCompleted += (_, e) => O().OnPrivacyNavigated(tab, core, e);
         ApplyEngineSettings();
@@ -492,7 +507,7 @@ public partial class MainWindow : Window
             tab.Favicon = await LoadFaviconAsync(core);
             if (!_private) SiteIcons.Remember(core.Source, tab.Favicon);
         };
-        core.ContainsFullScreenElementChanged += (_, _) => O().SetFullscreen(core.ContainsFullScreenElement);
+        core.ContainsFullScreenElementChanged += (_, _) => O().SetFullscreen(core.ContainsFullScreenElement, fromPage: true);
         view.CoreWebView2InitializationCompleted += (_, _) => { };
 
         // Shortcuts must work while the page has the keyboard too.
@@ -583,6 +598,7 @@ public partial class MainWindow : Window
             // and clicks and keys must get in between, not wait for the whole sweep.
             await Task.Delay(30);
         }
+        ApplyMemoryBudget();
     }
 
     public async Task SuspendAsync(BrowserTab tab)
@@ -600,6 +616,8 @@ public partial class MainWindow : Window
     public void Discard(BrowserTab tab)
     {
         if (tab == Active || tab.Life == TabLife.Discarded) return;
+        // Freed to save memory: when it wakes, the page goes back to where you were in it.
+        if (tab.ScrollY > 0 || tab.VideoTime > 0) tab.RestorePending = SameAddress(tab.MemUrl, tab.Url);
         DisposeView(tab);
         tab.IsLoading = false;
         tab.IsPlayingAudio = false;
@@ -968,10 +986,11 @@ public partial class MainWindow : Window
         Frame.Margin = WindowState == WindowState.Maximized && !_fullscreen ? new Thickness(8 / VisualTreeHelper.GetDpi(this).DpiScaleX) : new Thickness(0);
     }
 
-    private void SetFullscreen(bool on)
+    private void SetFullscreen(bool on, bool fromPage = false)
     {
         if (_fullscreen == on) return;
         _fullscreen = on;
+        _fullscreenFromPage = on && fromPage;
         if (on)
         {
             _beforeFullscreen = WindowState;

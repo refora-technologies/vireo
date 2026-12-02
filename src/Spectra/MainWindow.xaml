@@ -301,6 +301,9 @@
                     <Button Style="{StaticResource MenuItem}" Click="OnPrism">
                         <DockPanel><Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="18" Height="18" Margin="1,0,13,0" DockPanel.Dock="Left"/><TextBlock Style="{StaticResource MenuKey}" Text="Alt+G"/><TextBlock Text="Google apps"/></DockPanel>
                     </Button>
+                    <Button x:Name="MenuMiniButton" Style="{StaticResource MenuItem}" Click="OnMenuMini" ToolTip="Puts the browser away behind the widget, exactly as it is (Alt+M brings it back)">
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8A7;"/><TextBlock Style="{StaticResource MenuKey}" Text="Alt+M"/><TextBlock Text="Mini mode"/></DockPanel>
+                    </Button>
                     <Button x:Name="MenuNewTabButton" Style="{StaticResource MenuItem}" Click="OnMenuNewTab">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE710;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+T"/><TextBlock Text="New tab"/></DockPanel>
                     </Button>

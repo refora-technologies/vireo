@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -39,16 +39,29 @@ internal sealed partial class PrismWidget : Window
     {
         if (s_one is { IsVisible: true } w && w.IsActive)
         {
-            w.Hide();
-            if (Spectra.MainWindow.Parked) Spectra.MainWindow.Unpark(); // something must stay on screen
+            if (Spectra.MainWindow.Parked) Spectra.MainWindow.Unpark(); // something must stay on screen (the browser grows out of the widget)
+            else w.Hide();
             return;
         }
         ShowWidget();
     }
 
-    public static void ShowWidget()
+    public static void ShowWidget() => ShowWidget(quiet: false);
+
+    /// <summary>
+    /// Shows the widget. <paramref name="quiet"/> (starting with Windows): it appears without taking the keyboard or coming in
+    /// front of what the person is doing.
+    /// </summary>
+    public static void ShowWidget(bool quiet)
     {
         s_one ??= new PrismWidget();
+        if (quiet)
+        {
+            s_one.ShowActivated = false;
+            s_one.Show();
+            s_one.ShowActivated = true;
+            return;
+        }
         s_one.Show();
         if (s_one.WindowState == WindowState.Minimized) s_one.WindowState = WindowState.Normal;
         var top = s_one.Topmost;
@@ -80,8 +93,17 @@ internal sealed partial class PrismWidget : Window
         };
         Loaded += async (_, _) => await StartAsync();
         LocationChanged += (_, _) => { _prefs["widgetPos"] = new JsonArray(Left, Top); SavePrefsSoon(); };
-        IsVisibleChanged += (_, _) => { if (IsVisible) { _appsTimer.Start(); PushOpenApps(); } else _appsTimer.Stop(); };
-        _appsTimer.Tick += (_, _) => PushOpenApps();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) { _appsTimer.Start(); PushOpenApps(); PushNowPlaying(); } else _appsTimer.Stop();
+            // Remembered: the widget comes back at the next start only if it was showing (never noted while Spectra closes).
+            if (!_closing && !Spectra.MainWindow.EndingSession && !Spectra.MainWindow.Leaving && _prefs["wasVisible"]?.GetValue<bool>() != IsVisible)
+            {
+                _prefs["wasVisible"] = IsVisible;
+                SavePrefsSoon();
+            }
+        };
+        _appsTimer.Tick += (_, _) => { PushOpenApps(); PushNowPlaying(); };
         // Closing only hides it (it comes back with Alt+G); it really closes with the last browser window.
         Closing += (_, e) => { if (_closing || Spectra.MainWindow.EndingSession) return; e.Cancel = true; PutAway(); };
     }
@@ -94,8 +116,9 @@ internal sealed partial class PrismWidget : Window
     /// <summary>The widget goes away; with the swap on, the browser comes back in its place (always, if it was put away).</summary>
     private void PutAway()
     {
+        if (Spectra.MainWindow.Parked) { Spectra.MainWindow.Unpark(); return; } // the widget goes as the browser grows out of it
         Hide();
-        if (Spectra.MainWindow.Parked || SwapOnClose) Spectra.MainWindow.Unpark();
+        if (SwapOnClose) Spectra.MainWindow.Unpark();
     }
 
     /// <summary>The last browser window closed: the widget goes too (it runs on that window's engine), so Spectra can end.</summary>
@@ -105,7 +128,42 @@ internal sealed partial class PrismWidget : Window
         s_one = null;
         w._closing = true;
         w._appsTimer.Stop();
+        if (w._saveSoon is { IsEnabled: true }) { w._saveSoon.Stop(); w.SavePrefs(); } // a move just made is kept
         w.Close();
+    }
+
+    /// <summary>The widget was showing when Spectra last closed (it comes back at the next start).</summary>
+    public static bool WasVisible => (s_one?._prefs ?? LoadPrefs())["wasVisible"]?.GetValue<bool>() == true;
+
+    public static bool IsShowing => s_one is { IsVisible: true };
+
+    /// <summary>Where the widget is on the screen, in pixels (for the move into mini mode); null when it is not showing.</summary>
+    internal static PixelRect? ScreenRect => s_one is { IsVisible: true } w ? Native.PixelBounds(new WindowInteropHelper(w).Handle) : null;
+
+    /// <summary>Hides the widget (the browser comes back in its place, from mini mode).</summary>
+    internal static void HideWidget() => s_one?.Hide();
+
+    /// <summary>Saves where the widget is now (Windows is ending the session).</summary>
+    internal static void SaveNow() => s_one?.SavePrefs();
+
+    // ---- Now playing (Prism's mini player) ----
+
+    private string _nowPlaying = "";
+
+    /// <summary>The tab playing sound, with pause and play, while the widget shows (mostly in mini mode, the browser put away).</summary>
+    private void PushNowPlaying()
+    {
+        var tab = Spectra.MainWindow.NowPlaying();
+        var data = tab is null ? null : new JsonObject
+        {
+            ["title"] = tab.Value.Tab.DisplayTitle,
+            ["host"] = Uri.TryCreate(tab.Value.Tab.Url, UriKind.Absolute, out var u) ? u.Host : "",
+            ["playing"] = tab.Value.Playing,
+        };
+        var key = data?.ToJsonString() ?? "";
+        if (key == _nowPlaying) return;
+        _nowPlaying = key;
+        Post(new JsonObject { ["event"] = "nowPlaying", ["data"] = data });
     }
 
     private void PlaceOnScreen()
@@ -165,7 +223,11 @@ internal sealed partial class PrismWidget : Window
         switch (name)
         {
             case "drag": Native.DragWindow(this); return null;
-            case "getPrefs": return _prefs;
+            case "getPrefs":
+                _prefs["launchOnStartup"] = AutoStartOn(); // Spectra's own "Start with Windows", the one switch for both
+                return _prefs;
+            case "toggleMini": Spectra.MainWindow.ToggleMini(); return true;
+            case "mediaToggle": Spectra.MainWindow.ToggleNowPlaying(); _ = Task.Delay(400).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
             case "savePrefs":
                 if (args.Count > 0 && args[0] is JsonObject patch)
                     foreach (var (k, v) in patch.ToList())
@@ -203,8 +265,8 @@ internal sealed partial class PrismWidget : Window
                 return true;
             case "minimize":
                 // Minimized while the browser is put away: nothing would be left on screen, so the browser comes back.
-                Hide();
                 if (Spectra.MainWindow.Parked) Spectra.MainWindow.Unpark();
+                else Hide();
                 return true;
             case "close": PutAway(); return true;
             case "quit": Spectra.MainWindow.QuitAll(); return true;
@@ -424,9 +486,8 @@ internal sealed partial class PrismWidget : Window
 
     private static JsonObject LoadPrefs()
     {
-        try { if (File.Exists(PrefsPath) && JsonNode.Parse(File.ReadAllText(PrefsPath)) is JsonObject o) return o; }
+        try { if (File.Exists(PrefsPath) && JsonNode.Parse(File.ReadAllText(PrefsPath)) is JsonObject o) { o["launchOnStartup"] = AutoStartOn(); return o; } }
         catch { /* start fresh */ }
-        // Start with Windows is off until the person turns it on.
         return new JsonObject { ["launchOnStartup"] = AutoStartOn() };
     }
 
@@ -447,26 +508,11 @@ internal sealed partial class PrismWidget : Window
         catch (Exception ex) { App.Log("Prism widget prefs", ex); }
     }
 
-    // "Start with Windows": the widget comes up at sign-in (Spectra.exe --widget), with the browser waiting minimized.
-    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunName = "Spectra apps";
+    // "Start with Windows" in the widget's options is Spectra's own setting (one Run entry; see AutoStart): the same switch as
+    // in Settings. At sign-in Spectra restores where it was, and the widget shows if it was showing.
+    private static bool AutoStartOn() => AutoStart.IsOn(App.ProfileId, Spectra.MainWindow.AutoStartKey);
 
-    private static bool AutoStartOn()
-    {
-        try { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue(RunName) is string; }
-        catch { return false; }
-    }
-
-    private static void SetStartWithWindows(bool on)
-    {
-        try
-        {
-            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
-            if (on) k.SetValue(RunName, $"\"{Environment.ProcessPath}\" --widget");
-            else k.DeleteValue(RunName, throwOnMissingValue: false);
-        }
-        catch (Exception ex) { App.Log("Prism widget start with Windows", ex); }
-    }
+    private static void SetStartWithWindows(bool on) => Spectra.MainWindow.SetStartWithWindows(on);
 
     // ---- Alt+G, anywhere in Windows ----
 
@@ -478,15 +524,20 @@ internal sealed partial class PrismWidget : Window
         if (s_hotkeyHost is not null) return;
         var hwnd = new WindowInteropHelper(owner).Handle;
         if (hwnd == IntPtr.Zero || HwndSource.FromHwnd(hwnd) is not { } source) return;
-        if (!Native.RegisterHotKey(hwnd, HotkeyId, 0x0001 /* Alt */ | 0x4000 /* no repeat */, 0x47 /* G */)) return;
+        var g = Native.RegisterHotKey(hwnd, HotkeyId, 0x0001 /* Alt */ | 0x4000 /* no repeat */, 0x47 /* G */);
+        // Alt+M: mini mode and back, from anywhere (as in Prism).
+        var m = Native.RegisterHotKey(hwnd, MiniHotkeyId, 0x0001 /* Alt */ | 0x4000 /* no repeat */, 0x4D /* M */);
+        if (!g && !m) return;
         s_hotkeyHost = source;
         source.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
         {
             if (msg == 0x0312 /* WM_HOTKEY */ && w.ToInt32() == HotkeyId) { Toggle(); handled = true; }
+            else if (msg == 0x0312 && w.ToInt32() == MiniHotkeyId) { Spectra.MainWindow.ToggleMini(); handled = true; }
             return IntPtr.Zero;
         });
-        owner.Closed += (_, _) => { Native.UnregisterHotKey(hwnd, HotkeyId); s_hotkeyHost = null; };
+        owner.Closed += (_, _) => { Native.UnregisterHotKey(hwnd, HotkeyId); Native.UnregisterHotKey(hwnd, MiniHotkeyId); s_hotkeyHost = null; };
     }
 
     private const int HotkeyId = 0x5350;
+    private const int MiniHotkeyId = 0x5351;
 }

@@ -32,6 +32,17 @@ public sealed class BrowserTab : INotifyPropertyChanged
 
     public bool IsPinned { get; set; }
 
+    // Where you were in the page (Assets/memory.js reports it; the session keeps it, see MainWindow.Memory).
+    /// <summary>The address the scroll and video numbers belong to.</summary>
+    public string MemUrl { get; set; } = "";
+    public double ScrollY { get; set; }
+    public double VideoTime { get; set; }
+    public bool VideoPlaying { get; set; }
+    /// <summary>The page should be put back where it was (scroll, video time) once it has loaded: set by a restore, or when a freed tab wakes.</summary>
+    public bool RestorePending { get; set; }
+    /// <summary>When the tab was last shown (the memory saver frees the longest-unseen tabs first).</summary>
+    public DateTime LastShown { get; set; } = DateTime.UtcNow;
+
     /// <summary>The plain-http address we swapped for https, in case the secure one cannot be reached.</summary>
     public string? UpgradedFrom { get; set; }
 

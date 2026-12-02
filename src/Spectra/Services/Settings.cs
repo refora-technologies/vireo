@@ -139,6 +139,22 @@ public sealed class Settings
     // Starting and remembering
     /// <summary>Open the tabs of the last visit when Spectra starts.</summary>
     public bool RestoreTabs { get; set; } = true;
+    /// <summary>"Start Spectra with Windows" was decided (turned on once for everyone in 1.3; the person can turn it off).
+    /// The switch itself is Windows' Run entry (see AutoStart).</summary>
+    public bool StartupDecided { get; set; }
+    /// <summary>Starting with Windows, the windows come back minimized to the taskbar (otherwise where they were, behind what you are doing).</summary>
+    public bool StartMinimized { get; set; }
+    /// <summary>Pages come back where you were: scroll position, and the time a video had reached (also when you reopen it later).</summary>
+    public bool RememberPlaces { get; set; } = true;
+    /// <summary>Memory saver: above this much memory for pages, the tabs you have not looked at longest are freed first. 0: off.</summary>
+    public int MemoryBudgetMB { get; set; }
+    /// <summary>The widget's apps and the start page's sites in order of real use (how often and how lately), not your own order.</summary>
+    public bool OrderByUse { get; set; }
+    /// <summary>The section of Settings last looked at.</summary>
+    public string SettingsSection { get; set; } = "";
+    /// <summary>The find bar's last search (the find bar opens with it, as in other browsers).</summary>
+    public string FindText { get; set; } = "";
+
     /// <summary>Let the engine's password manager offer to save passwords and fill them in.</summary>
     public bool SavePasswords { get; set; } = true;
     /// <summary>Fill in names, addresses and similar form fields.</summary>

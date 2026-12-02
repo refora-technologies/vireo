@@ -406,7 +406,7 @@ public partial class MainWindow : Window
         var dpi = VisualTreeHelper.GetDpi(view);
         Native.RoundWindow(view.Handle, (int)Math.Ceiling(view.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(view.ActualHeight * dpi.DpiScaleY),
             // Mica: the web page is cut to the card's inner corners (the card's 1 px edge shows round it); full screen, square.
-            Mica && !_fullscreen ? (int)Math.Round((PageRadius - 1) * dpi.DpiScaleX) : 0);
+            0); // edge to edge: the window's own rounded corners clip the page
     }
 
     private async Task EnsureViewAsync(BrowserTab tab)

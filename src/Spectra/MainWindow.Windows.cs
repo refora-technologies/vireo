@@ -49,6 +49,8 @@ public partial class MainWindow
             }
             // The last window: the shared things go away with it (and are made afresh if a window opens again in this process).
             Controls.PrismWidget.CloseForGood(); // it runs on this window's engine
+            s_parked = null;
+            HideParkTray();
             s_library?.Dispose();
             s_library = null;
             if (s_keepDownloading && s_downloads is { } engine) { EnterBackground(engine); return; } // the downloads go on

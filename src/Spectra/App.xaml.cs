@@ -166,7 +166,7 @@ public partial class App : Application
         {
             var browser = new Spectra.MainWindow();
             // "Spectra.exe --widget" (Start with Windows, from the widget's options): the Prism widget, with the browser waiting minimized.
-            if (e.Args.Contains("--widget")) { browser.WindowState = WindowState.Minimized; browser.Loaded += (_, _) => Spectra.Controls.PrismWidget.ShowWidget(); }
+            if (e.Args.Contains("--widget")) { browser.WindowState = WindowState.Minimized; browser.Loaded += async (_, _) => { await browser.Ready; browser.Park(); }; }
             browser.Show();
         }
     }

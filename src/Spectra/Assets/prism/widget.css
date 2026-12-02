@@ -123,6 +123,7 @@ body.no-names .app .dot { bottom: 4px; }
 .prefs.closing { animation: popOut .2s ease-in forwards; }
 @keyframes pop { from { opacity: 0; transform: scale(.75) translateY(-8px); } }
 @keyframes popOut { to { opacity: 0; transform: scale(.85) translateY(-6px); } }
+[hidden] { display: none !important; }
 .row { display: flex; align-items: center; justify-content: space-between; padding: 8px 6px; }
 .seg { position: relative; display: flex; background: rgba(255,255,255,.07); border-radius: 12px; padding: 3px; }
 .seg button { position: relative; z-index: 1; width: 32px; height: 26px; border-radius: 9px; font-size: 12px; font-weight: 600; color: var(--muted); transition: color .25s; }

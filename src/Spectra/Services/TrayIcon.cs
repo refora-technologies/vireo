@@ -54,6 +54,8 @@ public sealed class TrayIcon : IDisposable
 
     /// <summary>Clicked (either button). Raised on the window's thread.</summary>
     public event Action? Clicked;
+    /// <summary>A right-click; without a handler it counts as a click.</summary>
+    public event Action? RightClicked;
 
     public TrayIcon(string tip)
     {
@@ -123,6 +125,7 @@ public sealed class TrayIcon : IDisposable
         {
             var what = (int)(lParam.ToInt64() & 0xFFFF);
             if (what == BalloonClicked && _balloonClick is { } act) { _balloonClick = null; act(); handled = true; }
+            else if (what == WmRightButtonUp && RightClicked is { } right) { right(); handled = true; }
             else if (what is WmLeftButtonUp or WmRightButtonUp or BalloonClicked) { Clicked?.Invoke(); handled = true; }
             else if (what is BalloonHidden or BalloonTimedOut) _balloonClick = null;
         }

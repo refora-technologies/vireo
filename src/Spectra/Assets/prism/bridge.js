@@ -36,6 +36,7 @@
     fitWidget: (w, h) => call('fitWidget', w, h),
     minimize: () => call('minimize'),
     close: () => call('close'),
+    quit: () => call('quit'),
     getLiveAccent: () => call('getLiveAccent'),
     zenAvailable: () => Promise.resolve(false),
     openInZen: (url) => call('openPrimaryBrowser', url || ''),

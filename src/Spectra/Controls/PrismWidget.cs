@@ -37,7 +37,12 @@ internal sealed partial class PrismWidget : Window
     /// <summary>Shows the widget (made the first time), or hides it when it is already in front.</summary>
     public static void Toggle()
     {
-        if (s_one is { IsVisible: true } w && w.IsActive) { w.Hide(); return; }
+        if (s_one is { IsVisible: true } w && w.IsActive)
+        {
+            w.Hide();
+            if (Spectra.MainWindow.Parked) Spectra.MainWindow.Unpark(); // something must stay on screen
+            return;
+        }
         ShowWidget();
     }
 
@@ -78,10 +83,20 @@ internal sealed partial class PrismWidget : Window
         IsVisibleChanged += (_, _) => { if (IsVisible) { _appsTimer.Start(); PushOpenApps(); } else _appsTimer.Stop(); };
         _appsTimer.Tick += (_, _) => PushOpenApps();
         // Closing only hides it (it comes back with Alt+G); it really closes with the last browser window.
-        Closing += (_, e) => { if (_closing || Spectra.MainWindow.EndingSession) return; e.Cancel = true; Hide(); };
+        Closing += (_, e) => { if (_closing || Spectra.MainWindow.EndingSession) return; e.Cancel = true; PutAway(); };
     }
 
     private bool _closing;
+
+    /// <summary>"Close the browser, get the widget; close the widget, get the browser" (on unless turned off in the options).</summary>
+    public static bool SwapOnClose => (s_one?._prefs ?? LoadPrefs())["swapOnClose"]?.GetValue<bool>() != false;
+
+    /// <summary>The widget goes away; with the swap on, the browser comes back in its place (always, if it was put away).</summary>
+    private void PutAway()
+    {
+        Hide();
+        if (Spectra.MainWindow.Parked || SwapOnClose) Spectra.MainWindow.Unpark();
+    }
 
     /// <summary>The last browser window closed: the widget goes too (it runs on that window's engine), so Spectra can end.</summary>
     public static void CloseForGood()
@@ -180,7 +195,13 @@ internal sealed partial class PrismWidget : Window
                     if (Top + Height > SystemParameters.WorkArea.Bottom) Top = Math.Max(SystemParameters.WorkArea.Top, SystemParameters.WorkArea.Bottom - Height);
                 }
                 return true;
-            case "minimize": case "close": Hide(); return true;
+            case "minimize":
+                // Minimized while the browser is put away: nothing would be left on screen, so the browser comes back.
+                Hide();
+                if (Spectra.MainWindow.Parked) Spectra.MainWindow.Unpark();
+                return true;
+            case "close": PutAway(); return true;
+            case "quit": Spectra.MainWindow.QuitAll(); return true;
             case "getLiveAccent": return AccentHex();
             default: return null;
         }

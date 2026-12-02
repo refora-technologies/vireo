@@ -202,6 +202,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Services.Settings.WaitForWrites(); // the last change is on disk before the process ends
+        Services.TrayIcon.RemoveAll(); // no icon is left behind in the notification area, whichever way Spectra ends
         // A downloaded update installs as Spectra closes, ready for the next start.
         Spectra.MainWindow.InstallUpdateOnExit();
         base.OnExit(e);

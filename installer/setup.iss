@@ -110,6 +110,9 @@ Filename: "{app}\Spectra.exe"; Parameters: "--unregister"; Flags: runhidden wait
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\Assets"
+; The app windows' taskbar icons (Services/WebApps.cs keeps them outside AppData, where the taskbar can draw them).
+Type: filesandordirs; Name: "{%USERPROFILE}\.spectra\app-icons"
+Type: dirifempty; Name: "{%USERPROFILE}\.spectra"
 
 [Code]
 const

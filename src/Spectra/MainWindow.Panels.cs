@@ -90,7 +90,16 @@ public partial class MainWindow
             UiKit.Row("Fold the side list to icons", "Only when tabs are on the left or right.", UiKit.Switch(s.VerticalCollapsed, on =>
             {
                 if (s.VerticalCollapsed != on) OnCollapseTabs(this, new RoutedEventArgs());
-            })));
+            })),
+            UiKit.Row("Remember where you were in pages", "Tabs come back scrolled where you left them, and a video you reopen carries on from where you stopped. Kept on this computer only, never for private windows.",
+                UiKit.Switch(s.RememberPlaces, on => { s.RememberPlaces = on; Save(); if (!on) s_places?.Clear(); })));
+
+        // Start with Windows: one switch for the whole of Spectra (the widget's own switch is the same one).
+        var startup = UiKit.Card(
+            UiKit.Row("Start Spectra with Windows", "At sign-in Spectra opens quietly where you left off, behind what you are doing. The widget comes up only if it was showing. Windows' Startup apps list shows it as Spectra.",
+                UiKit.Switch(AutoStart.IsOn(App.ProfileId, AutoStartKey), on => SetStartWithWindows(on))),
+            UiKit.Row("Start minimized", "Starting with Windows, your windows wait on the taskbar instead of opening.",
+                UiKit.Switch(s.StartMinimized, on => { s.StartMinimized = on; Save(); })));
 
         var memory = UiKit.Card(
             UiKit.Row("Put hidden tabs to sleep", "A sleeping tab uses no processor time and wakes at once.", UiKit.Switch(s.SleepHiddenTabs, on => { s.SleepHiddenTabs = on; Save(); })),
@@ -99,7 +108,9 @@ public partial class MainWindow
             UiKit.Row("Sleep after", "Automatic picks 30 seconds, or 10 on a low-memory computer.",
                 UiKit.Stepper(s.SleepAfterSeconds, 0, 600, 10, v => v == 0 ? "Automatic" : $"{v} seconds", v => { s.SleepAfterSeconds = v; Save(); })),
             UiKit.Row("Free completely after", "Frees the page from memory. Its title and address are kept.",
-                UiKit.Stepper(s.FreeAfterMinutes, 0, 120, 1, v => v == 0 ? "Automatic" : $"{v} minutes", v => { s.FreeAfterMinutes = v; Save(); })));
+                UiKit.Stepper(s.FreeAfterMinutes, 0, 120, 1, v => v == 0 ? "Automatic" : $"{v} minutes", v => { s.FreeAfterMinutes = v; Save(); })),
+            UiKit.Row("Memory saver", "Above this much memory for pages, the tabs you have not looked at for longest are freed first. Never the tab on screen, one playing sound or a pinned one. The menu shows what the pages use now.",
+                UiKit.Stepper(s.MemoryBudgetMB, 0, 16384, 512, v => v == 0 ? "Off" : v < 1024 ? $"{v} MB" : $"{v / 1024.0:0.#} GB", v => { s.MemoryBudgetMB = v; Save(); })));
 
         var search = UiKit.Card(
             UiKit.Row("Search engine", "For what you type in the address bar",
@@ -195,7 +206,7 @@ public partial class MainWindow
         var manager = UiKit.Card(
             UiKit.Row("Use Spectra as your download manager", "The downloader keeps its icon in the notification area, by the clock, also when the browser is closed (it uses about 35 MB), and tells you when each download is finished.",
                 UiKit.Switch(s.DownloadManager, on => { s.DownloadManager = on; Save(); ApplyDownloadManagerChoices(); })),
-            UiKit.Row("Start the downloader with Windows", "Only the downloader starts, quietly, in the notification area. Windows' Startup apps list shows it as Spectra Downloads.",
+            UiKit.Row("Start Spectra with Windows", "The same switch as in Tabs and memory: Spectra starts quietly at sign-in, with the downloader's icon when you use it as your download manager.",
                 UiKit.Switch(AutoStart.IsOn(App.ProfileId, AutoStartKey), on => SetAutoStart(on))),
             UiKit.Row("Offer links you copy", "A link to a file copied in another program brings a \"Download this?\" notice by the clock. What you copy is looked at on this computer only and never kept.",
                 UiKit.Switch(s.WatchClipboard, on => { s.WatchClipboard = on; Save(); ApplyDownloadManagerChoices(); })),
@@ -208,7 +219,7 @@ public partial class MainWindow
             ("Privacy and blocking", "\uEA18", [BlockingCard(), privacy]),
             ("Search", "\uE721", [search]),
             ("Downloads", "\uE896", [downloads, manager]),
-            ("Tabs and memory", "\uF00E", [tabs, memory]),
+            ("Tabs and memory", "\uF00E", [tabs, startup, memory]),
             ("Browser", "\uE774", [yours]),
             ("About", "\uE713", [about]),
         ];

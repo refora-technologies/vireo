@@ -310,6 +310,7 @@ public partial class MainWindow
     private void BuildFind()
     {
         _findBox = new TextBox { Width = 190, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = UiKit.Brush("Text"), CaretBrush = UiKit.Brush("Accent"), FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = (FontFamily)FindResource("UiFont"), Margin = new Thickness(12, 0, 6, 0) };
+        if (!_private) _findBox.Text = _settings.FindText; // the last search, as other browsers keep it
         _findCount = new TextBlock { FontFamily = (FontFamily)FindResource("MonoFont"), FontSize = 11.5, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, MinWidth = 42, TextAlignment = TextAlignment.Center };
         Button Make(int glyph, string tip, Action click)
         {
@@ -381,6 +382,7 @@ public partial class MainWindow
     {
         _findWaiting = false;
         if (_findPopup is { IsOpen: true }) _findPopup.IsOpen = false;
+        if (!_private && _findBox is not null && _findBox.Text != _settings.FindText && _findBox.Text.Length <= 200) { _settings.FindText = _findBox.Text; _settings.Commit(); }
         Active?.View?.CoreWebView2?.Find.Stop();
         Active?.View?.Focus();
     }

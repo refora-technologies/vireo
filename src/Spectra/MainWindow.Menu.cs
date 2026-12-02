@@ -100,6 +100,8 @@ public partial class MainWindow
         var asleep = _tabs.Count(t => t.Life is TabLife.Suspended or TabLife.Discarded);
         var awake = _tabs.Count(t => t != Active && t.Life == TabLife.Background);
         AllTabsText.Text = _tabs.Count == 1 ? "1 tab" : asleep > 0 ? $"{_tabs.Count} tabs · {asleep} asleep" : $"All {_tabs.Count} tabs";
+        // The memory the pages really use (every engine process of this profile), read straight from Windows.
+        try { if (MeasureMemory() is { Bytes: > 0 } used) AllTabsText.Text += " · " + Format.Bytes(used.Bytes); } catch { /* the engine is restarting */ }
         MenuSleepButton.Visibility = awake > 0 ? Visibility.Visible : Visibility.Collapsed;
         MenuBackButton.IsEnabled = Active?.CanGoBack == true;
         MenuForwardButton.IsEnabled = Active?.CanGoForward == true;

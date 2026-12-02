@@ -138,10 +138,21 @@ public partial class MainWindow
                 var head = heads[n];
                 var y = head.TransformToAncestor(column).Transform(new Point(0, 0)).Y;
                 scroll.ScrollToVerticalOffset(Math.Max(0, y - 8));
+                // The section is remembered: Settings opens on it next time.
+                if (!_private && _settings.SettingsSection != n) { _settings.SettingsSection = n; _settings.Commit(); }
             };
             nav.Children.Add(b);
         }
 
+        // Opens on the section last looked at.
+        if (_settings.SettingsSection.Length > 0 && heads.TryGetValue(_settings.SettingsSection, out var lastHead))
+        {
+            var once = false;
+            column.Loaded += (_, _) => { if (once) return; once = true; Dispatcher.BeginInvoke(() =>
+            {
+                try { scroll.ScrollToVerticalOffset(Math.Max(0, lastHead.TransformToAncestor(column).Transform(new Point(0, 0)).Y - 8)); } catch (InvalidOperationException) { /* not laid out */ }
+            }, System.Windows.Threading.DispatcherPriority.Loaded); };
+        }
         var root = new Grid { Background = UiKit.Brush("Bg"), Focusable = true, FocusVisualStyle = null };
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(248) });
         root.ColumnDefinitions.Add(new ColumnDefinition());

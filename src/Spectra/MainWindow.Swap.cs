@@ -1,22 +1,38 @@
-using System.Windows;
+﻿using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
 using Spectra.Controls;
 using Spectra.Services;
 
 namespace Spectra;
 
-// The browser and the Google-apps widget take turns: closing the last browser window puts it away (hidden, pages alive)
-// and brings the widget up; closing the widget brings the browser back. An icon in the notification area says Spectra is
-// still there: a click opens the browser, a right-click the widget. "Quit Spectra" (widget options, or the browser menu)
-// really ends it.
+// Mini mode and browser mode. The browser and the Google-apps widget take turns: Alt+M (anywhere), "Mini mode" in the menu,
+// or closing the last browser window puts the browser away (hidden, not closed: every tab, scroll position, video and panel
+// stays exactly as it was, nothing reloads) and the widget is left; Alt+M again, the widget's Browser button or closing the
+// widget brings the browser back where it was. The move between the two is a picture of the browser shrinking into the widget
+// (and growing back out of it), see Controls/MiniMotion. An icon in the notification area says Spectra is still there.
+// Mini mode is remembered: Spectra closed (or Windows restarted) in mini mode starts in mini mode. "Quit Spectra" really ends it.
 public partial class MainWindow
 {
     private static MainWindow? s_parked;
+    /// <summary>Every browser window put away with it (all of them go to mini mode together, and come back together).</summary>
+    private static readonly List<MainWindow> s_parkedAll = [];
+    private static BitmapSource? s_parkPicture;
+    private static bool s_moving;
     private static TrayIcon? s_parkTray;
     /// <summary>Quitting for real: no putting away, every window closes.</summary>
     private static bool s_leaving;
+    /// <summary>Quit while in mini mode: the next start is in mini mode too.</summary>
+    private static bool s_quitFromMini;
 
     /// <summary>The browser is put away behind the widget.</summary>
     internal static bool Parked => s_parked is not null;
+
+    /// <summary>Spectra is quitting (the widget does not note itself as closed then).</summary>
+    internal static bool Leaving => s_leaving;
+
+    /// <summary>In mini mode, as the session remembers it.</summary>
+    private static bool InMiniMode => Parked || s_quitFromMini;
 
     /// <summary>The last window is closing: put it away instead, when the widget is on (true = do not close).</summary>
     private bool ParkInsteadOfClosing()
@@ -26,39 +42,99 @@ public partial class MainWindow
         return true;
     }
 
-    /// <summary>Hides this window (its tabs stay as they are) and shows the widget in its place.</summary>
-    internal void Park()
+    /// <summary>Alt+M, the menu's Mini mode, the widget's Browser button: from one mode to the other.</summary>
+    internal static void ToggleMini()
     {
-        if (_private) return;
-        SaveSession();
-        HideGhost();
-        s_parked = this;
-        Hide();
-        ShowParkTray();
-        PrismWidget.ShowWidget();
+        if (s_moving) return;
+        if (Parked) { Unpark(); return; }
+        var w = LastActive is { } last && s_windows.Contains(last) ? last : s_windows.FirstOrDefault();
+        if (w is null)
+        {
+            // Only app windows (or nothing) are open: the browser opens.
+            if (InBackground) OpenBrowserFromBackground(null);
+            else { var fresh = new MainWindow(); fresh.Show(); }
+            return;
+        }
+        w.Park();
     }
 
-    /// <summary>The put-away browser comes back (from the widget closing, the tray icon, a link, or another start).</summary>
-    internal static void Unpark()
+    private void OnMenuMini(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; if (IsApp) ToggleMini(); else Park(); }
+
+    /// <summary>Hides every browser window (their tabs stay exactly as they are) and leaves the widget in their place.</summary>
+    internal async void Park(bool animate = true)
+    {
+        if (_private || IsApp || Parked || s_moving) return;
+        s_moving = true;
+        try
+        {
+            var windows = s_windows.Where(w => w == this || w.IsVisible).ToList();
+            foreach (var w in windows) { w.HideGhost(); w.MenuPopup.IsOpen = false; }
+            var hwnd = new WindowInteropHelper(this).Handle;
+            var showing = IsVisible && WindowState != WindowState.Minimized;
+            var picture = animate && showing ? Native.Picture(hwnd) : null;
+            var from = Native.PixelBounds(hwnd);
+            s_parked = this;
+            s_parkedAll.Clear();
+            s_parkedAll.AddRange(windows);
+            s_parkPicture = picture ?? s_parkPicture;
+            ShowParkTray();
+            PrismWidget.ShowWidget(quiet: QuietStart && !IsActive);
+            SaveSession();
+            void HideAll() { foreach (var w in windows) w.Hide(); }
+            if (picture is not null && PrismWidget.ScreenRect is { } to) await MiniMotion.RunAsync(picture, from, to, 1, 0.12, started: HideAll);
+            else HideAll();
+        }
+        finally { s_moving = false; }
+    }
+
+    /// <summary>The put-away browser comes back (from Alt+M, the widget, the tray icon, a link, or another start).</summary>
+    /// <param name="fromWidget">The widget goes as the browser grows out of it (mini mode ends); from the tray it stays.</param>
+    internal static async void Unpark(bool fromWidget = true)
     {
         if (s_parked is not { } w) { LastActive?.BringForward(); return; }
-        w.OpenFromOutside(""); // shows it again (see ComeBack) and brings it in front
+        if (s_moving) return;
+        s_moving = true;
+        try
+        {
+            var from = PrismWidget.ScreenRect;
+            var hwnd = new WindowInteropHelper(w).Handle;
+            var to = Native.PixelBounds(hwnd);
+            var picture = w.WindowState == WindowState.Minimized || w._fullscreen ? null : s_parkPicture;
+            if (fromWidget && from is { } f && picture is not null)
+                await MiniMotion.RunAsync(picture, f, to, 0.12, 1, started: PrismWidget.HideWidget, ending: () => w.OpenFromOutside(""));
+            else
+            {
+                if (fromWidget) PrismWidget.HideWidget();
+                w.OpenFromOutside(""); // shows it again (see ComeBack) and brings it in front
+            }
+        }
+        finally { s_moving = false; }
     }
 
-    /// <summary>Called as this window is shown again: it is no longer put away.</summary>
+    /// <summary>Called as a window is shown again: mini mode is over, every window put away with it comes back.</summary>
     private void ComeBack()
     {
-        if (s_parked != this) return;
+        if (!Parked || (s_parked != this && !s_parkedAll.Contains(this))) return;
+        var all = s_parkedAll.Count > 0 ? s_parkedAll.ToList() : [s_parked!];
         s_parked = null;
-        if (!IsVisible) Show();
+        s_parkedAll.Clear();
+        s_parkPicture = null;
+        foreach (var w in all.Where(w => !w.IsVisible && s_windows.Contains(w)))
+        {
+            if (w != this) w.ShowActivated = false;
+            w.Show();
+            w.ShowActivated = true;
+            if (w != this) w.UnminimizeAsItWas();
+        }
         HideParkTray();
+        SaveAnySession();
     }
 
     private static void ShowParkTray()
     {
         if (s_parkTray is not null) return;
         s_parkTray = new TrayIcon("Spectra: click for the browser, right-click for Google apps");
-        s_parkTray.Clicked += Unpark;
+        s_parkTray.Clicked += () => Unpark(fromWidget: false);
         s_parkTray.RightClicked += PrismWidget.ShowWidget;
     }
 
@@ -72,17 +148,24 @@ public partial class MainWindow
     internal static void QuitAll()
     {
         s_leaving = true;
+        s_quitFromMini = Parked;
         try
         {
             foreach (var w in EveryWindow)
             {
-                if (!w.IsVisible) { w.ComeBack(); w.Show(); }
+                // A put-away window is closed hidden (its session is saved as it closes); it is shown only if downloads would ask.
+                if (!w.IsVisible && w.NeedsToAskBeforeClosing) { w.ComeBack(); w.Show(); }
                 w.Close();
             }
         }
         finally { s_leaving = false; }
         if (s_windows.Count == 0 && s_apps.Count == 0) HideParkTray();
     }
+
+    /// <summary>Closing would ask about running downloads (so the window must be on screen to ask).</summary>
+    private bool NeedsToAskBeforeClosing =>
+        !_private && !IsApp && s_windows.Count == 1 && s_apps.Count == 0 && !Resident && _settings.CloseWithDownloads == "ask"
+        && Downloads.Items.Any(i => i.State is Spectra.Downloads.DownloadState.Downloading or Spectra.Downloads.DownloadState.Queued);
 
     private void OnMenuQuit(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; QuitAll(); }
 }

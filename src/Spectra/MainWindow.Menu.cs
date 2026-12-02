@@ -92,6 +92,8 @@ public partial class MainWindow
     /// <summary>What the menu says when it opens: the downloads going on, and the tabs (how many sleep).</summary>
     private void FillMenu()
     {
+        FillAppMenu();
+        FillTopBarMenu();
         var going = Downloads.Items.Where(i => i.Parent is null && i.State == DownloadState.Downloading).ToList();
         MenuDownloadsInfo.Text = going.Count > 0 ? $"{going.Count} active · {Format.Speed(going.Sum(i => i.Speed))}".TrimEnd(' ', '·') : "Ctrl+J";
         MenuDownloadsInfo.Foreground = UiKit.Brush(going.Count > 0 ? "Accent" : "Text3");

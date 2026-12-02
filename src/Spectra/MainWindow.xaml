@@ -146,6 +146,9 @@
                     </Border>
                 </StackPanel>
 
+                <!-- An app window's title, in place of the address while the page stays on the app's own site. -->
+                <TextBlock x:Name="AppTitle" Grid.Column="2" Visibility="Collapsed" VerticalAlignment="Center" Margin="10,0" FontSize="13.5"
+                           FontWeight="SemiBold" Foreground="{StaticResource Text}" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
                 <!-- Address bar -->
                 <Border x:Name="OmniBox" Grid.Column="2" Height="36" Margin="6,0" CornerRadius="10"
                         Background="{StaticResource Surface2}" BorderThickness="2" VerticalAlignment="Center"
@@ -298,7 +301,7 @@
                     <Button Style="{StaticResource MenuItem}" Click="OnPrism">
                         <DockPanel><Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="18" Height="18" Margin="1,0,13,0" DockPanel.Dock="Left"/><TextBlock Style="{StaticResource MenuKey}" Text="Alt+G"/><TextBlock Text="Google apps"/></DockPanel>
                     </Button>
-                    <Button Style="{StaticResource MenuItem}" Click="OnMenuNewTab">
+                    <Button x:Name="MenuNewTabButton" Style="{StaticResource MenuItem}" Click="OnMenuNewTab">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE710;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+T"/><TextBlock Text="New tab"/></DockPanel>
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuPrivate">
@@ -306,6 +309,19 @@
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuOpenFile">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8E5;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+O"/><TextBlock Text="Open file…"/></DockPanel>
+                    </Button>
+                    <!-- Apps: a site in a window of its own, with its own taskbar button (see MainWindow.Apps.cs). -->
+                    <Button x:Name="MenuTopBarButton" Style="{StaticResource MenuItem}" Click="OnMenuToggleTopBar">
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE740;"/><TextBlock x:Name="MenuTopBarText" Text="Hide the top bar"/></DockPanel>
+                    </Button>
+                    <Button x:Name="MenuInstallButton" Style="{StaticResource MenuItem}" Click="OnMenuInstallApp">
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE7B8;"/><TextBlock Text="Install this site as an app…"/></DockPanel>
+                    </Button>
+                    <Button x:Name="MenuOpenInBrowserButton" Style="{StaticResource MenuItem}" Click="OnMenuOpenInBrowser" Visibility="Collapsed">
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8A7;"/><TextBlock Text="Open in Spectra"/></DockPanel>
+                    </Button>
+                    <Button x:Name="MenuUninstallButton" Style="{StaticResource MenuItem}" Click="OnMenuUninstallApp" Visibility="Collapsed">
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE74D;"/><TextBlock x:Name="MenuUninstallText" Text="Uninstall…" TextTrimming="CharacterEllipsis"/></DockPanel>
                     </Button>
                     <Border Style="{StaticResource MenuRule}"/>
 
@@ -362,7 +378,7 @@
                     <Border Style="{StaticResource MenuRule}"/>
 
                     <!-- The tabs: how many sleep (they use no memory), the grid of all of them, and Sleep other tabs. -->
-                    <Grid Margin="0,1,6,1">
+                    <Grid x:Name="MenuTabsRow" Margin="0,1,6,1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>

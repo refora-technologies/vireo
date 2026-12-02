@@ -17,7 +17,7 @@ public partial class MainWindow
         ProfileBadge.Background = UiKit.Brush("Surface3");
         ProfileInitial.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(p.Color));
         ProfileButton.ToolTip = $"Profile: {p.Name}";
-        if (!_private) Title = Profiles.All().Count > 1 || App.ProfileId.Length > 0 ? $"Spectra — {p.Name}" : "Spectra";
+        if (!_private && !IsApp) Title = Profiles.All().Count > 1 || App.ProfileId.Length > 0 ? $"Spectra — {p.Name}" : "Spectra";
     }
 
     private void OnProfiles(object sender, RoutedEventArgs e) => ToggleDrawer("Profiles", ShowProfiles);

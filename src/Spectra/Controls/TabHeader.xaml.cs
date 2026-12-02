@@ -42,8 +42,17 @@ public partial class TabHeader : UserControl
     public event Action<BrowserTab>? MoveToWindowRequested;
     /// <summary>Whether "Move to new window" makes sense (not for the only tab, not in a private window).</summary>
     public Func<bool>? CanMoveToWindow { get; set; }
+    /// <summary>"Open as app window": the tab's site in a window of its own (see MainWindow.Apps.cs).</summary>
+    public event Action<BrowserTab>? OpenAsAppRequested;
+    public Func<bool>? CanOpenAsApp { get; set; }
 
     private Point? _press;
+    private readonly TranslateTransform _lift = new();
+
+    /// <summary>The tab being shown (its pill is drawn by the tab strip, which glides it from tab to tab).</summary>
+    public bool IsActive => _active;
+    public CornerRadius PillCorners => Root.CornerRadius;
+    public Color PillColor => Floating ? (Color)(TryFindResource("TabActiveColor") ?? Color("Surface1Color")) : Color("Surface1Color");
     private bool _dragging;
 
     public TabHeader(BrowserTab tab)
@@ -51,6 +60,7 @@ public partial class TabHeader : UserControl
         InitializeComponent();
         Tab = tab;
         Root.Background = new SolidColorBrush(Colors.Transparent);
+        Root.RenderTransform = _lift;
         Tab.PropertyChanged += OnTabChanged;
         Refresh();
         SetupContextMenu();
@@ -178,9 +188,12 @@ public partial class TabHeader : UserControl
         var asleep = Tab.Life is TabLife.Suspended or TabLife.Discarded;
         // The shown tab is a lifted pill of light on the frame; others only glow faintly under the mouse.
         // The shown tab is the toolbar's colour (they read as one piece); others only take a soft tone under the mouse.
-        var shown = Floating ? (Color)(TryFindResource("TabActiveColor") ?? Color("Surface1Color")) : Color("Surface1Color");
-        var back = _active ? shown : _hover ? Color("HoverColor") : Colors.Transparent;
+        // In a tab strip the shown tab's pill is the strip's (it glides between tabs); elsewhere the tab draws its own.
+        var back = _active ? (Parent is TabStrip ? Colors.Transparent : PillColor) : _hover ? Color("HoverColor") : Colors.Transparent;
         Animate(Root.Background, SolidColorBrush.ColorProperty, back);
+        // Under the mouse a tab lifts a little, as if floating up through water.
+        var lift = _hover && !_active && !Motion.Reduced ? -1.0 : 0.0;
+        _lift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(lift, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         Title.Foreground = _active ? (Brush)FindResource("Text") : (Brush)FindResource("Text2");
         Title.FontWeight = _active ? FontWeights.Medium : FontWeights.Normal;
         Title.Opacity = asleep && !_active ? 0.55 : 1;
@@ -272,6 +285,8 @@ public partial class TabHeader : UserControl
             duplicate.Click += (_, _) => DuplicateRequested?.Invoke(Tab);
             var toWindow = new MenuItem { Header = "Move to new window", IsEnabled = CanMoveToWindow?.Invoke() == true };
             toWindow.Click += (_, _) => MoveToWindowRequested?.Invoke(Tab);
+            var asApp = new MenuItem { Header = "Open as app window", IsEnabled = CanOpenAsApp?.Invoke() == true };
+            asApp.Click += (_, _) => OpenAsAppRequested?.Invoke(Tab);
             var pin = new MenuItem { Header = Tab.IsPinned ? "Unpin tab" : "Pin tab" };
             pin.Click += (_, _) => { PinToggled?.Invoke(Tab); Refresh(); };
             var isMuted = Tab.View?.CoreWebView2?.IsMuted == true;
@@ -290,6 +305,7 @@ public partial class TabHeader : UserControl
             menu.Items.Add(reload);
             menu.Items.Add(duplicate);
             menu.Items.Add(toWindow);
+            menu.Items.Add(asApp);
             menu.Items.Add(pin);
             menu.Items.Add(mute);
             menu.Items.Add(new Separator());

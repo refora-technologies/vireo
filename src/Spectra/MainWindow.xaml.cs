@@ -139,9 +139,10 @@ public partial class MainWindow : Window
         if (!_private && BlockDays.Folder.Length == 0) BlockDays.Folder = data;
         // Every normal window works on the same settings; a private window has its own copy that is never saved.
         _settings = _private ? Settings.Load(data) : (s_settings ??= Settings.Load(data));
+        ApplyScrollbarLook();
         if (_private) { _settings.Detach(); Title = "Spectra (Private)"; PrivatePill.Visibility = Visibility.Visible; }
         // The welcome (a first start, or once after an update) opens with the window maximized, so it is seen whole.
-        else if (s_windows.Count <= 1 && _settings.WelcomeSeen < WelcomeVersion && !SelfTest.TryParse(Environment.GetCommandLineArgs(), out _, out _))
+        else if (!IsApp && s_windows.Count <= 1 && _settings.WelcomeSeen < WelcomeVersion && !SelfTest.TryParse(Environment.GetCommandLineArgs(), out _, out _))
             WindowState = WindowState.Maximized;
         else SiteIcons.Use(data);
         ApplyTabSide(_settings.TabSide, animate: false);
@@ -184,6 +185,7 @@ public partial class MainWindow : Window
         _ = RefreshExtensionsAsync();
         _settings.Changed += () => Dispatcher.BeginInvoke(ApplyEngineSettings);
         _ready.TrySetResult();
+        if (IsFirstWindow && !selfTest) ReopenApps(); // the apps that were open when Spectra closed come back (Prism's memory)
         if (selfTest && IsFirstWindow) _ = new SelfTest(this, outDir, baseUrl).RunAsync();
     }
 
@@ -196,6 +198,8 @@ public partial class MainWindow : Window
     /// </summary>
     public async Task<BrowserTab> OpenTabAsync(string? url, bool activate = true, CoreWebView2NewWindowRequestedEventArgs? popup = null, bool lazy = false, string? title = null, bool pinned = false)
     {
+        // An app window keeps its one tab: anything more (links to new windows, Ctrl+T, pop-ups) goes to the browser.
+        if (IsApp && _tabs.Count > 0) return await (await BrowserForAppsAsync()).OpenTabAsync(url, activate, popup, lazy, title, pinned);
         var tab = new BrowserTab { IsStartPage = url is null && popup is null, Url = url ?? "", OpenedByPage = popup is not null, IsPinned = pinned, Owner = this, CountsDays = !_private };
         _tabs.Add(tab);
         AttachHeader(tab);
@@ -226,6 +230,8 @@ public partial class MainWindow : Window
         header.CloseRightRequested += async t => await CloseRightAsync(t);
         header.MoveToWindowRequested += t => _ = MoveToNewWindowAsync(t);
         header.CanMoveToWindow = () => !_private && _tabs.Count > 1;
+        header.OpenAsAppRequested += t => _ = OpenTabAsAppAsync(t);
+        header.CanOpenAsApp = () => !_private && !IsApp && IsWebTab(tab);
         header.Floating = Mica;
         header.ApplyLayout(_settings.TabSide, Compact);
         _headers[tab] = header;
@@ -236,6 +242,8 @@ public partial class MainWindow : Window
         Tabs.Children.Insert(Tabs.Children.Count - 1, header);
         if (grow) GrowHeader(tab);
     }
+
+    private static bool IsWebTab(BrowserTab tab) => Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && !tab.IsStartPage;
 
     /// <summary>The tab's header grows into its place in the strip (once).</summary>
     private void GrowHeader(BrowserTab tab)
@@ -293,6 +301,9 @@ public partial class MainWindow : Window
         CloseExtensionPopup();
         if (Active == tab || !_tabs.Contains(tab)) return;
         var previous = Active;
+        // Zen Glide: a picture of the page being left, to fade from (none with reduced motion, or if it is slow to take).
+        var outgoing = await BeginGlideAsync(previous);
+        if (Active != previous || !_tabs.Contains(tab)) return; // something else switched meanwhile
         if (previous is not null)
         {
             if (previous.View is { } pv)
@@ -322,6 +333,7 @@ public partial class MainWindow : Window
         }
         if (wasFreed && !string.IsNullOrEmpty(tab.Url)) Navigate(tab, tab.Url);
         if (tab.View is { } view) view.Visibility = Visibility.Visible;
+        if (outgoing is not null && !OverviewShowing && tab.View is not null) _ = GlideAsync(outgoing, tab);
         UpdateSettingsHost(tab);
         UpdateBookmarksBar();
         if (OverviewShowing && tab.View is { } under) under.Visibility = Visibility.Collapsed; // the grid is still over it
@@ -447,6 +459,7 @@ public partial class MainWindow : Window
         // The start page's files are for the start page: other sites may not load or frame them.
         core.SetVirtualHostNameToFolderMapping(StartHost, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
         if (!_private && WindowsAccentScript is { } accentScript) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(accentScript);
+        if (ScrollbarsHidden) HideScrollbarsIn(core); // no scrollbars to be seen (Settings: Show scrollbars)
         // Microsoft Defender SmartScreen: known phishing and malware sites and downloads are stopped with a warning.
         try { core.Settings.IsReputationCheckingRequired = true; } catch { /* an older engine has it on by default */ }
 
@@ -466,7 +479,7 @@ public partial class MainWindow : Window
         core.DownloadStarting += (_, e) => O().OnDownloadStarting(tab, core, e);
         core.NewWindowRequested += (_, e) => O().OnNewWindowRequested(tab, core, e);
         core.WindowCloseRequested += (_, _) => Dispatcher.InvokeAsync(() => O().CloseTabAsync(tab));
-        core.DocumentTitleChanged += (_, _) => { tab.Title = core.DocumentTitle; if (!_private && !tab.IsStartPage) _library.UpdateTitle(core.Source, core.DocumentTitle); };
+        core.DocumentTitleChanged += (_, _) => { tab.Title = core.DocumentTitle; if (tab == Active) UpdateAppChrome(); if (!_private && !tab.IsStartPage) _library.UpdateTitle(core.Source, core.DocumentTitle); };
         core.SourceChanged += (_, _) => O().OnSource(tab, core.Source);
         core.NavigationStarting += (_, _) => { tab.IsLoading = true; if (tab == O().Active) O().RefreshToolbar(); };
         core.NavigationCompleted += (_, e) => { tab.IsLoading = false; UpdateHistory(tab, core); if (e.IsSuccess) { O().RecordVisit(tab, core); O().MaybeShowPaletteHint(); } if (tab == O().Active) O().RefreshToolbar(); };
@@ -645,6 +658,8 @@ public partial class MainWindow : Window
         ShieldButton.Visibility = web && !tab.IsStartPage ? Visibility.Visible : Visibility.Collapsed;
         OmniIcon.Visibility = ShieldButton.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         SetLoadingBar(tab.IsLoading);
+        UpdateAppChrome();
+        NoteLoadingForBar();
     }
 
     /// <summary>Lock for secure pages, a warning for plain http on the open internet, a globe for the rest.</summary>
@@ -855,6 +870,7 @@ public partial class MainWindow : Window
     /// <summary>Browser shortcuts. Returns true when the key was used.</summary>
     public bool HandleShortcut(Key key, ModifierKeys mods)
     {
+        if (key is Key.LeftAlt or Key.RightAlt) HoldBar(2500); // Alt brings the folded top bar back
         var ctrl = mods.HasFlag(ModifierKeys.Control);
         var shift = mods.HasFlag(ModifierKeys.Shift);
         var alt = mods.HasFlag(ModifierKeys.Alt);

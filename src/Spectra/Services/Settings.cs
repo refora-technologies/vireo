@@ -16,6 +16,12 @@ public sealed class Settings
     // Tabs
     public TabSide TabSide { get; set; } = TabSide.Top;
     public bool VerticalCollapsed { get; set; }
+    /// <summary>The top bar folds away while you are in the page and comes back at the window's top edge (Zen's tab mode).</summary>
+    public bool HideTopBar { get; set; }
+    /// <summary>The same for app windows, where it is on unless turned off.</summary>
+    public bool HideTopBarInApps { get; set; } = true;
+    /// <summary>Off: no scrollbars in pages or in Spectra (the wheel and touch still scroll).</summary>
+    public bool ShowScrollbars { get; set; }
 
     // Memory
     public bool SleepHiddenTabs { get; set; } = true;

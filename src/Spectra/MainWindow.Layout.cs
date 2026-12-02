@@ -38,6 +38,12 @@ public partial class MainWindow
 
     private void ApplyTabSide(TabSide side, bool animate)
     {
+        ApplyTabSideCore(side, animate);
+        CaptureBarHeights(); // the rows' full heights, for folding the top bar away
+    }
+
+    private void ApplyTabSideCore(TabSide side, bool animate)
+    {
         var vertical = side is TabSide.Left or TabSide.Right;
         var merged = side != TabSide.Top; // the toolbar moves up into the title row
         Detach(Tabs);
@@ -70,6 +76,7 @@ public partial class MainWindow
         DrawerCard.BorderThickness = new Thickness(1, 0, 0, 0);
         Dispatcher.BeginInvoke(UpdateBookmarksBar);
 
+        if (IsApp) { LayOutApp(); return; }
         switch (side)
         {
             case TabSide.Top:

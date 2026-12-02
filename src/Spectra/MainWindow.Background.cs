@@ -49,7 +49,7 @@ public partial class MainWindow
     /// </summary>
     private bool DecideClosingWithDownloads()
     {
-        if (_private || EndingSession || s_quitting || s_windows.Count > 1 || s_keepDownloading) return true;
+        if (_private || IsApp || EndingSession || s_quitting || s_windows.Count > 1 || s_apps.Count > 0 || s_keepDownloading) return true; // with an app window open, downloads go on there
         // A download manager stays, downloads or not: no question.
         if (Resident) { KeepDownloaderAfterClosing(); return true; }
         var running = Downloads.Items.Count(i => i.State is DownloadState.Downloading or DownloadState.Queued);
@@ -288,7 +288,7 @@ public partial class MainWindow
             s_trayWindow.QuitRequested += () =>
             {
                 if (s_background) QuitFromBackground();
-                else { s_quitting = true; s_trayWindow?.Hide(); foreach (var w in s_windows.ToList()) w.Close(); }
+                else { s_quitting = true; s_trayWindow?.Hide(); foreach (var w in EveryWindow) w.Close(); }
             };
         }
         s_trayWindow.Describe(s_background);

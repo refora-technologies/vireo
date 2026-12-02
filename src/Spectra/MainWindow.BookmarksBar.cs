@@ -21,6 +21,7 @@ public partial class MainWindow
     /// <summary>Shows or hides the bar for the tab shown, and fills it when the bookmarks change.</summary>
     private void UpdateBookmarksBar()
     {
+        if (IsApp) { BookmarksBar.Visibility = Visibility.Collapsed; return; } // an app window has no bookmarks bar
         var mode = _settings.BookmarksBar;
         var show = _settings.TabSide == TabSide.Top && !_fullscreen && (mode == "always" || (mode == "start" && Active is { IsStartPage: true }))
             && (_library.BookmarksIn("").Count > 0 || _library.FoldersIn("").Count > 0);

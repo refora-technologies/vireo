@@ -1,7 +1,7 @@
 # Signed files must reach every machine byte for byte: a signature covers the exact bytes, so a line ending changed on
-# checkout (CRLF on Windows, LF on Netlify's Linux) would make Vireo refuse the file. No conversion, ever, for these.
-src/Vireo/Assets/rules/**   -text
-tests/Vireo.Tests/data/**   -text
+# checkout (CRLF on Windows, LF on Netlify's Linux) would make Spectra refuse the file. No conversion, ever, for these.
+src/Spectra/Assets/rules/**   -text
+tests/Spectra.Tests/data/**   -text
 
 # pdf.js exactly as published (checked against its npm integrity hash)
-src/Vireo.Android/Assets/web/pdf/*.mjs -text
+src/Spectra.Android/Assets/web/pdf/*.mjs -text

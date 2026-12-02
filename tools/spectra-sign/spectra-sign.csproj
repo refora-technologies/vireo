@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Refora's rules key and signing Spectra's rules files (see Program.cs). A developer tool: never shipped with Spectra. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>spectra-sign</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.*" />
+    <!-- The same checks Spectra makes, from Spectra's own source, so what is signed here is what Spectra accepts. -->
+    <Compile Include="..\..\src\Spectra\Services\Minisign.cs" Link="Minisign.cs" />
+    <Compile Include="..\..\src\Spectra\Services\YouTubeRules.cs" Link="YouTubeRules.cs" />
+  </ItemGroup>
+
+</Project>

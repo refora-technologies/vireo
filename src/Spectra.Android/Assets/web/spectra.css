@@ -1,0 +1,135 @@
+/* Spectra's own phone pages (start page, Downloads, Settings, Bookmarks, History, Welcome) in Signal: near-monochrome with
+   a faint green, Spectra teal only for live work, Geist for words and Geist Mono for numbers. The look (light, dark or
+   private) is set on <html data-theme> by the app before the page draws; the tokens match Ui.cs. */
+@font-face { font-family: "Geist"; src: url(fonts/Geist-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
+@font-face { font-family: "Geist"; src: url(fonts/Geist-Medium.woff2) format("woff2"); font-weight: 500; font-display: block; }
+@font-face { font-family: "Geist"; src: url(fonts/Geist-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: block; }
+@font-face { font-family: "Geist Mono"; src: url(fonts/GeistMono-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
+@font-face { font-family: "Geist Mono"; src: url(fonts/GeistMono-Medium.woff2) format("woff2"); font-weight: 500; font-display: block; }
+
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0A0D0C; --surface: #151918; --surface2: #1E2321; --pressed: #283029; --outline: #6B7572; --text: #EEF3F1; --muted: #9FAAA6;
+  --sig: #3DDBB9; --sigtext: #3DDBB9; --ink: #04241D; --warn: #F5B83D; --danger: #FF5C7A; --chartoff: #2E3533; --charttoday: #3DDBB9;
+  --on: #EEF3F1; --onink: #0A0D0C; --scrim: rgba(0,0,0,.48);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F1F4F2; --surface: #FFFFFF; --surface2: #E4EAE7; --pressed: #D6DEDA; --outline: #84908B; --text: #101614; --muted: #56625D;
+  --sig: #3DDBB9; --sigtext: #08705C; --ink: #04241D; --warn: #8A5A00; --danger: #C21A3A; --chartoff: #C6CFCB; --charttoday: #08705C;
+  --on: #101614; --onink: #F1F4F2; --scrim: rgba(0,0,0,.32);
+}
+[data-theme="private"] {
+  color-scheme: dark;
+  --bg: #0B0F1A; --surface: #141B2B; --surface2: #1C2538; --pressed: #26304A; --outline: #5E6A86; --text: #EEF2FA; --muted: #A3A9B8;
+  --sig: #3DDBB9; --sigtext: #3DDBB9; --ink: #04241D; --warn: #F5B83D; --danger: #FF5C7A; --chartoff: #2A3550; --charttoday: #3DDBB9;
+  --on: #8FB8FF; --onink: #0B0F1A; --scrim: rgba(0,0,0,.48);
+}
+/* Springs as curves (no bounce): fast 1.0/800, default 1.0/400, fades 1.0/1600. */
+:root { --ease: cubic-bezier(.22,.9,.3,1); --fast: 300ms; --default: 430ms; --fade: 215ms; }
+
+[hidden] { display: none !important; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/24px "Geist", system-ui, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+.num, .mono { font-family: "Geist Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; font-weight: 500; }
+svg.ms { width: 24px; height: 24px; flex: none; fill: currentColor; display: block; }
+
+/* A page in the hub: the title is 28/36; the app's cross sits at the top right, so the header leaves it room. */
+header { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 14px 16px 8px; }
+header h1, header > .sub { padding-right: 48px; }
+h1 { font-size: 28px; line-height: 36px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--muted); font-size: 14px; line-height: 20px; margin-top: 2px; }
+main { padding: 0 16px 32px; }
+.in-hub .seg { display: none !important; }
+.head { margin: 24px 0 8px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--muted); }
+
+/* Grouped rows: Surface-2, 12 dp at the ends of a group and 4 inside, 2 dp apart. Rows 56, or 72 with a note. */
+.grp { display: flex; flex-direction: column; gap: 2px; margin-bottom: 16px; }
+.gr { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 8px 16px; background: var(--surface2); border-radius: 4px; }
+.gr:first-child { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+.gr:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+.gr.note { min-height: 72px; }
+.gr > .gi { color: var(--muted); display: grid; }
+.gt { flex: 1; min-width: 0; font-weight: 500; }
+.gt small { display: block; font-size: 14px; line-height: 20px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+.gt small.live { color: var(--sigtext); font-family: "Geist Mono", monospace; font-size: 12px; line-height: 16px; font-weight: 500; }
+.gv { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.press { transition: background-color var(--fade) var(--ease), transform var(--fast) var(--ease); }
+.press:active { background-color: var(--pressed); }
+
+/* Buttons: tonal (Surface-2) by default; the main one filled in the text colour; teal only for live work. */
+.btn { height: 40px; padding: 0 16px; border-radius: 12px; background: var(--surface2); color: var(--text); font-weight: 600; font-size: 14px; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }
+.gr .btn { background: var(--bg); }
+.btn.main { background: var(--text); color: var(--bg); height: 48px; padding: 0 20px; font-size: 15px; }
+.btn.live { background: var(--sig); color: var(--ink); }
+.btn:disabled { opacity: .45; }
+.btn:active { background: var(--pressed); } .btn.main:active { opacity: .85; }
+.ic { width: 48px; height: 48px; flex: none; border-radius: 12px; display: grid; place-items: center; color: var(--muted); }
+.ic:active { background: var(--pressed); }
+
+/* Fields: Surface-2, 48 dp, 12 dp corners, a 2 dp text-colour line while typing. */
+.field { display: flex; gap: 8px; align-items: center; height: 48px; background: var(--surface2); border-radius: 12px; padding: 0 4px 0 12px; box-shadow: inset 0 0 0 0 var(--text); transition: box-shadow var(--fast) var(--ease); }
+.field:focus-within { box-shadow: inset 0 0 0 2px var(--text); }
+.field > svg { color: var(--muted); }
+.field input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 16px; height: 44px; caret-color: var(--sig); }
+.field input::placeholder { color: var(--muted); }
+
+/* Filter chips: words in a row; the one shown is filled. */
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 12px; }
+.chip { flex: none; height: 32px; border-radius: 8px; padding: 0 12px; background: var(--surface2); color: var(--muted); font-size: 14px; font-weight: 500; }
+.chip.on { background: var(--on); color: var(--onink); }
+
+/* A small list of actions under a button. */
+.pop { position: absolute; z-index: 5; background: var(--surface); border-radius: 12px; padding: 4px 0; min-width: 200px; box-shadow: 0 0 0 1px var(--surface2), 0 12px 32px rgba(0,0,0,.35); animation: pop var(--default) var(--ease) both; }
+.pop button { display: block; width: 100%; text-align: left; min-height: 48px; padding: 0 16px; font-weight: 500; }
+.pop button:active { background: var(--pressed); }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
+
+/* Switch: an outlined track with a small knob; on, the track fills (text colour) and the knob grows. 52 x 32. */
+.sw { position: relative; width: 52px; height: 32px; flex: none; }
+.sw input { opacity: 0; width: 0; height: 0; position: absolute; }
+.sw span { position: absolute; inset: 0; border-radius: 16px; border: 2px solid var(--outline); transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
+.sw span::after { content: ""; position: absolute; left: 6px; top: 6px; width: 16px; height: 16px; border-radius: 8px; background: var(--outline); transition: all var(--fast) var(--ease); }
+.sw input:checked + span { background: var(--on); border-color: var(--on); }
+.sw input:checked + span::after { left: 22px; top: 2px; width: 24px; height: 24px; border-radius: 12px; background: var(--onink); }
+.sw input:disabled + span { opacity: .38; }
+/* A choice: its value and a chevron; a tap opens Spectra's own list from the bottom (never the phone's pop-up). */
+.sel { height: 40px; flex: none; max-width: 46vw; padding: 0 8px 0 12px; border-radius: 12px; background: var(--bg); color: var(--text); font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.sel span { overflow: hidden; text-overflow: ellipsis; }
+.sel svg { width: 20px; height: 20px; color: var(--muted); }
+.sel:active { background: var(--pressed); }
+.psheet .prow { display: flex; align-items: center; gap: 16px; width: calc(100% + 32px); min-height: 56px; margin: 0 -16px; padding: 0 16px; text-align: left; font-size: 16px; font-weight: 500; }
+.psheet .prow:active { background: var(--pressed); }
+.psheet .prow span { flex: 1; }
+.psheet .prow svg { color: var(--text); }
+.psheet .prow:not(.on) svg { visibility: hidden; }
+.psheet .note { margin: -12px 0 8px; color: var(--muted); font-size: 14px; line-height: 20px; }
+.psheet.closing { animation: down var(--fast) var(--ease) both; } .scrim.closing { animation: fadeout var(--fast) var(--ease) both; }
+@keyframes down { to { transform: translateY(100%); } }
+@keyframes fadeout { to { opacity: 0; } }
+
+/* Progress: a 2 dp teal line. */
+.prog { display: block; height: 2px; background: var(--surface2); margin-top: 6px; overflow: hidden; }
+.prog i { display: block; height: 100%; background: var(--sig); transition: width .5s var(--ease); }
+
+.empty { color: var(--muted); padding: 40px 0; font-size: 14px; line-height: 20px; }
+.warn { color: var(--warn); } .bad { color: var(--danger); } .live { color: var(--sigtext); }
+
+/* Things arrive: they rise 8 dp and fade in. */
+.rise { animation: rise var(--default) var(--ease) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; } }
+
+/* A sheet from the bottom, for the start page's "Add site". */
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 10; animation: fade var(--fade) var(--ease) both; }
+.psheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; background: var(--surface); border-radius: 20px 20px 0 0; padding: 12px 16px 16px; animation: up var(--default) var(--ease) both; }
+.psheet .grab { width: 32px; height: 4px; border-radius: 2px; background: var(--outline); opacity: .6; margin: 0 auto 12px; }
+.psheet h2 { font-size: 22px; line-height: 28px; font-weight: 600; margin: 0 0 16px; }
+.psheet .field { margin-bottom: 12px; }
+.psheet .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes up { from { transform: translateY(100%); } }

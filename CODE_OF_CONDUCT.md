@@ -1,8 +1,8 @@
 # Code of conduct
 
-Vireo is for anyone who wants a clean, quick, private web, from people opening their first
+Spectra is for anyone who wants a clean, quick, private web, from people opening their first
 browser settings to people who read filter lists for fun, and its community should be welcoming,
-patient and kind. This applies everywhere Vireo is discussed: issues, pull requests, and anywhere
+patient and kind. This applies everywhere Spectra is discussed: issues, pull requests, and anywhere
 else people speak for the project.
 
 ## What we expect

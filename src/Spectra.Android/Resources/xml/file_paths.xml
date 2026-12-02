@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files Spectra may hand to other apps (open, share): only what it saved in Download/Spectra. -->
+<paths>
+    <external-path name="downloads" path="Download/Spectra/" />
+</paths>

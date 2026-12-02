@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Spectra</AssemblyName>
+    <RootNamespace>Spectra</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\spectra.ico</ApplicationIcon>
+    <!-- The one version number: the About page, the installer (setup.iss) and the release tag (vX.Y.Z) must agree with it. -->
+    <Version>1.2.0</Version>
+    <Product>Spectra</Product>
+    <Company>Refora Technologies</Company>
+    <Copyright>Copyright (C) 2026 Refora Technologies</Copyright>
+    <Description>Spectra browser</Description>
+    <!-- Small and quick to start. -->
+    <TieredPGO>false</TieredPGO>
+    <TieredCompilation>true</TieredCompilation>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
+    <!-- Reads other browsers' bookmark and history files. winsqlite3 is the SQLite that comes with Windows, so nothing extra is shipped. -->
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="9.0.*" />
+    <PackageReference Include="SQLitePCLRaw.bundle_winsqlite3" Version="2.1.*" />
+    <!-- Checks the signature on Spectra's rules files (Ed25519, BLAKE2b). Managed code only, MIT licence. -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Geist and Geist Mono (SIL Open Font License, Fonts\Geist-OFL.txt) and Spectra Icons (Material Symbols, Apache 2.0), built in. -->
+    <Resource Include="Fonts\*.ttf" />
+    <!-- Refora's rules key (the public half), made with tools/spectra-sign. Until it exists, Spectra uses its built-in rules only. -->
+    <EmbeddedResource Include="rules-key.pub" LogicalName="rules-key.pub" Condition="Exists('rules-key.pub')" />
+    <!-- This version's release notes, for "What's new" after an update (read offline). -->
+    <EmbeddedResource Include="..\..\release-notes\$(Version).md" LogicalName="WhatsNew.md" Condition="Exists('..\..\release-notes\$(Version).md')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Spectra.Tests" />
+  </ItemGroup>
+
+</Project>

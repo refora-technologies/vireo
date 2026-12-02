@@ -1,5 +1,5 @@
 name: Something is not working
-description: A bug, a crash, a site that breaks, or a video Vireo does not find.
+description: A bug, a crash, a site that breaks, or a video Spectra does not find.
 labels: [bug]
 body:
   - type: markdown
@@ -10,7 +10,7 @@ body:
     id: what
     attributes:
       label: What happened
-      description: What you did, what you expected, and what Vireo did instead.
+      description: What you did, what you expected, and what Spectra did instead.
     validations:
       required: true
   - type: input
@@ -28,7 +28,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Vireo version
+      label: Spectra version
       description: Settings → About.
       placeholder: "1.0.0"
     validations:

@@ -14,9 +14,15 @@ public partial class MainWindow
 
     public MainWindow() : this(false) { }
 
-    public MainWindow(bool isPrivate)
+    public MainWindow(bool isPrivate) : this(isPrivate, null) { }
+
+    /// <summary>A window for an app (see <see cref="WebApp"/>): one tab, no tab strip, its own taskbar button.</summary>
+    internal MainWindow(WebApp app) : this(false, app) { }
+
+    private MainWindow(bool isPrivate, WebApp? app)
     {
         _private = isPrivate;
+        _app = app;
         var outer = UiKit.Scope;
         if (isPrivate)
         {
@@ -33,6 +39,7 @@ public partial class MainWindow
             InitializeComponent();
             Construct();
             JoinWindows();
+            InitTopBar();
         }
         finally { if (isPrivate) UiKit.Scope = outer; }
     }
@@ -234,12 +241,12 @@ public partial class MainWindow
         // (Self-tests are asked only when a test answers the question.)
         var mayAsk = !SelfTesting || AnswerCloseQuestion is not null;
         if (!e.Cancel && !_private && mayAsk && !DecideClosingWithDownloads()) { e.Cancel = true; return; }
-        if (!e.Cancel && !_private)
+        if (!e.Cancel && !_private && !IsApp)
         {
             if (_settings.ClearDataOnExit) SessionStore.Delete(SessionPath);
             else SaveSession();
         }
-        if (e.Cancel || _cleared || _private || !_settings.ClearDataOnExit) return;
+        if (e.Cancel || _cleared || _private || IsApp || !_settings.ClearDataOnExit) return;
         var profile = _tabs.Select(t => t.View?.CoreWebView2?.Profile).FirstOrDefault(p => p is not null);
         if (profile is null) return;
         e.Cancel = true;

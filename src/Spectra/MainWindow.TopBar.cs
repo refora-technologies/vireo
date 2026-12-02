@@ -1,0 +1,357 @@
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Spectra.Models;
+using Spectra.Services;
+
+namespace Spectra;
+
+// Zen's "tab mode": the top bar slides up out of the way while you are in the page (which then has the whole window,
+// edge to edge) and slides back down when the pointer touches the window's top edge, when you press Alt, Ctrl+L or F6,
+// while one of its menus is open, and for the first second of a page loading. App windows hide it by default; normal
+// windows can, from Settings or the ⋯ menu.
+//
+// The page is a window of its own (WebView2), which WPF cannot draw over or see the mouse through, so the bar folds its
+// rows away (rather than floating over the page) and the pointer is followed by asking Windows where it is.
+public partial class MainWindow
+{
+    private const double BarMs = 260;
+    private const double HotZone = 6;      // px at the window's top edge that bring the bar back
+    private const double LeaveMargin = 24; // px below the bar before the pointer counts as "in the page"
+
+    private double _barTop = -1, _barTool;  // the rows' natural heights (as the layout set them)
+    private double _reveal = 1;             // 0 = folded away, 1 = shown
+    private double _revealFrom, _revealTo = 1;
+    private DateTime _revealStart;
+    private bool _revealAnimating;
+    private DispatcherTimer? _barWatch;
+    private DateTime _holdUntil;           // kept shown until then (Alt, loading)
+    private DateTime _inPageSince = DateTime.MaxValue;
+    private bool _wasLoading;
+    private TranslateTransform? _barShiftTop, _barShiftTool;
+
+    /// <summary>Whether this window folds its top bar away (app windows: on unless turned off; normal windows: off unless on).</summary>
+    private bool HidesTopBar => !_fullscreen && (IsApp ? _settings.HideTopBarInApps : _settings.HideTopBar);
+
+    private void InitTopBar()
+    {
+        Address.GotKeyboardFocus += (_, _) => RevealBar();
+        MenuPopup.Opened += (_, _) => RevealBar();
+        Activated += (_, _) => { if (HidesTopBar) HoldBar(700); };
+        _barWatch = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
+        _barWatch.Tick += (_, _) => WatchPointer();
+        Loaded += (_, _) => { ApplyBarMode(animate: false); _barWatch.Start(); };
+        Closed += (_, _) => _barWatch.Stop();
+    }
+
+    /// <summary>Called after every layout (tab side, app mode, leaving full screen): the rows' heights are the bar's full size.</summary>
+    private void CaptureBarHeights()
+    {
+        if (_fullscreen) return;
+        _barTop = TopRow.Height.Value;
+        _barTool = ToolbarRow.Height.Value;
+        _barShiftTop ??= new TranslateTransform();
+        _barShiftTool ??= new TranslateTransform();
+        TitleGrid.RenderTransform = _barShiftTop;
+        ToolbarHost.RenderTransform = _barShiftTool;
+        ApplyReveal(_reveal);
+    }
+
+    /// <summary>The setting changed (or the window opened): fold away or come back for good.</summary>
+    internal void ApplyBarMode(bool animate = true)
+    {
+        if (_barTop < 0) CaptureBarHeights();
+        if (HidesTopBar) { HoldBar(1000); }
+        else AnimateReveal(1, animate);
+    }
+
+    internal static void ApplyBarModeEverywhere() { foreach (var w in EveryWindow) w.ApplyBarMode(); }
+
+    private void RevealBar() { if (HidesTopBar) AnimateReveal(1, true); _inPageSince = DateTime.MaxValue; }
+
+    /// <summary>Shows the bar and keeps it for a moment, whatever the pointer does.</summary>
+    private void HoldBar(int ms)
+    {
+        if (!HidesTopBar) return;
+        var until = DateTime.UtcNow.AddMilliseconds(ms);
+        if (until > _holdUntil) _holdUntil = until;
+        AnimateReveal(1, true);
+    }
+
+    /// <summary>From RefreshToolbar: a page starting to load shows the bar for its first second.</summary>
+    private void NoteLoadingForBar()
+    {
+        var loading = Active?.IsLoading == true;
+        if (loading && !_wasLoading) HoldBar(1000);
+        _wasLoading = loading;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct CursorPoint { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out CursorPoint p);
+
+    private void WatchPointer()
+    {
+        if (!HidesTopBar)
+        {
+            if (_reveal < 1 && !_revealAnimating) AnimateReveal(1, true);
+            return;
+        }
+        if (!IsVisible || WindowState == WindowState.Minimized || !GetCursorPos(out var c)) return;
+        Point top, bottomRight;
+        try
+        {
+            top = Frame.PointToScreen(new Point(0, 0));
+            bottomRight = Frame.PointToScreen(new Point(Frame.ActualWidth, Frame.ActualHeight));
+        }
+        catch (InvalidOperationException) { return; }
+        var scale = (bottomRight.Y - top.Y) / Math.Max(1, Frame.ActualHeight); // pixels per DIP
+        var insideX = c.X >= top.X && c.X <= bottomRight.X;
+        var fromTop = (c.Y - top.Y) / scale; // DIPs below the window's top edge
+        var busy = Address.IsKeyboardFocusWithin || MenuPopup.IsOpen || _findPopup?.IsOpen == true || DateTime.UtcNow < _holdUntil
+                   || Mouse.Captured is not null || IsMouseOverBar();
+
+        if (insideX && fromTop >= -8 && fromTop <= HotZone) { RevealBar(); return; }
+        var full = _barTop + _barTool;
+        var inPage = IsActive && insideX && fromTop > full + LeaveMargin && c.Y <= bottomRight.Y;
+        if (_revealTo > 0 && inPage && !busy)
+        {
+            if (_inPageSince == DateTime.MaxValue) _inPageSince = DateTime.UtcNow;
+            else if ((DateTime.UtcNow - _inPageSince).TotalMilliseconds > 350) AnimateReveal(0, true);
+        }
+        else if (!inPage) _inPageSince = DateTime.MaxValue;
+    }
+
+    private bool IsMouseOverBar() => TitleGrid.IsMouseOver || ToolbarHost.IsMouseOver || (TopHost.Child as FrameworkElement)?.IsMouseOver == true;
+
+    private void AnimateReveal(double to, bool animate)
+    {
+        if (_barTop < 0) return;
+        if (!animate || Motion.Reduced || !IsLoaded)
+        {
+            StopRevealAnimation();
+            _revealTo = to;
+            ApplyReveal(to);
+            return;
+        }
+        if (Math.Abs(_revealTo - to) < 0.001 && (_revealAnimating || Math.Abs(_reveal - to) < 0.001)) return;
+        _revealFrom = _reveal;
+        _revealTo = to;
+        _revealStart = DateTime.UtcNow;
+        if (!_revealAnimating) { _revealAnimating = true; CompositionTarget.Rendering += OnRevealFrame; }
+    }
+
+    private void StopRevealAnimation()
+    {
+        if (!_revealAnimating) return;
+        _revealAnimating = false;
+        CompositionTarget.Rendering -= OnRevealFrame;
+    }
+
+    private void OnRevealFrame(object? sender, EventArgs e)
+    {
+        var t = Math.Min(1, (DateTime.UtcNow - _revealStart).TotalMilliseconds / BarMs);
+        var eased = 1 - Math.Pow(1 - t, 3); // cubic ease-out: quick to start, settling softly
+        ApplyReveal(_revealFrom + (_revealTo - _revealFrom) * eased);
+        if (t >= 1) StopRevealAnimation();
+    }
+
+    /// <summary>Folds the rows to a share of their height; the bar's contents rise and fade with them.</summary>
+    private void ApplyReveal(double r)
+    {
+        _reveal = r;
+        if (_fullscreen || _barTop < 0) return;
+        TopRow.Height = new GridLength(Math.Round(_barTop * r, 2));
+        ToolbarRow.Height = new GridLength(Math.Round(_barTool * r, 2));
+        if (_barShiftTop is not null) _barShiftTop.Y = -(1 - r) * 10;
+        if (_barShiftTool is not null) _barShiftTool.Y = -(1 - r) * 10;
+        TitleGrid.Opacity = ToolbarHost.Opacity = r < 0.02 ? 0 : 0.15 + 0.85 * r;
+        TitleGrid.IsHitTestVisible = ToolbarHost.IsHitTestVisible = r > 0.5;
+        // The caption area (window dragging) folds with the bar.
+        if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome) chrome.CaptionHeight = Math.Max(0, _barTop * r);
+    }
+
+    private void OnMenuToggleTopBar(object sender, RoutedEventArgs e)
+    {
+        MenuPopup.IsOpen = false;
+        if (IsApp) _settings.HideTopBarInApps = !_settings.HideTopBarInApps;
+        else _settings.HideTopBar = !_settings.HideTopBar;
+        _settings.Commit();
+        ApplyBarModeEverywhere();
+    }
+
+    private void FillTopBarMenu() =>
+        MenuTopBarText.Text = HidesTopBar ? "Always show the top bar" : "Hide the top bar";
+
+    // ---- Scrollbars: none to be seen, in pages or in Spectra (scrolling works the same). "Show scrollbars" brings them back. ----
+
+    private const string NoScrollbarsCss = "*{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}";
+    internal const string NoScrollbarsScript =
+        "(()=>{const add=()=>{if(document.getElementById('spectra-no-scrollbars'))return;const s=document.createElement('style');s.id='spectra-no-scrollbars';" +
+        "s.textContent='" + NoScrollbarsCss + "';(document.head||document.documentElement).appendChild(s)};" +
+        "if(document.documentElement)add();else new MutationObserver((m,o)=>{if(document.documentElement){o.disconnect();add()}}).observe(document,{childList:true});" +
+        "document.addEventListener('DOMContentLoaded',add,{once:true});})();";
+    private const string ShowScrollbarsNow = "document.getElementById('spectra-no-scrollbars')?.remove();";
+
+    private static readonly ConditionalWeakTable<CoreWebView2, string> s_noScrollbarIds = new();
+
+    internal static bool ScrollbarsHidden => s_settings?.ShowScrollbars != true;
+
+    private static async void HideScrollbarsIn(CoreWebView2 core)
+    {
+        try
+        {
+            if (s_noScrollbarIds.TryGetValue(core, out _)) return;
+            var id = await core.AddScriptToExecuteOnDocumentCreatedAsync(NoScrollbarsScript);
+            s_noScrollbarIds.AddOrUpdate(core, id);
+        }
+        catch { /* the page closed meanwhile */ }
+    }
+
+    private static void ShowScrollbarsIn(CoreWebView2 core)
+    {
+        try
+        {
+            if (s_noScrollbarIds.TryGetValue(core, out var id)) { core.RemoveScriptToExecuteOnDocumentCreated(id); s_noScrollbarIds.Remove(core); }
+            _ = core.ExecuteScriptAsync(ShowScrollbarsNow);
+        }
+        catch { /* the page closed meanwhile */ }
+    }
+
+    /// <summary>The setting changed: every open page and Spectra's own lists follow at once.</summary>
+    internal static void ApplyScrollbarsEverywhere()
+    {
+        ApplyScrollbarLook();
+        foreach (var w in EveryWindow)
+            foreach (var t in w._tabs)
+                if (t.View?.CoreWebView2 is { } core)
+                {
+                    if (ScrollbarsHidden) { HideScrollbarsIn(core); _ = core.ExecuteScriptAsync(NoScrollbarsScript); }
+                    else ShowScrollbarsIn(core);
+                }
+        Controls.PrismWidget.ApplyScrollbars();
+    }
+
+    private static Style? s_noScrollBarStyle;
+
+    /// <summary>Spectra's own scrollbars (menus, panels, side tabs, settings) fold to nothing; the wheel and touch still scroll.</summary>
+    internal static void ApplyScrollbarLook()
+    {
+        var resources = Application.Current.Resources;
+        if (ScrollbarsHidden)
+        {
+            if (s_noScrollBarStyle is null)
+            {
+                var based = Application.Current.TryFindResource(typeof(System.Windows.Controls.Primitives.ScrollBar)) as Style; // the theme's slim one
+                s_noScrollBarStyle = new Style(typeof(System.Windows.Controls.Primitives.ScrollBar), based);
+                s_noScrollBarStyle.Setters.Add(new Setter(WidthProperty, 0.0));
+                s_noScrollBarStyle.Setters.Add(new Setter(HeightProperty, 0.0));
+                s_noScrollBarStyle.Setters.Add(new Setter(MinWidthProperty, 0.0));
+                s_noScrollBarStyle.Setters.Add(new Setter(MinHeightProperty, 0.0));
+                s_noScrollBarStyle.Setters.Add(new Setter(OpacityProperty, 0.0));
+                s_noScrollBarStyle.Setters.Add(new Setter(IsHitTestVisibleProperty, false));
+                s_noScrollBarStyle.Seal();
+            }
+            resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = s_noScrollBarStyle;
+        }
+        else resources.Remove(typeof(System.Windows.Controls.Primitives.ScrollBar));
+    }
+
+    // ---- Switching tabs: the page glides from one to the other ("Zen Glide") rather than snapping. ----
+    // A web page is a window of its own that WPF cannot fade, so the fade is drawn with pictures of the two pages, laid
+    // over where they show, and the real page takes over once it ends.
+
+    private readonly ConditionalWeakTable<BrowserTab, BitmapSource> _lastShot = new();
+    private Grid? _glideLayer;
+    private int _glideRun;
+
+    private static async Task<BitmapSource?> ShotOfAsync(BrowserTab tab)
+    {
+        if (tab.View?.CoreWebView2 is not { } core || tab.View.ActualWidth < 10) return null;
+        try
+        {
+            using var stream = new MemoryStream();
+            var capture = core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, stream);
+            if (await Task.WhenAny(capture, Task.Delay(90)) != capture) return null; // never hold the switch up for a picture
+            await capture;
+            stream.Position = 0;
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = stream;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Takes a picture of the page being left (kept, so coming back to it glides too). Null: switch at once.</summary>
+    private async Task<BitmapSource?> BeginGlideAsync(BrowserTab? from)
+    {
+        if (from is null || Motion.Reduced || OverviewShowing || from.View?.Visibility != Visibility.Visible) return null;
+        var shot = await ShotOfAsync(from);
+        if (shot is not null) _lastShot.AddOrUpdate(from, shot);
+        return shot;
+    }
+
+    /// <summary>
+    /// The new page is ready to show: the picture of the old one fades into the new one's last picture (or into the
+    /// page's own colour), then the real page appears where its picture was.
+    /// </summary>
+    private async Task GlideAsync(BitmapSource outgoing, BrowserTab to)
+    {
+        if (to.View is not { } view) return;
+        var run = ++_glideRun;
+        _lastShot.TryGetValue(to, out var incoming);
+        if (_glideLayer is null)
+        {
+            _glideLayer = new Grid { IsHitTestVisible = false, ClipToBounds = true };
+            Grid.SetColumn(_glideLayer, 1);
+            ((Grid)Pages.Parent).Children.Add(_glideLayer);
+        }
+        _glideLayer.Children.Clear();
+        _glideLayer.Margin = Pages.Margin;
+        _glideLayer.Background = (Brush)FindResource("Surface1");
+        var under = new Image { Source = incoming, Stretch = Stretch.Fill, Opacity = incoming is null ? 0 : 1 };
+        var over = new Image { Source = outgoing, Stretch = Stretch.Fill };
+        _glideLayer.Children.Add(under);
+        _glideLayer.Children.Add(over);
+        _glideLayer.Visibility = Visibility.Visible;
+        view.Visibility = Visibility.Hidden; // the real page waits under its picture
+        over.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } });
+        await Task.Delay(185);
+        if (run != _glideRun) return; // another switch took over
+        // Still the one to show (not hidden meanwhile by Settings, the tab grid or another switch): the real page takes over.
+        if (Active == to && !OverviewShowing && view.Visibility == Visibility.Hidden) view.Visibility = Visibility.Visible;
+        // The page draws its first frame, then the pictures go.
+        await Task.Delay(30);
+        if (run != _glideRun) return;
+        _glideLayer.Visibility = Visibility.Collapsed;
+        _glideLayer.Children.Clear();
+    }
+
+    // ---- App windows: the title fades from one page's to the next. ----
+
+    private void SetAppTitle(string text)
+    {
+        if (AppTitle.Text == text) return;
+        if (Motion.Reduced || string.IsNullOrEmpty(AppTitle.Text) || !IsLoaded) { AppTitle.Text = text; return; }
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fadeOut = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(110)) { EasingFunction = ease };
+        fadeOut.Completed += (_, _) =>
+        {
+            AppTitle.Text = text;
+            AppTitle.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+        };
+        AppTitle.BeginAnimation(OpacityProperty, fadeOut);
+    }
+}

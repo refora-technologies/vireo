@@ -73,6 +73,9 @@ public partial class MainWindow
                     if (light != App.LightLook) ShowToast("The new look needs a restart", "", null, actions: [("Restart now", RestartForLook)]);
                 })),
             UiKit.Row("Dark pages", "Sites that have a dark look show it", UiKit.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })),
+            UiKit.Row("Hide the top bar", "It slides away while you are in the page and comes back when the pointer touches the top edge, or with Alt, Ctrl+L or F6.", UiKit.Switch(s.HideTopBar, on => { s.HideTopBar = on; Save(); ApplyBarModeEverywhere(); })),
+            UiKit.Row("Hide the top bar in app windows", "Installed apps and Google apps opened from the widget get the whole window.", UiKit.Switch(s.HideTopBarInApps, on => { s.HideTopBarInApps = on; Save(); ApplyBarModeEverywhere(); })),
+            UiKit.Row("Show scrollbars", "Off: pages and Spectra show none; the wheel, touchpad and touch still scroll.", UiKit.Switch(s.ShowScrollbars, on => { s.ShowScrollbars = on; Save(); ApplyScrollbarsEverywhere(); })),
             UiKit.Row("Bookmarks bar", "Under the toolbar, with your folders",
                 UiKit.Choice<string>([("On the start page", "start"), ("Always", "always"), ("Off", "off")], s.BookmarksBar, v => { s.BookmarksBar = v; Save(); UpdateBookmarksBar(); })));
 

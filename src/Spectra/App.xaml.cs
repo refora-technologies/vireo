@@ -135,7 +135,8 @@ public partial class App : Application
             // Windows starting the downloader at sign-in while Spectra already runs: nothing to do.
             if (e.Args.Contains("--downloads") && e.Args.Contains("--quiet")) { instance.Dispose(); Shutdown(0); return; }
             // "--downloads" (the Start menu's Spectra Downloads) brings the running Spectra's downloads forward.
-            var link = e.Args.Contains("--downloads") ? DownloadsRequest : e.Args.Contains("--widget") ? WidgetRequest : e.Args.FirstOrDefault(a => !a.StartsWith("--") && !IsOptionValue(a)) ?? "";
+            var link = e.Args.Contains("--downloads") ? DownloadsRequest : e.Args.Contains("--widget") ? WidgetRequest
+                : AppArg(e.Args) is { } appId ? AppRequest + appId : e.Args.FirstOrDefault(a => !a.StartsWith("--") && !IsOptionValue(a)) ?? "";
             if (instance.Send(link)) { instance.Dispose(); Shutdown(0); return; }
         }
         else
@@ -145,6 +146,8 @@ public partial class App : Application
             {
                 if (link == DownloadsRequest) { Spectra.MainWindow.ShowDownloadsFromOutside(); return; }
                 if (link == WidgetRequest && !Spectra.MainWindow.InBackground) { Spectra.Controls.PrismWidget.ShowWidget(); return; }
+                // "Spectra.exe --app=gmail" (a pinned app, its shortcut): that app's window comes forward, or opens.
+                if (link.StartsWith(AppRequest, StringComparison.Ordinal) && !Spectra.MainWindow.InBackground) { Spectra.MainWindow.OpenAppById(link[AppRequest.Length..]); return; }
                 // Only the downloader is running (the browser was closed with downloads going): the browser comes back.
                 if (Spectra.MainWindow.InBackground) Spectra.MainWindow.OpenBrowserFromBackground(link);
                 else (Spectra.MainWindow.LastActive ?? MainWindow as MainWindow)?.OpenFromOutside(link);
@@ -163,6 +166,8 @@ public partial class App : Application
 
         // "Spectra.exe --downloads": only the downloader, in the notification area; no browser window and no page engine.
         if (e.Args.Contains("--downloads") && !e.Args.Contains("--selftest")) Spectra.MainWindow.StartDownloaderOnly(quiet: e.Args.Contains("--quiet"));
+        // "Spectra.exe --app=<id>": only that app's window (the browser opens when a link from it needs one).
+        else if (AppArg(e.Args) is { } startApp && Spectra.MainWindow.ResolveApp(startApp) is { } app) _ = Spectra.MainWindow.OpenAppAsync(app);
         else
         {
             var browser = new Spectra.MainWindow();
@@ -174,6 +179,14 @@ public partial class App : Application
 
     /// <summary>What a second start sends to ask for the downloads (not an address: it cannot be mistaken for one).</summary>
     internal const string DownloadsRequest = "spectra:downloads";
+
+    /// <summary>What a second start sends to ask for an app's window ("Spectra.exe --app=gmail" → "spectra:app:gmail").</summary>
+    internal const string AppRequest = "spectra:app:";
+
+    /// <summary>The app id after "--app=", if it is a plain one.</summary>
+    internal static string? AppArg(string[] args) =>
+        args.FirstOrDefault(a => a.StartsWith("--app=", StringComparison.Ordinal))?[6..] is { Length: > 0 and <= 60 } id
+        && System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-z0-9][a-z0-9-]*$") ? id : null;
 
     /// <summary>What a second start sends to ask for the Prism widget ("Spectra.exe --widget").</summary>
     internal const string WidgetRequest = "spectra:widget";

@@ -29,7 +29,7 @@ public partial class MainWindow
     {
         if (s_youTubeRules is not null || _private) return;
         s_youTubeRules = new YouTubeRulesStore(Path.Combine(_dataFolder, "rules"), YouTubeRulesStore.BuiltInKey());
-        s_youTubeRules.Changed += () => Dispatcher.BeginInvoke(() => { foreach (var w in s_windows) w.UpdateYouTubeAdsEverywhere(); });
+        s_youTubeRules.Changed += () => Dispatcher.BeginInvoke(() => { foreach (var w in EveryWindow) w.UpdateYouTubeAdsEverywhere(); });
         // Newer rules from Spectra's website: a while after starting (not while the first pages load), then twice a day.
         // Nothing about the person is sent: a plain request for one public file. Not in tests: they use their own pages.
         if (SelfTesting) return;

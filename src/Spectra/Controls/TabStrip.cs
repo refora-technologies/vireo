@@ -4,6 +4,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
+using Spectra.Services;
+
 namespace Spectra.Controls;
 
 /// <summary>
@@ -49,6 +51,109 @@ public sealed class TabStrip : Panel
     public TabStrip()
     {
         Background = Brushes.Transparent; // so the wheel is caught between tabs too
+        LayoutUpdated += (_, _) => UpdatePill();
+    }
+
+    // ---- The shown tab's pill: drawn by the strip, so it glides from tab to tab like a drop of water (its leading edge
+    // goes first and the trailing one follows) instead of one tab going dark and another lighting up. ----
+
+    private const double PillMs = 300;
+    private Rect _pill = Rect.Empty, _pillFrom = Rect.Empty, _pillTarget = Rect.Empty;
+    private TabHeader? _pillOwner;
+    private DateTime _pillStart;
+    private bool _pillMoving;
+    private SolidColorBrush? _pillBrush;
+
+    private void UpdatePill()
+    {
+        TabHeader? active = null;
+        for (var i = 0; i < InternalChildren.Count; i++)
+            if (InternalChildren[i] is TabHeader { IsActive: true, Visibility: Visibility.Visible } h) { active = h; break; }
+        if (active is null || active.ActualWidth <= 0)
+        {
+            if (!_pill.IsEmpty) { _pill = _pillTarget = Rect.Empty; _pillOwner = null; InvalidateVisual(); }
+            return;
+        }
+        Rect target;
+        try { target = new Rect(active.TranslatePoint(new Point(0, 0), this), active.RenderSize); }
+        catch (InvalidOperationException) { return; }
+        if (Orientation == Orientation.Horizontal && _viewport > 0)
+        {
+            // Never under the new-tab button, nor past the strip's start.
+            var left = Math.Max(0, target.Left);
+            var right = Math.Min(_viewport, target.Right);
+            target = right > left ? new Rect(left, target.Top, right - left, target.Height) : Rect.Empty;
+        }
+        var color = active.PillColor;
+        if (_pillBrush is null || _pillBrush.Color != color) { _pillBrush = new SolidColorBrush(color); _pillBrush.Freeze(); InvalidateVisual(); }
+        if (target == _pillTarget && active == _pillOwner) return;
+        var switched = active != _pillOwner && _pillOwner is not null && !_pill.IsEmpty && !target.IsEmpty;
+        _pillOwner = active;
+        _pillTarget = target;
+        if (switched && !Motion.Reduced)
+        {
+            _pillFrom = _pill;
+            _pillStart = DateTime.UtcNow;
+            if (!_pillMoving) { _pillMoving = true; CompositionTarget.Rendering += OnPillFrame; }
+        }
+        else if (!_pillMoving) { _pill = target; InvalidateVisual(); }
+    }
+
+    private void OnPillFrame(object? sender, EventArgs e)
+    {
+        var t = Math.Min(1, (DateTime.UtcNow - _pillStart).TotalMilliseconds / PillMs);
+        static double Ease(double x) => 1 - Math.Pow(1 - Math.Clamp(x, 0, 1), 3);
+        var lead = Ease(t / 0.7);  // the edge in the direction of travel arrives first...
+        var trail = Ease(t);       // ...the other follows, so the pill stretches and settles
+        var to = _pillTarget;
+        if (to.IsEmpty || _pillFrom.IsEmpty) { _pill = to; t = 1; }
+        else if (Orientation == Orientation.Horizontal)
+        {
+            var forward = to.Left >= _pillFrom.Left;
+            var l = Lerp(_pillFrom.Left, to.Left, forward ? trail : lead);
+            var r = Lerp(_pillFrom.Right, to.Right, forward ? lead : trail);
+            _pill = new Rect(l, Lerp(_pillFrom.Top, to.Top, trail), Math.Max(0, r - l), Lerp(_pillFrom.Height, to.Height, trail));
+        }
+        else
+        {
+            var down = to.Top >= _pillFrom.Top;
+            var top = Lerp(_pillFrom.Top, to.Top, down ? trail : lead);
+            var bottom = Lerp(_pillFrom.Bottom, to.Bottom, down ? lead : trail);
+            _pill = new Rect(Lerp(_pillFrom.Left, to.Left, trail), top, Lerp(_pillFrom.Width, to.Width, trail), Math.Max(0, bottom - top));
+        }
+        InvalidateVisual();
+        if (t >= 1) { _pillMoving = false; CompositionTarget.Rendering -= OnPillFrame; _pill = _pillTarget; }
+    }
+
+    private static double Lerp(double a, double b, double t) => a + (b - a) * t;
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        base.OnRender(dc);
+        if (_pill.IsEmpty || _pillBrush is null || _pillOwner is null) return;
+        dc.DrawGeometry(_pillBrush, null, Rounded(_pill, _pillOwner.PillCorners));
+    }
+
+    /// <summary>A rectangle with its own radius at each corner (the shown tab is square where it joins the toolbar).</summary>
+    private static Geometry Rounded(Rect r, CornerRadius c)
+    {
+        double Fit(double v) => Math.Max(0, Math.Min(v, Math.Min(r.Width, r.Height) / 2));
+        double tl = Fit(c.TopLeft), tr = Fit(c.TopRight), br = Fit(c.BottomRight), bl = Fit(c.BottomLeft);
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(new Point(r.Left + tl, r.Top), true, true);
+            ctx.LineTo(new Point(r.Right - tr, r.Top), false, false);
+            if (tr > 0) ctx.ArcTo(new Point(r.Right, r.Top + tr), new Size(tr, tr), 0, false, SweepDirection.Clockwise, false, false);
+            ctx.LineTo(new Point(r.Right, r.Bottom - br), false, false);
+            if (br > 0) ctx.ArcTo(new Point(r.Right - br, r.Bottom), new Size(br, br), 0, false, SweepDirection.Clockwise, false, false);
+            ctx.LineTo(new Point(r.Left + bl, r.Bottom), false, false);
+            if (bl > 0) ctx.ArcTo(new Point(r.Left, r.Bottom - bl), new Size(bl, bl), 0, false, SweepDirection.Clockwise, false, false);
+            ctx.LineTo(new Point(r.Left, r.Top + tl), false, false);
+            if (tl > 0) ctx.ArcTo(new Point(r.Left + tl, r.Top), new Size(tl, tl), 0, false, SweepDirection.Clockwise, false, false);
+        }
+        g.Freeze();
+        return g;
     }
 
     /// <summary>

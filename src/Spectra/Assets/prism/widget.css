@@ -140,6 +140,8 @@ body.no-names .app .dot { bottom: 4px; }
 .app.enter { animation: appIn .5s var(--flow) both; animation-delay: var(--d); }
 @keyframes appIn { from { opacity: 0; transform: translateY(8px) scale(.96); } }
 .app.launch .icon { animation: launch .6s var(--flow); }
+.app.lifting { cursor: grabbing; }
+.app.lifting .icon { transform: translateY(-4px) scale(1.06); opacity: .85; transition: transform .25s var(--flow), opacity .25s var(--flow); }
 @keyframes launch { 40% { transform: translateY(-7px) scale(1.1); } }
 .app.gone { display: none; }
 .empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 40px 0; }

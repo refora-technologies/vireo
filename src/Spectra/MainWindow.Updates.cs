@@ -67,7 +67,7 @@ public partial class MainWindow
         // A version that is out but not downloaded (automatic updates off, or a download that failed): the dot says so too,
         // and the menu's item leads to Settings > About, where its notes and Download are.
         var waiting = ready ?? (s_updater is { State: UpdateState.Available, Latest: { } l } ? l : null);
-        foreach (var w in s_windows.ToList())
+        foreach (var w in EveryWindow)
         {
             w.UpdateDot.Visibility = waiting is null ? Visibility.Collapsed : Visibility.Visible;
             w.UpdateMenuItem.Visibility = waiting is null ? Visibility.Collapsed : Visibility.Visible;

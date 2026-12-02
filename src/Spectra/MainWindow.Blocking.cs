@@ -104,13 +104,13 @@ public partial class MainWindow
                 {
                     // The copy already on disk first (quick), then a fresh download when it is due (it can take a while).
                     var built = Rebuild();
-                    await Dispatcher.InvokeAsync(() => { _filters = built; FilterStatus = Describe(); foreach (var w in s_windows.ToList()) w.UpdateShield(); });
+                    await Dispatcher.InvokeAsync(() => { _filters = built; FilterStatus = Describe(); foreach (var w in EveryWindow) w.UpdateShield(); });
                     s_filtersReady.TrySetResult();
                     var extrasFresh = await RefreshExtrasAsync();
                     if ((_lists.NeedsUpdate(TimeSpan.FromDays(4)) && await _lists.UpdateAsync()) || extrasFresh)
                     {
                         var fresh = Rebuild();
-                        _ = Dispatcher.InvokeAsync(() => { _filters = fresh; FilterStatus = Describe(); foreach (var w in s_windows.ToList()) w.UpdateShield(); });
+                        _ = Dispatcher.InvokeAsync(() => { _filters = fresh; FilterStatus = Describe(); foreach (var w in EveryWindow) w.UpdateShield(); });
                         _settings.ListsUpdatedAt = DateTime.Now;
                     }
                 }

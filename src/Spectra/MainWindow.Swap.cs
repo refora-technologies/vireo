@@ -21,7 +21,7 @@ public partial class MainWindow
     /// <summary>The last window is closing: put it away instead, when the widget is on (true = do not close).</summary>
     private bool ParkInsteadOfClosing()
     {
-        if (_private || EndingSession || s_quitting || s_leaving || SelfTesting || s_windows.Count > 1 || !PrismWidget.SwapOnClose) return false;
+        if (_private || IsApp || EndingSession || s_quitting || s_leaving || SelfTesting || s_windows.Count > 1 || !PrismWidget.SwapOnClose) return false;
         Park();
         return true;
     }
@@ -74,14 +74,14 @@ public partial class MainWindow
         s_leaving = true;
         try
         {
-            foreach (var w in s_windows.ToList())
+            foreach (var w in EveryWindow)
             {
                 if (!w.IsVisible) { w.ComeBack(); w.Show(); }
                 w.Close();
             }
         }
         finally { s_leaving = false; }
-        if (s_windows.Count == 0) HideParkTray();
+        if (s_windows.Count == 0 && s_apps.Count == 0) HideParkTray();
     }
 
     private void OnMenuQuit(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; QuitAll(); }

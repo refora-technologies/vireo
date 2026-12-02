@@ -121,11 +121,12 @@ internal sealed partial class PrismWidget : Window
 
     private async Task StartAsync()
     {
-        var owner = Spectra.MainWindow.LastActive ?? Spectra.MainWindow.NormalWindows.FirstOrDefault();
+        var owner = Spectra.MainWindow.LastActive ?? Spectra.MainWindow.NormalWindows.FirstOrDefault() ?? Spectra.MainWindow.AppWindows.FirstOrDefault();
         if (owner is null) return;
         await owner.Ready;
         if (owner.Env is not { } env) return;
         await _view.EnsureCoreWebView2Async(env);
+        if (Spectra.MainWindow.ScrollbarsHidden) _ = _view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Spectra.MainWindow.NoScrollbarsScript);
         var core = _view.CoreWebView2;
         core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
         core.Settings.AreDefaultContextMenusEnabled = false;
@@ -176,6 +177,11 @@ internal sealed partial class PrismWidget : Window
                 return true;
             case "launchApp": await LaunchAsync(args.Count > 0 ? args[0] as JsonObject : null); return true;
             case "closeApp": await CloseAppAsync(args.Count > 0 ? args[0]?.GetValue<string>() : null); return true;
+            case "getInstalledApps": return new JsonArray(WebApps.All().Where(a => a.Installed).Select(a => (JsonNode)a.Id!).ToArray());
+            case "installApp": return InstallApp(args.Count > 0 ? args[0]?.GetValue<string>() : null);
+            case "uninstallApp":
+                if (args.Count > 0 && args[0]?.GetValue<string>() is { } gone && WebApps.Find(gone) is { Installed: true } installed) { WebApps.Uninstall(installed); return true; }
+                return false;
             case "getOpenApps": return new JsonArray(OpenAppIds().Select(x => (JsonNode)x!).ToArray());
             case "openPrimaryBrowser": OpenInBrowser(args.Count > 0 ? args[0]?.GetValue<string>() ?? "" : ""); return true;
             case "setDefaultBrowser":
@@ -218,59 +224,48 @@ internal sealed partial class PrismWidget : Window
 
     private static Spectra.MainWindow? Browser => Spectra.MainWindow.LastActive ?? Spectra.MainWindow.NormalWindows.FirstOrDefault();
 
-    private static void OpenInBrowser(string url) => Browser?.OpenFromOutside(url);
-
-    /// <summary>The tab each app was opened in from here, so it is still known after Google sends it to another address (sign-in, workspace pages).</summary>
-    private static readonly Dictionary<string, Models.BrowserTab> s_launched = [];
-
-    private async Task LaunchAsync(JsonObject? app)
+    private static void OpenInBrowser(string url)
     {
-        var url = app?["url"]?.GetValue<string>();
-        if (string.IsNullOrEmpty(url) || Browser is not { } w) return;
-        var id = app?["id"]?.GetValue<string>();
-        var appUrl = id is not null && Catalog.TryGetValue(id, out var u) ? u : url;
-        if (app?["forceNew"]?.GetValue<bool>() == true)
-        {
-            var tab = await w.OpenTabAsync(url);
-            if (id is not null) s_launched[id] = tab;
-            await w.MoveToNewWindowAsync(tab);
-            return;
-        }
-        // Already open: that tab comes forward, as Prism brought the app's window forward.
-        if (url == appUrl && FindTabs(id, appUrl).FirstOrDefault() is { Window: not null } open)
-        {
-            open.Window.OpenFromOutside("");
-            await open.Window.ActivateAsync(open.Tab);
-            return;
-        }
-        w.OpenFromOutside("");
-        var opened = await w.OpenTabAsync(url);
-        if (id is not null && url == appUrl) s_launched[id] = opened;
+        if (Browser is { } w) { w.OpenFromOutside(url); return; }
+        // Only app windows are open: the browser opens for it.
+        var fresh = new Spectra.MainWindow();
+        fresh.Show();
+        fresh.OpenFromOutside(url);
+    }
+
+    /// <summary>
+    /// An app opens in a window of its own (one tab, its own taskbar button and up-to-date icon), as Prism did; already open,
+    /// that window comes forward. "Open in a new window" makes another; dropped outside the widget, it opens where it was dropped.
+    /// </summary>
+    private async Task LaunchAsync(JsonObject? payload)
+    {
+        var id = payload?["id"]?.GetValue<string>();
+        var url = payload?["url"]?.GetValue<string>();
+        if (string.IsNullOrEmpty(url)) return;
+        var app = (id is not null ? WebApps.Find(id) ?? CatalogApp(id) : null) ?? new WebApp(WebApps.NewId(payload?["name"]?.GetValue<string>() ?? "app"), payload?["name"]?.GetValue<string>() ?? url, url);
+        if (url != app.Url) app = app with { Url = url };
+        Point? at = null;
+        if (payload?["at"] is JsonArray { Count: 2 } p && p[0]?.GetValue<double>() is double x && p[1]?.GetValue<double>() is double y) at = new Point(x, y);
+        await Spectra.MainWindow.OpenAppAsync(app, forceNew: payload?["forceNew"]?.GetValue<bool>() == true, at: at);
         PushOpenApps();
     }
 
     private async Task CloseAppAsync(string? id)
     {
-        if (id is null || !Catalog.TryGetValue(id, out var url)) return;
-        foreach (var (window, tab) in FindTabs(id, url).ToList()) await window.CloseTabAsync(tab);
-        s_launched.Remove(id);
+        if (id is null) return;
+        foreach (var w in Spectra.MainWindow.AppWindows.Where(w => w.AppId == id).ToList()) w.Close();
+        if (Catalog.TryGetValue(id, out var url))
+            foreach (var (window, tab) in FindTabs(url).ToList()) await window.CloseTabAsync(tab);
         PushOpenApps();
     }
 
-    /// <summary>The open tabs of an app: the one it was opened in from here (wherever it went since), and any tab on its address.</summary>
-    private static IEnumerable<(Spectra.MainWindow Window, Models.BrowserTab Tab)> FindTabs(string? id, string appUrl)
+    /// <summary>Browser tabs on an app's address (an app opened before it had a window of its own, or by hand).</summary>
+    private static IEnumerable<(Spectra.MainWindow Window, Models.BrowserTab Tab)> FindTabs(string appUrl)
     {
-        Models.BrowserTab? launched = null;
-        if (id is not null && s_launched.TryGetValue(id, out var l))
-        {
-            var home = Spectra.MainWindow.NormalWindows.FirstOrDefault(w => w.AllTabs.Contains(l));
-            if (home is null) s_launched.Remove(id); // closed since
-            else { launched = l; yield return (home, l); }
-        }
         if (!Uri.TryCreate(appUrl, UriKind.Absolute, out var app)) yield break;
         foreach (var w in Spectra.MainWindow.NormalWindows)
             foreach (var t in w.AllTabs)
-                if (t != launched && Matches(app, t.Url)) yield return (w, t);
+                if (Matches(app, t.Url)) yield return (w, t);
     }
 
     private static bool Matches(Uri app, string? tabUrl)
@@ -282,7 +277,7 @@ internal sealed partial class PrismWidget : Window
     }
 
     private static IEnumerable<string> OpenAppIds() =>
-        Catalog.Where(c => FindTabs(c.Key, c.Value).Any()).Select(c => c.Key).ToList();
+        Catalog.Where(c => Spectra.MainWindow.AppWindowFor(c.Key) is not null || FindTabs(c.Value).Any()).Select(c => c.Key).ToList();
 
     private void PushOpenApps()
     {
@@ -293,6 +288,8 @@ internal sealed partial class PrismWidget : Window
         Post(new JsonObject { ["event"] = "openApps", ["data"] = new JsonArray(ids.Select(x => (JsonNode)x!).ToArray()) });
     }
 
+    /// <summary>The apps' names (id → name), filled with the catalogue.</summary>
+    private static readonly Dictionary<string, string> s_names = [];
     /// <summary>The Google apps (id → address), read from the widget's own catalogue (apps.js), so the two never disagree.</summary>
     private static readonly Lazy<Dictionary<string, string>> s_catalog = new(() =>
     {
@@ -300,14 +297,46 @@ internal sealed partial class PrismWidget : Window
         try
         {
             var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "apps.js"));
-            foreach (Match m in AppEntry().Matches(text)) map[m.Groups[1].Value] = m.Groups[2].Value;
+            foreach (Match m in AppEntry().Matches(text)) { map[m.Groups[1].Value] = m.Groups[3].Value; s_names[m.Groups[1].Value] = m.Groups[2].Value; }
         }
         catch { /* no catalogue: nothing is marked open */ }
         return map;
     });
     private static Dictionary<string, string> Catalog => s_catalog.Value;
 
-    [GeneratedRegex(@"id:\s*'([^']+)',\s*name:\s*'[^']*',\s*url:\s*'([^']+)'")]
+    /// <summary>"Show scrollbars" changed: the open widget follows at once (and from its next start).</summary>
+    internal static void ApplyScrollbars()
+    {
+        if (s_one?._view?.CoreWebView2 is not { } core) return;
+        _ = core.ExecuteScriptAsync(Spectra.MainWindow.ScrollbarsHidden ? Spectra.MainWindow.NoScrollbarsScript : "document.getElementById('spectra-no-scrollbars')?.remove();");
+    }
+
+    /// <summary>Installs a Google app: Start menu shortcut with its up-to-date icon; it opens in its own window from there and when pinned.</summary>
+    private static bool InstallApp(string? id)
+    {
+        if (id is null || CatalogApp(id) is not { } app || CatalogIcon(id) is not { } png || WebApps.Load(File.ReadAllBytes(png)) is not { } icon) return false;
+        var known = WebApps.Find(id);
+        WebApps.Install((known ?? app) with { Name = known?.Name ?? app.Name }, icon);
+        return true;
+    }
+
+    /// <summary>A Google app of the widget's catalogue as an app of its own (for "Spectra.exe --app=gmail" and the widget).</summary>
+    internal static WebApp? CatalogApp(string id) =>
+        Catalog.TryGetValue(id, out var url) ? new WebApp(id, s_names.GetValueOrDefault(id, id), url) : null;
+
+    /// <summary>The catalogue's app for a site (so a YouTube tab opened as an app gets YouTube's own icon).</summary>
+    internal static WebApp? CatalogAppForHost(string host) =>
+        Catalog.Where(c => Uri.TryCreate(c.Value, UriKind.Absolute, out var u) && u.Host.Equals(host, StringComparison.OrdinalIgnoreCase))
+            .Select(c => CatalogApp(c.Key)).FirstOrDefault();
+
+    /// <summary>The widget's up-to-date icon for a Google app (Assets/prism/app-icons), if it has one.</summary>
+    internal static string? CatalogIcon(string id)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "app-icons", id + ".png");
+        return File.Exists(path) ? path : null;
+    }
+
+    [GeneratedRegex(@"id:\s*'([^']+)',\s*name:\s*'([^']*)',\s*url:\s*'([^']+)'")]
     private static partial Regex AppEntry();
 
     // ---- Your Google profile, from the browser's own sign-in (as Prism read it) ----

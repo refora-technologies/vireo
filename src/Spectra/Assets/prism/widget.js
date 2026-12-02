@@ -48,6 +48,37 @@ function launch(a, extra = {}) {
   return api.launchApp({ id: a.id, name: a.name, url: a.url, accent: a.accent, ...extra });
 }
 let zenOk = false;
+let installedIds = new Set();
+async function refreshInstalled() { installedIds = new Set((await api.getInstalledApps?.().catch(() => [])) || []); }
+
+/* Drag a tile out of the widget and let go: the app opens in its own window right there. */
+function dragOut(b, a) {
+  let start = null;
+  b.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
+  });
+  b.addEventListener('pointermove', (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    if (!start.moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) {
+      start.moved = true;
+      b.setPointerCapture(e.pointerId); // keep following the pointer past the widget's edge
+      b.classList.add('lifting');
+    }
+  });
+  const end = (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const s = start; start = null;
+    b.classList.remove('lifting');
+    if (!s.moved) return;
+    b.dataset.dragged = '1';
+    setTimeout(() => delete b.dataset.dragged, 0);
+    const outside = e.clientX < 0 || e.clientY < 0 || e.clientX > innerWidth || e.clientY > innerHeight;
+    if (outside && e.type === 'pointerup') launch(a, { at: [e.screenX, e.screenY] });
+  };
+  b.addEventListener('pointerup', end);
+  b.addEventListener('pointercancel', end);
+}
 
 /* ---------- tiles ---------- */
 function tile(a, i) {
@@ -67,9 +98,11 @@ function tile(a, i) {
   dot.className = 'dot';
   b.append(icon, label, dot);
   b.addEventListener('click', () => {
+    if (b.dataset.dragged) { delete b.dataset.dragged; return; } // it was dropped somewhere, not clicked
     b.classList.remove('launch'); void b.offsetWidth; b.classList.add('launch');
     launch(a);
   });
+  dragOut(b, a);
   b.addEventListener('contextmenu', (e) => { e.preventDefault(); showMenu(e, a.id); });
   return b;
 }
@@ -190,6 +223,13 @@ function showMenu(e, id) {
   item('Open', () => launch(a));
   item('Open in a new window', () => launch(a, { forceNew: true }));
   if (openIds.has(id)) item('Close app', () => api.closeApp(id));
+  if (installedIds.has(id)) item('Uninstall app', async () => {
+    if (await api.uninstallApp(id)) { installedIds.delete(id); toast(`${a.name} is no longer installed`); }
+  });
+  else item('Install app', async () => {
+    if (await api.installApp(id)) { installedIds.add(id); toast(`${a.name} is installed: Start menu`); }
+    else toast(`${a.name} could not be installed`);
+  });
   m.append(document.createElement('hr'));
   const fav = favs().includes(id);
   item('Favorite', () => {
@@ -332,6 +372,7 @@ api.onPrefsUpdated?.((p) => { if (p) { prefs = { ...prefs, ...p }; applyUi(); } 
   prefs = (await api.getPrefs()) || {};
   zenOk = !!(await api.zenAvailable?.().catch(() => false));
   openIds = new Set((await api.getOpenApps().catch(() => [])) || []);
+  await refreshInstalled();
   const accent = await api.getLiveAccent?.().catch(() => null);
   if (accent) document.body.style.setProperty('--accent', accent);
   applyUi();

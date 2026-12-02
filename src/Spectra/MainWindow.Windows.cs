@@ -27,12 +27,13 @@ public partial class MainWindow
     /// <summary>What a newly opened window does once it is ready (show a tab it was given, bring back a saved window, ...).</summary>
     private Func<MainWindow, Task>? _fill;
 
-    private bool IsFirstWindow => !_private && s_windows.Count > 0 && s_windows[0] == this;
+    private bool IsFirstWindow => !_private && !IsApp && s_windows.Count > 0 && s_windows[0] == this;
 
     private void JoinWindows()
     {
-        Activated += (_, _) => { if (!_private) LastActive = this; };
+        Activated += (_, _) => { if (!_private && !IsApp) LastActive = this; };
         if (_private) return;
+        if (IsApp) { JoinApps(); return; }
         s_windows.Add(this);
         LastActive ??= this;
         Closed += (_, _) =>
@@ -47,18 +48,30 @@ public partial class MainWindow
                 if (wasFirst) s_windows[0].StartSession();
                 return;
             }
-            // The last window: the shared things go away with it (and are made afresh if a window opens again in this process).
-            Controls.PrismWidget.CloseForGood(); // it runs on this window's engine
-            s_parked = null;
-            HideParkTray();
-            s_library?.Dispose();
-            s_library = null;
-            if (s_keepDownloading && s_downloads is { } engine) { EnterBackground(engine); return; } // the downloads go on
-            LeaveTray();
-            s_downloads?.Dispose();
-            s_downloads = null;
+            ReleaseSharedIfLast();
         };
     }
+
+    /// <summary>
+    /// The last window of any kind (browser or app) has closed: the shared things go away with it (and are made afresh if a
+    /// window opens again in this process).
+    /// </summary>
+    private static void ReleaseSharedIfLast()
+    {
+        if (s_windows.Count > 0 || s_apps.Count > 0) return;
+        Controls.PrismWidget.CloseForGood(); // it runs on this window's engine
+        s_parked = null;
+        HideParkTray();
+        s_library?.Dispose();
+        s_library = null;
+        if (s_keepDownloading && s_downloads is { } engine) { EnterBackground(engine); return; } // the downloads go on
+        LeaveTray();
+        s_downloads?.Dispose();
+        s_downloads = null;
+    }
+
+    /// <summary>Every open browser and app window (for things that refresh them all).</summary>
+    internal static IEnumerable<MainWindow> EveryWindow => s_windows.Concat(s_apps).ToList();
 
     /// <summary>One environment for every window of this profile (the engine allows only one set of options per folder).</summary>
     private Task<CoreWebView2Environment> EnvironmentFor(string data, bool lowEnd)

@@ -58,7 +58,7 @@
                    RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Spectra"/>
             <!-- 56 px always left free before the window buttons, as Chrome does: somewhere to grab the window, however many tabs. -->
             <Border x:Name="TopHost" Grid.Column="1" Margin="0,0,56,0"/>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+            <StackPanel x:Name="CaptionButtons" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                 <Button x:Name="MinButton" Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="OnMinimize" AutomationProperties.Name="Minimize"/>
                 <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="OnMaximize" AutomationProperties.Name="Maximize"/>
                 <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Click="OnClose" AutomationProperties.Name="Close"/>
@@ -78,7 +78,11 @@
             </Grid.ColumnDefinitions>
             <Border x:Name="LeftHost" Grid.Column="0"/>
             <!-- The page floats as a card in the frame. (Its web view is rounded to match in code: a window cannot be clipped by WPF.) -->
-            <Border x:Name="PageCard" Grid.Column="1" Background="{StaticResource Surface1}"/>
+            <Border x:Name="PageCard" Grid.Column="1" Background="{StaticResource Surface1}" BorderBrush="{StaticResource Line2}">
+                <!-- A soft lift off the Mica frame (drawn once and kept as a picture, so resizing stays smooth). -->
+                <Border.CacheMode><BitmapCache EnableClearType="False" SnapsToDevicePixels="True"/></Border.CacheMode>
+                <Border.Effect><DropShadowEffect x:Name="PageShadow" BlurRadius="18" ShadowDepth="2" Direction="270" Opacity="0" Color="Black"/></Border.Effect>
+            </Border>
             <Grid x:Name="Pages" Grid.Column="1" Margin="0"/>
             <!-- Settings, drawn by Spectra while the Settings tab is shown (its web page is hidden under it). -->
             <Border x:Name="SettingsHost" Grid.Column="1" Visibility="Collapsed"/>

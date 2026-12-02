@@ -56,8 +56,57 @@ public partial class App : Application
         var look = "system";
         try { look = Settings.Load(ProfileFolder()).Look; } catch { /* the default */ }
         LightLook = look == "light" || (look == "system" && WindowsAppsUseLight());
-        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(LightLook ? "Light" : "Dark")}.xaml") });
+        var palette = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(LightLook ? "Light" : "Dark")}.xaml") };
+        ApplyWindowsAccent(palette, LightLook);
+        Resources.MergedDictionaries.Add(palette);
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
+    }
+
+    /// <summary>Windows' accent colour in use (as the look shows it), for the built-in pages; null when Windows gives none.</summary>
+    internal static (System.Windows.Media.Color Fill, System.Windows.Media.Color Hover, System.Windows.Media.Color Ink)? WindowsAccent { get; private set; }
+
+    /// <summary>
+    /// Follows the Windows colour system: the accent the person picked in Windows Settings (Personalisation, Colours) replaces
+    /// the palette's, in the shade Windows itself uses for the look (a lighter one on dark, a deeper one on light). Read at start.
+    /// </summary>
+    private static void ApplyWindowsAccent(ResourceDictionary palette, bool light)
+    {
+        if (ReadAccentPalette() is not { } shades) return;
+        // AccentPalette: light 3, light 2, light 1, accent, dark 1, dark 2, dark 3.
+        var fill = light ? shades[4] : shades[1];
+        var hover = light ? shades[3] : shades[0];
+        var text = light ? shades[5] : shades[1];
+        static double Luma(System.Windows.Media.Color c) => (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255;
+        static System.Windows.Media.Color Mix(System.Windows.Media.Color c, byte to, double t) =>
+            System.Windows.Media.Color.FromRgb((byte)(c.R + (to - c.R) * t), (byte)(c.G + (to - c.G) * t), (byte)(c.B + (to - c.B) * t));
+        // A muted accent (grey, say) would be hard to read as text: it is brightened (dark look) or deepened (light look) until it reads.
+        for (var t = 0.1; t <= 1 && (light ? Luma(text) > 0.3 : Luma(text) < 0.62); t += 0.1) text = Mix(light ? shades[5] : shades[1], (byte)(light ? 0 : 255), t);
+        if (!light && Luma(fill) < 0.45) fill = Mix(fill, 255, 0.35);
+        if (!light && Luma(hover) <= Luma(fill)) hover = Mix(fill, 255, 0.2);
+        var ink = Luma(fill) > 0.55 ? System.Windows.Media.Color.FromRgb(0x10, 0x10, 0x10) : System.Windows.Media.Colors.White;
+        var soft = System.Windows.Media.Color.FromArgb((byte)(light ? 0x1F : 0x24), fill.R, fill.G, fill.B);
+        WindowsAccent = (fill, hover, ink);
+        void Set(string colorKey, string? brushKey, System.Windows.Media.Color c)
+        {
+            palette[colorKey] = c;
+            if (brushKey is not null) palette[brushKey] = new System.Windows.Media.SolidColorBrush(c);
+        }
+        Set("AccentColor", "AccentFill", fill);
+        Set("AccentHoverColor", "AccentHover", hover);
+        Set("AccentInkColor", "AccentInk", ink);
+        Set("AccentSoftColor", "AccentSoft", soft);
+        Set("AccentTextColor", "Accent", text);
+    }
+
+    private static System.Windows.Media.Color[]? ReadAccentPalette()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent");
+            if (key?.GetValue("AccentPalette") is not byte[] { Length: >= 28 } b) return null;
+            return Enumerable.Range(0, 7).Select(i => System.Windows.Media.Color.FromRgb(b[i * 4], b[i * 4 + 1], b[i * 4 + 2])).ToArray();
+        }
+        catch { return null; }
     }
 
     internal static bool WindowsAppsUseLight()

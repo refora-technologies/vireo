@@ -16,10 +16,10 @@
   /* The same "soft frame" palette as the start page and the window around it. */
   :root {
     color-scheme: dark;
-    --page: #161D1C; --card: #1B2423; --field: #131A19; --tile: #222D2B; --tile-hover: #2A3735;
+    --page: #1C1C1C; --card: #242424; --field: #191919; --tile: #2B2B2B; --tile-hover: #333333;
     --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.14);
     --text: #F0F0F0; --t2: #B5B5B5; --t3: #8A8A8A;
-    --accent: #60CDFF; --accent-strong: #99EBFF; --accent-soft: rgba(96,205,255,.13); --ink: #003354;
+    --accent: #E6E6E6; --accent-strong: #FFFFFF; --accent-soft: rgba(255,255,255,.10); --ink: #141414;
     --ease: cubic-bezier(.2,.8,.2,1);
   }
   * { box-sizing: border-box; }
@@ -27,7 +27,7 @@
   body { background: var(--page); color: var(--text); font: 14px/1.5 "Jakarta", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
   /* One soft light behind the mark; drawn once, nothing moves. */
   body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
-    background: radial-gradient(ellipse 60% 38% at 50% -6%, rgba(96,205,255,.10), transparent 70%); }
+    background: radial-gradient(ellipse 60% 38% at 50% -6%, rgba(255,255,255,.06), transparent 70%); }
   button { font: inherit; color: inherit; }
   .wrap { position: relative; max-width: 760px; margin: 0 auto; padding: max(3.5vh, 20px) 24px 24px; display: flex; flex-direction: column; align-items: center; }
 
@@ -73,7 +73,7 @@
 
   /* The download manager choice, and what "yes" brings */
   .choice { display: flex; gap: 8px; }
-  .choice .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: rgba(96,205,255,.55); color: var(--accent-strong); }
+  .choice .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: rgba(255,255,255,.40); color: var(--accent-strong); }
   .choice .btn.yes[aria-pressed="true"] { background: var(--accent); color: var(--ink); border-color: transparent; }
   .extras { display: none; margin: -4px 0 14px 44px; padding: 12px 14px; border-radius: 12px; background: var(--field); }
   .extras.on { display: block; animation: fade .35s var(--ease) both; }

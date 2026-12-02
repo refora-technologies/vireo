@@ -11,10 +11,10 @@
     <Color x:Key="TextColor">#EEF2FA</Color>
     <Color x:Key="Text2Color">#A3A9B8</Color>
     <Color x:Key="Text3Color">#8A93A8</Color>
-    <Color x:Key="AccentColor">#3DDBB9</Color>
-    <Color x:Key="AccentHoverColor">#5FE6C8</Color>
-    <Color x:Key="AccentInkColor">#04241D</Color>
-    <Color x:Key="AccentSoftColor">#243DDBB9</Color>
+    <Color x:Key="AccentColor">#E6E6E6</Color>
+    <Color x:Key="AccentHoverColor">#FFFFFF</Color>
+    <Color x:Key="AccentInkColor">#141414</Color>
+    <Color x:Key="AccentSoftColor">#24FFFFFF</Color>
     <Color x:Key="InfoColor">#9FAAA6</Color>
     <Color x:Key="WarnColor">#F5B83D</Color>
     <Color x:Key="DangerColor">#FF5C7A</Color>
@@ -24,9 +24,9 @@
     <Color x:Key="KnobOnColor">#0B0F1A</Color>
     <Color x:Key="StripColor">#0B0F1A</Color>
     <Color x:Key="PressedColor">#26304A</Color>
-    <Color x:Key="AccentTextColor">#3DDBB9</Color>
+    <Color x:Key="AccentTextColor">#E6E6E6</Color>
     <Color x:Key="TabActiveColor">#1FFFFFFF</Color>
-    <!-- Brushes. "Accent" is teal as text and icons (darker in the light look, for contrast); "AccentFill" is the teal of buttons, bars and dots. -->
+    <!-- Brushes. "Accent" is the accent as text and icons (darker in the light look, for contrast); "AccentFill" is the accent of buttons, bars and dots. -->
     <SolidColorBrush x:Key="Bg" Color="{StaticResource BgColor}"/>
     <SolidColorBrush x:Key="Surface1" Color="{StaticResource Surface1Color}"/>
     <SolidColorBrush x:Key="Surface2" Color="{StaticResource Surface2Color}"/>

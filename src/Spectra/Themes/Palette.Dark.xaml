@@ -27,7 +27,7 @@
     <Color x:Key="AccentTextColor">#60CDFF</Color>
     <!-- The shown tab in a side list: a soft see-through pill on the Mica frame. -->
     <Color x:Key="TabActiveColor">#1FFFFFFF</Color>
-    <!-- Brushes. "Accent" is teal as text and icons (darker in the light look, for contrast); "AccentFill" is the teal of buttons, bars and dots. -->
+    <!-- Brushes. "Accent" is the accent as text and icons (darker in the light look, for contrast); "AccentFill" is the accent of buttons, bars and dots. -->
     <SolidColorBrush x:Key="Bg" Color="{StaticResource BgColor}"/>
     <SolidColorBrush x:Key="Surface1" Color="{StaticResource Surface1Color}"/>
     <SolidColorBrush x:Key="Surface2" Color="{StaticResource Surface2Color}"/>

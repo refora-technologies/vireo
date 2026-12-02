@@ -229,13 +229,13 @@
     <DrawingImage x:Key="AppMark">
         <DrawingImage.Drawing>
             <DrawingGroup>
-                <!-- Same drawing as Assets/spectra-mark.svg: a round teal badge with the bird in Spectra's dark ink. -->
+                <!-- Same drawing as Assets/spectra-mark.svg: a round white-to-grey badge with the bird in near-black ink. -->
                 <GeometryDrawing>
                     <GeometryDrawing.Geometry><EllipseGeometry Center="32,32" RadiusX="30.5" RadiusY="30.5"/></GeometryDrawing.Geometry>
                     <GeometryDrawing.Brush>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <GradientStop Color="#6FF0D2" Offset="0"/>
-                            <GradientStop Color="#23B894" Offset="1"/>
+                            <GradientStop Color="#FFFFFF" Offset="0"/>
+                            <GradientStop Color="#B8B8B8" Offset="1"/>
                         </LinearGradientBrush>
                     </GeometryDrawing.Brush>
                 </GeometryDrawing>
@@ -247,8 +247,8 @@
                             <TranslateTransform X="32" Y="32"/>
                         </TransformGroup>
                     </DrawingGroup.Transform>
-                    <GeometryDrawing Geometry="{StaticResource BirdBody}" Brush="#04241D"/>
-                    <GeometryDrawing Geometry="{StaticResource BirdWing}" Brush="#3DDBB9"/>
+                    <GeometryDrawing Geometry="{StaticResource BirdBody}" Brush="#141414"/>
+                    <GeometryDrawing Geometry="{StaticResource BirdWing}" Brush="#E8E8E8"/>
                 </DrawingGroup>
                 <!-- keeps the drawing's frame 64×64, so it lines up exactly with the icon files -->
                 <GeometryDrawing Geometry="M0,0 M64,64" Brush="Transparent"/>

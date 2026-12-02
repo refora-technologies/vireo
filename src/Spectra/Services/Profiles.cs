@@ -15,7 +15,7 @@ public sealed record Profile(string Id, string Name, string Color);
 /// </summary>
 public static class Profiles
 {
-    public static readonly string[] Colors = ["#3DDBB9", "#7AA2FF", "#F2A65A", "#E879F9", "#F87171", "#FACC15", "#4ADE80", "#A1A1AA"];
+    public static readonly string[] Colors = ["#E6E6E6", "#7AA2FF", "#F2A65A", "#E879F9", "#F87171", "#FACC15", "#4ADE80", "#A1A1AA"];
 
     /// <summary>Where Spectra keeps its profiles (tests point this somewhere else).</summary>
     public static string Root => Environment.GetEnvironmentVariable("SPECTRA_PROFILES_ROOT")
@@ -148,5 +148,6 @@ public static class Profiles
         return n.Length == 0 ? fallback : n;
     }
 
-    private static string ColorOr(string? color) => color is not null && Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$") ? color : Colors[0];
+    private static string ColorOr(string? color) =>
+        color is not null && Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$") && !color.Equals("#3DDBB9", StringComparison.OrdinalIgnoreCase) ? color : Colors[0]; // the old teal default is now white
 }

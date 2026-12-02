@@ -31,6 +31,11 @@ internal sealed partial class PrismWidget : Window
     private JsonObject _prefs;
     private string _openApps = "";
     private bool _syncing;
+    /// <summary>The widget's page has drawn its first frame (until then the window is kept out of sight, never a grey box).</summary>
+    private readonly TaskCompletionSource _pageReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Waits (at most <paramref name="ms"/>) for the widget to show its page: mini mode shrinks into the real widget.</summary>
+    internal static Task ReadyAsync(int ms) => s_one is { } w && !w._pageReady.Task.IsCompleted ? Task.WhenAny(w._pageReady.Task, Task.Delay(ms)) : Task.CompletedTask;
 
     private static string PrefsPath => Path.Combine(App.ProfileFolder(), "prism-widget.json");
 
@@ -90,6 +95,13 @@ internal sealed partial class PrismWidget : Window
             Native.StyleWindow(this);
             // Acrylic, as Prism had: the desktop shows softly through the widget.
             if (Native.UseMica(this, Native.Backdrop.Acrylic)) Background = System.Windows.Media.Brushes.Transparent;
+            // The first show of a session: out of sight until the page has drawn (the engine takes a moment to start), so the
+            // widget never appears as an empty grey panel. Never longer than a few seconds, whatever happens.
+            if (!_pageReady.Task.IsCompleted)
+            {
+                Native.Cloak(this, true);
+                _ = Task.WhenAny(_pageReady.Task, Task.Delay(3000)).ContinueWith(_ => Dispatcher.BeginInvoke(() => Native.Cloak(this, false)));
+            }
         };
         Loaded += async (_, _) => await StartAsync();
         LocationChanged += (_, _) => { _prefs["widgetPos"] = new JsonArray(Left, Top); SavePrefsSoon(); };
@@ -199,6 +211,12 @@ internal sealed partial class PrismWidget : Window
             if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Host == Host) return;
             e.Cancel = true;
             OpenInBrowser(e.Uri);
+        };
+        core.NavigationCompleted += async (_, _) =>
+        {
+            if (_pageReady.Task.IsCompleted) return;
+            await Task.Delay(90); // its first frame (fonts and icons are local)
+            _pageReady.TrySetResult();
         };
         core.Navigate($"https://{Host}/prism/widget.html");
     }

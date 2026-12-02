@@ -127,9 +127,10 @@ public partial class MainWindow
 
         // The sections down the left: a click brings its heading to the top.
         var nav = new StackPanel { Margin = new Thickness(12, 28, 12, 12) };
+        var marks = new Dictionary<string, Border>();
         foreach (var (name, glyph, _) in sections)
         {
-            var b = new Button { Style = (Style)FindResource("MenuItem"), Height = 40, Margin = new Thickness(0, 0, 0, 2) };
+            var b = new Button { Style = (Style)FindResource("MenuItem"), Height = 40 };
             b.Content = new DockPanel { Children = { new TextBlock { Style = (Style)FindResource("MenuGlyph"), Text = glyph }, new TextBlock { Text = name, FontSize = 14 } } };
             var n = name;
             b.Click += (_, _) =>
@@ -141,8 +142,39 @@ public partial class MainWindow
                 // The section is remembered: Settings opens on it next time.
                 if (!_private && _settings.SettingsSection != n) { _settings.SettingsSection = n; _settings.Commit(); }
             };
-            nav.Children.Add(b);
+            // The section being read is marked (a soft fill behind its name, as Windows' Settings marks its page).
+            var mark = new Border { CornerRadius = new CornerRadius(8), Background = UiKit.Brush("Surface1"), Opacity = 0, IsHitTestVisible = false };
+            marks[name] = mark;
+            nav.Children.Add(new Grid { Margin = new Thickness(0, 0, 0, 2), Children = { mark, b } });
         }
+        string? current = null;
+        void MarkCurrent()
+        {
+            if (heads.Count == 0) return;
+            string? now = null;
+            try
+            {
+                foreach (var (name, _, _) in sections)
+                {
+                    if (heads[name].Visibility != Visibility.Visible) continue;
+                    var y = heads[name].TransformToAncestor(column).Transform(new Point(0, 0)).Y - scroll.VerticalOffset;
+                    if (now is null || y <= 48) now = name; // the last heading at or above the top of the view
+                }
+                // At the very end the last section is the one being read, even when its heading cannot reach the top.
+                if (scroll.ScrollableHeight > 0 && scroll.VerticalOffset >= scroll.ScrollableHeight - 1)
+                    now = sections.Select(x => x.Item1).LastOrDefault(n => heads[n].Visibility == Visibility.Visible) ?? now;
+            }
+            catch (InvalidOperationException) { return; } // not laid out yet
+            if (now == current) return;
+            current = now;
+            foreach (var (name, m) in marks)
+            {
+                var to = name == now ? 1.0 : 0.0;
+                if (Motion.Reduced) { m.BeginAnimation(OpacityProperty, null); m.Opacity = to; }
+                else m.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(to, TimeSpan.FromMilliseconds(200)) { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } });
+            }
+        }
+        scroll.ScrollChanged += (_, _) => MarkCurrent();
 
         // Opens on the section last looked at.
         if (_settings.SettingsSection.Length > 0 && heads.TryGetValue(_settings.SettingsSection, out var lastHead))

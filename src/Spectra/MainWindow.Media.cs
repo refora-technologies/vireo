@@ -359,12 +359,13 @@ public partial class MainWindow
         var count = Active?.Media.Count(m => m.Showable) ?? 0;
         MediaCount.Text = count > 0 ? count.ToString() : "";
         MediaCountHost.Visibility = Visibility.Collapsed; // the pill says it in words
-        MediaIcon.Foreground = count > 0 ? UiKit.Brush("AccentInk") : UiKit.Brush("Text");
+        MediaIcon.Foreground = UiKit.Brush("Text");
         MediaIcon.Text = ""; // the download icon, as the phone's Save chip
         var audioOnly = count > 0 && Active!.Media.Where(m => m.Showable).All(m => m.IsAudio);
         MediaPillText.Text = count switch { 0 => "", 1 => audioOnly ? "Save audio" : "Save video", _ => $"{count} to save" };
         MediaPillText.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        MediaPill.Background = count > 0 ? UiKit.Brush("AccentFill") : System.Windows.Media.Brushes.Transparent; // the one teal button
+        // A quiet outlined pill, in the toolbar's own weight: words and a hairline rather than a filled block.
+        MediaPill.BorderBrush = count > 0 ? UiKit.Brush("Line2") : System.Windows.Media.Brushes.Transparent;
         // The best quality on offer, as a small label beside the words: "4K", "1080p".
         var best = count == 0 ? 0 : Active!.Media.Where(m => m.Showable).SelectMany(m => m.Choices.Select(c => QualityOf(c.Label)).Append(m.Height ?? 0)).DefaultIfEmpty(0).Max();
         var quality = best >= 2160 ? "4K" : best >= 1440 ? "2K" : best > 0 ? $"{best}p" : "";

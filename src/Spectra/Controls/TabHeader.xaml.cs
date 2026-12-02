@@ -258,9 +258,14 @@ public partial class TabHeader : UserControl
 
     private void SetupContextMenu()
     {
+        // WPF only opens a menu that is already set when the right-click arrives (its own handler picks the target before
+        // ours runs), so a menu built here from nothing missed the first right-click. One menu is set up front and its
+        // items are rebuilt each time it opens, so they always show the tab's current state.
+        var menu = new ContextMenu();
+        ContextMenu = menu;
         ContextMenuOpening += (_, _) =>
         {
-            var menu = new ContextMenu();
+            menu.Items.Clear();
             var reload = new MenuItem { Header = "Reload", InputGestureText = "F5" };
             reload.Click += (_, _) => { if (Tab.View?.CoreWebView2 is { } c) c.Reload(); };
             var duplicate = new MenuItem { Header = "Duplicate tab" };
@@ -291,7 +296,6 @@ public partial class TabHeader : UserControl
             menu.Items.Add(close);
             menu.Items.Add(closeOthers);
             menu.Items.Add(closeRight);
-            ContextMenu = menu;
         };
     }
 }

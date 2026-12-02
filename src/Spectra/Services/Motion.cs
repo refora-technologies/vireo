@@ -68,6 +68,47 @@ public static class Motion
         if (fromY != toY || slide.Y != toY) slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(fromY, toY, duration) { EasingFunction = ease });
     }
 
+    /// <summary>
+    /// Water's "surface tension": a menu or panel opens from 96% with a fade, rises a hair past full size (≈1%) and settles,
+    /// with no bounce. With fewer animations in Windows it simply appears.
+    /// </summary>
+    public static void Settle(UIElement element, ScaleTransform scale, double openMs = 320)
+    {
+        element.BeginAnimation(UIElement.OpacityProperty, null);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        if (Reduced)
+        {
+            element.Opacity = 1;
+            scale.ScaleX = scale.ScaleY = 1;
+            return;
+        }
+        element.Opacity = 0;
+        scale.ScaleX = scale.ScaleY = 0.96;
+        CacheWhileMoving(element, openMs); // a soft shadow is drawn once, not every frame of the opening
+        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, Ms(openMs * 0.5)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        var settle = new DoubleAnimationUsingKeyFrames { Duration = Ms(openMs) };
+        settle.KeyFrames.Add(new SplineDoubleKeyFrame(1.01, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(openMs * 0.6)), new KeySpline(0.2, 0.8, 0.2, 1)));
+        settle.KeyFrames.Add(new SplineDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(openMs)), new KeySpline(0.4, 0, 0.2, 1)));
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, settle);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, settle);
+    }
+
+    /// <summary>Every right-click menu opens with <see cref="Settle"/> (call once at start).</summary>
+    public static void SettleContextMenus()
+    {
+        EventManager.RegisterClassHandler(typeof(System.Windows.Controls.ContextMenu), System.Windows.Controls.ContextMenu.OpenedEvent,
+            new RoutedEventHandler((s, _) =>
+            {
+                if (s is not System.Windows.Controls.ContextMenu menu) return;
+                if (menu.RenderTransform is not ScaleTransform scale || scale.IsFrozen)
+                    menu.RenderTransform = scale = new ScaleTransform(1, 1);
+                // Grows out of the corner nearest the pointer, where it was opened.
+                menu.RenderTransformOrigin = new Point(0, 0);
+                Settle(menu, scale, 260);
+            }));
+    }
+
     /// <summary>Keeps <paramref name="element"/> a cached picture for <paramref name="forMs"/> (an animation on it that is not a slide).</summary>
     public static void CacheWhileMoving(UIElement element, double forMs)
     {

@@ -38,9 +38,12 @@ public partial class MainWindow : Window
     /// on the page, only on Spectra's own host. Null when Windows gives no accent (the pages keep their built-in blue).
     /// </summary>
     private static string? WindowsAccentScript => App.WindowsAccent is not { } a ? null :
-        "(() => { if (location.host !== '" + StartHost + "') return; const r = document.documentElement.style;" +
+        // Runs at document creation, before <html> exists: it waits for the root element (a MutationObserver, so the colours
+        // still land before the first paint) instead of reading document.documentElement too early.
+        "(() => { if (location.host !== '" + StartHost + "') return;" +
         $"const fill = '{Hex(a.Fill)}', hover = '{Hex(a.Hover)}', ink = '{Hex(a.Ink)}', text = '{Hex(((System.Windows.Media.SolidColorBrush)UiKit.Brush("Accent")).Color)}';" +
-        "for (const [k, v] of [['--sig', fill], ['--sigtext', text], ['--ink', ink], ['--charttoday', fill], ['--accent', fill], ['--accent-strong', hover]]) r.setProperty(k, v); })();";
+        "const apply = () => { const r = document.documentElement.style; for (const [k, v] of [['--sig', fill], ['--sigtext', text], ['--ink', ink], ['--charttoday', fill], ['--accent', fill], ['--accent-strong', hover]]) r.setProperty(k, v); };" +
+        "if (document.documentElement) apply(); else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); apply(); } }).observe(document, { childList: true }); })();";
 
     private static string Hex(System.Windows.Media.Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
@@ -996,14 +999,8 @@ public partial class MainWindow : Window
 
     private void OnMenuOpened()
     {
-        MenuCard.Opacity = 0;
-        MenuScale.ScaleX = MenuScale.ScaleY = 0.94;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        Motion.CacheWhileMoving(MenuCard, 220); // its soft shadow is drawn once, not every frame of the opening
-        MenuCard.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
-        var scale = new DoubleAnimation(1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease };
-        MenuScale.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
-        MenuScale.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
+        // Surface tension: from 96% with a fade, a hair past full size, and it settles (Motion.Settle; instant when reduced).
+        Motion.Settle(MenuCard, MenuScale, 300);
         UpdateMenuZoomText();
         FillMenu();
     }

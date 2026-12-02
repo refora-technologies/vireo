@@ -152,6 +152,7 @@ public partial class App : Application
         }
         // A steady 30 frames a second on machines that draw without a graphics card (see Motion).
         Motion.TuneForThisMachine();
+        Motion.SettleContextMenus();
         // "When downloads finish: shut down" warns for a minute first, with Cancel in front.
         WhenDone.Warn = what => new Spectra.Controls.WhenDoneCountdown(what, WhenDone.Warning).Run();
         base.OnStartup(e);

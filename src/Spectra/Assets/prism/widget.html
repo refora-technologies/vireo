@@ -40,7 +40,7 @@
     <div class="acct">
       <div class="acct-t">Browser</div>
       <div class="acct-row"><span class="acct-s">Open the full browser</span><button class="pill ghost" id="btnBrowser">Open</button></div>
-      <div class="acct-row" style="margin-top:8px"><span class="acct-s">Open every link in Spectra</span><button class="pill" id="btnDefault">Make default</button></div>
+      <div class="acct-row" style="margin-top:8px"><span class="acct-s">Default browser</span><button class="pill" id="btnDefault">Make default</button></div>
       <div class="acct-row" style="margin-top:8px"><span class="acct-s">Close everything</span><button class="pill ghost" id="btnQuit">Quit Spectra</button></div>
     </div>
     <div class="row" id="rowZen" hidden><span>Open apps in Zen</span><button class="sw" id="swZen"><i></i></button></div>
@@ -60,6 +60,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="bridge.js"></script>
+  <script src="ripple.js" data-ripple=".app, .c, .pill, .menu button, .seg button, .sw, .avatar, .out" data-droplet=".sw"></script>
   <script type="module" src="widget.js"></script>
 </body>
 </html>

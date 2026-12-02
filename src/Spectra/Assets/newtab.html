@@ -55,14 +55,16 @@
   .result { min-height: 20px; margin-top: 4px; padding-left: 16px; font-size: 12px; line-height: 20px; color: var(--muted); }
   .result.bad { color: var(--danger); } .result.ok { color: var(--sigtext); }
   .sugg { position: absolute; left: 0; right: 0; top: 52px; background: var(--surface); border-radius: 12px; padding: 4px; box-shadow: 0 16px 40px rgba(0,0,0,.35); z-index: 2; animation: drop 200ms var(--ease) both; }
-  .sugg button { width: 100%; height: 40px; border-radius: 8px; display: flex; align-items: center; gap: 12px; padding: 0 12px; text-align: left; }
+  .sugg button { width: 100%; height: 40px; border-radius: 8px; display: flex; align-items: center; gap: 12px; padding: 0 12px; text-align: left; transition: background-color 140ms var(--ease); }
   .sugg button span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sugg button.on, .sugg button:hover { background: var(--surface2); } .sugg svg { color: var(--muted); } .sugg small { color: var(--muted); font-size: 12px; }
   @keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
 
   .sites { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 4px; }
   .site { width: 88px; display: grid; justify-items: center; gap: 8px; padding: 8px 4px; box-sizing: border-box; border-radius: 12px; position: relative; font-size: 12px; line-height: 16px; color: var(--muted); }
-  .site:hover { background: var(--surface); }
+  .site { transition: background-color 180ms var(--ease); } .site:hover { background: var(--surface); }
+  /* Water: the tile lifts a hair as the hover fill eases in, and settles back when pressed. */
+  .site .tile { transition: transform 300ms var(--ease); } .site:hover .tile { transform: translateY(-2px); } .site:active .tile { transform: translateY(0) scale(.97); transition-duration: 120ms; }
   .site .tile { width: 48px; height: 48px; border-radius: 12px; background: var(--surface2); display: grid; place-items: center; overflow: hidden; }
   .site .tile img { width: 24px; height: 24px; border-radius: 4px; }
   .site .tile > svg { width: 24px; height: 24px; color: var(--muted); }
@@ -72,11 +74,11 @@
   .site .acts { position: absolute; top: 2px; right: 2px; display: flex; gap: 2px; opacity: 0; transition: opacity 150ms; }
   .site:hover .acts { opacity: 1; }
   .site .acts button { width: 22px; height: 22px; border-radius: 6px; background: var(--surface2); color: var(--muted); display: grid; place-items: center; }
-  .site .acts button:hover { color: var(--text); background: var(--pressed); }
+  .site .acts button { transition: background-color 160ms var(--ease), color 160ms var(--ease); } .site .acts button:hover { color: var(--text); background: var(--pressed); }
   .site .acts svg { width: 14px; height: 14px; }
 
   .hd { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-weight: 600; color: var(--muted); }
-  .hd button { color: var(--text); font-weight: 600; }
+  .hd button { color: var(--text); font-weight: 600; border-radius: 6px; padding: 0 4px; margin-right: -4px; }
   #more { display: flex; flex-direction: column; align-items: center; }
   #jumpBox { width: auto !important; min-width: 312px; margin-top: 40px; text-align: left; align-self: center; }
   .jump { display: grid; grid-template-columns: repeat(var(--n, 4), 148px); gap: 16px; justify-content: center; }
@@ -91,7 +93,7 @@
 
   /* The week, as one line (the number in teal, as live numbers are); it opens the week's card. */
   .wk { width: auto !important; align-self: center; margin-top: 32px; color: var(--muted); font-size: 14px; line-height: 20px; border-radius: 8px; padding: 4px 8px; }
-  .wk:hover { color: var(--text); }
+  .wk { transition: color 180ms var(--ease), background-color 180ms var(--ease); } .wk:hover { color: var(--text); background: var(--surface); }
   .wk b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--sigtext); }
 
   .ptitle { font-size: 32px; line-height: 40px; font-weight: 600; }
@@ -142,13 +144,19 @@
   dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
   dialog .acts button { height: 36px; padding: 0 16px; border-radius: 10px; font-weight: 600; }
   dialog .acts .go { background: var(--text); color: var(--bg); }
+  dialog .acts button:not(.go) { transition: background-color 160ms var(--ease); } dialog .acts button:not(.go):hover { background: var(--surface2); }
+  /* The edit-site dialog opens with surface tension (from 96%, a fade, settling) instead of appearing at once. */
+  dialog[open] { animation: settle 300ms var(--ease) both; } dialog[open]::backdrop { animation: fade 215ms var(--ease) both; }
+  @keyframes settle { 0% { opacity: 0; transform: scale(.96) translateY(-4px); } 60% { opacity: 1; transform: scale(1.006); } 100% { opacity: 1; transform: none; } }
+  .row .tbtn { transition: background-color 160ms var(--ease); } .row .tbtn:hover { background: var(--pressed); }
+  @media (prefers-reduced-motion: reduce) { dialog[open], dialog[open]::backdrop, .site .tile { animation: none; transition: none; } }
   .wn { box-sizing: border-box; width: 100%; margin-top: 12px; background: var(--surface); border-radius: 12px; padding: 12px 8px 12px 16px; text-align: left; animation: wnIn 430ms var(--ease, cubic-bezier(.22,.9,.3,1)) both; transition: opacity 200ms, transform 200ms; }
   .wn.going { opacity: 0; transform: translateY(-4px); }
   @keyframes wnIn { from { opacity: 0; transform: translateY(6px); } }
   .wn-h { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; }
   .wn-v { color: var(--muted); font: 500 12px/16px "Geist Mono", monospace; }
   .wn-x { margin-left: auto; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); }
-  .wn-x:hover { background: var(--surface2); color: var(--text); }
+  .wn-x { transition: background-color 160ms var(--ease), color 160ms var(--ease); } .wn-x:hover { background: var(--surface2); color: var(--text); }
   .wn-x svg { width: 18px; height: 18px; }
   .wn ul { margin: 4px 24px 4px 0; padding-left: 18px; font-size: 13px; line-height: 19px; }
   .wn li::marker { color: var(--muted); }
@@ -183,6 +191,7 @@
   <label for="siteUrl">Address</label><input id="siteUrl" placeholder="example.com" autocomplete="off" required>
   <div class="acts"><button type="button" id="siteCancel">Cancel</button><button class="go" type="submit">Save</button></div>
 </form></dialog>
+<script src="prism/ripple.js" data-ripple=".site, .jc, .mode button, .sugg button, .wk, .wn-x, .wn-all, .hd button, dialog .acts button, .row .tbtn"></script>
 <script>
   // The same Material Symbols Sharp drawings as the phone (Apache 2.0).
   const P = {

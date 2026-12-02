@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Welcome to Spectra</title>
+<link rel="stylesheet" href="spectra.css">
+<script src="icons.js"></script>
+<style>
+  .wrap { padding: 8px 16px 32px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; height: 56px; }
+  .mark { width: 28px; height: 28px; display: block; }
+  h1 { margin-top: 24px; }
+  .lead { color: var(--muted); font-size: 16px; line-height: 24px; margin: 8px 0 24px; max-width: 32em; }
+  .go { margin-top: 24px; display: flex; justify-content: flex-end; }
+</style>
+</head><body>
+<div class="wrap">
+  <div class="brand"><img class="mark" src="spectra-mark.svg" alt="">Spectra</div>
+  <h1>Welcome to Spectra</h1>
+  <p class="lead">A fast, private browser that blocks ads and trackers, and saves the videos and files you want.</p>
+  <div class="grp">
+    <div class="gr note rise"><span class="gi" data-i="shield"></span><span class="gt">Ads, trackers and video ads blocked<small>The shield in the bar counts what was stopped on each page. Tap it for the page's details.</small></span></div>
+    <div class="gr note rise" style="animation-delay:16ms"><span class="gi" data-i="video"></span><span class="gt">Save video and audio<small>When a page plays a video, the bar says so and offers Save. Streams come as one MP4.</small></span></div>
+    <div class="gr note rise" style="animation-delay:32ms"><span class="gi" data-i="download"></span><span class="gt">A download manager of its own<small>Big files over several connections, carrying on after breaks and network changes. Share a link from any app to Spectra to download it.</small></span></div>
+  </div>
+  <div class="head">To start</div>
+  <div class="grp">
+    <div class="gr note"><span class="gt">Make Spectra your browser<small>Links from other apps open here.</small></span><button class="btn" data-a="default-browser">Set</button></div>
+    <div class="gr note"><span class="gt">Bring your bookmarks<small>From a bookmarks file your other browser exports.</small></span><button class="btn" data-a="import">Pick file</button></div>
+  </div>
+  <div class="go"><button class="btn main" data-a="welcome-done">Start browsing</button></div>
+</div>
+<script>
+  const wv = window.chrome && window.chrome.webview;
+  document.querySelectorAll('[data-i]').forEach(e => e.innerHTML = ic(e.dataset.i));
+  document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && wv) wv.postMessage({ t: 'set-act', a: b.dataset.a }); });
+</script>
+</body></html>

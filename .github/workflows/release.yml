@@ -1,12 +1,12 @@
 # Builds a release when a version tag such as v1.2.0 is pushed, and leaves it as a DRAFT.
 #
 # It never publishes. Refora Technologies installs the drafted build on real machines first, then publishes it by hand, as
-# docs/RELEASING.md describes. Vireo's updater only ever sees published releases, so nothing reaches anyone until then.
+# docs/RELEASING.md describes. Spectra's updater only ever sees published releases, so nothing reaches anyone until then.
 #
 # What it builds with is pinned: the .NET SDK, and Inno Setup checked against its SHA-256 before use. The installer gets a
 # build provenance attestation, so anyone can check it was built here, from this tag:
 #
-#     gh attestation verify VireoSetup.exe --repo refora-technologies/vireo
+#     gh attestation verify SpectraSetup.exe --repo refora-technologies/vireo
 name: Release build
 
 on:
@@ -29,8 +29,8 @@ jobs:
         shell: pwsh
         run: |
           $tag = '${{ github.ref_name }}'
-          $version = ([xml](Get-Content src/Vireo/Vireo.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          if ($tag -ne "v$version") { throw "The tag $tag does not match Vireo.csproj's version $version." }
+          $version = ([xml](Get-Content src/Spectra/Spectra.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($tag -ne "v$version") { throw "The tag $tag does not match Spectra.csproj's version $version." }
           $notes = "release-notes/$version.md"
           if (-not (Test-Path $notes)) { throw "There are no release notes at $notes." }
           "NOTES=$notes" >> $env:GITHUB_ENV
@@ -54,14 +54,14 @@ jobs:
       - name: Test and build the installer
         run: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 
-      # Code signing goes here, once Vireo has a certificate: it must sign Vireo.exe before setup.iss runs and
-      # VireoSetup.exe before the checksum and the attestation below are made.
+      # Code signing goes here, once Spectra has a certificate: it must sign Spectra.exe before setup.iss runs and
+      # SpectraSetup.exe before the checksum and the attestation below are made.
 
       # Attestations need a public repository on GitHub's free plan; a private build is released without one.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         if: ${{ !github.event.repository.private }}
         with:
-          subject-path: out/installer/VireoSetup.exe
+          subject-path: out/installer/SpectraSetup.exe
 
       - name: Create the draft release
         env:
@@ -69,5 +69,5 @@ jobs:
         shell: pwsh
         run: |
           gh release create '${{ github.ref_name }}' --draft --verify-tag `
-            --title "Vireo ${{ github.ref_name }}" --notes-file $env:NOTES `
-            out/installer/VireoSetup.exe out/installer/VireoSetup.exe.sha256
+            --title "Spectra ${{ github.ref_name }}" --notes-file $env:NOTES `
+            out/installer/SpectraSetup.exe out/installer/SpectraSetup.exe.sha256

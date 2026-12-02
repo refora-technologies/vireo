@@ -1,8 +1,8 @@
-// Checks Vireo's website as Netlify will serve it: its public/ folder with the headers from its netlify.toml. Loads the
+// Checks Spectra's website as Netlify will serve it: its public/ folder with the headers from its netlify.toml. Loads the
 // pages in Edge and reports anything the security policy blocks, missing files, and how the rules files are served (type,
 // caching, CORS: a page on another site must be able to read them too), and that the published rules are exactly the
 // signed master copy in this repository.
-// The website lives beside this repository, in ../vireo-website (or wherever VIREO_SITE says).
+// The website lives beside this repository, in ../spectra-website (or wherever SPECTRA_SITE says).
 // Run:  cd scripts && node check-site.mjs
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
@@ -10,7 +10,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const folder = process.env.VIREO_SITE ?? fileURLToPath(new URL('../../vireo-website/', import.meta.url));
+const folder = process.env.SPECTRA_SITE ?? fileURLToPath(new URL('../../spectra-website/', import.meta.url));
 const root = join(folder, 'public') + sep;
 const toml = await readFile(join(folder, 'netlify.toml'), 'utf8');
 
@@ -84,12 +84,12 @@ say(/max-age=300/.test(fetched.cache ?? ''), `and cached for five minutes only (
 say(true, 'and readable from a page on another site (CORS)');
 try {
   const sig = await fetch(base + '/rules/v1/youtube.json.minisig');
-  console.log(sig.status === 200 ? `PASS  its signature is published (${sig.headers.get('content-type')})` : 'NOTE  no signature published yet: Vireo ignores the file until it is signed');
+  console.log(sig.status === 200 ? `PASS  its signature is published (${sig.headers.get('content-type')})` : 'NOTE  no signature published yet: Spectra ignores the file until it is signed');
 } catch { /* no network */ }
 // The published rules must be exactly the signed master copy in this repository (byte for byte, signature included).
 for (const name of ['youtube.json', 'youtube.json.minisig']) {
   const published = await readFile(join(root, 'rules', 'v1', name)).catch(() => null);
-  const master = await readFile(new URL(`../src/Vireo/Assets/rules/${name}`, import.meta.url)).catch(() => null);
+  const master = await readFile(new URL(`../src/Spectra/Assets/rules/${name}`, import.meta.url)).catch(() => null);
   say(published !== null && master !== null && Buffer.compare(published, master) === 0, `rules/v1/${name} is exactly the master copy in the app repository`);
 }
 

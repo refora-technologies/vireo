@@ -1,0 +1,442 @@
+using System.IO;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Shell;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Spectra.Services;
+
+namespace Spectra.Controls;
+
+/// <summary>
+/// The Prism widget (from the Prism / GoogleAP app), now part of Spectra: a small see-through window with your Google profile,
+/// a search box and your Google apps. Its page is Prism's own (Assets/prism: widget.html, widget.css, widget.js, apps.js),
+/// unchanged; bridge.js gives it the window.prism engine it had in Electron, answered here. It shares the browser's engine and
+/// sign-in, so the profile is whoever is signed in to Google in Spectra, and every app opens as a Spectra tab.
+/// Alt+G (anywhere in Windows), the toolbar's Prism button or "Spectra.exe --widget" shows it.
+/// </summary>
+internal sealed partial class PrismWidget : Window
+{
+    private const string Host = "spectra.test";
+    private static PrismWidget? s_one;
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
+
+    private readonly WebView2 _view = new() { DefaultBackgroundColor = System.Drawing.Color.Transparent };
+    private readonly DispatcherTimer _appsTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private JsonObject _prefs;
+    private string _openApps = "";
+    private bool _syncing;
+
+    private static string PrefsPath => Path.Combine(App.ProfileFolder(), "prism-widget.json");
+
+    /// <summary>Shows the widget (made the first time), or hides it when it is already in front.</summary>
+    public static void Toggle()
+    {
+        if (s_one is { IsVisible: true } w && w.IsActive) { w.Hide(); return; }
+        ShowWidget();
+    }
+
+    public static void ShowWidget()
+    {
+        s_one ??= new PrismWidget();
+        s_one.Show();
+        if (s_one.WindowState == WindowState.Minimized) s_one.WindowState = WindowState.Normal;
+        var top = s_one.Topmost;
+        s_one.Topmost = true; // Windows only lets a window come forward by itself this way
+        s_one.Activate();
+        s_one.Topmost = top;
+        _ = s_one.RefreshProfileAsync(force: false);
+    }
+
+    private PrismWidget()
+    {
+        _prefs = LoadPrefs();
+        Title = "Spectra apps";
+        Width = 380;
+        Height = 560;
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        ShowInTaskbar = false;
+        Topmost = _prefs["widgetAlwaysOnTop"]?.GetValue<bool>() == true;
+        Background = (System.Windows.Media.Brush)FindResource("Bg");
+        WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, ResizeBorderThickness = new Thickness(0), GlassFrameThickness = new Thickness(-1), UseAeroCaptionButtons = false, CornerRadius = new CornerRadius(0) });
+        Content = _view;
+        PlaceOnScreen();
+        SourceInitialized += (_, _) =>
+        {
+            Native.StyleWindow(this);
+            // Acrylic, as Prism had: the desktop shows softly through the widget.
+            if (Native.UseMica(this, Native.Backdrop.Acrylic)) Background = System.Windows.Media.Brushes.Transparent;
+        };
+        Loaded += async (_, _) => await StartAsync();
+        LocationChanged += (_, _) => { _prefs["widgetPos"] = new JsonArray(Left, Top); SavePrefsSoon(); };
+        IsVisibleChanged += (_, _) => { if (IsVisible) { _appsTimer.Start(); PushOpenApps(); } else _appsTimer.Stop(); };
+        _appsTimer.Tick += (_, _) => PushOpenApps();
+        // Closing only hides it (it comes back with Alt+G); it really closes with the last browser window.
+        Closing += (_, e) => { if (_closing || Spectra.MainWindow.EndingSession) return; e.Cancel = true; Hide(); };
+    }
+
+    private bool _closing;
+
+    /// <summary>The last browser window closed: the widget goes too (it runs on that window's engine), so Spectra can end.</summary>
+    public static void CloseForGood()
+    {
+        if (s_one is not { } w) return;
+        s_one = null;
+        w._closing = true;
+        w._appsTimer.Stop();
+        w.Close();
+    }
+
+    private void PlaceOnScreen()
+    {
+        var area = SystemParameters.WorkArea;
+        if (_prefs["widgetPos"] is JsonArray { Count: 2 } p && p[0]?.GetValue<double>() is double x && p[1]?.GetValue<double>() is double y
+            && x > SystemParameters.VirtualScreenLeft - 100 && x < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 100
+            && y > SystemParameters.VirtualScreenTop - 20 && y < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 80)
+        { Left = x; Top = y; return; }
+        Left = area.Right - Width - 16;
+        Top = area.Top + 16;
+    }
+
+    private async Task StartAsync()
+    {
+        var owner = Spectra.MainWindow.LastActive ?? Spectra.MainWindow.NormalWindows.FirstOrDefault();
+        if (owner is null) return;
+        await owner.Ready;
+        if (owner.Env is not { } env) return;
+        await _view.EnsureCoreWebView2Async(env);
+        var core = _view.CoreWebView2;
+        core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
+        core.Settings.AreDefaultContextMenusEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+        core.Settings.IsZoomControlEnabled = false;
+        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        core.WebMessageReceived += OnMessage;
+        // A link that tries to open inside the widget goes to the browser instead.
+        core.NewWindowRequested += (_, e) => { e.Handled = true; OpenInBrowser(e.Uri); };
+        core.NavigationStarting += (_, e) =>
+        {
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Host == Host) return;
+            e.Cancel = true;
+            OpenInBrowser(e.Uri);
+        };
+        core.Navigate($"https://{Host}/prism/widget.html");
+    }
+
+    // ---- The bridge (see Assets/prism/bridge.js) ----
+
+    private async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        JsonNode? m;
+        try { m = JsonNode.Parse(e.WebMessageAsJson); } catch { return; }
+        var name = m?["name"]?.GetValue<string>() ?? "";
+        var args = m?["args"] as JsonArray ?? [];
+        var id = m?["id"]?.GetValue<int>() ?? 0;
+        JsonNode? result = null;
+        try { result = await HandleAsync(name, args); }
+        catch (Exception ex) { App.Log("Prism widget: " + name, ex); }
+        if (id != 0) Post(new JsonObject { ["id"] = id, ["result"] = result?.DeepClone() });
+    }
+
+    private async Task<JsonNode?> HandleAsync(string name, JsonArray args)
+    {
+        switch (name)
+        {
+            case "drag": Native.DragWindow(this); return null;
+            case "getPrefs": return _prefs;
+            case "savePrefs":
+                if (args.Count > 0 && args[0] is JsonObject patch)
+                    foreach (var (k, v) in patch.ToList())
+                    {
+                        _prefs[k] = v?.DeepClone();
+                        if (k == "launchOnStartup") SetStartWithWindows(v?.GetValue<bool>() == true);
+                    }
+                SavePrefs();
+                return true;
+            case "launchApp": await LaunchAsync(args.Count > 0 ? args[0] as JsonObject : null); return true;
+            case "closeApp": await CloseAppAsync(args.Count > 0 ? args[0]?.GetValue<string>() : null); return true;
+            case "getOpenApps": return new JsonArray(OpenAppIds().Select(x => (JsonNode)x!).ToArray());
+            case "openPrimaryBrowser": OpenInBrowser(args.Count > 0 ? args[0]?.GetValue<string>() ?? "" : ""); return true;
+            case "setDefaultBrowser":
+                DefaultBrowser.Register(Environment.ProcessPath!);
+                DefaultBrowser.OpenSettings();
+                return true;
+            case "setAlwaysOnTop":
+                Topmost = args.Count > 0 && args[0]?.GetValue<bool>() == true;
+                _prefs["widgetAlwaysOnTop"] = Topmost;
+                SavePrefs();
+                return Topmost;
+            case "fitWidget":
+                if (args.Count >= 2 && args[0]?.GetValue<double>() is double w && args[1]?.GetValue<double>() is double h)
+                {
+                    Width = Math.Clamp(w, 240, 720);
+                    Height = Math.Clamp(h, 200, SystemParameters.WorkArea.Height - 32);
+                    if (Top + Height > SystemParameters.WorkArea.Bottom) Top = Math.Max(SystemParameters.WorkArea.Top, SystemParameters.WorkArea.Bottom - Height);
+                }
+                return true;
+            case "minimize": case "close": Hide(); return true;
+            case "getLiveAccent": return AccentHex();
+            default: return null;
+        }
+    }
+
+    private void Post(JsonNode message)
+    {
+        try { _view.CoreWebView2?.PostWebMessageAsJson(message.ToJsonString()); } catch { /* the page is reloading */ }
+    }
+
+    private static string AccentHex() => App.WindowsAccent is { } a ? $"#{a.Fill.R:X2}{a.Fill.G:X2}{a.Fill.B:X2}" : "#8AB4F8";
+
+    // ---- Apps: opening, closing, which are open ----
+
+    private static Spectra.MainWindow? Browser => Spectra.MainWindow.LastActive ?? Spectra.MainWindow.NormalWindows.FirstOrDefault();
+
+    private static void OpenInBrowser(string url) => Browser?.OpenFromOutside(url);
+
+    /// <summary>The tab each app was opened in from here, so it is still known after Google sends it to another address (sign-in, workspace pages).</summary>
+    private static readonly Dictionary<string, Models.BrowserTab> s_launched = [];
+
+    private async Task LaunchAsync(JsonObject? app)
+    {
+        var url = app?["url"]?.GetValue<string>();
+        if (string.IsNullOrEmpty(url) || Browser is not { } w) return;
+        var id = app?["id"]?.GetValue<string>();
+        var appUrl = id is not null && Catalog.TryGetValue(id, out var u) ? u : url;
+        if (app?["forceNew"]?.GetValue<bool>() == true)
+        {
+            var tab = await w.OpenTabAsync(url);
+            if (id is not null) s_launched[id] = tab;
+            await w.MoveToNewWindowAsync(tab);
+            return;
+        }
+        // Already open: that tab comes forward, as Prism brought the app's window forward.
+        if (url == appUrl && FindTabs(id, appUrl).FirstOrDefault() is { Window: not null } open)
+        {
+            open.Window.OpenFromOutside("");
+            await open.Window.ActivateAsync(open.Tab);
+            return;
+        }
+        w.OpenFromOutside("");
+        var opened = await w.OpenTabAsync(url);
+        if (id is not null && url == appUrl) s_launched[id] = opened;
+        PushOpenApps();
+    }
+
+    private async Task CloseAppAsync(string? id)
+    {
+        if (id is null || !Catalog.TryGetValue(id, out var url)) return;
+        foreach (var (window, tab) in FindTabs(id, url).ToList()) await window.CloseTabAsync(tab);
+        s_launched.Remove(id);
+        PushOpenApps();
+    }
+
+    /// <summary>The open tabs of an app: the one it was opened in from here (wherever it went since), and any tab on its address.</summary>
+    private static IEnumerable<(Spectra.MainWindow Window, Models.BrowserTab Tab)> FindTabs(string? id, string appUrl)
+    {
+        Models.BrowserTab? launched = null;
+        if (id is not null && s_launched.TryGetValue(id, out var l))
+        {
+            var home = Spectra.MainWindow.NormalWindows.FirstOrDefault(w => w.AllTabs.Contains(l));
+            if (home is null) s_launched.Remove(id); // closed since
+            else { launched = l; yield return (home, l); }
+        }
+        if (!Uri.TryCreate(appUrl, UriKind.Absolute, out var app)) yield break;
+        foreach (var w in Spectra.MainWindow.NormalWindows)
+            foreach (var t in w.AllTabs)
+                if (t != launched && Matches(app, t.Url)) yield return (w, t);
+    }
+
+    private static bool Matches(Uri app, string? tabUrl)
+    {
+        if (!Uri.TryCreate(tabUrl, UriKind.Absolute, out var t)) return false;
+        if (!t.Host.Equals(app.Host, StringComparison.OrdinalIgnoreCase)) return false;
+        var path = app.AbsolutePath.TrimEnd('/');
+        return path.Length == 0 || t.AbsolutePath.StartsWith(path, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static IEnumerable<string> OpenAppIds() =>
+        Catalog.Where(c => FindTabs(c.Key, c.Value).Any()).Select(c => c.Key).ToList();
+
+    private void PushOpenApps()
+    {
+        var ids = OpenAppIds().ToList();
+        var key = string.Join(",", ids);
+        if (key == _openApps) return;
+        _openApps = key;
+        Post(new JsonObject { ["event"] = "openApps", ["data"] = new JsonArray(ids.Select(x => (JsonNode)x!).ToArray()) });
+    }
+
+    /// <summary>The Google apps (id → address), read from the widget's own catalogue (apps.js), so the two never disagree.</summary>
+    private static readonly Lazy<Dictionary<string, string>> s_catalog = new(() =>
+    {
+        var map = new Dictionary<string, string>();
+        try
+        {
+            var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "apps.js"));
+            foreach (Match m in AppEntry().Matches(text)) map[m.Groups[1].Value] = m.Groups[2].Value;
+        }
+        catch { /* no catalogue: nothing is marked open */ }
+        return map;
+    });
+    private static Dictionary<string, string> Catalog => s_catalog.Value;
+
+    [GeneratedRegex(@"id:\s*'([^']+)',\s*name:\s*'[^']*',\s*url:\s*'([^']+)'")]
+    private static partial Regex AppEntry();
+
+    // ---- Your Google profile, from the browser's own sign-in (as Prism read it) ----
+
+    private async Task RefreshProfileAsync(bool force)
+    {
+        if (_syncing) return;
+        var p = _prefs["userProfile"] as JsonObject;
+        var updated = p?["updatedAt"]?.GetValue<long>() ?? 0;
+        if (!force && p is not null && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - updated < 12 * 3600 * 1000) return;
+        if (Browser is not { } owner) return;
+        await owner.Ready;
+        if (owner.Env is not { } env) return;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        _syncing = true;
+        CoreWebView2Controller? hidden = null;
+        try
+        {
+            hidden = await env.CreateCoreWebView2ControllerAsync(hwnd);
+            hidden.IsVisible = false;
+            var done = new TaskCompletionSource<bool>();
+            hidden.CoreWebView2.NavigationCompleted += (_, e) => done.TrySetResult(e.IsSuccess);
+            hidden.CoreWebView2.Navigate("https://www.google.com/");
+            if (await Task.WhenAny(done.Task, Task.Delay(9000)) != done.Task || !done.Task.Result) return;
+            await Task.Delay(700);
+            var json = await hidden.CoreWebView2.ExecuteScriptAsync(ProfileScript);
+            if (JsonNode.Parse(json) is not JsonObject found) return;
+            var name = found["name"]?.GetValue<string>() ?? "";
+            var email = found["email"]?.GetValue<string>() ?? "";
+            var avatar = found["avatarUrl"]?.GetValue<string>() ?? "";
+            var profile = new JsonObject
+            {
+                ["name"] = name.Length > 0 ? name : p?["name"]?.GetValue<string>() ?? "",
+                ["email"] = email.Length > 0 ? email : p?["email"]?.GetValue<string>() ?? "",
+                ["avatarSourceUrl"] = avatar,
+                ["avatarDataUrl"] = p?["avatarDataUrl"]?.GetValue<string>() ?? "",
+                ["updatedAt"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            };
+            if (avatar.Length > 0 && (avatar != p?["avatarSourceUrl"]?.GetValue<string>() || profile["avatarDataUrl"]!.GetValue<string>().Length == 0)
+                && Uri.TryCreate(avatar, UriKind.Absolute, out var au) && (au.Host.EndsWith("googleusercontent.com") || au.Host.EndsWith("ggpht.com")))
+            {
+                try
+                {
+                    using var r = await Http.GetAsync(au);
+                    var bytes = await r.Content.ReadAsByteArrayAsync();
+                    if (r.IsSuccessStatusCode && bytes.Length < 2_000_000)
+                        profile["avatarDataUrl"] = $"data:{r.Content.Headers.ContentType?.MediaType ?? "image/jpeg"};base64,{Convert.ToBase64String(bytes)}";
+                }
+                catch { /* keep the old picture */ }
+            }
+            _prefs["userProfile"] = profile;
+            SavePrefs();
+            Post(new JsonObject { ["event"] = "profile", ["data"] = profile.DeepClone() });
+        }
+        catch (Exception ex) { App.Log("Prism widget profile", ex); }
+        finally
+        {
+            hidden?.Close();
+            _syncing = false;
+        }
+    }
+
+    /// <summary>Prism's own reading of the Google bar: the account button's name, address and picture.</summary>
+    private const string ProfileScript = """
+        (() => {
+          try {
+            const a = document.querySelector('a[aria-label*="Google Account"], a[aria-label*="@"]');
+            const aria = a ? (a.getAttribute('aria-label') || '') : '';
+            let name = '', email = '';
+            if (aria) {
+              const m = aria.match(/Google Account:\s*([^(]+?)\s*\(([^()@]+@[^()]+)\)/i) || aria.match(/([^:(]+?)\s*\(([^()@]+@[^()]+)\)/i);
+              if (m) { name = m[1].replace(/\s+/g, ' ').trim(); email = m[2].trim(); }
+            }
+            const imgs = [...(a ? a.querySelectorAll('img') : []), ...document.querySelectorAll('img[src*="googleusercontent.com"], img[src*="ggpht.com"]')];
+            const img = imgs.find((im) => { const s = (im.currentSrc || im.src || '').toLowerCase(); return s && (s.includes('googleusercontent.com') || s.includes('ggpht.com')) && !s.includes('default-user') && !s.includes('/ring/'); });
+            const avatarUrl = img ? (img.currentSrc || img.src || '') : '';
+            if (!name && !email && !avatarUrl) return null;
+            return { name, email, avatarUrl };
+          } catch { return null; }
+        })()
+        """;
+
+    // ---- Settings of the widget (its own file in the profile folder) ----
+
+    private static JsonObject LoadPrefs()
+    {
+        try { if (File.Exists(PrefsPath) && JsonNode.Parse(File.ReadAllText(PrefsPath)) is JsonObject o) return o; }
+        catch { /* start fresh */ }
+        // Start with Windows is off until the person turns it on.
+        return new JsonObject { ["launchOnStartup"] = AutoStartOn() };
+    }
+
+    private DispatcherTimer? _saveSoon;
+    private void SavePrefsSoon()
+    {
+        _saveSoon ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        _saveSoon.Tick -= OnSaveSoon;
+        _saveSoon.Tick += OnSaveSoon;
+        _saveSoon.Stop();
+        _saveSoon.Start();
+    }
+    private void OnSaveSoon(object? s, EventArgs e) { _saveSoon!.Stop(); SavePrefs(); }
+
+    private void SavePrefs()
+    {
+        try { File.WriteAllText(PrefsPath, _prefs.ToJsonString(new JsonSerializerOptions { WriteIndented = true })); }
+        catch (Exception ex) { App.Log("Prism widget prefs", ex); }
+    }
+
+    // "Start with Windows": the widget comes up at sign-in (Spectra.exe --widget), with the browser waiting minimized.
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunName = "Spectra apps";
+
+    private static bool AutoStartOn()
+    {
+        try { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue(RunName) is string; }
+        catch { return false; }
+    }
+
+    private static void SetStartWithWindows(bool on)
+    {
+        try
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
+            if (on) k.SetValue(RunName, $"\"{Environment.ProcessPath}\" --widget");
+            else k.DeleteValue(RunName, throwOnMissingValue: false);
+        }
+        catch (Exception ex) { App.Log("Prism widget start with Windows", ex); }
+    }
+
+    // ---- Alt+G, anywhere in Windows ----
+
+    private static HwndSource? s_hotkeyHost;
+
+    /// <summary>Registers Alt+G for the widget (once). Quietly does nothing if another program already has Alt+G.</summary>
+    public static void RegisterHotkey(Window owner)
+    {
+        if (s_hotkeyHost is not null) return;
+        var hwnd = new WindowInteropHelper(owner).Handle;
+        if (hwnd == IntPtr.Zero || HwndSource.FromHwnd(hwnd) is not { } source) return;
+        if (!Native.RegisterHotKey(hwnd, HotkeyId, 0x0001 /* Alt */ | 0x4000 /* no repeat */, 0x47 /* G */)) return;
+        s_hotkeyHost = source;
+        source.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
+        {
+            if (msg == 0x0312 /* WM_HOTKEY */ && w.ToInt32() == HotkeyId) { Toggle(); handled = true; }
+            return IntPtr.Zero;
+        });
+        owner.Closed += (_, _) => { Native.UnregisterHotKey(hwnd, HotkeyId); s_hotkeyHost = null; };
+    }
+
+    private const int HotkeyId = 0x5350;
+}

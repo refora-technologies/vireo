@@ -47,6 +47,9 @@ public partial class MainWindow : Window
     /// <summary>Windows draws the Mica material behind the window (the frame and toolbar are see-through over it).</summary>
     internal bool Mica { get; private set; }
 
+    /// <summary>This window's page engine (the Prism widget shares it, and with it the sign-ins).</summary>
+    internal CoreWebView2Environment? Env => _env;
+
     public BrowserTab? Active { get; private set; }
     public IReadOnlyList<BrowserTab> AllTabs => _tabs;
     public Task Ready => _ready.Task;
@@ -139,6 +142,7 @@ public partial class MainWindow : Window
             WindowState = WindowState.Maximized;
         else SiteIcons.Use(data);
         ApplyTabSide(_settings.TabSide, animate: false);
+        if (!_private) Controls.PrismWidget.RegisterHotkey(this); // Alt+G: the Prism widget, from anywhere in Windows
         StartLibrary(data);
         StartDownloads();
         if (!_private) ApplyDownloadManagerChoices(); // the downloader's icon, for someone who uses Spectra as their download manager

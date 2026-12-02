@@ -214,6 +214,7 @@ public partial class MainWindow
     }
 
     private void OnDrawerClose(object sender, RoutedEventArgs e) => CloseDrawer();
+    private void OnPrism(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; Controls.PrismWidget.Toggle(); }
     private void OnDownloads(object sender, RoutedEventArgs e) => ToggleDrawer("Downloads", ShowDownloads);
     private void OnMenuDownloads(object sender, RoutedEventArgs e) => ShowDownloads();
     private void OnMenuBookmarks(object sender, RoutedEventArgs e) => ShowBookmarks();

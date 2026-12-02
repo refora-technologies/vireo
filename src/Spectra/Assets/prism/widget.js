@@ -1,0 +1,333 @@
+// Prism Mini View widget (new UI by Luma), now part of Spectra: your favourites, search, profile and options.
+// Uses the existing Prism engine through window.prism (see src/main/preload.js).
+import { GOOGLE_APPS, APP_MAP } from './apps.js';
+
+const $ = (s) => document.querySelector(s);
+const api = window.prism;
+const ICONS = 'app-icons/';
+const DARK_ICONS = new Set(['notebooklm']);
+const DEFAULT_FAVS = ['gmail', 'drive', 'youtube', 'gemini', 'maps', 'calendar', 'photos', 'meet', 'docs', 'keep', 'translate', 'news'];
+
+let prefs = {};
+let profile = null;
+let openIds = new Set();
+
+const ui = () => prefs.lumaWidget || {};
+const favs = () => (ui().favs || DEFAULT_FAVS).filter((id) => APP_MAP[id]);
+function saveUi(patch) {
+  prefs.lumaWidget = { ...ui(), ...patch };
+  api.savePrefs({ lumaWidget: prefs.lumaWidget });
+}
+
+/* ---------- helpers ---------- */
+function iconImg(a) {
+  const img = new Image();
+  img.alt = '';
+  img.draggable = false;
+  if (a.id === 'account' && profile?.avatarDataUrl) {
+    img.src = profile.avatarDataUrl;
+    img.className = 'round';
+  } else {
+    img.src = ICONS + a.id + '.png';
+    if (DARK_ICONS.has(a.id)) img.className = 'dark';
+    img.onerror = () => { img.onerror = null; img.src = ICONS + 'search.png'; };
+  }
+  return img;
+}
+let toastT;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('on'), 2200);
+}
+function launch(a, extra = {}) {
+  // "Open apps in Zen": a new tab in your Zen Browser instead of a Prism window
+  if (ui().openInZen && zenOk && !extra.forceNew) return api.openInZen(extra.url || a.url);
+  return api.launchApp({ id: a.id, name: a.name, url: a.url, accent: a.accent, ...extra });
+}
+let zenOk = false;
+
+/* ---------- tiles ---------- */
+function tile(a, i) {
+  const b = document.createElement('button');
+  b.className = 'app enter' + (openIds.has(a.id) ? ' running' : '');
+  b.dataset.id = a.id;
+  b.title = a.name;
+  b.style.setProperty('--c', a.accent || '#8ab4f8');
+  b.style.setProperty('--d', Math.min(i, 30) * 18 + 'ms');
+  const icon = document.createElement('span');
+  icon.className = 'icon';
+  icon.append(iconImg(a));
+  const label = document.createElement('span');
+  label.className = 'label';
+  label.textContent = a.name;
+  const dot = document.createElement('span');
+  dot.className = 'dot';
+  b.append(icon, label, dot);
+  b.addEventListener('click', () => {
+    b.classList.remove('launch'); void b.offsetWidth; b.classList.add('launch');
+    launch(a);
+  });
+  b.addEventListener('contextmenu', (e) => { e.preventDefault(); showMenu(e, a.id); });
+  return b;
+}
+
+function render() {
+  const box = $('#content');
+  delete box.dataset.all;
+  delete box.dataset.searching;
+  box.innerHTML = '';
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  favs().map((id) => APP_MAP[id]).forEach((a, i) => grid.append(tile(a, i)));
+  const more = document.createElement('button');
+  more.className = 'app more enter';
+  more.title = 'Find more Google apps';
+  more.style.setProperty('--d', favs().length * 18 + 'ms');
+  more.innerHTML = '<span class="icon"><span class="plus"></span></span><span class="label">More</span>';
+  more.addEventListener('click', () => { $('#q').focus(); showAll(); });
+  grid.append(more);
+  box.append(grid);
+  filter(true);
+  fitWindow();
+}
+
+function showAll() {
+  const box = $('#content');
+  box.dataset.searching = '1';
+  box.dataset.all = '1';
+  box.innerHTML = '';
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  GOOGLE_APPS.forEach((a, i) => grid.append(tile(a, i)));
+  box.append(grid);
+  filter(true);
+  fitWindow();
+}
+
+/* ---------- fit the window to its content: 4 icons across, no empty space ---------- */
+const COLS = 4;
+let fitT;
+function fitWindow() {
+  clearTimeout(fitT);
+  fitT = setTimeout(() => {
+    if (!api.fitWidget) return;
+    const cell = parseFloat(getComputedStyle(document.body).getPropertyValue('--cell')) || 86;
+    const width = Math.round(COLS * cell + 20 + 12);                      // grid + side padding
+    const content = $('#content');
+    const top = $('#wrap').offsetTop;                                     // header + search
+    const rows = Math.ceil(content.querySelectorAll('.app:not(.gone)').length / COLS) || 1;
+    const first = content.querySelector('.app:not(.gone)');
+    const rowH = first ? first.offsetHeight + 4 : cell; // offsetHeight ignores the entrance animation's scale
+    const searching = !!content.dataset.searching;
+    const height = Math.round(top + Math.min(rows, searching ? 5 : 99) * rowH + 30);
+    api.fitWidget(width, height);
+  }, 30);
+}
+
+/* ---------- search ---------- */
+function filter(instant) {
+  const q = $('#q').value.trim().toLowerCase();
+  const box = $('#content');
+  if (q && !box.dataset.searching) {
+    box.dataset.searching = '1';
+    box.innerHTML = '';
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    GOOGLE_APPS.forEach((a, i) => grid.append(tile(a, i)));
+    box.append(grid);
+  } else if (!q && box.dataset.searching && !box.dataset.all) {
+    return render();
+  }
+  const items = [...box.querySelectorAll('.app')];
+  const before = new Map(items.map((el) => [el, el.getBoundingClientRect()]));
+  let shown = 0;
+  items.forEach((el) => {
+    const a = APP_MAP[el.dataset.id];
+    const hit = !q || a.name.toLowerCase().includes(q) || a.id.includes(q) || (a.category || '').toLowerCase().includes(q);
+    el.classList.toggle('gone', !hit);
+    if (hit) shown++;
+  });
+  box.querySelector('.empty')?.remove();
+  if (q && !shown) {
+    const e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = `No app matches — press Enter to search the web for “${$('#q').value.trim()}”`;
+    box.append(e);
+  }
+  if (instant) return;
+  items.forEach((el) => {
+    if (el.classList.contains('gone')) return;
+    const b = before.get(el), r = el.getBoundingClientRect();
+    if (!b.width) return;
+    const dx = b.left - r.left, dy = b.top - r.top;
+    if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.34,1.3,.64,1)' });
+  });
+}
+
+/* ---------- right-click menu ---------- */
+function showMenu(e, id) {
+  closeMenus();
+  const a = APP_MAP[id];
+  const m = $('#menu');
+  m.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'mh';
+  head.append(iconImg(a), document.createTextNode(a.name));
+  m.append(head);
+  const item = (label, fn, check) => {
+    const b = document.createElement('button');
+    b.append(document.createTextNode(label));
+    if (check !== undefined) { const c = document.createElement('span'); c.className = 'chk' + (check ? ' on' : ''); b.append(c); }
+    b.addEventListener('click', () => { closeMenus(); fn(); });
+    m.append(b);
+  };
+  item('Open', () => launch(a));
+  item('Open in a new window', () => launch(a, { forceNew: true }));
+  if (openIds.has(id)) item('Close app', () => api.closeApp(id));
+  m.append(document.createElement('hr'));
+  const fav = favs().includes(id);
+  item('Favorite', () => {
+    saveUi({ favs: fav ? favs().filter((x) => x !== id) : [...favs(), id] });
+    toast(fav ? `${a.name} removed from favorites` : `${a.name} added to favorites`);
+    if (!$('#content').dataset.searching) render();
+  }, fav);
+  m.hidden = false;
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.min(e.clientX, innerWidth - w - 8) + 'px';
+  m.style.top = Math.min(e.clientY, innerHeight - h - 8) + 'px';
+}
+
+/* ---------- profile (detected from your signed-in Google session) ---------- */
+function showProfile(p) {
+  profile = p && (p.name || p.email) ? p : null;
+  const img = $('#avatarImg');
+  img.onload = () => img.classList.add('on');
+  if (profile) {
+    $('#pName').textContent = profile.name || profile.email.split('@')[0];
+    $('#pMail').textContent = profile.email || 'Google Account';
+    img.src = profile.avatarDataUrl || ICONS + 'account.png';
+    $('#acctState').textContent = profile.email || profile.name;
+    $('#acctBtn').textContent = 'Switch';
+    $('#acctBtn').classList.add('ghost');
+  } else {
+    $('#pName').textContent = 'Sign in to Google';
+    $('#pMail').textContent = 'One sign-in for every app';
+    img.src = ICONS + 'search.png';
+    $('#acctState').textContent = 'Not signed in';
+    $('#acctBtn').textContent = 'Sign in';
+    $('#acctBtn').classList.remove('ghost');
+  }
+  const acc = document.querySelector('.app[data-id="account"] .icon');
+  if (acc) { acc.innerHTML = ''; acc.append(iconImg(APP_MAP.account)); }
+}
+function openSignIn() {
+  launch(APP_MAP.account, { url: 'https://accounts.google.com/AddSession?continue=https%3A%2F%2Fmyaccount.google.com%2F' });
+}
+
+/* ---------- options ---------- */
+function placeThumb(seg) {
+  const on = seg.querySelector('button.on');
+  const th = seg.querySelector('.thumb');
+  if (!on) return;
+  th.style.width = on.offsetWidth + 'px';
+  th.style.transform = `translateX(${on.offsetLeft}px)`;
+}
+function applyUi() {
+  document.body.dataset.size = ui().size || 'm';
+  document.body.classList.toggle('no-names', ui().names === false);
+  document.body.classList.toggle('no-glow', ui().glow === false);
+  document.querySelectorAll('#segSize button').forEach((b) => b.classList.toggle('on', b.dataset.v === (ui().size || 'm')));
+  $('#swNames').classList.toggle('on', ui().names !== false);
+  $('#swGlow').classList.toggle('on', ui().glow !== false);
+  $('#swStartup').classList.toggle('on', prefs.launchOnStartup !== false);
+  $('#swTop').classList.toggle('on', !!prefs.widgetAlwaysOnTop);
+  $('#swZen').classList.toggle('on', !!ui().openInZen);
+  $('#rowZen').hidden = !zenOk;
+  if (!$('#prefs').hidden) placeThumb($('#segSize'));
+}
+function setUi(k, v) {
+  const before = new Map([...document.querySelectorAll('.app:not(.gone)')].map((el) => [el, el.getBoundingClientRect()]));
+  saveUi({ [k]: v });
+  applyUi();
+  fitWindow();
+  before.forEach((b, el) => {
+    const r = el.getBoundingClientRect();
+    const dx = b.left - r.left, dy = b.top - r.top;
+    if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.34,1.3,.64,1)' });
+  });
+}
+function togglePrefs(force) {
+  const p = $('#prefs');
+  const open = force ?? p.hidden;
+  if (open) {
+    p.classList.remove('closing'); p.hidden = false; $('#btnPrefs').classList.add('on');
+    requestAnimationFrame(() => placeThumb($('#segSize')));
+    return;
+  }
+  if (p.hidden) return;
+  $('#btnPrefs').classList.remove('on');
+  p.classList.add('closing');
+  setTimeout(() => { p.hidden = true; p.classList.remove('closing'); }, 190);
+}
+function closeMenus() { $('#menu').hidden = true; togglePrefs(false); }
+
+/* ---------- wiring ---------- */
+$('#btnMin').addEventListener('click', () => api.minimize());
+$('#btnClose').addEventListener('click', () => api.close());
+$('#btnPrefs').addEventListener('click', (e) => { e.stopPropagation(); $('#menu').hidden = true; togglePrefs(); });
+document.addEventListener('mousedown', (e) => {
+  if (!e.target.closest('#prefs') && !e.target.closest('#btnPrefs')) togglePrefs(false);
+  if (!e.target.closest('#menu')) $('#menu').hidden = true;
+});
+document.querySelector('#profile .avatar').addEventListener('click', () => (profile ? launch(APP_MAP.account) : openSignIn()));
+$('#acctBtn').addEventListener('click', () => { togglePrefs(false); openSignIn(); });
+$('#btnBrowser').addEventListener('click', () => { togglePrefs(false); api.openPrimaryBrowser(''); });
+$('#btnDefault').addEventListener('click', async () => { togglePrefs(false); await api.setDefaultBrowser(); toast('In Windows Settings, choose Spectra for links (HTTP/HTTPS)'); });
+document.querySelectorAll('#segSize button').forEach((b) => b.addEventListener('click', () => setUi('size', b.dataset.v)));
+$('#swNames').addEventListener('click', () => setUi('names', ui().names === false));
+$('#swGlow').addEventListener('click', () => setUi('glow', ui().glow === false));
+$('#swZen').addEventListener('click', () => { saveUi({ openInZen: !ui().openInZen }); applyUi(); toast(ui().openInZen ? 'Apps will open in Zen' : 'Apps will open in Spectra'); });
+$('#swStartup').addEventListener('click', async () => { prefs.launchOnStartup = prefs.launchOnStartup === false; await api.savePrefs({ launchOnStartup: prefs.launchOnStartup }); applyUi(); });
+$('#swTop').addEventListener('click', async () => { const r = await api.setAlwaysOnTop(!prefs.widgetAlwaysOnTop); prefs.widgetAlwaysOnTop = typeof r === 'boolean' ? r : !prefs.widgetAlwaysOnTop; applyUi(); });
+$('#q').addEventListener('input', () => { filter(false); fitWindow(); });
+$('#q').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const q = $('#q').value.trim();
+    const hit = document.querySelector('#content .app:not(.gone):not(.more)');
+    if (hit && q) hit.click();
+    else if (q) {
+      const url = /^https?:\/\//i.test(q) ? q : 'https://www.google.com/search?q=' + encodeURIComponent(q);
+      if (ui().openInZen && zenOk) api.openInZen(url); else api.openPrimaryBrowser(url);
+      $('#q').value = ''; render();
+    }
+  }
+  if (e.key === 'Escape') { $('#q').value = ''; render(); $('#q').blur(); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeMenus();
+  if (e.target === $('#q') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key.length === 1 && /\S/.test(e.key)) $('#q').focus();
+});
+window.addEventListener('blur', () => { $('#menu').hidden = true; });
+
+api.onProfileUpdated?.((p) => showProfile(p));
+api.onOpenAppsChanged?.((ids) => {
+  openIds = new Set(ids || []);
+  document.querySelectorAll('.app').forEach((el) => el.classList.toggle('running', openIds.has(el.dataset.id)));
+});
+api.onLiveAccent?.((hex) => { if (hex) document.body.style.setProperty('--accent', hex); });
+api.onPrefsUpdated?.((p) => { if (p) { prefs = { ...prefs, ...p }; applyUi(); } });
+
+(async () => {
+  prefs = (await api.getPrefs()) || {};
+  zenOk = !!(await api.zenAvailable?.().catch(() => false));
+  openIds = new Set((await api.getOpenApps().catch(() => [])) || []);
+  const accent = await api.getLiveAccent?.().catch(() => null);
+  if (accent) document.body.style.setProperty('--accent', accent);
+  applyUi();
+  showProfile(prefs.userProfile);
+  render();
+})();

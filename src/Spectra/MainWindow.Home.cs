@@ -15,6 +15,8 @@ public partial class MainWindow
     private readonly List<double> _speeds = [];
     private const int SpeedSamples = 60;
     private string _homeTopKey = "";
+    private string _homeContinueKey = "";
+    private static readonly Dictionary<string, string> s_appIconUris = [];
 
     /// <summary>The start page's address; the look rides along after the #, so the page is drawn in it from the first frame.</summary>
     internal string StartPageUrl => $"https://{StartHost}/newtab.html" + (_private ? "#private" : App.LightLook ? "#light" : "");
@@ -123,6 +125,10 @@ public partial class MainWindow
             case "home-tabs":
                 ShowAllTabs();
                 return true;
+            case "home-app":
+                // "Continue where you left off": an installed app opens in its own window.
+                if (root.TryGetProperty("id", out var ai) && ai.GetString() is { } appId && WebApps.Find(appId) is { Installed: true } app) _ = OpenAppAsync(app);
+                return true;
             case "home-free":
                 _ = Dispatcher.InvokeAsync(async () => { await FreeMemoryNowAsync(); SendHome(core); });
                 return true;
@@ -156,9 +162,17 @@ public partial class MainWindow
         var topWithIcons = sendTop ? top.Select(t => new { t.title, t.url, t.pinned, icon = SiteIcons.DataUri(t.url) }).ToList() : null;
 
         // "Jump back in": the other tabs of this window, last left first, with their pictures.
-        var recent = _tabs.Where(t => t != Active && !t.IsStartPage && t.Url.StartsWith("http", StringComparison.Ordinal))
+        // (Not Spectra's own pages: Settings came out as a grey "spectra.test" card.)
+        var recent = _tabs.Where(t => t != Active && !t.IsStartPage && t.Url.StartsWith("http", StringComparison.Ordinal) && !t.Url.StartsWith($"https://{StartHost}/", StringComparison.Ordinal))
             .OrderByDescending(t => t.HiddenSince ?? DateTime.MinValue).Take(4)
             .Select(t => new { i = _tabs.IndexOf(t), url = t.Url, title = t.DisplayTitle, host = Uri.TryCreate(t.Url, UriKind.Absolute, out var hu) ? hu.Host.Replace("www.", "") : "", icon = SiteIcons.DataUri(t.Url), pic = t.Picture }).ToList();
+        // "Continue where you left off": only what really happened, newest first. The video left part-way and the article
+        // part-read (Remember places), then the tabs closed in this window, then installed apps not open now. Nothing that is
+        // already open in a tab (that is "Jump back in"). Sent only when it changes (the app icons are pictures).
+        var cont = ContinueItems();
+        var contKey = string.Join("|", cont.Select(c => c.kind + c.url + c.id + c.left + c.progress + (c.icon is null ? "" : "*")));
+        var sendCont = only is not null || contKey != _homeContinueKey;
+        _homeContinueKey = contKey;
         var week = BlockDays.Week();
         var (todayAds, todayTrackers) = BlockDays.Today();
         var kinds = BlockDays.WeekKinds();
@@ -167,13 +181,65 @@ public partial class MainWindow
         var json = JsonSerializer.Serialize(new
         {
             // Downloads are not on the start page (they are in the toolbar and on Ctrl+J): it is not sent them.
-            t = "home", top = topWithIcons,
+            t = "home", top = topWithIcons, cont = sendCont ? cont : null,
             week, weekTotal = week.Sum(), weekAds = kinds.Ads, weekTrackers = kinds.Trackers, lastWeek = kinds.LastWeek, today = todayAds + todayTrackers, asleep, awake, recent,
             ads = BrowserTab.TotalAds, trackers = BrowserTab.TotalTrackers, found = _tabs.Sum(t => t.Media.Count(m => m.Status == MediaStatus.Ready)),
             engine = SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search",
             whatsNew = WhatsNew(),
         });
         foreach (var core in targets) try { core.PostWebMessageAsJson(json); } catch { /* going away */ }
+    }
+
+    private sealed record ContinueItem(string kind, string title, string meta, string? url, string? id, string? icon, double progress, string left);
+
+    private List<ContinueItem> ContinueItems()
+    {
+        var items = new List<ContinueItem>();
+        if (_private) return items;
+        bool Open(string url) => _tabs.Any(t => SameAddress(t.Url, url)) || items.Any(i => i.url is { } u && SameAddress(u, url));
+        static bool Web(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host != StartHost; // not Spectra's own pages
+        static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? (u.Host.StartsWith("www.") ? u.Host[4..] : u.Host) : "";
+        if (_settings.RememberPlaces && s_places is { } places)
+            foreach (var p in places.Recent(12))
+            {
+                if (items.Count >= 4) break;
+                if (!Web(p.Url) || Open(p.Url)) continue;
+                var title = p.Title.Length > 0 ? p.Title : Host(p.Url);
+                if (p.Video > 0 && p.Duration > 0)
+                {
+                    var left = TimeSpan.FromSeconds(Math.Max(0, p.Duration - p.Video));
+                    var leftText = left.TotalHours >= 1 ? $"{(int)left.TotalHours}:{left.Minutes:00}:{left.Seconds:00} left" : $"{left.Minutes}:{left.Seconds:00} left";
+                    items.Add(new("video", title, Host(p.Url), p.Url, null, SiteIcons.DataUri(p.Url), Math.Round(p.Video / p.Duration, 3), leftText));
+                }
+                else items.Add(new("article", title, Host(p.Url), p.Url, null, SiteIcons.DataUri(p.Url), 0, "Reading"));
+            }
+        foreach (var c in _recentlyClosed)
+        {
+            if (items.Count >= 4) break;
+            if (!Web(c.Url) || Open(c.Url)) continue;
+            items.Add(new("closed", c.Title.Length > 0 ? c.Title : Host(c.Url), Host(c.Url), c.Url, null, SiteIcons.DataUri(c.Url), 0, "Closed tab"));
+        }
+        if (items.Count < 4)
+            foreach (var a in WebApps.All().Where(a => a.Installed && AppWindowFor(a.Id) is null))
+            {
+                if (items.Count >= 4) break;
+                items.Add(new("app", a.Name, Host(a.Url), null, a.Id, AppIconUri(a.Id), 0, "App"));
+            }
+        return items;
+    }
+
+    /// <summary>An installed app's icon as a picture the start page can show (read once per app).</summary>
+    private static string? AppIconUri(string id)
+    {
+        if (s_appIconUris.TryGetValue(id, out var known)) return known;
+        try
+        {
+            var path = WebApps.PngPath(id);
+            var uri = System.IO.File.Exists(path) ? "data:image/png;base64," + Convert.ToBase64String(System.IO.File.ReadAllBytes(path)) : null;
+            if (uri is not null) s_appIconUris[id] = uri;
+            return uri;
+        }
+        catch { return null; }
     }
 
     /// <summary>

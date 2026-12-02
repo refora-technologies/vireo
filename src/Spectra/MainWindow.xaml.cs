@@ -67,17 +67,25 @@ public partial class MainWindow : Window
         // Windows 11: the frame is Mica (see Native.UseMica). The glass frame covers the whole window so Windows can draw it
         // behind everything Spectra leaves see-through. A private window keeps its own solid colour, so it is never mistaken.
         var wantMica = !_private && Native.CanUseMica && Environment.GetEnvironmentVariable("SPECTRA_NOMICA") != "1";
-        if (wantMica && System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome) chrome.GlassFrameThickness = new Thickness(-1);
+        // App windows draw their own caption buttons, the bar's full height (see HookCaptionButtons): the glass then reaches
+        // in from the sides and bottom only, so Windows does not draw its own a second time over them.
+        if (wantMica && System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome)
+            chrome.GlassFrameThickness = IsApp ? new Thickness(Native.GlassReach, 0, Native.GlassReach, Native.GlassReach) : new Thickness(-1);
         SourceInitialized += (_, _) =>
         {
             Native.StyleWindow(this);
-            if (!wantMica || !Native.UseMica(this)) return;
+            if (!wantMica || !Native.UseMica(this, ownCaptionButtons: IsApp)) return;
             Mica = true;
             Background = Brushes.Transparent;
-            // Windows' own caption buttons (drawn by Windows on the Mica frame, with its own hover and snap layouts): Spectra's
-            // keep their place in the row, unseen, so the tabs never run under them.
-            if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } c) c.UseAeroCaptionButtons = true;
-            CaptionButtons.Visibility = Visibility.Hidden;
+            // Browser windows: Windows' own caption buttons, drawn on the Mica frame with its hover and snap layouts; Spectra's
+            // keep their place in the row, unseen, so the tabs never run under them. App windows keep Spectra's own, the full
+            // height of their 48 px bar, so the glyphs sit on the bar's centre line (Windows' sit in a short strip at the very
+            // top, out of line with the bar's buttons, maximized or not); snap layouts still open from them.
+            if (!IsApp)
+            {
+                if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } c) c.UseAeroCaptionButtons = true;
+                CaptionButtons.Visibility = Visibility.Hidden;
+            }
             // The window can be laid out before Windows gives it Mica: lay it out again for the floating page.
             ApplyTabSide(_settings.TabSide, animate: false);
         };
@@ -87,6 +95,8 @@ public partial class MainWindow : Window
         DragOver += (_, e) => { e.Effects = DroppedTargets(e.Data).Count > 0 ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
         Drop += (_, e) => { var targets = DroppedTargets(e.Data); if (targets.Count > 0) { OpenDropped(targets); e.Handled = true; } };
         StateChanged += (_, _) => OnStateChanged();
+        DpiChanged += (_, _) => OnStateChanged(); // moved to a screen with other scaling: the maximized overhang changes
+        SourceInitialized += (_, _) => HookCaptionButtons();
         PreviewKeyDown += (_, e) => { if (HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true; };
         Loaded += async (_, _) => await StartAsync();
         Closed += (_, _) => _sweep.Stop();
@@ -144,7 +154,7 @@ public partial class MainWindow : Window
         // The welcome (a first start, or once after an update) opens with the window maximized, so it is seen whole.
         else if (!IsApp && s_windows.Count <= 1 && _settings.WelcomeSeen < WelcomeVersion && !SelfTest.TryParse(Environment.GetCommandLineArgs(), out _, out _))
             WindowState = WindowState.Maximized;
-        else SiteIcons.Use(data);
+        if (!_private) SiteIcons.Use(data); // (was skipped on the welcome's start, so that session kept no site icons)
         ApplyTabSide(_settings.TabSide, animate: false);
         if (!_private) Controls.PrismWidget.RegisterHotkey(this); // Alt+G: the Prism widget, from anywhere in Windows
         StartLibrary(data);
@@ -209,6 +219,9 @@ public partial class MainWindow : Window
         // An app window keeps its one tab: anything more (links to new windows, Ctrl+T, pop-ups) goes to the browser.
         if (IsApp && _tabs.Count > 0) return await (await BrowserForAppsAsync()).OpenTabAsync(url, activate, popup, lazy, title, pinned, prepare);
         var tab = new BrowserTab { IsStartPage = url is null && popup is null, Url = url ?? "", OpenedByPage = popup is not null, IsPinned = pinned, Owner = this, CountsDays = !_private };
+        // Its icon from the start (the site's, kept from an earlier visit; Settings wears Spectra's mark), so a sleeping tab
+        // brought back with the session is not a row of grey globes.
+        if (url is not null) tab.Favicon = IsSettingsUrl(url) ? (ImageSource)FindResource("AppMark") : SiteIcons.For(url);
         prepare?.Invoke(tab); // a restored tab knows where it was before its page loads
         _tabs.Add(tab);
         AttachHeader(tab);
@@ -569,8 +582,14 @@ public partial class MainWindow : Window
     {
         try
         {
-            using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
-            if (stream is null) return null;
+            using var source = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
+            if (source is null) return null;
+            // The engine's stream cannot seek, and a picture read from such a stream cannot be frozen (it decoded later, on
+            // its own): copied first, so every tab, the start page and the saved icons get their site's icon.
+            using var stream = new System.IO.MemoryStream();
+            await source.CopyToAsync(stream);
+            if (stream.Length == 0) return null;
+            stream.Position = 0;
             var bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
@@ -983,7 +1002,8 @@ public partial class MainWindow : Window
             foreach (var t in _tabs.Where(t => t.IsPlayingAudio)) PauseMedia(t);
         MaxButton.Content = WindowState == WindowState.Maximized ? Glyph.Restore : Glyph.Maximize;
         // A maximized window with a custom frame overhangs the screen by its invisible border.
-        Frame.Margin = WindowState == WindowState.Maximized && !_fullscreen ? new Thickness(8 / VisualTreeHelper.GetDpi(this).DpiScaleX) : new Thickness(0);
+        // (Measured from Windows at the window's own scaling: a fixed 8 px cut the bar's top off at 125-150%.)
+        Frame.Margin = WindowState == WindowState.Maximized && !_fullscreen ? Native.MaximizedOverhang(this) : new Thickness(0);
     }
 
     private void SetFullscreen(bool on, bool fromPage = false)

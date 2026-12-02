@@ -171,6 +171,8 @@ internal static class Native
     private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
 
     private const int SystemBackdropType = 38;
+    /// <summary>Far enough in from the sides and bottom to cover any window (pixels).</summary>
+    internal const int GlassReach = 20000;
 
     /// <summary>Windows 11 22H2 or later: the version that draws Mica behind an app's own window (DWMWA_SYSTEMBACKDROP_TYPE).</summary>
     public static bool CanUseMica => Environment.OSVersion.Version.Build >= 22621;
@@ -183,13 +185,18 @@ internal static class Native
     /// <summary>The materials Windows 11 can draw behind a window (DWM_SYSTEMBACKDROP_TYPE).</summary>
     public enum Backdrop { Mica = 2, Acrylic = 3, MicaAlt = 4 }
 
-    public static bool UseMica(Window window, Backdrop kind = Backdrop.Mica)
+    /// <summary>
+    /// <paramref name="ownCaptionButtons"/>: the window draws its own minimize, maximize and close. The material still fills
+    /// the window, but from its sides and bottom rather than its top, which is what keeps Windows from drawing its own caption
+    /// buttons there too (it draws them in a glass top edge).
+    /// </summary>
+    public static bool UseMica(Window window, Backdrop kind = Backdrop.Mica, bool ownCaptionButtons = false)
     {
         if (!CanUseMica) return false;
         var hwnd = new WindowInteropHelper(window).Handle;
         if (hwnd == IntPtr.Zero || HwndSource.FromHwnd(hwnd) is not { CompositionTarget: { } target }) return false;
         target.BackgroundColor = System.Windows.Media.Colors.Transparent;
-        var all = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+        var all = ownCaptionButtons ? new Margins { Left = GlassReach, Right = GlassReach, Top = 0, Bottom = GlassReach } : new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
         _ = DwmExtendFrameIntoClientArea(hwnd, ref all);
         var mica = (int)kind;
         return DwmSetWindowAttribute(hwnd, SystemBackdropType, ref mica, sizeof(int)) == 0;
@@ -414,5 +421,38 @@ internal static class Native
     {
         const int NoCrash = 1, NoHang = 2;
         try { _ = RegisterApplicationRestart(arguments, NoCrash | NoHang); } catch { /* older Windows */ }
+    }
+    /// <summary>
+    /// Keeps a shown window out of sight (DWM "cloak") or lets it be seen: it keeps its place, size and focus meanwhile, so
+    /// it can draw its first real frame before anyone sees it.
+    /// </summary>
+    public static void Cloak(Window window, bool on)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        var value = on ? 1 : 0;
+        try { _ = DwmSetWindowAttribute(hwnd, 13 /* DWMWA_CLOAK */, ref value, sizeof(int)); } catch { /* no DWM: shown as it is */ }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    /// <summary>
+    /// How far a maximized window with a custom frame hangs off the screen on each side: Windows' resize border plus its
+    /// padding, at the window's own scaling (8 px at 100%, more at 125-150%), in WPF units.
+    /// </summary>
+    public static Thickness MaximizedOverhang(Window window)
+    {
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(window);
+        var d = (uint)Math.Round(dpi.PixelsPerInchX);
+        try
+        {
+            var pad = GetSystemMetricsForDpi(92 /* SM_CXPADDEDBORDER */, d);
+            var x = GetSystemMetricsForDpi(32 /* SM_CXSIZEFRAME */, d) + pad;
+            var y = GetSystemMetricsForDpi(33 /* SM_CYSIZEFRAME */, d) + pad;
+            if (x <= 0 || y <= 0) throw new InvalidOperationException();
+            return new Thickness(x / dpi.DpiScaleX, y / dpi.DpiScaleY, x / dpi.DpiScaleX, y / dpi.DpiScaleY);
+        }
+        catch { return new Thickness(8 / dpi.DpiScaleX); }
     }
 }

@@ -64,6 +64,7 @@ public partial class MainWindow
         // The page fills the window edge to edge, into its corners (Windows rounds the window's own corners, and the page with
         // them). With Mica the toolbar and tabs sit on the see-through frame above it.
         Body.Margin = new Thickness(0);
+        TopHost.Margin = new Thickness(0, 0, 56, 0); // somewhere to grab the window, however many tabs (an app's title is that)
         Toolbar.Background = Mica ? Brushes.Transparent : (Brush)FindResource("Surface1");
         Toolbar.BorderThickness = new Thickness(0, 0, 0, Mica ? 0 : 1);
         PageCard.CornerRadius = new CornerRadius(0);

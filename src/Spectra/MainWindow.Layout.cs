@@ -15,7 +15,6 @@ public partial class MainWindow
     public Settings Settings => _settings;
 
     /// <summary>The frame round the floating page (Mica), and the card's corners, in WPF units.</summary>
-    private const double PageGap = 8, PageRadius = 10;
 
     private bool Compact =>_settings.VerticalCollapsed && _settings.TabSide is TabSide.Left or TabSide.Right;
 
@@ -56,25 +55,19 @@ public partial class MainWindow
         if (_private) Background = (Brush)FindResource("PrivateFrameBrush");
         Brand.Visibility = merged ? Visibility.Visible : Visibility.Collapsed;
         TabRowMark.Visibility = side == TabSide.Top ? Visibility.Visible : Visibility.Collapsed;
-        // Mica (Zen-style): the toolbar and tabs sit on the see-through frame and the page floats in it as a rounded card, with
-        // a little of the frame showing round it. Without Mica the page runs edge to edge under the toolbar, as before.
-        Body.Margin = Mica ? side switch
-        {
-            TabSide.Left => new Thickness(0, 0, PageGap, PageGap),
-            TabSide.Right => new Thickness(PageGap, 0, 0, PageGap),
-            TabSide.Bottom => new Thickness(PageGap, 0, PageGap, 0),
-            _ => new Thickness(PageGap, 0, PageGap, PageGap),
-        } : new Thickness(0);
+        // The page fills the window edge to edge, into its corners (Windows rounds the window's own corners, and the page with
+        // them). With Mica the toolbar and tabs sit on the see-through frame above it.
+        Body.Margin = new Thickness(0);
         Toolbar.Background = Mica ? Brushes.Transparent : (Brush)FindResource("Surface1");
         Toolbar.BorderThickness = new Thickness(0, 0, 0, Mica ? 0 : 1);
-        PageCard.CornerRadius = new CornerRadius(Mica ? PageRadius : 0);
-        PageCard.BorderThickness = new Thickness(Mica ? 1 : 0);
-        Pages.Margin = new Thickness(Mica ? 1 : 0);
-        PageShadow.Opacity = Mica ? (App.LightLook ? 0.10 : 0.28) : 0;
-        // The side panel (downloads, history...) floats beside the page as a card of its own.
-        DrawerCard.Margin = new Thickness(Mica ? PageGap : 0, 0, 0, 0);
-        DrawerCard.CornerRadius = new CornerRadius(Mica ? PageRadius : 0);
-        DrawerCard.BorderThickness = Mica ? new Thickness(1) : new Thickness(1, 0, 0, 0);
+        PageCard.CornerRadius = new CornerRadius(0);
+        PageCard.BorderThickness = new Thickness(0);
+        Pages.Margin = new Thickness(0);
+        PageShadow.Opacity = 0;
+        // The side panel (downloads, history...) sits flush beside the page, with a hairline between them.
+        DrawerCard.Margin = new Thickness(0);
+        DrawerCard.CornerRadius = new CornerRadius(0);
+        DrawerCard.BorderThickness = new Thickness(1, 0, 0, 0);
         Dispatcher.BeginInvoke(UpdateBookmarksBar);
 
         switch (side)

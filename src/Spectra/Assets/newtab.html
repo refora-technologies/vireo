@@ -80,8 +80,10 @@
   .hd { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-weight: 600; color: var(--muted); }
   .hd button { color: var(--text); font-weight: 600; border-radius: 6px; padding: 0 4px; margin-right: -4px; }
   #more { display: flex; flex-direction: column; align-items: center; }
-  #jumpBox { width: auto !important; min-width: 312px; margin-top: 40px; text-align: left; align-self: center; }
-  .jump { display: grid; grid-template-columns: repeat(var(--n, 4), 148px); gap: 16px; justify-content: center; }
+  /* Full column width, so the sections line up with the search box above them. */
+  #jumpBox { width: 100%; margin-top: 40px; text-align: left; }
+  /* The cards start under the heading (one or two cards sat in the middle, away from it). */
+  .jump { display: grid; grid-template-columns: repeat(var(--n, 4), 148px); gap: 16px; justify-content: start; }
   .jc { min-width: 0; text-align: left; border-radius: 12px; }
   .jc .p { height: 92px; border-radius: 12px; overflow: hidden; background: var(--surface2); display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--muted); font-size: 12px; transition: transform 300ms var(--ease); }
   .jc:hover .p { transform: translateY(-2px); }
@@ -90,6 +92,22 @@
   .jc .t span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .jc .t i { width: 16px; height: 16px; border-radius: 4px; flex: none; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
   .jc .t i img { width: 16px; height: 16px; } .jc .t i svg { width: 16px; height: 16px; }
+
+  /* Continue where you left off: a video left part-way (with how far in), an article part-read, a closed tab, an app. Quiet
+     rows, two across, the same width as "Jump back in". */
+  #contBox { width: 100%; margin-top: 32px; text-align: left; }
+  .cont { display: grid; grid-template-columns: repeat(var(--c, 2), 312px); gap: 8px 16px; justify-content: start; }
+  .ci { position: relative; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px; box-sizing: border-box; border-radius: 12px; background: var(--surface); overflow: hidden; text-align: left; min-width: 0; }
+  .ci { transition: background-color 180ms var(--ease); } .ci:hover { background: var(--surface2); }
+  .ci .ico { width: 32px; height: 32px; border-radius: 8px; background: var(--surface2); display: grid; place-items: center; flex: none; overflow: hidden; transition: background-color 180ms var(--ease), transform 300ms var(--ease); }
+  .ci:hover .ico { background: var(--pressed); transform: translateY(-1px); } .ci:active .ico { transform: scale(.97); transition-duration: 120ms; }
+  .ci .ico img { width: 20px; height: 20px; border-radius: 4px; } .ci .ico svg { width: 18px; height: 18px; color: var(--muted); }
+  .ci .tx { flex: 1; min-width: 0; display: grid; }
+  .ci .tx b, .ci .tx small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ci .tx b { font-weight: 500; font-size: 13px; line-height: 18px; } .ci .tx small { color: var(--muted); font-size: 12px; line-height: 16px; }
+  .ci .bar { position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; border-radius: 1px; background: var(--line); }
+  @media (max-width: 700px) { .cont { grid-template-columns: minmax(0, 312px); } }
+  .ci .bar i { display: block; height: 100%; border-radius: 1px; background: var(--muted); }
 
   /* The week, as one line (the number in teal, as live numbers are); it opens the week's card. */
   .wk { width: auto !important; align-self: center; margin-top: 32px; color: var(--muted); font-size: 14px; line-height: 20px; border-radius: 8px; padding: 4px 8px; }
@@ -182,6 +200,7 @@
   <nav class="sites" id="sites" aria-label="Your sites"></nav>
   <div id="more">
     <div id="jumpBox" class="rise" style="animation-delay:220ms" hidden><div class="hd">Jump back in<button id="allTabs">All tabs</button></div><div class="jump" id="jump"></div></div>
+    <div id="contBox" class="rise" style="animation-delay:250ms" hidden><div class="hd">Continue where you left off</div><div class="cont" id="cont"></div></div>
     <button class="wk rise" id="week" style="animation-delay:280ms" hidden></button>
   </div>
 </div>
@@ -191,7 +210,7 @@
   <label for="siteUrl">Address</label><input id="siteUrl" placeholder="example.com" autocomplete="off" required>
   <div class="acts"><button type="button" id="siteCancel">Cancel</button><button class="go" type="submit">Save</button></div>
 </form></dialog>
-<script src="prism/ripple.js" data-ripple=".site, .jc, .mode button, .sugg button, .wk, .wn-x, .wn-all, .hd button, dialog .acts button, .row .tbtn"></script>
+<script src="prism/ripple.js" data-ripple=".site, .jc, .ci, .mode button, .sugg button, .wk, .wn-x, .wn-all, .hd button, dialog .acts button, .row .tbtn"></script>
 <script>
   // The same Material Symbols Sharp drawings as the phone (Apache 2.0).
   const P = {
@@ -203,6 +222,8 @@
     globe: 'M480-80q-84 0-157-31.5T196-197q-54-54-85-127.5T80-482q0-84 31-156.5T196-765q54-54 127-84.5T480-880q84 0 157 30.5T764-765q54 54 85 126.5T880-482q0 84-31 157.5T764-197q-54 54-127 85.5T480-80Zm0-58q35-36 58.5-82.5T577-331H384q14 60 37.5 108t58.5 85Zm-85-12q-25-38-43-82t-30-99H172q38 71 88 111.5T395-150Zm171-1q72-23 129.5-69T788-331H639q-13 54-30.5 98T566-151ZM152-391h159q-3-27-3.5-48.5T307-482q0-25 1-44.5t4-43.5H152q-7 24-9.5 43t-2.5 45q0 26 2.5 46.5T152-391Zm221 0h215q4-31 5-50.5t1-40.5q0-20-1-38.5t-5-49.5H373q-4 31-5 49.5t-1 38.5q0 21 1 40.5t5 50.5Zm275 0h160q7-24 9.5-44.5T820-482q0-26-2.5-45t-9.5-43H649q3 35 4 53.5t1 34.5q0 22-1.5 41.5T648-391Zm-10-239h150q-33-69-90.5-115T565-810q25 37 42.5 80T638-630Zm-254 0h194q-11-53-37-102.5T480-820q-32 27-54 71t-42 119Zm-212 0h151q11-54 28-96.5t43-82.5q-75 19-131 64t-91 115Z',
     edit: 'M180-180h44l472-471-44-44-472 471v44Zm-60 60v-128l617-616 128 128-617 616H120Zm659-617-41-41 41 41Zm-105 64-22-22 44 44-22-22Z',
     link: 'M450-280H280q-83 0-141.5-58.5T80-480q0-83 58.5-141.5T280-680h170v60H280q-58.33 0-99.17 40.76-40.83 40.77-40.83 99Q140-422 180.83-381q40.84 41 99.17 41h170v60ZM325-450v-60h310v60H325Zm185 170v-60h170q58.33 0 99.17-40.76 40.83-40.77 40.83-99Q820-538 779.17-579q-40.84-41-99.17-41H510v-60h170q83 0 141.5 58.5T880-480q0 83-58.5 141.5T680-280H510Z',
+    play: 'M320-200v-560l440 280-440 280Zm60-280Zm0 171 269-171-269-171v342Z',
+    article: 'M280-280h280v-60H280v60Zm0-170h400v-60H280v60Zm0-170h400v-60H280v60Zm-80 500q-24 0-42-18t-18-42v-560q0-24 18-42t42-18h560q24 0 42 18t18 42v560q0 24-18 42t-42 18H200Zm0-60h560v-560H200v560Zm0-560v560-560Z',
     close: 'm249-207-42-42 231-231-231-231 42-42 231 231 231-231 42 42-231 231 231 231-42 42-231-231-231 231Z',
     bolt: 'm393-165 279-335H492l36-286-253 366h154l-36 255Zm-73 85 40-280H160l360-520h80l-40 320h240L400-80h-80Zm154-396Z',
     memory: 'M377-377v-205h205v205H377Zm60-60h85v-85h-85v85Zm-77 317v-80H200v-160h-80v-60h80v-124h-80v-60h80v-160h160v-76h60v76h124v-76h60v76h160v160h76v60h-76v124h76v60h-76v160H604v80h-60v-80H420v80h-60Zm344-140v-444H260v444h444ZM480-480Z',
@@ -356,6 +377,20 @@
       if (d.weekTotal > 0) countUp($('wn'), d.weekTotal, !counted);
       counted = true;
     }
+    if (d.cont && changed('cont', d.cont)) {
+      const c = d.cont;
+      $('contBox').hidden = !c.length;
+      $('cont').style.setProperty('--c', Math.min(2, c.length || 1));
+      $('cont').innerHTML = c.map(x => {
+        const mark = x.icon ? `<img src="${esc(x.icon)}" alt="">` : ic(x.kind === 'video' ? 'play' : x.kind === 'article' ? 'article' : 'globe');
+        const meta = [x.left, x.meta].filter(Boolean).filter((v, k, a) => a.indexOf(v) === k).join(' · ');
+        const inner = `<span class="ico">${mark}</span><span class="tx"><b>${esc(x.title)}</b><small>${esc(meta)}</small></span>`
+          + (x.kind === 'video' && x.progress > 0 ? `<span class="bar" aria-hidden="true"><i style="width:${Math.min(100, Math.max(2, x.progress * 100))}%"></i></span>` : '');
+        return x.kind === 'app'
+          ? `<button class="ci" data-app="${esc(x.id)}" title="Open ${esc(x.title)}">${inner}</button>`
+          : `<a class="ci" href="${esc(x.url)}" title="${esc(x.title)}">${inner}</a>`;
+      }).join('');
+    }
     drawWeek();
     if (changed('whatsNew', d.whatsNew)) {
       const w = d.whatsNew, box = $('whatsNew');
@@ -371,6 +406,7 @@
 
   document.addEventListener('click', e => {
     const j = e.target.closest('.jc'); if (j) { post({ t: 'home-tab', i: Number(j.dataset.i), url: j.dataset.url }); }
+    const a = e.target.closest('[data-app]'); if (a) post({ t: 'home-app', id: a.dataset.app });
   });
 
   // The week (shared with the other app's start page): the number with ads and trackers beside it, one bar for the

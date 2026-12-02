@@ -206,6 +206,9 @@ public partial class MainWindow
         ToolbarRow.Height = new GridLength(0);
         BottomRow.Height = new GridLength(0);
         TopHost.Child = Toolbar;
+        // The title is the place to grab the window, so the bar's own buttons sit beside the caption buttons with one small
+        // gap, as in Chrome's and Edge's app windows (the browser's 56 px drag gap left the ⋯ button stranded).
+        TopHost.Margin = new Thickness(0, 0, 4, 0);
         TabRowMark.Visibility = Visibility.Collapsed;
         Brand.Visibility = Visibility.Visible;
         PrismButton.Visibility = ProfileButton.Visibility = Visibility.Collapsed;
@@ -262,10 +265,10 @@ public partial class MainWindow
         var site = tab is not null && !tab.IsStartPage && Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host != StartHost;
         MenuInstallButton.Visibility = !_private && ((!IsApp && site) || (IsApp && !installed)) ? Visibility.Visible : Visibility.Collapsed;
         if (MenuInstallButton.Content is DockPanel dp && dp.Children.OfType<TextBlock>().LastOrDefault() is { } label)
-            label.Text = IsApp ? $"Install {_app!.Name}â€¦" : "Install this site as an appâ€¦";
+            label.Text = IsApp ? $"Install {_app!.Name}…" : "Install this site as an app…";
         MenuOpenInBrowserButton.Visibility = IsApp ? Visibility.Visible : Visibility.Collapsed;
         MenuUninstallButton.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
-        if (installed) MenuUninstallText.Text = $"Uninstall {_app!.Name}â€¦";
+        if (installed) MenuUninstallText.Text = $"Uninstall {_app!.Name}…";
         var browserOnly = IsApp ? Visibility.Collapsed : Visibility.Visible;
         MenuNewTabButton.Visibility = MenuRecentButton.Visibility = MenuTabsRow.Visibility = browserOnly;
     }
@@ -361,14 +364,14 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>A short name for a site: "github.com" â†’ "GitHub" from its title when it says so, otherwise the host.</summary>
+    /// <summary>A short name for a site: "github.com" → "GitHub" from its title when it says so, otherwise the host.</summary>
     private static string SiteName(BrowserTab tab)
     {
         var host = Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) ? u.Host : tab.Url;
         if (host.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) host = host[4..];
         var title = (tab.Title ?? "").Trim();
         // Titles like "Inbox - Gmail" or "Home | Site": the site's name is usually the last part.
-        var parts = title.Split([" - ", " | ", " â€“ ", " â€” ", " Â· "], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var parts = title.Split([" - ", " | ", " – ", " — ", " · "], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var last = parts.Length > 1 ? parts[^1] : title;
         return last.Length is > 0 and <= 30 ? last : host;
     }

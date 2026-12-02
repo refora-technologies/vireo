@@ -80,6 +80,9 @@ public partial class MainWindow
             ShowParkTray();
             PrismWidget.ShowWidget(quiet: QuietStart && !IsActive);
             SaveSession();
+            // The first time in a session the widget's page is still starting: the browser waits (on screen, as it is) for it,
+            // so the picture shrinks into the real widget rather than an empty grey one.
+            await PrismWidget.ReadyAsync(1500);
             void HideAll() { foreach (var w in windows) w.Hide(); }
             if (picture is not null && PrismWidget.ScreenRect is { } to) await MiniMotion.RunAsync(picture, from, to, 1, 0.12, started: HideAll);
             else HideAll();

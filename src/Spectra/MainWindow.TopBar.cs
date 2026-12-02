@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -61,6 +61,8 @@ public partial class MainWindow
         _barTool = ToolbarRow.Height.Value;
         _barShiftTop ??= new TranslateTransform();
         _barShiftTool ??= new TranslateTransform();
+        // The caption buttons take the row's full height, so their glyphs share the bar's centre line.
+        foreach (var b in CaptionButtons.Children.OfType<Button>()) b.Height = _barTop;
         TitleGrid.RenderTransform = _barShiftTop;
         ToolbarHost.RenderTransform = _barShiftTool;
         ApplyReveal(_reveal);
@@ -190,6 +192,67 @@ public partial class MainWindow
 
     private void FillTopBarMenu() =>
         MenuTopBarText.Text = HidesTopBar ? "Always show the top bar" : "Hide the top bar";
+
+    // ---- Caption buttons: Spectra's own, with Windows 11's snap layouts on the maximize button ----
+    // Windows opens the snap layouts flyout when it is told the pointer is over a maximize button (HTMAXBUTTON). The button
+    // then gets no mouse messages of its own, so its hover and click are handled here from the non-client ones.
+
+    private bool _maxHot, _maxPressed;
+
+    private void HookCaptionButtons()
+    {
+        if (HwndSource.FromHwnd(new WindowInteropHelper(this).Handle) is { } source) source.AddHook(CaptionHook);
+    }
+
+    private IntPtr CaptionHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int HtMaxButton = 9;
+        switch (msg)
+        {
+            case 0x0084: // WM_NCHITTEST
+                if (OverMaxButton(lParam)) { handled = true; return HtMaxButton; }
+                break;
+            case 0x00A0: // WM_NCMOUSEMOVE
+                SetMaxHot(wParam.ToInt32() == HtMaxButton);
+                break;
+            case 0x02A2: // WM_NCMOUSELEAVE
+                SetMaxHot(false);
+                _maxPressed = false;
+                break;
+            case 0x00A1: // WM_NCLBUTTONDOWN
+                if (wParam.ToInt32() == HtMaxButton) { _maxPressed = true; handled = true; return IntPtr.Zero; }
+                break;
+            case 0x00A2: // WM_NCLBUTTONUP
+                if (wParam.ToInt32() == HtMaxButton)
+                {
+                    handled = true;
+                    if (_maxPressed) { _maxPressed = false; SetMaxHot(false); OnMaximize(MaxButton, new RoutedEventArgs()); }
+                    return IntPtr.Zero;
+                }
+                break;
+        }
+        return IntPtr.Zero;
+    }
+
+    private bool OverMaxButton(IntPtr lParam)
+    {
+        if (_fullscreen || CaptionButtons.Visibility != Visibility.Visible || !MaxButton.IsVisible || !TitleGrid.IsHitTestVisible) return false;
+        var l = lParam.ToInt64();
+        var screen = new Point((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF));
+        try
+        {
+            var p = MaxButton.PointFromScreen(screen);
+            return p.X >= 0 && p.Y >= 0 && p.X < MaxButton.ActualWidth && p.Y < MaxButton.ActualHeight;
+        }
+        catch (InvalidOperationException) { return false; }
+    }
+
+    private void SetMaxHot(bool hot)
+    {
+        if (_maxHot == hot) return;
+        _maxHot = hot;
+        MaxButton.Tag = hot ? "hot" : null; // the caption button style lights up for it, as for the pointer
+    }
 
     // ---- Scrollbars: none to be seen, in pages or in Spectra (scrolling works the same). "Show scrollbars" brings them back. ----
 

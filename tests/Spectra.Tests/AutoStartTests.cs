@@ -19,12 +19,12 @@ public sealed class AutoStartTests : IDisposable
     }
 
     [Fact]
-    public void Turning_it_on_starts_only_the_downloader_quietly_and_off_removes_it()
+    public void Turning_it_on_starts_spectra_quietly_and_off_removes_it()
     {
         Assert.False(AutoStart.IsOn("", _key));
         Assert.True(AutoStart.Set(true, @"C:\Apps\Spectra\Spectra.exe", "", _key));
         Assert.True(AutoStart.IsOn("", _key));
-        Assert.Equal("\"C:\\Apps\\Spectra\\Spectra.exe\" --downloads --quiet", Value("Spectra Downloads"));
+        Assert.Equal("\"C:\\Apps\\Spectra\\Spectra.exe\" --startup", Value("Spectra"));
 
         Assert.True(AutoStart.Set(false, @"C:\Apps\Spectra\Spectra.exe", "", _key));
         Assert.False(AutoStart.IsOn("", _key));
@@ -35,7 +35,7 @@ public sealed class AutoStartTests : IDisposable
     public void Each_profile_has_its_own_entry()
     {
         AutoStart.Set(true, @"C:\V\Spectra.exe", "work", _key);
-        Assert.Equal("\"C:\\V\\Spectra.exe\" --downloads --quiet --profile work", Value("Spectra Downloads (work)"));
+        Assert.Equal("\"C:\\V\\Spectra.exe\" --startup --profile work", Value("Spectra (work)"));
         Assert.False(AutoStart.IsOn("", _key));
     }
 
@@ -45,12 +45,12 @@ public sealed class AutoStartTests : IDisposable
         var real = Path.Combine(AppContext.BaseDirectory, "testhost.exe");
         AutoStart.Set(true, @"C:\Nowhere\Old\Spectra.exe", "", _key);
         AutoStart.Refresh(real, "", _key);
-        Assert.Equal(AutoStart.Command(real, ""), Value("Spectra Downloads"));
+        Assert.Equal(AutoStart.Command(real, ""), Value("Spectra"));
 
         // A copy that still exists (the installed Spectra) is not taken over by a second copy run for a moment.
         var other = Path.Combine(AppContext.BaseDirectory, "Spectra.dll");
         AutoStart.Refresh(other, "", _key);
-        Assert.Equal(AutoStart.Command(real, ""), Value("Spectra Downloads"));
+        Assert.Equal(AutoStart.Command(real, ""), Value("Spectra"));
     }
 
     [Fact]
@@ -70,5 +70,28 @@ public sealed class AutoStartTests : IDisposable
     {
         AutoStart.Refresh(@"C:\V\Spectra.exe", "", _key);
         Assert.False(AutoStart.IsOn("", _key));
+    }
+
+    [Fact]
+    public void The_old_downloader_and_widget_entries_merge_into_one()
+    {
+        using (var key = Registry.CurrentUser.CreateSubKey(_key))
+        {
+            key.SetValue("Spectra Downloads", @"""C:\V\Spectra.exe"" --downloads --quiet");
+            key.SetValue("Spectra apps", @"""C:\V\Spectra.exe"" --widget");
+        }
+        Assert.True(AutoStart.Migrate(@"C:\V\Spectra.exe", "", _key));
+        Assert.Equal(@"""C:\V\Spectra.exe"" --startup", Value("Spectra"));
+        Assert.Null(Value("Spectra Downloads"));
+        Assert.Null(Value("Spectra apps"));
+        Assert.False(AutoStart.Migrate(@"C:\V\Spectra.exe", "", _key)); // nothing left to move
+    }
+
+    [Fact]
+    public void Turning_it_off_also_removes_an_old_entry()
+    {
+        using (var key = Registry.CurrentUser.CreateSubKey(_key)) key.SetValue("Spectra apps", "x");
+        AutoStart.Set(false, @"C:\V\Spectra.exe", "", _key);
+        Assert.Null(Value("Spectra apps"));
     }
 }

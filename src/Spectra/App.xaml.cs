@@ -132,8 +132,8 @@ public partial class App : Application
         var instance = new SingleInstance(ProfileFolder());
         if (!instance.IsFirst)
         {
-            // Windows starting the downloader at sign-in while Spectra already runs: nothing to do.
-            if (e.Args.Contains("--downloads") && e.Args.Contains("--quiet")) { instance.Dispose(); Shutdown(0); return; }
+            // Windows starting Spectra at sign-in (or after an update) while it already runs: nothing to do, and nothing comes forward.
+            if ((e.Args.Contains("--downloads") && e.Args.Contains("--quiet")) || e.Args.Contains("--startup") || e.Args.Contains("--restore")) { instance.Dispose(); Shutdown(0); return; }
             // "--downloads" (the Start menu's Spectra Downloads) brings the running Spectra's downloads forward.
             var link = e.Args.Contains("--downloads") ? DownloadsRequest : e.Args.Contains("--widget") ? WidgetRequest
                 : AppArg(e.Args) is { } appId ? AppRequest + appId : e.Args.FirstOrDefault(a => !a.StartsWith("--") && !IsOptionValue(a)) ?? "";
@@ -170,7 +170,14 @@ public partial class App : Application
         else if (AppArg(e.Args) is { } startApp && Spectra.MainWindow.ResolveApp(startApp) is { } app) _ = Spectra.MainWindow.OpenAppAsync(app);
         else
         {
+            // Started by Windows: at sign-in ("--startup", Start Spectra with Windows) or after it restarted for an update ("--restore").
+            // The last session comes back quietly: no welcome, nothing taking the keyboard or coming in front of what you do.
+            var quiet = e.Args.Contains("--startup") || e.Args.Contains("--restore");
+            Spectra.MainWindow.QuietStart = quiet;
+            if (e.Args.Contains("--startup"))
+                try { Spectra.MainWindow.StartMinimizedNow = Settings.Load(ProfileFolder()).StartMinimized; } catch { /* the default */ }
             var browser = new Spectra.MainWindow();
+            if (quiet) browser.ShowActivated = false;
             // "Spectra.exe --widget" (Start with Windows, from the widget's options): the Prism widget, with the browser waiting minimized.
             if (e.Args.Contains("--widget")) { browser.WindowState = WindowState.Minimized; browser.Loaded += async (_, _) => { await browser.Ready; browser.Park(); }; }
             browser.Show();
@@ -195,6 +202,8 @@ public partial class App : Application
     {
         // Windows is shutting down or signing out: no question, no background; downloads are kept for next time.
         Spectra.MainWindow.EndingSession = true;
+        // Everything is written now (windows, tabs, places, apps, the widget): Windows may not wait for the windows to close.
+        Spectra.MainWindow.SaveEverythingNow();
         if (Spectra.MainWindow.InBackground) Spectra.MainWindow.QuitFromBackground();
         base.OnSessionEnding(e);
     }
@@ -202,6 +211,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Services.Settings.WaitForWrites(); // the last change is on disk before the process ends
+        Spectra.MainWindow.ClearCrashMarker(); // a proper ending: the next start is not told Spectra crashed
         Services.TrayIcon.RemoveAll(); // no icon is left behind in the notification area, whichever way Spectra ends
         // A downloaded update installs as Spectra closes, ready for the next start.
         Spectra.MainWindow.InstallUpdateOnExit();

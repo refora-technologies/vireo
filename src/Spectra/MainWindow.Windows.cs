@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.Web.WebView2.Core;
@@ -86,12 +86,13 @@ public partial class MainWindow
     }
 
     /// <summary>A new normal window beside this one (or at <paramref name="at"/>, in screen units), doing <paramref name="fill"/> once ready.</summary>
-    internal MainWindow OpenWindow(Func<MainWindow, Task>? fill = null, Point? at = null)
+    internal MainWindow OpenWindow(Func<MainWindow, Task>? fill = null, Point? at = null, WindowPlace? place = null)
     {
-        var win = new MainWindow(false) { _fill = fill, Width = Width, Height = Height, WindowStartupLocation = WindowStartupLocation.Manual };
+        var win = new MainWindow(false) { _fill = fill, _place = place, Width = Width, Height = Height, WindowStartupLocation = WindowStartupLocation.Manual };
         if (at is { } p) { win.Left = p.X; win.Top = p.Y; }
         else { win.Left = Left + 36; win.Top = Top + 36; }
-        if (WindowState == WindowState.Maximized && at is null) win.WindowState = WindowState.Maximized;
+        if (WindowState == WindowState.Maximized && at is null && place is null) win.WindowState = WindowState.Maximized;
+        if (QuietStart) win.ShowActivated = false;
         win.Show();
         return win;
     }

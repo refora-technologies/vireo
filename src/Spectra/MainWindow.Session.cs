@@ -85,6 +85,7 @@ public partial class MainWindow
     internal async void OpenFromOutside(string link)
     {
         await _ready.Task;
+        ComeBack();
         if (base.WindowState == System.Windows.WindowState.Minimized) base.WindowState = System.Windows.WindowState.Normal;
         // Windows will not let a program take the foreground by itself; a brief "topmost" moves it in front.
         var top = Topmost;

@@ -375,6 +375,9 @@
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuSettings">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE713;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+,"/><TextBlock Text="Settings"/></DockPanel>
                     </Button>
+                    <Button Style="{StaticResource MenuItem}" Click="OnMenuQuit" ToolTip="Closes the browser and the Google apps widget">
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE7E8;"/><TextBlock Text="Quit Spectra"/></DockPanel>
+                    </Button>
                 </StackPanel>
                 </ScrollViewer>
             </Border>

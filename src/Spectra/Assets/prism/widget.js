@@ -243,6 +243,7 @@ function applyUi() {
   $('#swNames').classList.toggle('on', ui().names !== false);
   $('#swGlow').classList.toggle('on', ui().glow !== false);
   $('#swStartup').classList.toggle('on', prefs.launchOnStartup !== false);
+  $('#swSwap').classList.toggle('on', prefs.swapOnClose !== false);
   $('#swTop').classList.toggle('on', !!prefs.widgetAlwaysOnTop);
   $('#swZen').classList.toggle('on', !!ui().openInZen);
   $('#rowZen').hidden = !zenOk;
@@ -290,6 +291,8 @@ document.querySelectorAll('#segSize button').forEach((b) => b.addEventListener('
 $('#swNames').addEventListener('click', () => setUi('names', ui().names === false));
 $('#swGlow').addEventListener('click', () => setUi('glow', ui().glow === false));
 $('#swZen').addEventListener('click', () => { saveUi({ openInZen: !ui().openInZen }); applyUi(); toast(ui().openInZen ? 'Apps will open in Zen' : 'Apps will open in Spectra'); });
+$('#swSwap').addEventListener('click', async () => { prefs.swapOnClose = prefs.swapOnClose === false; await api.savePrefs({ swapOnClose: prefs.swapOnClose }); applyUi(); });
+$('#btnQuit').addEventListener('click', () => { togglePrefs(false); api.quit(); });
 $('#swStartup').addEventListener('click', async () => { prefs.launchOnStartup = prefs.launchOnStartup === false; await api.savePrefs({ launchOnStartup: prefs.launchOnStartup }); applyUi(); });
 $('#swTop').addEventListener('click', async () => { const r = await api.setAlwaysOnTop(!prefs.widgetAlwaysOnTop); prefs.widgetAlwaysOnTop = typeof r === 'boolean' ? r : !prefs.widgetAlwaysOnTop; applyUi(); });
 $('#q').addEventListener('input', () => { filter(false); fitWindow(); });

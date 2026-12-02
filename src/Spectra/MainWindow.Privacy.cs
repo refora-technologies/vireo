@@ -220,6 +220,8 @@ public partial class MainWindow
     protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         base.OnClosing(e);
+        // With the widget on, the last window is put away behind it instead of closing.
+        if (!e.Cancel && ParkInsteadOfClosing()) { e.Cancel = true; return; }
         // A private window forgets its downloads when it closes, so one still running would be lost: say so first.
         if (!e.Cancel && _private && !SelfTesting && _downloads is { } dl && dl.Items.Count(i => i.State is Spectra.Downloads.DownloadState.Downloading or Spectra.Downloads.DownloadState.Queued) is var running and > 0)
         {

@@ -21,6 +21,12 @@ public partial class TabHeader : UserControl
 
     public BrowserTab Tab { get; }
 
+    /// <summary>
+    /// Zen-style (the window is on Mica): every tab is a rounded pill floating on the see-through frame, the shown one a soft
+    /// pill of light, rather than a tab joined to the toolbar.
+    /// </summary>
+    public bool Floating { get; set; }
+
     public event Action<BrowserTab>? Selected;
     public event Action<BrowserTab>? CloseRequested;
     public event Action<BrowserTab>? DuplicateRequested;
@@ -64,11 +70,14 @@ public partial class TabHeader : UserControl
         {
             // Pills floating on the frame, in a row or in a list.
             // Signal: the shown tab joins the toolbar (square where they meet).
+            TabSide.Top when Floating => (32.0, new Thickness(0, 6, 4, 2), new CornerRadius(8)),
+            TabSide.Bottom when Floating => (32.0, new Thickness(0, 2, 4, 6), new CornerRadius(8)),
             TabSide.Top => (34.0, new Thickness(0, 6, 0, 0), new CornerRadius(8, 8, 0, 0)),
             TabSide.Bottom => (34.0, new Thickness(0, 0, 0, 6), new CornerRadius(0, 0, 8, 8)),
+            _ when Floating => (36.0, new Thickness(6, 2, 6, 2), new CornerRadius(8)),
             _ => (double.NaN, new Thickness(6, 1, 6, 1), new CornerRadius(10)),
         };
-        AccentBar.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
+        AccentBar.Visibility = vertical && !Floating ? Visibility.Visible : Visibility.Collapsed; // Zen marks the tab by its pill alone
         AccentBar.HorizontalAlignment = side == TabSide.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         AccentBar.Margin = side == TabSide.Right ? new Thickness(0, 0, -8, 0) : new Thickness(-8, 0, 0, 0);
         var small = vertical && compact;
@@ -169,7 +178,8 @@ public partial class TabHeader : UserControl
         var asleep = Tab.Life is TabLife.Suspended or TabLife.Discarded;
         // The shown tab is a lifted pill of light on the frame; others only glow faintly under the mouse.
         // The shown tab is the toolbar's colour (they read as one piece); others only take a soft tone under the mouse.
-        var back = _active ? Color("Surface1Color") : _hover ? Color("HoverColor") : Colors.Transparent;
+        var shown = Floating ? (Color)(TryFindResource("TabActiveColor") ?? Color("Surface1Color")) : Color("Surface1Color");
+        var back = _active ? shown : _hover ? Color("HoverColor") : Colors.Transparent;
         Animate(Root.Background, SolidColorBrush.ColorProperty, back);
         Title.Foreground = _active ? (Brush)FindResource("Text") : (Brush)FindResource("Text2");
         Title.FontWeight = _active ? FontWeights.Medium : FontWeights.Normal;

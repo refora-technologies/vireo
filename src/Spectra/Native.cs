@@ -164,6 +164,34 @@ internal static class Native
         _ = DwmSetWindowAttribute(hwnd, WindowCornerPreference, ref round, sizeof(int));
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Margins { public int Left, Right, Top, Bottom; }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
+
+    private const int SystemBackdropType = 38;
+
+    /// <summary>Windows 11 22H2 or later: the version that draws Mica behind an app's own window (DWMWA_SYSTEMBACKDROP_TYPE).</summary>
+    public static bool CanUseMica => Environment.OSVersion.Version.Build >= 22621;
+
+    /// <summary>
+    /// Mica, the Windows 11 material: the window's frame is drawn by Windows from the desktop picture, softly, in the look's tone,
+    /// so the browser takes its colour from the person's own wallpaper the way Windows' own apps do. WPF then leaves every part it
+    /// does not paint see-through. False (and nothing changed) where Windows cannot do it.
+    /// </summary>
+    public static bool UseMica(Window window)
+    {
+        if (!CanUseMica) return false;
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero || HwndSource.FromHwnd(hwnd) is not { CompositionTarget: { } target }) return false;
+        target.BackgroundColor = System.Windows.Media.Colors.Transparent;
+        var all = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+        _ = DwmExtendFrameIntoClientArea(hwnd, ref all);
+        var mica = 2; // DWMSBT_MAINWINDOW
+        return DwmSetWindowAttribute(hwnd, SystemBackdropType, ref mica, sizeof(int)) == 0;
+    }
+
     public static (int X, int Y, int Width, int Height) WindowBounds(Window window)
     {
         var hwnd = new WindowInteropHelper(window).Handle;

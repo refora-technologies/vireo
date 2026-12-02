@@ -33,6 +33,20 @@ public partial class MainWindow : Window
     private bool _lowEnd;
     internal UiWatchdog? Watchdog { get; private set; }
 
+    /// <summary>
+    /// Spectra's own pages (start page, settings, welcome, reader) take Windows' accent colour too: their colour names are set
+    /// on the page, only on Spectra's own host. Null when Windows gives no accent (the pages keep their built-in blue).
+    /// </summary>
+    private static string? WindowsAccentScript => App.WindowsAccent is not { } a ? null :
+        "(() => { if (location.host !== '" + StartHost + "') return; const r = document.documentElement.style;" +
+        $"const fill = '{Hex(a.Fill)}', hover = '{Hex(a.Hover)}', ink = '{Hex(a.Ink)}', text = '{Hex(((System.Windows.Media.SolidColorBrush)UiKit.Brush("Accent")).Color)}';" +
+        "for (const [k, v] of [['--sig', fill], ['--sigtext', text], ['--ink', ink], ['--charttoday', fill], ['--accent', fill], ['--accent-strong', hover]]) r.setProperty(k, v); })();";
+
+    private static string Hex(System.Windows.Media.Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+
+    /// <summary>Windows draws the Mica material behind the window (the frame and toolbar are see-through over it).</summary>
+    internal bool Mica { get; private set; }
+
     public BrowserTab? Active { get; private set; }
     public IReadOnlyList<BrowserTab> AllTabs => _tabs;
     public Task Ready => _ready.Task;
@@ -44,7 +58,23 @@ public partial class MainWindow : Window
         _newTabButton.Click += async (_, _) => await OpenTabAsync(null);
         Tabs.Children.Add(_newTabButton);
 
-        SourceInitialized += (_, _) => Native.StyleWindow(this);
+        // Windows 11: the frame is Mica (see Native.UseMica). The glass frame covers the whole window so Windows can draw it
+        // behind everything Spectra leaves see-through. A private window keeps its own solid colour, so it is never mistaken.
+        var wantMica = !_private && Native.CanUseMica && Environment.GetEnvironmentVariable("SPECTRA_NOMICA") != "1";
+        if (wantMica && System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome) chrome.GlassFrameThickness = new Thickness(-1);
+        SourceInitialized += (_, _) =>
+        {
+            Native.StyleWindow(this);
+            if (!wantMica || !Native.UseMica(this)) return;
+            Mica = true;
+            Background = Brushes.Transparent;
+            // Windows' own caption buttons (drawn by Windows on the Mica frame, with its own hover and snap layouts): Spectra's
+            // keep their place in the row, unseen, so the tabs never run under them.
+            if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } c) c.UseAeroCaptionButtons = true;
+            CaptionButtons.Visibility = Visibility.Hidden;
+            // The window can be laid out before Windows gives it Mica: lay it out again for the floating page.
+            ApplyTabSide(_settings.TabSide, animate: false);
+        };
         // Files (and links) dropped on the tabs, the toolbar or a panel open in tabs, as in other browsers. (A file dropped
         // on the page itself is the engine's: it opens there.)
         AllowDrop = true;
@@ -189,6 +219,7 @@ public partial class MainWindow : Window
         header.CloseRightRequested += async t => await CloseRightAsync(t);
         header.MoveToWindowRequested += t => _ = MoveToNewWindowAsync(t);
         header.CanMoveToWindow = () => !_private && _tabs.Count > 1;
+        header.Floating = Mica;
         header.ApplyLayout(_settings.TabSide, Compact);
         _headers[tab] = header;
         header.Dragged += DragTab;
@@ -204,6 +235,14 @@ public partial class MainWindow : Window
     {
         if (!_headers.TryGetValue(tab, out var header) || TabStrip.GetPresence(header) > 0) return;
         header.BeginAnimation(TabStrip.PresenceProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        // Zen-style: while it makes room, the new tab drifts gently into place and fades up (a calm move, never a pop).
+        if (Motion.Reduced) return;
+        var slide = new TranslateTransform();
+        header.RenderTransform = slide;
+        var side = _settings.TabSide;
+        Motion.Run(header, slide, fromX: side == TabSide.Left ? -14 : side == TabSide.Right ? 14 : 0, toX: 0, fromOpacity: 0, toOpacity: 1,
+            Motion.Ms(360), new QuinticEase { EasingMode = EasingMode.EaseOut },
+            fromY: side == TabSide.Top ? 8 : side == TabSide.Bottom ? -8 : 0, toY: 0);
     }
 
     private readonly PopupPolicy _popups = new();
@@ -325,6 +364,15 @@ public partial class MainWindow : Window
         shrink.Completed += (_, _) => { Tabs.Children.Remove(header); DisposeView(tab); };
         header.IsHitTestVisible = false;
         header.BeginAnimation(TabStrip.PresenceProperty, shrink);
+        // It fades and sinks a little as it goes, rather than only being squeezed away.
+        if (!Motion.Reduced)
+        {
+            var away = header.RenderTransform as TranslateTransform ?? new TranslateTransform();
+            header.RenderTransform = away;
+            var vertical = _settings.TabSide is TabSide.Left or TabSide.Right;
+            Motion.Run(header, away, fromX: 0, toX: vertical ? (_settings.TabSide == TabSide.Left ? -10 : 10) : 0, fromOpacity: header.Opacity, toOpacity: 0,
+                Motion.Ms(200), new CubicEase { EasingMode = EasingMode.EaseIn }, fromY: 0, toY: vertical ? 0 : 6);
+        }
     }
 
     private async Task ReopenClosedAsync()
@@ -350,7 +398,8 @@ public partial class MainWindow : Window
         if (!view.IsVisible || view.ActualWidth < 2) return;
         var dpi = VisualTreeHelper.GetDpi(view);
         Native.RoundWindow(view.Handle, (int)Math.Ceiling(view.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(view.ActualHeight * dpi.DpiScaleY),
-            0); // Signal: the page is flat, edge to edge under the toolbar (no rounded card)
+            // Mica: the web page is cut to the card's inner corners (the card's 1 px edge shows round it); full screen, square.
+            Mica && !_fullscreen ? (int)Math.Round((PageRadius - 1) * dpi.DpiScaleX) : 0);
     }
 
     private async Task EnsureViewAsync(BrowserTab tab)
@@ -367,7 +416,7 @@ public partial class MainWindow : Window
         WebView2 view;
         for (var attempt = 1; ; attempt++)
         {
-            view = new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = App.LightLook ? System.Drawing.Color.FromArgb(255, 255, 255, 255) : System.Drawing.Color.FromArgb(255, 21, 25, 24) };
+            view = new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = App.LightLook ? System.Drawing.Color.FromArgb(255, 255, 255, 255) : System.Drawing.Color.FromArgb(255, 32, 32, 32) };
             var shown = view;
             view.SizeChanged += (_, _) => (tab.Owner ?? this).RoundPage(shown);
             view.IsVisibleChanged += (_, _) => (tab.Owner ?? this).RoundPage(shown);
@@ -390,6 +439,7 @@ public partial class MainWindow : Window
         var core = view.CoreWebView2;
         // The start page's files are for the start page: other sites may not load or frame them.
         core.SetVirtualHostNameToFolderMapping(StartHost, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
+        if (!_private && WindowsAccentScript is { } accentScript) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(accentScript);
         // Microsoft Defender SmartScreen: known phishing and malware sites and downloads are stopped with a warning.
         try { core.Settings.IsReputationCheckingRequired = true; } catch { /* an older engine has it on by default */ }
 

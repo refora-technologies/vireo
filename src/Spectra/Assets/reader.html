@@ -9,8 +9,8 @@
   @font-face { font-family: "Geist"; src: url(fonts/Geist-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
   @font-face { font-family: "Geist"; src: url(fonts/Geist-SemiBold.woff2) format("woff2"); font-weight: 600 700; font-display: swap; }
   /* Three looks for reading; the bar and its menu follow the one picked. */
-  :root, [data-look="dark"] { --bg: #0A0D0C; --text: #EEF3F1; --muted: #9FAAA6; --line: rgba(238,243,241,.08); --card: #151918; --accent: #3DDBB9; --link: #6FE3CA; }
-  [data-look="light"] { --bg: #F1F4F2; --text: #101614; --muted: #56625D; --line: rgba(0,0,0,.08); --card: #FFFFFF; --accent: #0E8C72; --link: #0B7A63; }
+  :root, [data-look="dark"] { --bg: #202020; --text: #FFFFFF; --muted: #C5C5C5; --line: rgba(255,255,255,.08); --card: #2B2B2B; --accent: #60CDFF; --link: #6FE3CA; }
+  [data-look="light"] { --bg: #F3F3F3; --text: #1A1A1A; --muted: #5C5C5C; --line: rgba(0,0,0,.08); --card: #FFFFFF; --accent: #0E8C72; --link: #0B7A63; }
   [data-look="sepia"] { --bg: #F4ECD8; --text: #3B3022; --muted: #7A6A55; --line: rgba(60,40,10,.12); --card: #FBF4E4; --accent: #8A5A1C; --link: #7A4B12; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent; }
@@ -30,7 +30,7 @@
   .seg button { border: 1px solid var(--line); min-width: 0; padding: 0 12px; }
   .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   .swatch { width: 44px; padding: 0; border: 1px solid var(--line); font-weight: 700; }
-  .swatch[data-v="light"] { background: #FBFAF7; color: #1F2422; } .swatch[data-v="sepia"] { background: #F4ECD8; color: #3B3022; } .swatch[data-v="dark"] { background: #121B19; color: #DCE6E3; }
+  .swatch[data-v="light"] { background: #FBFAF7; color: #1F2422; } .swatch[data-v="sepia"] { background: #F4ECD8; color: #3B3022; } .swatch[data-v="dark"] { background: #121B19; color: #E3E3E3; }
   .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
   main { max-width: 720px; margin: 0 auto; padding: 28px 20px 80px; }
   .meta { color: var(--muted); font-size: 13px; margin-bottom: 8px; }

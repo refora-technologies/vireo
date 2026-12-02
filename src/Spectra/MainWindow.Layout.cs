@@ -14,7 +14,10 @@ public partial class MainWindow
 
     public Settings Settings => _settings;
 
-    private bool Compact => _settings.VerticalCollapsed && _settings.TabSide is TabSide.Left or TabSide.Right;
+    /// <summary>The frame round the floating page (Mica), and the card's corners, in WPF units.</summary>
+    private const double PageGap = 8, PageRadius = 10;
+
+    private bool Compact =>_settings.VerticalCollapsed && _settings.TabSide is TabSide.Left or TabSide.Right;
 
     private static void Detach(FrameworkElement e)
     {
@@ -53,7 +56,25 @@ public partial class MainWindow
         if (_private) Background = (Brush)FindResource("PrivateFrameBrush");
         Brand.Visibility = merged ? Visibility.Visible : Visibility.Collapsed;
         TabRowMark.Visibility = side == TabSide.Top ? Visibility.Visible : Visibility.Collapsed;
-        Body.Margin = new Thickness(0); // the page runs edge to edge under the toolbar
+        // Mica (Zen-style): the toolbar and tabs sit on the see-through frame and the page floats in it as a rounded card, with
+        // a little of the frame showing round it. Without Mica the page runs edge to edge under the toolbar, as before.
+        Body.Margin = Mica ? side switch
+        {
+            TabSide.Left => new Thickness(0, 0, PageGap, PageGap),
+            TabSide.Right => new Thickness(PageGap, 0, 0, PageGap),
+            TabSide.Bottom => new Thickness(PageGap, 0, PageGap, 0),
+            _ => new Thickness(PageGap, 0, PageGap, PageGap),
+        } : new Thickness(0);
+        Toolbar.Background = Mica ? Brushes.Transparent : (Brush)FindResource("Surface1");
+        Toolbar.BorderThickness = new Thickness(0, 0, 0, Mica ? 0 : 1);
+        PageCard.CornerRadius = new CornerRadius(Mica ? PageRadius : 0);
+        PageCard.BorderThickness = new Thickness(Mica ? 1 : 0);
+        Pages.Margin = new Thickness(Mica ? 1 : 0);
+        PageShadow.Opacity = Mica ? (App.LightLook ? 0.10 : 0.28) : 0;
+        // The side panel (downloads, history...) floats beside the page as a card of its own.
+        DrawerCard.Margin = new Thickness(Mica ? PageGap : 0, 0, 0, 0);
+        DrawerCard.CornerRadius = new CornerRadius(Mica ? PageRadius : 0);
+        DrawerCard.BorderThickness = Mica ? new Thickness(1) : new Thickness(1, 0, 0, 0);
         Dispatcher.BeginInvoke(UpdateBookmarksBar);
 
         switch (side)
@@ -80,7 +101,7 @@ public partial class MainWindow
         }
 
         StyleNewTabButton();
-        foreach (var h in _headers.Values) h.ApplyLayout(side, Compact);
+        foreach (var h in _headers.Values) { h.Floating = Mica; h.ApplyLayout(side, Compact); }
         SideTabs.BeginAnimation(WidthProperty, null);
         SideTabs.Width = Compact ? 56 : 248;
         SideTitle.Visibility = Compact ? Visibility.Collapsed : Visibility.Visible;

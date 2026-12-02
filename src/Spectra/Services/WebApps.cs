@@ -37,7 +37,49 @@ public static class WebApps
     private static string Folder => Path.Combine(App.ProfileFolder(), "apps");
     private static string ListPath => Path.Combine(Folder, "apps.json");
     public static string PngPath(string id) => Path.Combine(Folder, id + ".png");
-    public static string IcoPath(string id) => Path.Combine(Folder, id + ".ico");
+    /// <summary>
+    /// The app's current .ico. Its name carries a short hash of its content ("gmail.1a2b3c4d.ico"): Explorer caches taskbar
+    /// and shortcut icons by path (a miss included, for as long as Explorer runs), so a new picture must get a new path or
+    /// the taskbar keeps showing the old, or a blank, icon. Ids are [a-z0-9-], so the dot cannot clash with another app.
+    /// </summary>
+    public static string IcoPath(string id)
+    {
+        try
+        {
+            if (Directory.Exists(IconFolder) && new DirectoryInfo(IconFolder).GetFiles(id + ".*.ico").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault() is { } f)
+                return f.FullName;
+        }
+        catch { /* falls back to the old name */ }
+        return LegacyIcoPath(id);
+    }
+
+    /// <summary>
+    /// Where the taskbar icons live: outside AppData. Windows 11's taskbar draws a blank page for a relaunch icon (the icon a
+    /// window's button and its pin show) that sits in a new file under %LOCALAPPDATA% or %APPDATA% (Temp aside), while the
+    /// same file elsewhere in the user's folder shows. So: a hidden ".spectra" folder in the user's folder, per profile.
+    /// </summary>
+    private static string IconFolder
+    {
+        get
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return home.Length == 0 ? Folder : Path.Combine(home, ".spectra", "app-icons", App.ProfileId.Length > 0 ? App.ProfileId : "default");
+        }
+    }
+
+    private static void EnsureIconFolder()
+    {
+        Directory.CreateDirectory(IconFolder);
+        try
+        {
+            var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".spectra");
+            if (Directory.Exists(root)) { var d = new DirectoryInfo(root); if (!d.Attributes.HasFlag(FileAttributes.Hidden)) d.Attributes |= FileAttributes.Hidden; }
+        }
+        catch { /* shown: harmless */ }
+    }
+
+    /// <summary>The name used before icons were versioned ("gmail.ico").</summary>
+    private static string LegacyIcoPath(string id) => Path.Combine(Folder, id + ".ico");
 
     public static string AppUserModelId(string id) => "Spectra.App." + (App.ProfileId.Length > 0 ? App.ProfileId + "." : "") + id;
 
@@ -88,14 +130,51 @@ public static class WebApps
         Directory.CreateDirectory(Folder);
         var big = Scaled(picture, 256);
         using (var f = File.Create(PngPath(id))) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(big)); e.Save(f); }
-        File.WriteAllBytes(IcoPath(id), Ico(picture));
+        WriteIco(id, Ico(picture));
+        // An installed app's shortcuts point at the icon by path: they follow the new one.
+        if (Find(id) is { Installed: true } app) RefreshShortcuts(app);
+    }
+
+    /// <summary>Writes the .ico under a name made from its content, and removes the app's older ones.</summary>
+    private static void WriteIco(string id, byte[] ico)
+    {
+        EnsureIconFolder();
+        var path = Path.Combine(IconFolder, $"{id}.{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ico))[..8].ToLowerInvariant()}.ico");
+        if (!File.Exists(path)) File.WriteAllBytes(path, ico);
+        else File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+        foreach (var old in OldIcos(id).Where(p => !p.Equals(path, StringComparison.OrdinalIgnoreCase)))
+            try { File.Delete(old); } catch { /* in use: removed next time */ }
+    }
+
+    private static IEnumerable<string> OldIcos(string id)
+    {
+        var found = new List<string>();
+        foreach (var dir in new[] { IconFolder, Folder }.Distinct())
+            try { if (Directory.Exists(dir)) found.AddRange(Directory.GetFiles(dir, id + ".*.ico")); } catch { }
+        return found.Append(LegacyIcoPath(id)).Where(File.Exists);
+    }
+
+    private static void RefreshShortcuts(WebApp app)
+    {
+        try
+        {
+            if (File.Exists(StartMenuShortcut(app))) MakeShortcut(app, StartMenuShortcut(app));
+            if (app.Desktop && File.Exists(DesktopShortcut(app))) MakeShortcut(app, DesktopShortcut(app));
+        }
+        catch { /* the old shortcut stays */ }
     }
 
     /// <summary>The window and taskbar icon for an app, made the first time from <paramref name="png"/> if it has none yet.</summary>
     public static string EnsureIcons(string id, string? png)
     {
-        if (File.Exists(IcoPath(id)) && File.Exists(PngPath(id))) return IcoPath(id);
+        var have = File.Exists(PngPath(id)) && File.Exists(IcoPath(id)) && IcoPath(id) != LegacyIcoPath(id);
+        // A newer picture in the catalogue (Spectra updated its Google app icons) replaces the one written before.
+        var stale = have && png is not null && File.Exists(png) && File.GetLastWriteTimeUtc(png) > File.GetLastWriteTimeUtc(PngPath(id));
+        if (have && !stale) return IcoPath(id);
         if (png is not null && File.Exists(png) && Load(File.ReadAllBytes(png)) is { } pic) WriteIcons(id, pic);
+        // Icons written by an older Spectra ("gmail.ico", or versioned inside AppData): the same picture, moved to the icon folder.
+        else if (!have && File.Exists(PngPath(id)) && OldIcos(id).FirstOrDefault() is { } old)
+            try { WriteIco(id, File.ReadAllBytes(old)); } catch { /* the old file keeps working */ }
         return IcoPath(id);
     }
 
@@ -125,7 +204,7 @@ public static class WebApps
             try { if (File.Exists(path)) File.Delete(path); } catch { /* in use: left */ }
         try { if (Directory.Exists(StartMenuFolder) && !Directory.EnumerateFileSystemEntries(StartMenuFolder).Any()) Directory.Delete(StartMenuFolder); } catch { }
         lock (s_lock) Write(All().Where(a => a.Id != app.Id).ToList());
-        foreach (var path in new[] { PngPath(app.Id), IcoPath(app.Id) })
+        foreach (var path in OldIcos(app.Id).Append(PngPath(app.Id)).ToList())
             try { File.Delete(path); } catch { }
     }
 
@@ -310,7 +389,9 @@ internal static class Shell
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     private struct PropertyKey(Guid fmtid, uint pid) { public Guid FormatId = fmtid; public uint PropertyId = pid; }
 
-    [StructLayout(LayoutKind.Explicit)]
+    // A PROPVARIANT is 24 bytes on x64 (16 on x86): PropVariantClear and the store read and write all of it, so a smaller
+    // struct lets them run past it.
+    [StructLayout(LayoutKind.Explicit, Size = 24)]
     private struct PropVariant : IDisposable
     {
         [FieldOffset(0)] private ushort _vt;

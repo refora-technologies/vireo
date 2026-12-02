@@ -40,6 +40,15 @@ public sealed class TrayIcon : IDisposable
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int ExtractIconEx(string file, int index, IntPtr[]? large, IntPtr[]? small, int count);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint PrivateExtractIcons(string file, int index, int cx, int cy, IntPtr[] icons, IntPtr[]? ids, uint count, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForSystem();
+
     [DllImport("user32.dll")]
     private static extern bool DestroyIcon(IntPtr icon);
 
@@ -47,7 +56,7 @@ public sealed class TrayIcon : IDisposable
     private static extern int RegisterWindowMessage(string name);
 
     private readonly HwndSource _window;
-    private readonly IntPtr _icon;
+    private IntPtr _icon;
     private readonly int _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     private string _tip;
     private bool _disposed;
@@ -63,9 +72,35 @@ public sealed class TrayIcon : IDisposable
         // A message-only kind of window to receive the icon's clicks (never shown).
         _window = new HwndSource(new HwndSourceParameters("Spectra tray") { Width = 0, Height = 0, WindowStyle = 0 });
         _window.AddHook(OnMessage);
-        var small = new IntPtr[1];
-        _icon = ExtractIconEx(Environment.ProcessPath ?? "", 0, null, small, 1) > 0 ? small[0] : IntPtr.Zero;
+        _icon = LoadIcon();
         Add();
+    }
+
+    /// <summary>
+    /// Spectra's own mark (the exe's icon, from Assets/spectra.ico) at exactly the size the notification area draws at this
+    /// scaling (16 px at 100%, 20 at 125%, 24 at 150%, 32 at 200%): the frame made for that size, never a shrunk larger one.
+    /// </summary>
+    private static IntPtr LoadIcon()
+    {
+        var exe = Environment.ProcessPath ?? "";
+        try
+        {
+            var size = GetSystemMetricsForDpi(49 /* SM_CXSMICON */, GetDpiForSystem());
+            var icons = new IntPtr[1];
+            if (size > 0 && PrivateExtractIcons(exe, 0, size, size, icons, null, 1, 0) == 1 && icons[0] != IntPtr.Zero) return icons[0];
+        }
+        catch { /* older Windows: the small icon below */ }
+        var small = new IntPtr[1];
+        return ExtractIconEx(exe, 0, null, small, 1) > 0 ? small[0] : IntPtr.Zero;
+    }
+
+    /// <summary>The icons still in the notification area, so Spectra's exit can take them all away (no ghost icons).</summary>
+    private static readonly List<TrayIcon> s_live = [];
+
+    /// <summary>Removes every icon this process still shows (called as Spectra exits).</summary>
+    public static void RemoveAll()
+    {
+        lock (s_live) foreach (var icon in s_live.ToList()) icon.Dispose();
     }
 
     /// <summary>The text shown when the pointer rests on the icon (Windows keeps up to 127 characters).</summary>
@@ -109,8 +144,10 @@ public sealed class TrayIcon : IDisposable
 
     private void Add()
     {
+        lock (s_live) if (!s_live.Contains(this)) s_live.Add(this);
         var data = Data(NifMessage | NifIcon | NifTip);
-        Shell_NotifyIcon(NimAdd, ref data);
+        // Already there (the scaling changed, Explorer kept running): the icon is updated in place.
+        if (!Shell_NotifyIcon(NimAdd, ref data)) Shell_NotifyIcon(NimModify, ref data);
     }
 
     private NotifyIconData Data(int flags) => new()
@@ -129,7 +166,15 @@ public sealed class TrayIcon : IDisposable
             else if (what is WmLeftButtonUp or WmRightButtonUp or BalloonClicked) { Clicked?.Invoke(); handled = true; }
             else if (what is BalloonHidden or BalloonTimedOut) _balloonClick = null;
         }
-        else if (msg == _taskbarCreated) Add(); // Explorer restarted: the notification area is new and empty
+        else if (msg == _taskbarCreated)
+        {
+            // Explorer restarted (or the scaling changed): the notification area is new and empty. The icon is made again at
+            // the size it now draws at.
+            var old = _icon;
+            _icon = LoadIcon();
+            if (old != IntPtr.Zero && old != _icon) DestroyIcon(old);
+            Add();
+        }
         return IntPtr.Zero;
     }
 
@@ -146,6 +191,7 @@ public sealed class TrayIcon : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        lock (s_live) s_live.Remove(this);
         var data = Data(0);
         Shell_NotifyIcon(NimDelete, ref data);
         if (_icon != IntPtr.Zero) DestroyIcon(_icon);

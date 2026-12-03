@@ -52,9 +52,12 @@
   p { font: 400 16px/25px Geist; color: var(--muted); max-width: 410px; margin: 20px 0 28px; }
   .next { height: 44px; border-radius: 22px; border: 1px solid var(--outline); background: none; color: var(--text); font: 500 14px Geist;
     padding: 0 20px; cursor: pointer; display: inline-flex; gap: 10px; align-items: center; transition: background .15s; }
-  .next:hover { background: var(--s2); }
   .next.primary { background: var(--text); color: var(--bg); border-color: transparent; }
-  .next.primary:hover { background: var(--text); opacity: .9; }
+  /* Only where there is a pointer: on a phone a tapped button would keep its hover colour. */
+  @media (hover: hover) {
+    .next:hover { background: var(--s2); }
+    .next.primary:hover { background: var(--text); opacity: .9; }
+  }
 
   /* The small sites */
   .card { background: var(--s1); border-radius: 22px; height: 430px; position: relative; overflow: hidden; display: flex; flex-direction: column;

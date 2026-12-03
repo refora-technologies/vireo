@@ -25,7 +25,7 @@ namespace Spectra;
 public partial class MainWindow
 {
     private const double BarMs = 260;
-    private const double HotZone = 16;     // px at the window's top edge that bring the bar back (the drag strip and a bit more)
+    private const double HotZone = 22;     // px at the window's top: a small band, not just the very edge, brings the full bar down
     private const double LeaveMargin = 24; // px below the bar before the pointer counts as "in the page"
 
     private double _barTop = -1, _barTool;  // the rows' natural heights (as the layout set them)
@@ -38,7 +38,7 @@ public partial class MainWindow
     private DateTime _inPageSince = DateTime.MaxValue;
     private DateTime _hotSince = DateTime.MaxValue; // the pointer has rested in the top edge since then
     private string? _barHost;                       // the site the bar last showed itself for
-    private const double HotDwellMs = 120;          // a pointer only passing over the top edge does not bring the bar
+    private const double HotDwellMs = 90;           // a pointer only passing over the top edge does not bring the bar
     private const double PillDwellMs = 600;         // resting on the floating caption buttons brings the full bar too, after a while
     private const double HideAfterMs = 400;         // the pointer away from the bar this long: it folds away
     private TranslateTransform? _barShiftTop, _barShiftTool;
@@ -230,7 +230,10 @@ public partial class MainWindow
     private int _holeRun;
 
     /// <summary>The overlay shows while the bar is folded away and the window is on screen (not minimized, hidden, full screen).</summary>
-    private bool WantsCaptionOverlay =>
+    // The floating buttons are gone: with the bar folded away, the full bar comes down from a small band at the
+    // top instead (HotZone). The overlay is kept switched off rather than deleted, so it can come back as an option.
+    private const bool UseCaptionOverlay = false;
+    private bool WantsCaptionOverlay => UseCaptionOverlay &&
         IsLoaded && IsVisible && WindowState != WindowState.Minimized && HidesTopBar && _barTop > 0 && _reveal < 0.99 && Opacity > 0.01
         && new WindowInteropHelper(this).Handle != IntPtr.Zero;
 

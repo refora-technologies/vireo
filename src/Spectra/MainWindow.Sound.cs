@@ -182,8 +182,9 @@ public partial class MainWindow
         if (show != (CaptureButton.Visibility == Visibility.Visible))
         {
             CaptureButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            // It arrives softly; it goes at once (nothing is recorded any more).
-            if (show && !Motion.Reduced) CaptureButton.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Motion.Ms(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+            // It lands like the other pills (the Save video pill, the downloads ring: Motion.Pop); it goes at once (nothing
+            // is recorded any more).
+            if (show && IsLoaded) Motion.Pop(CaptureButton, 300);
         }
 
         var sound = IsApp && tab is not null && (tab.IsPlayingAudio || tab.IsMuted);

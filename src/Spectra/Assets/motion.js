@@ -4,7 +4,7 @@
 //   flow     lists and grids come in one after another, 20–30 ms apart, rising 6–8 px (the whole stagger capped at ~250 ms)
 //   meniscus a field's focus edge swells in softly, like the rim of water against glass   (class "m-mn" on the field)
 //   fill     a progress bar rises like liquid with a faint sheen passing over it         (class "m-fill" on the bar)
-//   caustic  one very faint, slow shimmer of light on a large empty page (13 s), resting while the page is hidden
+//   caustic  one very faint, slow drift of light on a large empty page (13 s, once; it then rests), paused while hidden
 //   settle   a popover opens with surface tension: from 96%, a fade, a hair past full size; it closes quicker
 //
 // Rules it keeps: only transform and opacity move; nothing takes the mouse or the focus; everything is off when Windows
@@ -28,7 +28,7 @@
   @keyframes m-rise { from { transform: scaleX(0); } }
   .m-fill::after { content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%);
     background: linear-gradient(90deg, transparent, color-mix(in srgb, #fff 45%, transparent), transparent);
-    animation: m-sheen 3.6s var(--m-ease) 900ms infinite; }
+    animation: m-sheen 3.6s var(--m-ease) 900ms 2; } /* twice, then still: an endless sheen kept the page drawing ~15% of a core at rest */
   :root.light .m-fill::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); }
   @keyframes m-sheen { 0% { transform: translateX(-100%); } 45%, 100% { transform: translateX(100%); } }
   /* caustic: two pale pools of light drifting very slowly over the page's empty space */
@@ -37,7 +37,7 @@
   .m-caustic::before { content: ""; position: absolute; inset: 0; will-change: transform, opacity;
     background: radial-gradient(34% 24% at 30% 30%, rgba(255,255,255,.035), transparent 70%),
                 radial-gradient(28% 22% at 70% 64%, rgba(255,255,255,.028), transparent 70%);
-    animation: m-caustic 13s ease-in-out infinite alternate; }
+    animation: m-caustic 13s ease-in-out 1 forwards; } /* one slow drift, then it rests where it ended: endless, it kept the page drawing every frame (~20% of a core) */
   :root.light .m-caustic::before { background: radial-gradient(34% 24% at 30% 30%, rgba(0,0,0,.022), transparent 70%),
                 radial-gradient(28% 22% at 70% 64%, rgba(0,0,0,.018), transparent 70%); }
   @keyframes m-caustic { 0% { transform: translate(-3%, -2%) rotate(0deg) scale(1); opacity: .6; } 50% { opacity: 1; }
@@ -85,10 +85,10 @@
   /** The children of a container flow in (see flow). */
   const flowChildren = (el, o) => el ? flow([...el.children], o) : 0;
 
-  /** Bars (class m-fill) rise like liquid; d = stagger between them. */
-  function fill(bars, d = 40) {
+  /** Bars (class m-fill) rise like liquid; d = stagger between them, base = wait before the first (e.g. until its row is in). */
+  function fill(bars, d = 40, base = 0) {
     let i = 0;
-    for (const b of bars) { b.style.setProperty('--m-d', (i++ * d) + 'ms'); b.classList.remove('m-rise'); void b.offsetWidth; b.classList.add('m-rise'); }
+    for (const b of bars) { b.style.setProperty('--m-d', (base + i++ * d) + 'ms'); b.classList.remove('m-rise'); void b.offsetWidth; b.classList.add('m-rise'); }
   }
 
   /** One faint caustic layer behind the page (only one per page). */

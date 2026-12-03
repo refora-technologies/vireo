@@ -180,7 +180,7 @@ public static class Motion
         grow.KeyFrames.Add(new SplineDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms)), new KeySpline(0.4, 0, 0.2, 1)));
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
-        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation { From = 0, Duration = Ms(ms * 0.5), FillBehavior = FillBehavior.Stop });
+        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation { From = 0, Duration = Ms(ms * 0.5), FillBehavior = FillBehavior.Stop, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
     }
 
     /// <summary>

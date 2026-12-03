@@ -33,8 +33,24 @@ internal sealed partial class SelfTest
         w.HandleShortcut(Key.D0, ModifierKeys.Control);
         await WaitFor(() => w.ZoomNoteText == "100%", 2000);
         Check("Ctrl+0 resets it", w.ZoomNoteText == "100%", w.ZoomNoteText);
+        // Zooming again while it fades away keeps it (the fade used to close it under the new figure).
+        w.FadeZoomNoteForTest();
+        await Task.Delay(60);
+        w.HandleShortcut(Key.OemPlus, ModifierKeys.Control);
+        await Task.Delay(400);
+        Check("zooming while the note fades keeps it", w.ZoomNoteShowing && w.ZoomNoteText == "115%", $"{w.ZoomNoteShowing} {w.ZoomNoteText}");
+        w.HandleShortcut(Key.D0, ModifierKeys.Control);
         await WaitFor(() => !w.ZoomNoteShowing, 4000);
         Check("the zoom note goes by itself", !w.ZoomNoteShowing);
+        // With the ⋯ menu open the figure ticks there: no second note beside it.
+        w.ShowMenu();
+        await Task.Delay(400);
+        w.HandleShortcut(Key.OemPlus, ModifierKeys.Control);
+        await Task.Delay(400);
+        Check("no zoom note while the menu shows the figure", !w.ZoomNoteShowing, w.ZoomNoteText);
+        w.HideMenu();
+        w.HandleShortcut(Key.D0, ModifierKeys.Control);
+        await WaitFor(() => !w.ZoomNoteShowing, 4000);
 
         // Hard reload loads the page again.
         var reloaded = false;

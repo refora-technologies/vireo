@@ -17,9 +17,11 @@ public sealed record SitePrefs
     public int? TextZoom { get; init; }
     /// <summary>Always ask this site for its desktop version.</summary>
     public bool DesktopSite { get; init; }
+    /// <summary>"Mute site": its tabs and app windows make no sound until it is unmuted.</summary>
+    public bool Muted { get; init; }
 
     public bool IsEmpty => Camera == SitePermission.Ask && Microphone == SitePermission.Ask && Location == SitePermission.Ask
-        && Notifications == SitePermission.Ask && Popups is null && TextZoom is null && !DesktopSite;
+        && Notifications == SitePermission.Ask && Popups is null && TextZoom is null && !DesktopSite && !Muted;
 }
 
 /// <summary>

@@ -68,6 +68,15 @@ public partial class MainWindow
         stack.Children.Add(head);
         stack.Children.Add(Rule());
 
+        // What the page is using right now (microphone, camera, screen), with Stop.
+        if (tab.Capturing != CaptureKind.None)
+        {
+            var stop = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Stop", Height = 32, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
+            stop.Click += (_, _) => { StopCapture(tab); popup.IsOpen = false; };
+            stack.Children.Add(CardRow(SoundRules.Using(tab.Capturing), "Now, on this page", "Accent", stop));
+            stack.Children.Add(Rule());
+        }
+
         // Blocking on this site, with this page's count.
         var allowed = IsAllowedSite(url);
         var on = _settings.BlockAds && !allowed;
@@ -88,6 +97,9 @@ public partial class MainWindow
         var popupsOn = prefs.Popups == true;
         stack.Children.Add(ChoiceRow("Pop-ups", popupsOn ? "Allowed on this site" : _settings.BlockPopups ? "Blocked" : "Allowed",
             [("Block (the usual)", !popupsOn, () => SetPrefs(p => p with { Popups = null })), ("Allow on this site", popupsOn, () => SetPrefs(p => p with { Popups = true }))]));
+        // Sound: "Mute site", for every tab and app window of the site, remembered.
+        stack.Children.Add(CardRow("Sound", prefs.Muted ? "Muted on this site" : tab.IsMuted ? "This tab is muted" : "Allowed", "Text2",
+            UiKit.Switch(!prefs.Muted, v => { MuteSite(tab, !v); Refresh(); })));
         stack.Children.Add(Rule());
 
         // What the site may use, remembered for the site.
@@ -131,7 +143,7 @@ public partial class MainWindow
         TextElement.SetForeground(card, UiKit.Brush("Text"));
         TextElement.SetFontFamily(card, (FontFamily)FindResource("UiFont"));
         _pageInfo?.SetCurrentValue(Popup.IsOpenProperty, false);
-        popup = new Popup { PlacementTarget = OmniBox, Placement = PlacementMode.Bottom, HorizontalOffset = -24, VerticalOffset = 6 - 24, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
+        popup = new Popup { PlacementTarget = PageInfoAnchor(), Placement = PlacementMode.Bottom, HorizontalOffset = -24, VerticalOffset = 6 - 24, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
         popup.Closed += (_, _) => { _pageInfoClosedAt = Environment.TickCount64; if (_pageInfo == popup) _pageInfo = null; };
         _pageInfo = popup;
         Native.KeepWithWindow(popup, this);

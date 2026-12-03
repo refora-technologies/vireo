@@ -201,8 +201,9 @@ public partial class MainWindow
         DecideStartWithWindows();
         var mini = last?.Mini == true && _settings.RestoreTabs;
         if (mini) Park(animate: false);
-        // The widget comes back only if it was showing when Spectra closed (in mini mode it is always there).
-        else if (Controls.PrismWidget.WasVisible) Controls.PrismWidget.ShowWidget(quiet: true);
+        // In browser mode the widget comes back only when it is pinned to stay with the browser and was showing when Spectra
+        // closed (in mini mode it is always there).
+        else if (Controls.PrismWidget.KeepBoth && Controls.PrismWidget.WasVisible) Controls.PrismWidget.ShowWidget(quiet: true);
     }
 
     /// <summary>A window that was in full screen (F11) comes back in full screen (not one a video made full screen).</summary>

@@ -168,7 +168,7 @@
   dialog[open] { animation: settle 300ms var(--ease) both; } dialog[open]::backdrop { animation: fade 215ms var(--ease) both; }
   @keyframes settle { 0% { opacity: 0; transform: scale(.96) translateY(-4px); } 60% { opacity: 1; transform: scale(1.006); } 100% { opacity: 1; transform: none; } }
   .row .tbtn { transition: background-color 160ms var(--ease); } .row .tbtn:hover { background: var(--pressed); }
-  @media (prefers-reduced-motion: reduce) { dialog[open], dialog[open]::backdrop, .site .tile { animation: none; transition: none; } }
+  @media (prefers-reduced-motion: reduce) { dialog[open], dialog[open]::backdrop, .site.in, .site .tile { animation: none; transition: none; } }
   .wn { box-sizing: border-box; width: 100%; margin-top: 12px; background: var(--surface); border-radius: 12px; padding: 12px 8px 12px 16px; text-align: left; animation: wnIn 430ms var(--ease, cubic-bezier(.22,.9,.3,1)) both; transition: opacity 200ms, transform 200ms; }
   .wn.going { opacity: 0; transform: translateY(-4px); }
   @keyframes wnIn { from { opacity: 0; transform: translateY(6px); } }
@@ -193,7 +193,7 @@
     <p class="pnote rise" style="animation-delay:40ms">Nothing is kept from this window: no history, cookies or site data once it closes. Downloads you save stay on this computer.</p>
   </section>
   <div class="sbox rise" style="animation-delay:60ms">
-    <form class="search" id="search"><span id="si"></span><input name="q" id="q" placeholder="Search or type an address" autocomplete="off" aria-label="Search or type an address">
+    <form class="search m-mn" id="search" style="--m-r:12px;--m-edge:var(--text)"><span id="si"></span><input name="q" id="q" placeholder="Search or type an address" autocomplete="off" aria-label="Search or type an address">
       <div class="mode" id="mode" role="radiogroup" aria-label="What the field does"><i></i><button type="button" id="modeSearch" class="on" role="radio" aria-checked="true" title="Search or open an address"></button><button type="button" id="modeDl" role="radio" aria-checked="false" title="Paste a link to download: a video page, a stream, a file"></button></div></form>
     <div class="result" id="result" role="status"></div>
   </div>
@@ -211,6 +211,7 @@
   <label for="siteUrl">Address</label><input id="siteUrl" placeholder="example.com" autocomplete="off" required>
   <div class="acts"><button type="button" id="siteCancel">Cancel</button><button class="go" type="submit">Save</button></div>
 </form></dialog>
+<script src="motion.js"></script>
 <script src="prism/ripple.js" data-ripple=".site, .jc, .ci, .mode button, .sugg button, .wk, .wn-x, .wn-all, .hd button, dialog .acts button, .row .tbtn"></script>
 <script>
   // The same Material Symbols Sharp drawings as the phone (Apache 2.0).
@@ -279,6 +280,7 @@
   }
   function closeSugg() { document.querySelector('.sugg')?.remove(); }
   function sugg() {
+    const had = !!document.querySelector('.sugg');
     closeSugg();
     const v = $('q').value.trim(); $('search').classList.remove('bad');
     if (dl) { $('result').textContent = ''; $('result').className = 'result'; return; }
@@ -289,6 +291,9 @@
     box.onmousedown = e => e.preventDefault();
     box.onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; if (b.dataset.s === 'dl') download(v); else post({ t: 'search', q: v }); };
     $('search').parentElement.append(box);
+    // It drops in once; while typing it stays put (only its words change). Its two rows flow in under it the first time.
+    if (had) box.style.animation = 'none';
+    else if (window.SpectraMotion) SpectraMotion.flowChildren(box, { step: 24, drift: 5, duration: 300, delay: 40 });
   }
   $('q').addEventListener('input', sugg);
   $('q').addEventListener('blur', () => setTimeout(closeSugg, 100));
@@ -348,6 +353,9 @@
   });
 
   let last = {}, data = null, counted = false, searchHint = 'Search or type an address';
+  const flowed = { jump: false, cont: false };
+  // One very faint, slow caustic over the empty page (motion.js; rests while hidden, off with reduced motion).
+  if (window.SpectraMotion) SpectraMotion.caustic();
   const changed = (k, v) => { const s = JSON.stringify(v); if (last[k] === s) return false; last[k] = s; return true; };
   function countUp(el, n, first) {
     if (!first || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(n); return; }
@@ -369,6 +377,8 @@
       $('jump').innerHTML = (d.recent || []).map(r => `<button class="jc" data-i="${r.i}" data-url="${esc(r.url)}" title="${esc(r.title)}">
         <span class="p">${r.pic ? `<img src="${esc(r.pic)}" alt="">` : ic('globe') + `<span>${esc(r.host)}</span>`}</span>
         <span class="t"><i>${r.icon ? `<img src="${esc(r.icon)}" alt="">` : ic('globe')}</i><span>${esc(r.title)}</span></span></button>`).join('');
+      // Water: the first time, the cards flow in one after another (30 ms apart) as their section rises.
+      if (!flowed.jump && (d.recent || []).length && window.SpectraMotion) { flowed.jump = true; SpectraMotion.flowChildren($('jump'), { delay: 260, step: 30, drift: 8 }); }
     }
     if (changed('week', [d.weekTotal, d.asleep])) {
       const tabs = d.asleep > 0 ? ` and kept ${d.asleep === 1 ? '1 tab' : d.asleep + ' tabs'} asleep` : '';
@@ -386,11 +396,13 @@
         const mark = x.icon ? `<img src="${esc(x.icon)}" alt="">` : ic(x.kind === 'video' ? 'play' : x.kind === 'article' ? 'article' : 'globe');
         const meta = [x.left, x.meta].filter(Boolean).filter((v, k, a) => a.indexOf(v) === k).join(' · ');
         const inner = `<span class="ico">${mark}</span><span class="tx"><b>${esc(x.title)}</b><small>${esc(meta)}</small></span>`
-          + (x.kind === 'video' && x.progress > 0 ? `<span class="bar" aria-hidden="true"><i style="width:${Math.min(100, Math.max(2, x.progress * 100))}%"></i></span>` : '');
+          + (x.kind === 'video' && x.progress > 0 ? `<span class="bar" aria-hidden="true"><i class="m-fill" style="width:${Math.min(100, Math.max(2, x.progress * 100))}%"></i></span>` : '');
         return x.kind === 'app'
           ? `<button class="ci" data-app="${esc(x.id)}" title="Open ${esc(x.title)}">${inner}</button>`
           : `<a class="ci" href="${esc(x.url)}" title="${esc(x.title)}">${inner}</a>`;
       }).join('');
+      // Water: the first time, the rows flow in after their heading and the "how far in" bars rise like liquid.
+      if (!flowed.cont && c.length && window.SpectraMotion) { flowed.cont = true; SpectraMotion.flowChildren($('cont'), { delay: 300, step: 30 }); SpectraMotion.fill($('cont').querySelectorAll('.m-fill'), 40); }
     }
     drawWeek();
     if (changed('whatsNew', d.whatsNew)) {

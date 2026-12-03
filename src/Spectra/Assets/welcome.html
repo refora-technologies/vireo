@@ -55,7 +55,11 @@
   .step { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
   .setup h2 + .step { border-top: 0; }
   .num { width: 30px; height: 30px; flex: none; border-radius: 10px; background: var(--tile); color: var(--t2); display: grid; place-items: center; font-size: 13px; font-weight: 700; transition: background .2s, color .2s; }
-  .step.done .num { background: var(--accent-soft); color: var(--accent-strong); }
+  .step.done .num { color: var(--accent-strong); }
+  /* Liquid fill: a finished step's number fills from below, like a glass filling (520 ms). */
+  .num { position: relative; isolation: isolate; overflow: hidden; }
+  .num::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--accent-soft); transform: translateY(100%); transition: transform .52s var(--ease); }
+  .step.done .num::before { transform: none; }
   .about { flex: 1; min-width: 0; }
   .about b { display: block; font-size: 14.5px; font-weight: 600; }
   .about span { display: block; margin-top: 2px; font-size: 12.5px; color: var(--t3); line-height: 1.5; }
@@ -108,7 +112,7 @@
   <h1 class="fade d1" id="title">Welcome to Spectra</h1>
   <p class="lead fade d1" id="lead">A fast, private browser with a real download manager inside. Here is what it does, and three things to set up.</p>
 
-  <section class="facts fade d2" aria-label="What Spectra does">
+  <section class="facts" id="facts" aria-label="What Spectra does">
     <div class="fact">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg>
       <b>Ads and trackers blocked</b>
@@ -166,7 +170,12 @@
   </div>
 </main>
 
+<script src="motion.js"></script>
 <script src="prism/ripple.js" data-ripple=".btn"></script>
+<script>
+  // Flow: the three cards come in one after another (40 ms apart) after the heading, instead of as one block.
+  if (window.SpectraMotion) SpectraMotion.flowChildren(document.getElementById('facts'), { delay: 120, step: 40, drift: 8, duration: 500 });
+</script>
 <script>
   const $ = id => document.getElementById(id);
   const wv = window.chrome && window.chrome.webview;
@@ -183,7 +192,10 @@
     $('stepDm').classList.toggle('done', d.dm === true);
     $('dmYes').setAttribute('aria-pressed', d.dm === true ? 'true' : 'false');
     $('dmNo').setAttribute('aria-pressed', d.dm === false ? 'true' : 'false');
+    const extrasWere = $('extras').classList.contains('on');
     $('extras').classList.toggle('on', d.dm === true);
+    // What "yes" brings flows in point by point (24 ms apart) as the box opens.
+    if (d.dm === true && !extrasWere && window.SpectraMotion) SpectraMotion.flow($('extras').querySelectorAll('li, label'), { delay: 60, step: 24, drift: 6 });
     $('sort').checked = !!d.sort;
   }
 

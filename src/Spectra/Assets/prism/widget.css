@@ -123,6 +123,17 @@ body.no-glow .glow { opacity: 0; }
 .app:hover .icon, .app:focus-visible .icon { transform: translateY(-5px) scale(1.09); }
 .app:hover .icon::before, .app:focus-visible .icon::before { opacity: .85; transform: scale(1); }
 .app:active .icon { transform: translateY(-2px) scale(.94); transition-duration: .12s; }
+/* A soft pool of shadow stays on the surface below a lifted icon, widening as it rises (and shrinking back on press). */
+.app::after {
+  content: ""; position: absolute; left: 50%; top: calc(12px + var(--ico) - 3px); width: calc(var(--ico) * .82); height: 10px;
+  margin-left: calc(var(--ico) * -.41); border-radius: 50%; pointer-events: none; z-index: 0;
+  background: radial-gradient(closest-side, rgba(0,0,0,.42), transparent);
+  opacity: 0; transform: scale(.55); transition: opacity .35s var(--flow), transform .45s var(--out);
+}
+body.no-names .app::after { top: calc(14px + var(--ico) - 3px); }
+.app:hover::after, .app:focus-visible::after { opacity: 1; transform: scale(1); }
+.app:active::after { opacity: .7; transform: scale(.8); transition-duration: .12s; }
+.app.lifting::after, .app.more::after { opacity: 0; }
 .app .label {
   font-size: 12.5px; color: rgba(232,234,237,.82); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   transition: color .2s, opacity .3s, transform .4s var(--out), max-height .4s var(--out); max-height: 20px;
@@ -191,6 +202,7 @@ body.no-names .app .dot { bottom: 4px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
   .glow i, .glow::after, .avatar::before { animation: none !important; }
+  .app::after { display: none; }
 }
 
 /* ---------- sections (Full view) ---------- */

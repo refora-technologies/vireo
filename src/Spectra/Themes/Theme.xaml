@@ -26,7 +26,20 @@
         <Setter Property="Control.Template">
             <Setter.Value>
                 <ControlTemplate>
-                    <Border Margin="-3" BorderBrush="{StaticResource Text}" BorderThickness="2" CornerRadius="10" SnapsToDevicePixels="True"/>
+                    <!-- Meniscus: the ring swells in softly (opacity, 160 ms) rather than popping on. Keyboard-only, so quick. -->
+                    <Border x:Name="Ring" Margin="-3" BorderBrush="{StaticResource Text}" BorderThickness="2" CornerRadius="10" SnapsToDevicePixels="True" Opacity="1"/>
+                    <ControlTemplate.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <MultiDataTrigger.EnterActions>
+                                <BeginStoryboard><Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                </Storyboard></BeginStoryboard>
+                            </MultiDataTrigger.EnterActions>
+                        </MultiDataTrigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -361,6 +374,8 @@
                 <ControlTemplate TargetType="RadioButton">
                     <Border x:Name="Bg" CornerRadius="7" Background="Transparent" Margin="1">
                         <Grid>
+                            <!-- Liquid: the chosen segment's lift fills in (180 ms) and drains from the one left (220 ms). -->
+                            <Border x:Name="Fill" CornerRadius="7" Background="{StaticResource Surface4}" Opacity="0"/>
                             <ContentPresenter Margin="4,6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <c:RippleLayer CornerRadius="7"/>
                         </Grid>
@@ -370,7 +385,12 @@
                             <Setter Property="Foreground" Value="{StaticResource Text}"/>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource Surface4}"/>
+                            <Trigger.EnterActions>
+                                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Fill" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Fill" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+                            </Trigger.ExitActions>
                             <Setter Property="Foreground" Value="{StaticResource Text}"/>
                             <Setter Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
@@ -396,12 +416,21 @@
                         <Border x:Name="Bg" CornerRadius="9">
                             <Border.Background><SolidColorBrush Color="{StaticResource AccentColor}"/></Border.Background>
                         </Border>
+                        <!-- Liquid: the hover tone eases in over the fill (140 ms) and drains (220 ms). -->
+                        <Border x:Name="Fill" CornerRadius="9" Opacity="0">
+                            <Border.Background><SolidColorBrush Color="{StaticResource AccentHoverColor}"/></Border.Background>
+                        </Border>
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         <c:RippleLayer CornerRadius="9"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bg" Property="Background"><Setter.Value><SolidColorBrush Color="{StaticResource AccentHoverColor}"/></Setter.Value></Setter>
+                            <Trigger.EnterActions>
+                                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Fill" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Fill" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bg" Property="Opacity" Value="0.8"/></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bg" Property="Opacity" Value="0.45"/></Trigger>
@@ -425,12 +454,23 @@
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bg" CornerRadius="9" Background="Transparent" BorderBrush="{StaticResource Line2}" BorderThickness="1">
                         <Grid>
+                            <!-- Liquid: the hover tone eases in (140 ms) and drains (220 ms); a press deepens it. -->
+                            <Border x:Name="Fill" CornerRadius="8" Opacity="0">
+                                <Border.Background><SolidColorBrush Color="{StaticResource HoverColor}"/></Border.Background>
+                            </Border>
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <c:RippleLayer CornerRadius="8"/>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background"><Setter.Value><SolidColorBrush Color="{StaticResource HoverColor}"/></Setter.Value></Setter></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Fill" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Fill" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
                         <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bg" Property="Background"><Setter.Value><SolidColorBrush Color="{StaticResource PressColor}"/></Setter.Value></Setter></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bg" Property="Opacity" Value="0.45"/></Trigger>
                     </ControlTemplate.Triggers>
@@ -572,18 +612,50 @@
                 <ControlTemplate TargetType="CheckBox">
                     <StackPanel Orientation="Horizontal" Background="Transparent">
                         <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" BorderThickness="1.5" BorderBrush="{StaticResource Text3}" Background="Transparent" VerticalAlignment="Center">
-                            <TextBlock x:Name="Mark" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="10" Foreground="{StaticResource AccentInk}"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                            <Grid>
+                                <!-- Droplet: checking fills the box like a drop landing (from 30%, a hair past full, settled). -->
+                                <Border x:Name="Drop" CornerRadius="2.5" Background="{StaticResource AccentFill}" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform><ScaleTransform x:Name="DropScale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
+                                </Border>
+                                <TextBlock x:Name="Mark" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="10" Foreground="{StaticResource AccentInk}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                            </Grid>
                         </Border>
                         <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Text2}"/></Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Box" Property="Background" Value="{StaticResource AccentFill}"/>
+                            <Setter TargetName="Drop" Property="Opacity" Value="1"/>
                             <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
                             <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
                         </Trigger>
+                        <!-- The drop and the tick landing; skipped when Windows shows fewer animations (the box then just fills). -->
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <MultiDataTrigger.EnterActions>
+                                <BeginStoryboard><Storyboard>
+                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="DropScale" Storyboard.TargetProperty="ScaleX" Duration="0:0:0.26">
+                                        <DiscreteDoubleKeyFrame KeyTime="0:0:0" Value="0.3"/>
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.16" Value="1.08" KeySpline="0.2,0.8,0.2,1"/>
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.26" Value="1" KeySpline="0.4,0,0.2,1"/>
+                                    </DoubleAnimationUsingKeyFrames>
+                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="DropScale" Storyboard.TargetProperty="ScaleY" Duration="0:0:0.26">
+                                        <DiscreteDoubleKeyFrame KeyTime="0:0:0" Value="0.3"/>
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.16" Value="1.08" KeySpline="0.2,0.8,0.2,1"/>
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.26" Value="1" KeySpline="0.4,0,0.2,1"/>
+                                    </DoubleAnimationUsingKeyFrames>
+                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Mark" Storyboard.TargetProperty="Opacity" Duration="0:0:0.24">
+                                        <DiscreteDoubleKeyFrame KeyTime="0:0:0" Value="0"/>
+                                        <DiscreteDoubleKeyFrame KeyTime="0:0:0.08" Value="0"/>
+                                        <SplineDoubleKeyFrame KeyTime="0:0:0.24" Value="1" KeySpline="0.2,0.8,0.2,1"/>
+                                    </DoubleAnimationUsingKeyFrames>
+                                </Storyboard></BeginStoryboard>
+                            </MultiDataTrigger.EnterActions>
+                        </MultiDataTrigger>
                         <Trigger Property="IsChecked" Value="{x:Null}">
                             <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
                             <Setter TargetName="Mark" Property="Text" Value="&#xE738;"/>

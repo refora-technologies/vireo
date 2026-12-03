@@ -402,7 +402,7 @@
           : `<a class="ci" href="${esc(x.url)}" title="${esc(x.title)}">${inner}</a>`;
       }).join('');
       // Water: the first time, the rows flow in after their heading and the "how far in" bars rise like liquid.
-      if (!flowed.cont && c.length && window.SpectraMotion) { flowed.cont = true; SpectraMotion.flowChildren($('cont'), { delay: 300, step: 30 }); SpectraMotion.fill($('cont').querySelectorAll('.m-fill'), 40); }
+      if (!flowed.cont && c.length && window.SpectraMotion) { flowed.cont = true; SpectraMotion.flowChildren($('cont'), { delay: 300, step: 30 }); SpectraMotion.fill($('cont').querySelectorAll('.m-fill'), 40, 380); } // the bars rise once their rows are in
     }
     drawWeek();
     if (changed('whatsNew', d.whatsNew)) {

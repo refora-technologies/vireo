@@ -1029,6 +1029,7 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized && !_settings.BackgroundPlay && !_trayHidePending)
             foreach (var t in _tabs.Where(t => t.IsPlayingAudio)) PauseMedia(t);
         MaxButton.Content = WindowState == WindowState.Maximized ? Glyph.Restore : Glyph.Maximize;
+        System.Windows.Automation.AutomationProperties.SetName(MaxButton, WindowState == WindowState.Maximized ? "Restore" : "Maximize");
         UpdateCaptionOverlay();
         // A maximized window with a custom frame overhangs the screen by its invisible border.
         // (Measured from Windows at the window's own scaling: a fixed 8 px cut the bar's top off at 125-150%.)

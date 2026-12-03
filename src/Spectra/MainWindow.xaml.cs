@@ -132,10 +132,10 @@ public partial class MainWindow : Window
             else if (e.ChangedButton == MouseButton.XButton2) { OnForward(this, new RoutedEventArgs()); e.Handled = true; }
         };
         Address.TextChanged += (_, _) => { UpdateHint(); UpdateAddressView(); if (_typed) UpdateSuggestions(); };
-        Address.PreviewTextInput += (_, _) => _typed = true;
+        Address.PreviewTextInput += (_, _) => { _typed = true; _inlineArmed = true; }; // a letter typed: the site's name may be finished
         Address.PreviewMouseLeftButtonDown += OnAddressMouseDown;
         Address.ContextMenu = AddressMenu();
-        System.Windows.DataObject.AddPastingHandler(Address, (_, _) => _typed = true);
+        System.Windows.DataObject.AddPastingHandler(Address, (_, _) => { _typed = true; _inlineArmed = false; });
         AnimateOmni(false);
     }
 
@@ -835,7 +835,7 @@ public partial class MainWindow : Window
 
     private void OnAddressKey(object sender, KeyEventArgs e)
     {
-        if (e.Key is Key.Back or Key.Delete) _typed = true;
+        if (e.Key is Key.Back or Key.Delete) { _typed = true; _inlineArmed = false; } // deleting never brings the finished name back
         if (SuggestionKey(e.Key)) { e.Handled = true; return; }
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         if (key == Key.Enter)

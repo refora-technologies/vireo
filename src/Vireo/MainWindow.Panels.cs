@@ -87,7 +87,10 @@ public partial class MainWindow
             UiKit.Row("Fold the side list to icons", "Only when tabs are on the left or right.", UiKit.Switch(s.VerticalCollapsed, on =>
             {
                 if (s.VerticalCollapsed != on) OnCollapseTabs(this, new RoutedEventArgs());
-            })));
+            })),
+            UiKit.Row("Shred animation", "How your tabs go when you shred them in All tabs",
+                UiKit.Choice<string>([("Bubble", "bubble"), ("Ribbons", "ribbons"), ("Into the button", "button"), ("Slash", "slash"), ("Cross-cut", "crosscut")],
+                    Controls.ShredMotion.Kinds.Contains(s.ShredMotion) ? s.ShredMotion : "bubble", v => { s.ShredMotion = v; Save(); })));
 
         var memory = UiKit.Card(
             UiKit.Row("Put hidden tabs to sleep", "A sleeping tab uses no processor time and wakes at once.", UiKit.Switch(s.SleepHiddenTabs, on => { s.SleepHiddenTabs = on; Save(); })),
@@ -138,6 +141,7 @@ public partial class MainWindow
             UiKit.Row("Offer to save passwords", "The browser engine keeps them (the same password manager Microsoft Edge uses). Never in private windows.", UiKit.Switch(s.SavePasswords, on => { s.SavePasswords = on; Save(); })),
             UiKit.Row("Fill in forms", "Names, addresses and similar fields.", UiKit.Switch(s.FillForms, on => { s.FillForms = on; Save(); })),
             UiKit.Block("Clear browsing data now", "Removes it from this computer at once.", ClearButtons()),
+            UiKit.Row("Shred when Vireo closes", "Cookies, site data and the cache go each time Vireo closes. History, bookmarks and downloads stay.", UiKit.Switch(s.ShredOnExit, on => { s.ShredOnExit = on; Save(); })),
             UiKit.Row("Forget everything when closing", "Clears history, cookies and site data each time Vireo closes.", UiKit.Switch(s.ClearDataOnExit, on => { s.ClearDataOnExit = on; Save(); })));
 
         static string Speed(int kb) => kb == 0 ? "Unlimited" : kb < 1024 ? $"{kb} KB/s" : $"{kb / 1024.0:0.#} MB/s";

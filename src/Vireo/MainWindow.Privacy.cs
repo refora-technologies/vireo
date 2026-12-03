@@ -237,12 +237,18 @@ public partial class MainWindow
             if (_settings.ClearDataOnExit) SessionStore.Delete(SessionPath);
             else SaveSession();
         }
-        if (e.Cancel || _cleared || _private || !_settings.ClearDataOnExit) return;
+        // Forget everything clears all; Shred when Vireo closes clears what sites keep (cookies, storage, cache) and leaves history.
+        if (e.Cancel || _cleared || _private || !(_settings.ClearDataOnExit || _settings.ShredOnExit)) return;
         var profile = _tabs.Select(t => t.View?.CoreWebView2?.Profile).FirstOrDefault(p => p is not null);
         if (profile is null) return;
         e.Cancel = true;
         _cleared = true;
-        try { await profile.ClearBrowsingDataAsync(); } catch { /* closing anyway */ }
+        try
+        {
+            if (_settings.ClearDataOnExit) await profile.ClearBrowsingDataAsync();
+            else await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.AllSite | CoreWebView2BrowsingDataKinds.DiskCache);
+        }
+        catch { /* closing anyway */ }
         Close();
     }
 }

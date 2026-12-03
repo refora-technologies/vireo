@@ -291,7 +291,7 @@ public partial class MainWindow : Window
         else tab.View?.Focus();
     }
 
-    public async Task CloseTabAsync(BrowserTab tab)
+    public async Task CloseTabAsync(BrowserTab tab, bool remember = true)
     {
         if (!_tabs.Contains(tab)) return;
         var index = _tabs.IndexOf(tab);
@@ -303,7 +303,7 @@ public partial class MainWindow : Window
             Close();
             return;
         }
-        if (!tab.IsStartPage && !string.IsNullOrEmpty(tab.Url)) RememberClosed(tab);
+        if (remember && !tab.IsStartPage && !string.IsNullOrEmpty(tab.Url)) RememberClosed(tab);
 
         _tabs.Remove(tab);
         if (Active == tab)

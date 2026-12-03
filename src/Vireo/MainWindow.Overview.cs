@@ -17,6 +17,7 @@ namespace Vireo;
 /// </summary>
 public partial class MainWindow
 {
+    private const double OverviewCardWidth = 248, OverviewGap = 16;
     private readonly Dictionary<BrowserTab, FrameworkElement> _overviewCards = [];
     private TextBlock? _overviewCount;
     private WrapPanel? _overviewGrid;
@@ -178,6 +179,8 @@ public partial class MainWindow
         _overviewPictures.Clear();
         _overviewRoot = null;
         _overviewLayer = null;
+        _overviewScroll = null;
+        _shredButton = null;
         _shot = null;
         if (Active is { } tab)
         {
@@ -224,15 +227,23 @@ public partial class MainWindow
             pills.Children.Add(mask);
         }
         head.Children.Add(pills);
+        if (!_private)
+        {
+            var shred = ShredButton();
+            shred.HorizontalAlignment = HorizontalAlignment.Left;
+            shred.Margin = new Thickness(16, 0, 0, 0);
+            head.Children.Add(shred);
+        }
         var close = new Button { Style = (Style)FindResource("IconButton"), Content = "", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 16, 0), ToolTip = "Back to the page (Esc)" };
         close.Click += (_, _) => _ = ZoomIntoAsync(Active);
         head.Children.Add(close);
         root.Children.Add(head);
 
         // The cards: as many to a row as fit, the rows centred.
-        const double cardW = 248, gap = 16;
+        const double cardW = OverviewCardWidth, gap = OverviewGap;
         _overviewGrid = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 32) };
         var scroll = new ScrollViewer { Content = _overviewGrid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        _overviewScroll = scroll;
         scroll.SizeChanged += (_, e) =>
         {
             var columns = Math.Max(1, (int)((e.NewSize.Width - 48 + gap) / (cardW + gap)));

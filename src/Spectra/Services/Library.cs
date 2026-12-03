@@ -21,8 +21,13 @@ public sealed record LibraryRemoval(List<BookmarkFolder> Folders, List<(int At, 
 
 public sealed record HistoryEntry(string Url, string Title, DateTime LastVisit, int Visits);
 
-/// <summary>A suggestion for the address bar. <see cref="Engine"/> names the engine of a keyword search ("w fjord").</summary>
-public sealed record Suggestion(string Url, string Title, bool IsBookmark, bool IsSearch = false, string? Engine = null);
+/// <summary>
+/// A suggestion for the address bar. <see cref="Engine"/> names the engine of a keyword search ("w fjord").
+/// <see cref="OpenTab"/>: the page is open in a tab already (picking it goes there). <see cref="AppId"/>: an app to open in
+/// its own window. <see cref="Answer"/>: a sum's answer (picking it copies the answer).
+/// </summary>
+public sealed record Suggestion(string Url, string Title, bool IsBookmark, bool IsSearch = false, string? Engine = null,
+    bool OpenTab = false, string? AppId = null, string? Answer = null);
 
 /// <summary>
 /// Bookmarks (in folders) and history, kept in small files in the profile folder. Everything stays on this device: there
@@ -405,12 +410,18 @@ public sealed class Library : IDisposable
         lock (_lock)
         {
             bool Hits(string url, string title) => words.All(w => url.Contains(w, StringComparison.OrdinalIgnoreCase) || title.Contains(w, StringComparison.OrdinalIgnoreCase));
+            var now = DateTime.Now;
             double Rank(string url, string title, int visits, DateTime when, bool bookmark)
             {
                 var host = Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : url;
-                var score = (bookmark ? 50 : 0) + Math.Min(visits, 30) * 2 - (DateTime.Now - when).TotalDays * 0.3;
-                if (host.StartsWith(words[0], StringComparison.OrdinalIgnoreCase) || host.StartsWith("www." + words[0], StringComparison.OrdinalIgnoreCase)) score += 40; // typing the start of a site's name
-                if (title.StartsWith(words[0], StringComparison.OrdinalIgnoreCase)) score += 15;
+                // Frecency (how often, weighted by how lately), then what was typed: the start of a site's name counts most.
+                var score = Frecency.Score(visits, when, now) + (bookmark ? 120 : 0);
+                if (host.StartsWith(words[0], StringComparison.OrdinalIgnoreCase) || host.StartsWith("www." + words[0], StringComparison.OrdinalIgnoreCase))
+                {
+                    score += 150;
+                    if (u is not null && u.AbsolutePath.Length <= 1 && u.Query.Length == 0) score += 40; // the site itself before its pages
+                }
+                if (title.StartsWith(words[0], StringComparison.OrdinalIgnoreCase)) score += 40;
                 return score;
             }
             var found = new Dictionary<string, (Suggestion S, double Score)>();
@@ -425,6 +436,23 @@ public sealed class Library : IDisposable
             }
             return [.. found.Values.OrderByDescending(v => v.Score).Take(limit).Select(v => v.S)];
         }
+    }
+
+    /// <summary>
+    /// Each site's use from history, all its pages together: total visits and frecency ("www." does not count). One pass
+    /// over history; callers keep the answer for a while.
+    /// </summary>
+    public Dictionary<string, (int Visits, double Score)> SiteUse(DateTime now)
+    {
+        var sites = new Dictionary<string, (int Visits, double Score)>(StringComparer.OrdinalIgnoreCase);
+        lock (_lock)
+            foreach (var h in _history)
+            {
+                if (Frecency.SiteOf(h.Url) is not { Length: > 0 } site) continue;
+                var (v, sc) = sites.GetValueOrDefault(site);
+                sites[site] = (v + h.Visits, sc + Frecency.Score(h.Visits, h.LastVisit, now));
+            }
+        return sites;
     }
 
     // ---- Saving ----

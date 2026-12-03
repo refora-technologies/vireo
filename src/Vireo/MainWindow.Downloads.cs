@@ -126,25 +126,38 @@ public partial class MainWindow
         var active = _downloads.Items.Where(i => i.State is DownloadState.Downloading or DownloadState.Queued).ToList();
         var speed = active.Sum(i => i.Speed);
         DownloadBadge.Text = active.Count.ToString();
-        var wasHidden = DownloadBadgeHost.Visibility != Visibility.Visible;
         DownloadBadgeHost.Visibility = Visibility.Collapsed; // the ring around the button says it
-        if (active.Count > 0 && wasHidden) PopIn(DownloadRing);
+        // The ring grows in once, when downloads start; after that it only fills.
+        var wasHidden = DownloadRing.Visibility != Visibility.Visible;
         DownloadsButton.ToolTip = active.Count > 0 ? $"Downloads · {active.Count} active · {Format.Speed(speed)}" : "Downloads (Ctrl+J)";
         // The ring: how far all running downloads together have got (spinning while their sizes are not known yet)
         var sized = active.Where(i => i.Total > 0).ToList();
         DownloadRing.Visibility = active.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        DownloadRing.Value = sized.Count == 0 ? -1 : sized.Sum(i => (double)i.Downloaded) / Math.Max(1, sized.Sum(i => (double)i.Total));
+        if (active.Count > 0 && wasHidden) PopIn(DownloadRing);
+        var target = sized.Count == 0 ? -1 : sized.Sum(i => (double)i.Downloaded) / Math.Max(1, sized.Sum(i => (double)i.Total));
+        var shown = DownloadRing.Value;
+        if (target >= 0 && shown >= 0 && target > shown && !wasHidden && !Motion.Reduced)
+            // It glides to the new amount in the time until the next update, so it fills evenly instead of in steps.
+            DownloadRing.BeginAnimation(ProgressRing.ValueProperty, new DoubleAnimation(target, TimeSpan.FromMilliseconds(900)));
+        else
+        {
+            DownloadRing.BeginAnimation(ProgressRing.ValueProperty, null);
+            DownloadRing.Value = target;
+        }
         DownloadRing.InvalidateVisual();
     }
 
     private static void PopIn(FrameworkElement e)
     {
         e.RenderTransformOrigin = new Point(0.5, 0.5);
-        var scale = new ScaleTransform(0.4, 0.4);
+        var scale = new ScaleTransform(0.7, 0.7);
         e.RenderTransform = scale;
-        var anim = new DoubleAnimation(1, TimeSpan.FromMilliseconds(380)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.8 } };
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
+        e.Opacity = 0;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var grow = new DoubleAnimation(1, Motion.Ms(240)) { EasingFunction = ease };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+        e.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Motion.Ms(180)));
     }
 
     // ---- A page started a download ----

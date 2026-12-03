@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -32,6 +33,13 @@ public partial class MainWindow
     internal double ShredWorstGapMs { get; private set; }
     internal double ShredSpeed { get; set; } = 1;
     internal Task? ShredFinished { get; private set; }
+
+    // Self-test hooks for the real-key step.
+    internal bool FindShowing => _findPopup?.IsOpen == true;
+    internal bool AddressFocused => Address.IsKeyboardFocused;
+    internal void FocusAddressForTest() { Address.Focus(); Keyboard.Focus(Address); }
+    internal void CloseDrawerForTest() => CloseDrawer();
+    internal void CloseFindForTest() => CloseFind();
 
     private Button ShredButton()
     {

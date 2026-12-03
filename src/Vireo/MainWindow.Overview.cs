@@ -41,7 +41,8 @@ public partial class MainWindow
     /// </summary>
     internal async Task ToggleOverviewAsync()
     {
-        if (_overviewMoving) return;
+        // Asked again while it is still opening (Esc pressed quickly): it goes back as soon as it has landed.
+        if (_overviewMoving) { if (OverviewShowing) _backAfterOpening = true; return; }
         if (OverviewShowing) { await ZoomIntoAsync(Active); return; }
         MenuPopup.IsOpen = false;
         CloseDrawer();
@@ -57,10 +58,14 @@ public partial class MainWindow
             OverviewHost.Focus();
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded); // laid out, so the cards have places
             if (Active?.View is { } view) view.Visibility = Visibility.Collapsed; // the page steps aside: its picture is in its place now
+            if (_overviewRoot is { } grid) Keyboard.Focus(grid); // keys (Esc) come here now, not to the hidden page
             await ZoomOutAsync();
         }
         finally { _overviewMoving = false; }
+        if (_backAfterOpening) { _backAfterOpening = false; await ZoomIntoAsync(Active); }
     }
+
+    private bool _backAfterOpening;
 
     /// <summary>The page's picture shrinks from the whole page into its card; the header and the other cards come in.</summary>
     private async Task ZoomOutAsync()

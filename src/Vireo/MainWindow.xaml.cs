@@ -864,6 +864,7 @@ public partial class MainWindow : Window
             case Key.F5: OnReload(this, new RoutedEventArgs()); return true;
             case Key.F6: Address.Focus(); return true;
             case Key.F11: SetFullscreen(!_fullscreen); return true;
+            case Key.Escape when OverviewShowing && !_shredding: _ = ToggleOverviewAsync(); return true;
             case Key.Escape when _extensionPopup is not null: CloseExtensionPopup(); return true;
             case Key.Escape when _findPopup?.IsOpen == true: CloseFind(); return true;
             case Key.Escape when _drawerOpen && Drawer.IsKeyboardFocusWithin: CloseDrawer(); return true;

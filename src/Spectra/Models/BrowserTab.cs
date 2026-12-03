@@ -7,6 +7,10 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace Spectra.Models;
 
+/// <summary>What a page records: the microphone, the camera, the screen (or a window or tab of it).</summary>
+[Flags]
+public enum CaptureKind { None = 0, Microphone = 1, Camera = 2, Screen = 4 }
+
 /// <summary>One tab: what the person sees, plus the page behind it while it is alive.</summary>
 public sealed class BrowserTab : INotifyPropertyChanged
 {
@@ -174,6 +178,39 @@ public sealed class BrowserTab : INotifyPropertyChanged
     {
         get => _isPlayingAudio;
         set { if (_isPlayingAudio && !value) AudioStoppedAt = DateTime.UtcNow; Set(ref _isPlayingAudio, value); }
+    }
+
+    private bool _isMuted;
+    /// <summary>The tab's sound is off (CoreWebView2.IsMuted; the speaker on the tab shows it crossed out).</summary>
+    public bool IsMuted { get => _isMuted; set => Set(ref _isMuted, value); }
+    /// <summary>The tab was muted because its site is muted ("Mute site"): it is unmuted again when it leaves that site.</summary>
+    public bool MutedBySite { get; set; }
+    /// <summary>The site the tab's sound was last decided for ("Mute site" is applied on arriving at a site, not on every address).</summary>
+    internal string? SoundSiteKey { get; set; }
+    internal bool SoundWatched { get; set; }
+    /// <summary>Frames that reported recording (told to stop with the page; forgotten when they go).</summary>
+    internal HashSet<object> CaptureFrames { get; } = [];
+
+    // The page is using the microphone, the camera or the screen now (Assets/capture.js tells, per frame).
+    private CaptureKind _capture;
+    private readonly Dictionary<object, CaptureKind> _captureByFrame = [];
+    /// <summary>What the page records now (microphone, camera, screen), all its frames together.</summary>
+    public CaptureKind Capturing { get => _capture; private set => Set(ref _capture, value); }
+
+    /// <summary>One frame (null: the page itself) says what it records now.</summary>
+    public void SetCapture(object? frame, CaptureKind what)
+    {
+        var key = frame ?? this;
+        if (what == CaptureKind.None) _captureByFrame.Remove(key); else _captureByFrame[key] = what;
+        Capturing = _captureByFrame.Values.Aggregate(CaptureKind.None, (a, b) => a | b);
+        if (Capturing != CaptureKind.None) InCall = true;
+    }
+
+    /// <summary>The page went away (a new page, a crash, the tab asleep): nothing is recorded any more.</summary>
+    public void ClearCapture(object? frame = null)
+    {
+        if (frame is null) _captureByFrame.Clear(); else _captureByFrame.Remove(frame);
+        Capturing = _captureByFrame.Values.Aggregate(CaptureKind.None, (a, b) => a | b);
     }
 
     /// <summary>When the tab last went quiet. A playlist goes quiet for a few seconds between songs: not a reason to sleep.</summary>

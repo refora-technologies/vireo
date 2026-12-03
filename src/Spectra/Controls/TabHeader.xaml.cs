@@ -20,6 +20,8 @@ public partial class TabHeader : UserControl
     private bool _compact;
 
     public BrowserTab Tab { get; }
+    /// <summary>For the self-test: the mark shown on the tab (speaker, muted, camera…), or "".</summary>
+    internal string MarkForTest => Badge.Visibility == Visibility.Visible ? Badge.Text : "";
 
     /// <summary>
     /// Zen-style (the window is on Mica): every tab is a rounded pill floating on the see-through frame, the shown one a soft
@@ -45,6 +47,14 @@ public partial class TabHeader : UserControl
     /// <summary>"Open as app window": the tab's site in a window of its own (see MainWindow.Apps.cs).</summary>
     public event Action<BrowserTab>? OpenAsAppRequested;
     public Func<bool>? CanOpenAsApp { get; set; }
+    /// <summary>The speaker on the tab, or "Mute tab" / "Unmute tab".</summary>
+    public event Action<BrowserTab>? MuteToggled;
+    /// <summary>"Mute site" (true) / "Unmute site" (false).</summary>
+    public event Action<BrowserTab, bool>? MuteSiteRequested;
+    public Func<bool>? IsSiteMuted { get; set; }
+    public Func<bool>? CanMuteSite { get; set; }
+    /// <summary>The recording mark on the tab was clicked: the site's controls (stop, allow, block).</summary>
+    public event Action<BrowserTab>? CaptureClicked;
 
     private Point? _press;
     private readonly TranslateTransform _lift = new();
@@ -156,13 +166,31 @@ public partial class TabHeader : UserControl
         SetSpinning(Tab.IsLoading);
 
         var asleep = Tab.Life is TabLife.Suspended or TabLife.Discarded;
-        // E767: speaker; E718: pin. A sleeping tab has no mark of its own: it is drawn dimmed (ApplyLook), which costs no room.
+        // Recording first (camera, else screen, else microphone), then muted, playing, pinned (E718). A sleeping tab has no mark of
+        // its own: it is drawn dimmed (ApplyLook), which costs no room.
         var badgeWas = Badge.Visibility == Visibility.Visible ? Badge.Text : "";
-        Badge.Text = Tab.IsPlayingAudio ? Glyph.Speaker : Tab.IsPinned ? ((char)0xE718).ToString() : "";
+        var sound = SoundRules.Mark(Tab.IsPlayingAudio, Tab.IsMuted, Tab.Capturing);
+        Badge.Text = sound switch
+        {
+            TabSound.Recording => Tab.Capturing.HasFlag(CaptureKind.Camera) ? Glyph.Camera : Tab.Capturing.HasFlag(CaptureKind.Screen) ? Glyph.Screen : Glyph.Mic,
+            TabSound.Muted => Glyph.Muted,
+            TabSound.Playing => Glyph.Speaker,
+            _ => Tab.IsPinned ? ((char)0xE718).ToString() : "",
+        };
+        Badge.Foreground = (Brush)FindResource(sound == TabSound.Recording ? "Text" : "Text3");
+        Badge.Cursor = sound == TabSound.None ? null : Cursors.Hand;
+        Badge.ToolTip = sound switch
+        {
+            TabSound.Recording => $"{SoundRules.Using(Tab.Capturing)}. Click for this site's controls.",
+            TabSound.Muted => "Unmute tab",
+            TabSound.Playing => "Mute tab",
+            _ => null,
+        };
         Badge.Visibility = Badge.Text.Length > 0 && !(_compact && _side is TabSide.Left or TabSide.Right) ? Visibility.Visible : Visibility.Collapsed;
-        // A sound or pin mark appearing (or changing) lands like a droplet (Motion.Pop; instant when reduced).
+        // A mark appearing (or changing) lands like a droplet (Motion.Pop; instant when reduced).
         if (Badge.Visibility == Visibility.Visible && badgeWas != Badge.Text && IsLoaded) Motion.Pop(Badge, 300);
-        ToolTip = asleep ? $"{Tab.DisplayTitle}\nAsleep to save memory. Click to wake it." : Tab.IsPinned ? $"{Tab.DisplayTitle} (Pinned)" : Tab.DisplayTitle;
+        var note = sound switch { TabSound.Recording => "\n" + SoundRules.Using(Tab.Capturing), TabSound.Muted => "\nMuted", TabSound.Playing => "\nPlaying sound", _ => "" };
+        ToolTip = asleep ? $"{Tab.DisplayTitle}\nAsleep to save memory. Click to wake it." : (Tab.IsPinned ? $"{Tab.DisplayTitle} (Pinned)" : Tab.DisplayTitle) + note;
         UpdateVisibilityForWidth(ActualWidth);
         ApplyLook();
     }
@@ -275,6 +303,18 @@ public partial class TabHeader : UserControl
         if (_press is not null && Mouse.LeftButton == MouseButtonState.Pressed) CaptureMouse();
     }
     private void OnUp(object sender, MouseButtonEventArgs e) { if (e.ChangedButton == MouseButton.Middle) CloseRequested?.Invoke(Tab); }
+
+    /// <summary>The mark on the tab: a click on the speaker mutes or unmutes, on the recording mark shows the site's controls.</summary>
+    private void OnBadgeDown(object sender, MouseButtonEventArgs e)
+    {
+        switch (SoundRules.Mark(Tab.IsPlayingAudio, Tab.IsMuted, Tab.Capturing))
+        {
+            case TabSound.Recording: CaptureClicked?.Invoke(Tab); break;
+            case TabSound.Muted or TabSound.Playing: MuteToggled?.Invoke(Tab); break;
+            default: return; // the pin: a click on it is a click on the tab
+        }
+        e.Handled = true; // not a click on the tab (no drag, no selecting it behind the menu)
+    }
     private void OnClose(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(Tab);
 
     private void SetupContextMenu()
@@ -297,12 +337,11 @@ public partial class TabHeader : UserControl
             asApp.Click += (_, _) => OpenAsAppRequested?.Invoke(Tab);
             var pin = new MenuItem { Header = Tab.IsPinned ? "Unpin tab" : "Pin tab" };
             pin.Click += (_, _) => { PinToggled?.Invoke(Tab); Refresh(); };
-            var isMuted = Tab.View?.CoreWebView2?.IsMuted == true;
-            var mute = new MenuItem { Header = isMuted ? "Unmute tab" : "Mute tab" };
-            mute.Click += (_, _) =>
-            {
-                if (Tab.View?.CoreWebView2 is { } c) { c.IsMuted = !c.IsMuted; Refresh(); }
-            };
+            var mute = new MenuItem { Header = Tab.IsMuted ? "Unmute tab" : "Mute tab" };
+            mute.Click += (_, _) => MuteToggled?.Invoke(Tab);
+            var siteMuted = IsSiteMuted?.Invoke() == true;
+            var muteSite = new MenuItem { Header = siteMuted ? "Unmute site" : "Mute site", IsEnabled = CanMuteSite?.Invoke() == true };
+            muteSite.Click += (_, _) => MuteSiteRequested?.Invoke(Tab, !siteMuted);
             var close = new MenuItem { Header = "Close", InputGestureText = "Ctrl+W" };
             close.Click += (_, _) => CloseRequested?.Invoke(Tab);
             var closeOthers = new MenuItem { Header = "Close other tabs" };
@@ -316,6 +355,7 @@ public partial class TabHeader : UserControl
             menu.Items.Add(asApp);
             menu.Items.Add(pin);
             menu.Items.Add(mute);
+            menu.Items.Add(muteSite);
             menu.Items.Add(new Separator());
             menu.Items.Add(close);
             menu.Items.Add(closeOthers);

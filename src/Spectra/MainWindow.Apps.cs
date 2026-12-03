@@ -294,6 +294,7 @@ public partial class MainWindow
         if (installed) MenuUninstallText.Text = $"Uninstall {_app!.Name}…";
         var browserOnly = IsApp ? Visibility.Collapsed : Visibility.Visible;
         MenuNewTabButton.Visibility = MenuRecentButton.Visibility = MenuTabsRow.Visibility = browserOnly;
+        FillSoundMenu();
     }
 
     private async void OnMenuInstallApp(object sender, RoutedEventArgs e)

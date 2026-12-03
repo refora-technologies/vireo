@@ -51,6 +51,7 @@
     getKeepBoth: () => call('getKeepBoth'),
     setKeepBoth: (on) => call('setKeepBoth', !!on),
     mediaToggle: () => call('mediaToggle'),
+    mediaMute: () => call('mediaMute'),
     onNowPlaying: on('nowPlaying'),
   };
 
@@ -139,15 +140,19 @@
     const search = document.querySelector('.search');
     const np = document.createElement('div');
     np.className = 'np'; np.hidden = true;
-    np.innerHTML = '<div class="np-t" title="Open in the browser"><div class="np-k">Now playing</div><div class="np-n"></div></div><button class="c np-b" title="Pause"></button>';
+    np.innerHTML = '<div class="np-t" title="Open in the browser"><div class="np-k">Now playing</div><div class="np-n"></div></div><button class="c np-m" title="Mute"></button><button class="c np-b" title="Pause"></button>';
     if (search) search.after(np);
     const pause = '<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1"/><rect x="13.9" y="5" width="3.6" height="14" rx="1"/></svg>';
     const play = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
     np.querySelector('.np-t').addEventListener('click', () => call('toggleMini'));
     np.querySelector('.np-b').addEventListener('click', () => call('mediaToggle'));
+    // The tab's sound: muting it leaves it playing (a muted tab says so).
+    const soundOn = '<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"/></svg>';
+    const soundOff = '<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9.5l5 5m0-5l-5 5" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"/></svg>';
+    np.querySelector('.np-m').addEventListener('click', () => call('mediaMute'));
     let lastKey = '';
     window.prism.onNowPlaying((d) => {
-      const key = d ? d.title + '|' + d.playing : '';
+      const key = d ? d.title + '|' + d.playing + '|' + !!d.muted : '';
       if (key === lastKey) return;
       const was = !np.hidden;
       lastKey = key;
@@ -157,6 +162,10 @@
         const b = np.querySelector('.np-b');
         b.innerHTML = d.playing ? pause : play;
         b.title = d.playing ? 'Pause' : 'Play';
+        const m = np.querySelector('.np-m');
+        m.innerHTML = d.muted ? soundOff : soundOn;
+        m.title = d.muted ? 'Unmute' : 'Mute';
+        np.querySelector('.np-k').textContent = d.muted ? 'Now playing · muted' : 'Now playing';
       }
       // The widget fits itself to what it shows (widget.js does that on the search box's input).
       if (was !== !np.hidden) { const q = document.getElementById('q'); if (q) q.dispatchEvent(new Event('input')); }

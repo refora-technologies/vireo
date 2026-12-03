@@ -190,6 +190,15 @@
                 </Border>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <!-- The page is using the microphone, camera or screen now: a calm pill; a click shows the site's controls (MainWindow.Sound.cs). -->
+                    <Button x:Name="CaptureButton" Style="{StaticResource IconButton}" Width="Auto" MinWidth="34" Visibility="Collapsed" Click="OnCaptureButton"
+                            AutomationProperties.Name="Camera and microphone in use">
+                        <Border x:Name="CapturePill" CornerRadius="8" Height="28" Padding="8,0" Background="{StaticResource Surface3}">
+                            <StackPanel x:Name="CaptureGlyphs" Orientation="Horizontal" VerticalAlignment="Center"/>
+                        </Border>
+                    </Button>
+                    <!-- An app window has no tabs: its sound (playing, muted) shows here, and a click mutes or unmutes it. -->
+                    <Button x:Name="SoundButton" Style="{StaticResource IconButton}" Content="&#xE767;" Visibility="Collapsed" Click="OnSoundButton" ToolTip="Mute"/>
                     <!-- The buttons of installed extensions -->
                     <StackPanel x:Name="ExtensionStrip" Orientation="Horizontal"/>
                     <Button x:Name="MediaButton" Style="{StaticResource IconButton}" ToolTip="Videos and audio on this page" Click="OnMedia" Width="Auto" MinWidth="34">
@@ -322,6 +331,9 @@
                     </Button>
                     <Button x:Name="MenuOpenInBrowserButton" Style="{StaticResource MenuItem}" Click="OnMenuOpenInBrowser" Visibility="Collapsed">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8A7;"/><TextBlock Text="Open in Spectra"/></DockPanel>
+                    </Button>
+                    <Button x:Name="MenuMuteButton" Style="{StaticResource MenuItem}" Click="OnMenuMute" Visibility="Collapsed">
+                        <DockPanel><TextBlock x:Name="MenuMuteGlyph" Style="{StaticResource MenuGlyph}" Text="&#xE74F;"/><TextBlock x:Name="MenuMuteText" Text="Mute" TextTrimming="CharacterEllipsis"/></DockPanel>
                     </Button>
                     <Button x:Name="MenuUninstallButton" Style="{StaticResource MenuItem}" Click="OnMenuUninstallApp" Visibility="Collapsed">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE74D;"/><TextBlock x:Name="MenuUninstallText" Text="Uninstall…" TextTrimming="CharacterEllipsis"/></DockPanel>

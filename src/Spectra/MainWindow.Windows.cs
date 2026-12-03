@@ -81,7 +81,9 @@ public partial class MainWindow
         async Task<CoreWebView2Environment> Create()
         {
             var options = new CoreWebView2EnvironmentOptions(arguments) { AreBrowserExtensionsEnabled = true };
-            return await CoreWebView2Environment.CreateAsync(null, data, options);
+            var env = await CoreWebView2Environment.CreateAsync(null, data, options);
+            WatchAudio(env); // its sound is called "Spectra" in Windows' volume mixer
+            return env;
         }
     }
 

@@ -338,7 +338,7 @@ public partial class MainWindow
         s_parkTray.Clicked += () => Application.Current.Dispatcher.BeginInvoke(RestoreFromTray);
         s_parkTray.RightClicked += () => Application.Current.Dispatcher.BeginInvoke(ShowTrayMenu);
         s_trayTipTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
-        s_trayTipTimer.Tick += (_, _) => { if (s_parkTray is { } t) t.Tip = CloseRules.Tip(PlayingTitle()); };
+        s_trayTipTimer.Tick += (_, _) => { if (s_parkTray is { } t) t.Tip = CloseRules.Tip(PlayingTitle(), NowPlaying()?.Tab.IsMuted == true); };
         s_trayTipTimer.Start();
     }
 
@@ -350,13 +350,14 @@ public partial class MainWindow
     {
         if (s_parkTray is not { } tray) return;
         var now = NowPlaying();
-        var labels = CloseRules.Menu(now?.Tab.DisplayTitle, now?.Playing == true);
+        var labels = CloseRules.Menu(now?.Tab.DisplayTitle, now?.Playing == true, now?.Tab.IsMuted == true);
         var items = labels.Select(label => label switch
         {
             null => ((string, Action)?)null,
             "Open browser" => (label, () => Unpark(fromWidget: false)),
             "Mini mode" => (label, () => { if (Parked) ShowMini(); else ToggleMini(); }),
             "Quit Spectra" => (label, QuitAll),
+            CloseRules.Unmute => (label, ToggleNowPlayingMute),
             _ => (label, ToggleNowPlaying),
         }).ToList();
         // Each app window hidden in the tray can be opened from here too ("Open YouTube").
@@ -375,7 +376,7 @@ public partial class MainWindow
     /// <summary>For tests: the tray icon is there, its tooltip, the menu last shown, and its click.</summary>
     internal static bool ParkTrayShown => s_parkTray is not null;
     internal static string? ParkTrayTip => s_parkTray?.Tip;
-    internal static IReadOnlyList<string?> ParkTrayMenu => CloseRules.Menu(NowPlaying()?.Tab.DisplayTitle, NowPlaying()?.Playing == true);
+    internal static IReadOnlyList<string?> ParkTrayMenu => CloseRules.Menu(NowPlaying()?.Tab.DisplayTitle, NowPlaying()?.Playing == true, NowPlaying()?.Tab.IsMuted == true);
     internal static void ClickParkTrayForTest() => RestoreFromTray();
 
     /// <summary>Ends Spectra: every window closes (a put-away one is shown first, in case it has a question to ask).</summary>

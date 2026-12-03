@@ -259,6 +259,11 @@ public partial class MainWindow : Window
         header.CanMoveToWindow = () => !_private && _tabs.Count > 1;
         header.OpenAsAppRequested += t => _ = OpenTabAsAppAsync(t);
         header.CanOpenAsApp = () => !_private && !IsApp && IsWebTab(tab);
+        header.MuteToggled += ToggleMute;
+        header.MuteSiteRequested += MuteSite;
+        header.IsSiteMuted = () => IsSiteMuted(tab);
+        header.CanMuteSite = () => !_private && IsWebTab(tab);
+        header.CaptureClicked += async t => { await ActivateAsync(t); ShowPageInfo(); };
         header.Floating = Mica;
         header.ApplyLayout(_settings.TabSide, Compact);
         _headers[tab] = header;
@@ -501,6 +506,7 @@ public partial class MainWindow : Window
         await UpdateYouTubeAdsAsync(tab, core); // before the first page loads, so YouTube's first page is covered too
         AttachMedia(tab, core);
         AttachMemory(tab, core);
+        AttachSound(tab, core);
         core.NavigationStarting += (_, e) => O().OnPrivacyNavigation(tab, core, e);
         core.NavigationCompleted += (_, e) => O().OnPrivacyNavigated(tab, core, e);
         ApplyEngineSettings();
@@ -706,6 +712,7 @@ public partial class MainWindow : Window
         OmniIcon.Visibility = ShieldButton.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         SetLoadingBar(tab.IsLoading);
         UpdateAppChrome();
+        UpdateSoundChrome();
         NoteLoadingForBar();
     }
 

@@ -48,6 +48,7 @@ public partial class MainWindow
 
     private FrameworkElement? _settingsPage;
     private ScrollViewer? _settingsScroll;
+    private TextBox? _settingsSearch;
 
     /// <summary>The Settings rows over the page while the Settings tab is the one shown; nothing otherwise.</summary>
     private void UpdateSettingsHost(BrowserTab? tab)
@@ -81,6 +82,7 @@ public partial class MainWindow
         search.GotKeyboardFocus += (_, _) => field.BorderBrush = UiKit.Brush("Text");
         search.LostKeyboardFocus += (_, _) => field.BorderBrush = Brushes.Transparent;
         column.Children.Add(field);
+        _settingsSearch = search;
         var nothing = new TextBlock { Text = "No setting has those words.", Foreground = UiKit.Brush("Text2"), FontSize = 14, Margin = new Thickness(4, 16, 0, 0), Visibility = Visibility.Collapsed };
 
         var heads = new Dictionary<string, FrameworkElement>();

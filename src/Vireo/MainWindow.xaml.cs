@@ -73,7 +73,6 @@ public partial class MainWindow : Window
         };
         Activated += (_, _) =>
         {
-            RefreshWelcome(); // back from choosing the default browser in Windows' Settings
             CheckUpdatesIfStale();
             if (_findWaiting && _findPopup is not null) { _findPopup.IsOpen = true; Native.KeepJustAbove(_findPopup, this); }
             _findWaiting = false;

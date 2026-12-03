@@ -1,196 +1,523 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Welcome to Vireo</title>
+<script>
+  // The look before anything draws: the phone sets data-theme itself; the computer puts it after the # (light).
+  if (!window.vireoHost && location.hash.indexOf('light') >= 0) document.documentElement.dataset.theme = 'light';
+</script>
 <style>
-  /* No scrollbar to be seen: the wheel and the keyboard scroll. */
-  * { scrollbar-width: none; } *::-webkit-scrollbar { display: none; }
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-Medium.woff2) format("woff2"); font-weight: 500; font-display: block; }
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: block; }
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-Bold.woff2) format("woff2"); font-weight: 700; font-display: block; }
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-ExtraBold.woff2) format("woff2"); font-weight: 800; font-display: block; }
-
-  /* The same "soft frame" palette as the start page and the window around it. */
+  /* The welcome tour, the same file on the computer and the phone. One section a screen: a line folds into the bird,
+     four small working sites (blocking, saving video, downloads, Page Grabber), then the look as a split screen. */
+  @font-face { font-family: Geist; src: url(fonts/Geist-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
+  @font-face { font-family: Geist; src: url(fonts/Geist-Medium.woff2) format("woff2"); font-weight: 500; font-display: block; }
+  @font-face { font-family: Geist; src: url(fonts/Geist-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: block; }
+  @font-face { font-family: GeistMono; src: url(fonts/GeistMono-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
+  @font-face { font-family: GeistMono; src: url(fonts/GeistMono-Medium.woff2) format("woff2"); font-weight: 500; font-display: block; }
   :root {
     color-scheme: dark;
-    --page: #161D1C; --card: #1B2423; --field: #131A19; --tile: #222D2B; --tile-hover: #2A3735;
-    --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.14);
-    --text: #EAF2F0; --t2: #A9BAB6; --t3: #829591;
-    --accent: #3DDBB9; --accent-strong: #5FE6C8; --accent-soft: rgba(61,219,185,.13); --ink: #04241D;
+    --bg: #0A0D0C; --s1: #151918; --s2: #1E2321; --line: #2A302E; --off: #2E3533; --outline: #6B7572; --text: #EEF3F1;
+    --muted: #9FAAA6; --sig: #3DDBB9; --sigtext: #3DDBB9; --ink: #04241D;
+    /* The italic in the headlines: Windows' Sitka, the phone's own serif. Nothing is downloaded for it. */
+    --serif: 'Sitka Display', 'Sitka Heading', 'Sitka Text', 'Noto Serif', Georgia, serif;
     --ease: cubic-bezier(.2,.8,.2,1);
   }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; min-height: 100%; }
-  body { background: var(--page); color: var(--text); font: 14px/1.5 "Jakarta", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-  /* One soft light behind the mark; drawn once, nothing moves. */
-  body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
-    background: radial-gradient(ellipse 60% 38% at 50% -6%, rgba(61,219,185,.10), transparent 70%); }
-  button { font: inherit; color: inherit; }
-  .wrap { position: relative; max-width: 760px; margin: 0 auto; padding: max(3.5vh, 20px) 24px 24px; display: flex; flex-direction: column; align-items: center; }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #F1F4F2; --s1: #FFFFFF; --s2: #E4EAE7; --line: #D3DBD7; --off: #C6CFCB; --outline: #84908B; --text: #101614;
+    --muted: #56625D; --sigtext: #08705C;
+  }
+  * { box-sizing: border-box; scrollbar-width: none; } *::-webkit-scrollbar { display: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { background: var(--bg); color: var(--text); font: 400 14px/20px Geist, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent; transition: background .45s, color .45s; }
+  button { font: inherit; color: inherit; -webkit-user-select: none; user-select: none; }
+  button:focus-visible, .sw:focus-visible { outline: 2px solid var(--sig); outline-offset: 3px; }
 
-  /* Hello */
-  .mark { width: 58px; height: 58px; display: block; }
-  .kicker { margin-top: 14px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-strong); }
-  .kicker:empty { display: none; }
-  h1 { margin: 10px 0 0; font-size: 31px; line-height: 1.15; font-weight: 800; letter-spacing: -0.03em; text-align: center; }
-  .lead { margin: 8px 0 0; max-width: 540px; text-align: center; color: var(--t2); font-size: 14.5px; }
+  /* One screen a section; the wheel, the keys and a swipe go from one to the next. */
+  #pages { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; overscroll-behavior: contain; }
+  .sec { min-height: 100%; scroll-snap-align: start; scroll-snap-stop: always; position: relative; display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 540px); gap: 60px; align-items: center; padding: 40px clamp(32px, 7vw, 96px);
+    max-width: 1280px; margin: 0 auto; }
+  .text > * { opacity: 0; transform: translateY(14px); transition: opacity .6s, transform .7s var(--ease); }
+  .sec.in .text > * { opacity: 1; transform: none; }
+  .sec.in .text > :nth-child(2) { transition-delay: .08s; }
+  .sec.in .text > :nth-child(3) { transition-delay: .16s; }
+  .sec.in .text > :nth-child(4) { transition-delay: .24s; }
+  .kick { font: 500 11px/16px GeistMono; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 20px; }
+  h1, h2 { font: 600 54px/1.02 Geist; letter-spacing: -.035em; margin: 0; }
+  h2 em { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -.01em; font-size: 1.1em; line-height: .9; }
+  p { font: 400 16px/25px Geist; color: var(--muted); max-width: 410px; margin: 20px 0 28px; }
+  .next { height: 44px; border-radius: 22px; border: 1px solid var(--outline); background: none; color: var(--text); font: 500 14px Geist;
+    padding: 0 20px; cursor: pointer; display: inline-flex; gap: 10px; align-items: center; transition: background .15s; }
+  .next:hover { background: var(--s2); }
+  .next.primary { background: var(--text); color: var(--bg); border-color: transparent; }
+  .next.primary:hover { background: var(--text); opacity: .9; }
 
-  /* What it does */
-  .facts { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 22px; }
-  .fact { background: var(--card); border: 1px solid rgba(255,255,255,.06); border-radius: 16px; padding: 14px 16px 13px; }
-  .fact svg { width: 22px; height: 22px; stroke: var(--accent); fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; display: block; }
-  .fact b { display: block; margin-top: 8px; font-size: 14px; font-weight: 700; }
-  .fact span { display: block; margin-top: 3px; font-size: 12.5px; color: var(--t3); line-height: 1.5; }
+  /* The small sites */
+  .card { background: var(--s1); border-radius: 22px; height: 430px; position: relative; overflow: hidden; display: flex; flex-direction: column;
+    opacity: 0; transform: translateY(18px) scale(.985); transition: opacity .7s .12s, transform .8s .12s var(--ease), background .45s; }
+  .sec.in .card { opacity: 1; transform: none; }
+  .bar { height: 44px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; font: 500 12px GeistMono; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .bar .grow { margin-left: auto; }
+  .shield { display: flex; align-items: center; gap: 5px; color: var(--muted); transition: color .3s; }
+  .shield b { font: 500 12px GeistMono; color: var(--text); }
+  .shield.live, .shield.live b { color: var(--sigtext); }
+  .sw { width: 40px; height: 24px; border-radius: 12px; background: var(--off); position: relative; cursor: pointer; transition: background .25s; flex: none; }
+  .sw i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text); transition: transform .3s var(--ease), background .25s; }
+  .sw[aria-checked="true"] { background: var(--sig); }
+  .sw[aria-checked="true"] i { transform: translateX(16px); background: var(--ink); }
+  .swl { font: 500 12px Geist; color: var(--text); }
+  .site { flex: 1; position: relative; overflow: hidden; background: #FBFAF7; color: #1D1D1B; padding: 16px 20px; }
+  .site .mast { display: flex; justify-content: space-between; align-items: baseline; font: 700 21px/1 Georgia, serif; padding-bottom: 9px; border-bottom: 2px solid #1D1D1B; margin-bottom: 10px; }
+  .site .mast span { font: 500 9.5px GeistMono; letter-spacing: .1em; }
+  .site .hl { height: 13px; background: #1D1D1B; border-radius: 3px; margin: 8px 0; width: 90%; }
+  .site .hl.s { width: 62%; }
+  .site .lines i { display: block; height: 7px; background: #DAD6CE; border-radius: 3px; margin: 7px 0; }
+  .site .lines i.s { width: 70%; }
+  .site .ad { height: 0; opacity: 0; overflow: hidden; margin: 0; border-radius: 4px; display: grid; place-items: center; font: 600 9.5px GeistMono; letter-spacing: .14em; color: #8A6A1F;
+    background: repeating-linear-gradient(135deg, #F3E3B5 0 10px, #EED89F 10px 20px); transition: height .5s var(--ease), opacity .3s, margin .5s var(--ease); }
+  .site.ads .ad { height: 54px; opacity: 1; margin: 10px 0; }
+  .site.ads .ad.tall { height: 70px; }
+  .site .cookie { position: absolute; left: 12px; right: 12px; bottom: 12px; background: #1D1D1B; color: #fff; border-radius: 10px; padding: 11px 12px 11px 14px; font: 500 12px Geist;
+    display: flex; justify-content: space-between; align-items: center; transform: translateY(150%); transition: transform .5s var(--ease); }
+  .site .cookie b { background: #fff; color: #1D1D1B; border-radius: 6px; padding: 6px 10px; font-weight: 600; }
+  .site.ads .cookie { transform: none; transition-delay: .25s; }
+  .site .vidad { position: absolute; right: 14px; bottom: 74px; width: 128px; height: 72px; border-radius: 6px; background: #26201A; color: #fff; font: 600 9px GeistMono; letter-spacing: .1em; padding: 7px;
+    opacity: 0; transform: scale(.7); transform-origin: bottom right; transition: opacity .3s, transform .45s var(--ease); }
+  .site .vidad::after { content: ''; position: absolute; left: 54px; top: 26px; border: 10px solid transparent; border-left: 16px solid #fff; border-right: 0; }
+  .site.ads .vidad { opacity: 1; transform: none; transition-delay: .4s; }
+  .tag { position: absolute; top: 56px; right: 12px; font: 500 11px GeistMono; background: var(--text); color: var(--bg); padding: 6px 10px; border-radius: 8px; opacity: 0; transform: translateY(-4px); transition: opacity .3s, transform .3s; z-index: 3; }
+  .tag.on { opacity: 1; transform: none; }
 
-  /* Setting up */
-  .setup { width: 100%; margin-top: 12px; background: var(--card); border: 1px solid rgba(255,255,255,.06); border-radius: 18px; padding: 6px 18px; }
-  .setup h2 { margin: 12px 0 2px; font-size: 12px; font-weight: 600; color: var(--t3); }
-  .step { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
-  .setup h2 + .step { border-top: 0; }
-  .num { width: 30px; height: 30px; flex: none; border-radius: 10px; background: var(--tile); color: var(--t2); display: grid; place-items: center; font-size: 13px; font-weight: 700; transition: background .2s, color .2s; }
-  .step.done .num { background: var(--accent-soft); color: var(--accent-strong); }
-  .about { flex: 1; min-width: 0; }
-  .about b { display: block; font-size: 14.5px; font-weight: 600; }
-  .about span { display: block; margin-top: 2px; font-size: 12.5px; color: var(--t3); line-height: 1.5; }
-  .acts { display: flex; gap: 8px; flex: none; align-items: center; }
-  .btn { height: 36px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; transition: background .12s, border-color .12s; }
-  .btn:hover { background: rgba(255,255,255,.05); }
-  .btn.go { background: var(--accent); color: var(--ink); border-color: transparent; font-weight: 700; }
-  .btn.go:hover { background: var(--accent-strong); }
-  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .chip { height: 30px; padding: 0 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); font-size: 12.5px; font-weight: 600; display: none; align-items: center; gap: 6px; white-space: nowrap; }
-  .chip svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-  .step.done .chip { display: inline-flex; }
-  .step.done .when-open { display: none; }
+  .savepill { margin-left: auto; height: 28px; border-radius: 14px; border: 0; background: var(--sig); color: var(--ink); font: 600 12px Geist; padding: 0 12px 0 9px; display: flex; align-items: center; gap: 5px;
+    transform: scale(.8); opacity: 0; transition: transform .35s var(--ease), opacity .25s; cursor: pointer; }
+  .savepill.show { transform: none; opacity: 1; }
+  .savepill.press { transform: scale(.93); }
+  .ring { display: block; flex: none; color: var(--muted); }
+  .ring circle { fill: none; stroke-width: 2.2; }
+  .ring .tr { stroke: var(--line); }
+  .ring .pr { stroke: var(--sig); stroke-dasharray: 56.55; stroke-dashoffset: 56.55; transform: rotate(-90deg); transform-origin: 12px 12px; }
+  .site.vid { background: #111214; color: #EEE; padding: 14px; }
+  .player { border-radius: 10px; overflow: hidden; position: relative; aspect-ratio: 16 / 9; background: radial-gradient(circle at 72% 30%, #F6C48B 0 9%, transparent 10%), linear-gradient(180deg, #1F2B4A 0%, #6E4C86 55%, #D9926A 100%); }
+  .player::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 38%; background: linear-gradient(170deg, #20263A 0 40%, #141824 41%); clip-path: polygon(0 40%, 22% 10%, 41% 46%, 63% 0, 100% 52%, 100% 100%, 0 100%); }
+  .pbar { position: absolute; left: 12px; right: 12px; bottom: 10px; height: 3px; background: rgba(255,255,255,.3); border-radius: 2px; }
+  .pbar i { display: block; height: 100%; width: 100%; background: #fff; border-radius: 2px; transform-origin: left; transform: scaleX(.1); }
+  .site.vid .hl { background: #E9E9E9; height: 11px; }
+  .site.vid .lines i { background: #33353A; }
+  .cursor { position: absolute; left: 0; top: 0; width: 20px; height: 20px; opacity: 0; pointer-events: none; z-index: 6; }
+  .tap { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 2px solid var(--text); opacity: 0; pointer-events: none; z-index: 6; }
+  .chip { position: absolute; left: 0; top: 0; z-index: 40; height: 26px; border-radius: 13px; background: var(--sig); color: var(--ink); font: 600 11px Geist; padding: 0 10px; display: flex; align-items: center; pointer-events: none; white-space: nowrap; overflow: hidden; }
+  .toast { position: absolute; left: 14px; right: 14px; bottom: 14px; z-index: 5; background: var(--s2); color: var(--text); border-radius: 12px; padding: 10px 14px; font: 500 13px Geist;
+    opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .4s var(--ease); pointer-events: none; }
+  .toast span { display: block; font: 400 11px GeistMono; color: var(--muted); margin-top: 2px; }
+  .toast.on { opacity: 1; transform: none; }
 
-  /* The download manager choice, and what "yes" brings */
-  .choice { display: flex; gap: 8px; }
-  .choice .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: rgba(61,219,185,.55); color: var(--accent-strong); }
-  .choice .btn.yes[aria-pressed="true"] { background: var(--accent); color: var(--ink); border-color: transparent; }
-  .extras { display: none; margin: -4px 0 14px 44px; padding: 12px 14px; border-radius: 12px; background: var(--field); }
-  .extras.on { display: block; animation: fade .35s var(--ease) both; }
-  .extras ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; font-size: 12.5px; color: var(--t2); }
-  .extras li { display: flex; gap: 8px; align-items: baseline; }
-  .extras li::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 2px; background: var(--accent); transform: translateY(-1px); }
-  .extras label { display: flex; align-items: center; gap: 9px; margin-top: 11px; padding-top: 11px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--t2); cursor: pointer; }
-  .extras input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+  /* Downloads, as Vireo's own Downloads shows one */
+  .card.dl { height: auto; }
+  .dlh { font: 600 13px Geist; color: var(--text); }
+  .dlw { font: 400 12px Geist; color: var(--muted); text-align: right; }
+  .dlbody { padding: 14px 18px 4px; display: flex; flex-direction: column; }
+  .dnow { padding: 0 0 10px; }
+  .dnow .nl { font: 400 12px/16px Geist; color: var(--muted); }
+  .nsp { font: 500 40px/48px GeistMono; letter-spacing: -.02em; }
+  .nsp small { font: 500 14px Geist; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
+  .spark { width: 100%; height: 32px; display: block; margin-top: 4px; overflow: visible; }
+  .spark .sl { fill: none; stroke: var(--text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .spark.idle .sl { stroke: var(--outline); }
+  .spark .sd { fill: var(--sig); }
+  .spark.idle .sd { display: none; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 0; }
+  .row .ft { width: 32px; height: 32px; border-radius: 8px; background: var(--s2); display: grid; place-items: center; color: var(--muted); flex: none; }
+  .row .grow { flex: 1; min-width: 0; }
+  .row .name { font: 500 14px Geist; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .meta { font: 500 12px/16px GeistMono; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .row.live .meta { color: var(--sigtext); }
+  .row .prog { display: block; height: 2px; background: var(--s2); margin-top: 6px; overflow: hidden; border-radius: 1px; }
+  .row .prog i { display: block; height: 100%; width: 100%; background: var(--sig); transform-origin: left; transform: scaleX(0); }
+  .row .rb { width: 36px; height: 36px; display: grid; place-items: center; color: var(--muted); flex: none; }
 
-  .finish { margin-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  .finish .btn.go { height: 44px; padding: 0 30px; border-radius: 12px; font-size: 14.5px; }
-  .finish small { font-size: 12px; color: var(--t3); }
+  /* Page Grabber */
+  .grabbtn { margin-left: auto; height: 28px; border-radius: 14px; border: 0; background: var(--s2); color: var(--text); font: 600 12px Geist; padding: 0 12px; display: flex; align-items: center; gap: 6px; transition: background .2s, color .2s; }
+  .grabbtn.press { background: var(--sig); color: var(--ink); }
+  .site.gal { background: #FFFFFF; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 62px; gap: 8px; padding: 12px; align-content: start; }
+  .gt { border-radius: 6px; position: relative; outline: 2px solid transparent; outline-offset: 2px; transition: outline-color .2s; }
+  .gt.big { grid-row: span 2; }
+  .gt.found { outline-color: var(--sig); }
+  .gt.v::after, .th.v::after { content: ''; position: absolute; left: 50%; top: 50%; margin: -7px 0 0 -4px; border: 7px solid transparent; border-left: 11px solid #fff; border-right: 0; }
+  .tray { position: absolute; top: 44px; right: 0; bottom: 0; width: 60%; background: var(--s1); border-left: 1px solid var(--line); transform: translateX(102%); transition: transform .6s var(--ease); display: flex; flex-direction: column; padding: 14px; gap: 12px; z-index: 2; }
+  .tray.open { transform: none; }
+  .tray-h b { font: 600 14px Geist; display: block; }
+  .tray-h span { font: 400 11px GeistMono; color: var(--muted); }
+  .tray-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .th { aspect-ratio: 1; border-radius: 6px; position: relative; opacity: 0; transform: scale(.8); transition: opacity .3s, transform .4s var(--ease); }
+  .tray.open .th { opacity: 1; transform: none; }
+  .th s { position: absolute; right: 3px; top: 3px; width: 13px; height: 13px; border-radius: 50%; background: var(--sig); }
+  .tray-save { margin-top: auto; height: 42px; border-radius: 21px; border: 0; background: var(--text); color: var(--bg); font: 600 14px Geist; }
 
-  .fade { animation: fade .5s var(--ease) both; }
-  .d1 { animation-delay: .06s; } .d2 { animation-delay: .12s; } .d3 { animation-delay: .18s; } .d4 { animation-delay: .24s; }
-  @keyframes fade { from { opacity: 0; transform: translateY(6px); } }
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-  @media (max-width: 680px) {
-    .facts { grid-template-columns: 1fr; }
-    .step { flex-wrap: wrap; }
-    .acts { width: 100%; padding-left: 44px; }
-    .extras { margin-left: 0; }
-    .extras ul { grid-template-columns: 1fr; }
+  /* Hello: the line becomes the bird, then the name */
+  .sec.hello { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0; padding-bottom: 60px; }
+  .hello canvas { width: 340px; height: 210px; display: block; }
+  .hello h1 { font: 500 44px/1.1 Geist; letter-spacing: -.03em; margin: 8px 0 0; }
+  .hello p { margin: 12px auto 30px; max-width: 360px; }
+  .hello > :not(canvas) { opacity: 0; transform: translateY(10px); transition: opacity .7s, transform .8s var(--ease); }
+  .hello.in > :not(canvas) { opacity: 1; transform: none; }
+  .hello.in h1 { transition-delay: 1.6s; } .hello.in p { transition-delay: 1.8s; } .hello.in .next { transition-delay: 2s; }
+
+  /* The look: the screen split down the middle; the side you pick fills it */
+  .sec.look { display: block; padding: 0; max-width: none; overflow: hidden; }
+  .split { position: absolute; inset: 0; display: flex; transition: opacity .5s; }
+  .split .side { flex: 1 1 0; min-width: 0; border: 0; margin: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px;
+    padding: 0 0 110px; transition: flex-grow .8s var(--ease); overflow: hidden; font-family: Geist; }
+  .split .side.dark { background: #0A0D0C; color: #EEF3F1; }
+  .split .side.light { background: #F1F4F2; color: #101614; }
+  .split .side .big { font: 600 28px Geist; letter-spacing: -.02em; white-space: nowrap; }
+  .split .side .small { font: 400 13px Geist; opacity: .6; white-space: nowrap; }
+  .split .side.hot { flex-grow: 1.6; }
+  .split .side.gone { flex-grow: .0001; }
+  @media (hover: hover) { .look:not(.chosen) .split .side:hover { flex-grow: 1.6; } }
+  .split .side:focus-visible { outline-offset: -6px; }
+  .split .seam { flex: none; width: 1px; background: #6B7572; position: relative; z-index: 2; transition: opacity .3s; }
+  .look.chosen .seam { opacity: 0; }
+  .split .auto { position: absolute; top: 62%; left: 50%; transform: translate(-50%, -50%); height: 44px; padding: 0 22px; border-radius: 22px; border: 1px solid #6B7572;
+    background: linear-gradient(90deg, #0A0D0C 50%, #F1F4F2 50%); cursor: pointer; white-space: nowrap; }
+  .split .auto span { font: 500 14px Geist; color: #fff; mix-blend-mode: difference; }
+  .look-hd { position: absolute; left: 0; right: 0; top: 24%; text-align: center; color: #fff; mix-blend-mode: difference; pointer-events: none; padding: 0 24px; transition: opacity .4s; }
+  .look-hd .kick, .look-hd p { color: #fff; opacity: .65; }
+  .look-hd p { margin: 16px auto 0; }
+  .look-hd h2 { font-size: 64px; }
+  .look.done .split, .look.done .look-hd { opacity: 0; pointer-events: none; }
+  .look.done .split { visibility: hidden; transition: opacity .5s, visibility 0s .5s; }
+  .finish { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 24px;
+    opacity: 0; visibility: hidden; transition: opacity .5s .1s, visibility 0s .6s; }
+  .look.done .finish { opacity: 1; visibility: visible; transition: opacity .5s .1s; }
+  .finish p { margin: 16px auto 28px; }
+
+  /* The phone, or a narrow window: one column, the site under the words */
+  @media (max-width: 759px) {
+    .sec { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 0; padding: 28px 22px 24px; }
+    .sec > .text > .go { align-self: center; }
+    .sec > .text { display: contents; }
+    .sec > .text > .go { order: 5; margin-top: 16px; }
+    .kick { margin-bottom: 12px; }
+    h2 { font-size: 34px; line-height: 1.04; }
+    p { font-size: 15px; line-height: 22px; margin: 12px 0 18px; }
+    .card { height: 318px; flex: none; }
+    .site.gal { grid-auto-rows: 46px; gap: 6px; }
+    .tray { width: 70%; padding: 12px; gap: 10px; }
+    .nsp { font-size: 32px; line-height: 38px; }
+    .dlbody { padding: 10px 16px 4px; }
+    .player { aspect-ratio: 16 / 8; }
+    .hello canvas { width: 300px; height: 190px; }
+    .hello h1 { font-size: 34px; }
+    .hello p { margin: 10px auto 26px; }
+    .split .side { padding-bottom: 90px; }
+    .look-hd { top: 18%; }
+    .look-hd h2 { font-size: 44px; }
+  }
+  @media (max-height: 560px) and (min-width: 760px) { .card { height: 360px; } h2 { font-size: 44px; } }
+  @media (prefers-reduced-motion: reduce) {
+    #pages { scroll-behavior: auto; }
+    *, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation: none !important; }
   }
 </style>
 </head>
 <body>
-<main class="wrap">
-  <img class="mark fade" src="vireo-mark.svg" alt="" width="58" height="58">
-  <div class="kicker fade" id="kicker"></div>
-  <h1 class="fade d1" id="title">Welcome to Vireo</h1>
-  <p class="lead fade d1" id="lead">A fast, private browser with a real download manager inside. Here is what it does, and three things to set up.</p>
-
-  <section class="facts fade d2" aria-label="What Vireo does">
-    <div class="fact">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg>
-      <b>Ads and trackers blocked</b>
-      <span>Pages load faster and follow you less. Built in, nothing to install.</span>
-    </div>
-    <div class="fact">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/></svg>
-      <b>Save videos from pages</b>
-      <span>Press Save video on a page that plays one, in the quality you want.</span>
-    </div>
-    <div class="fact">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>
-      <b>Downloads that finish</b>
-      <span>Many connections at once, and they carry on after a break or a restart.</span>
-    </div>
+<main id="pages">
+  <section class="sec hello" data-i="0" aria-label="Welcome">
+    <canvas aria-hidden="true"></canvas>
+    <h1 id="title">Vireo</h1>
+    <p>A quiet, fast browser. Here are four things it does that others don’t.</p>
+    <button class="next primary" id="show">Show me <span aria-hidden="true">→</span></button>
   </section>
 
-  <section class="setup fade d3" aria-label="Set up">
-    <h2>Set up in a minute</h2>
-
-    <div class="step" id="stepImport">
-      <div class="num">1</div>
-      <div class="about"><b>Bring your bookmarks and history</b><span id="importText">From Chrome, Edge, Firefox and others on this computer. Nothing leaves it.</span></div>
-      <div class="acts"><span class="chip"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>Opened</span><button class="btn when-open" id="import">Import…</button></div>
-    </div>
-
-    <div class="step" id="stepDefault">
-      <div class="num">2</div>
-      <div class="about"><b>Make Vireo your default browser</b><span>Links from other programs open here. Windows asks you to confirm.</span></div>
-      <div class="acts"><span class="chip"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>Your default</span><button class="btn when-open" id="makeDefault">Make default…</button></div>
-    </div>
-
-    <div class="step" id="stepDm">
-      <div class="num">3</div>
-      <div class="about"><b>Use Vireo for your downloads?</b><span>A light downloader that stays by the clock, also when the browser is closed.</span></div>
-      <div class="acts choice" role="group" aria-label="Use Vireo for downloads">
-        <button class="btn yes" id="dmYes" aria-pressed="false">Yes, use Vireo</button>
-        <button class="btn" id="dmNo" aria-pressed="false">Just the browser</button>
-      </div>
-    </div>
-    <div class="extras" id="extras">
-      <ul>
-        <li>Starts with Windows, quietly, using very little memory</li>
-        <li>Offers links to files you copy</li>
-        <li>Keeps downloading when the browser closes</li>
-        <li>Tells you when each download is done</li>
-      </ul>
-      <label><input type="checkbox" id="sort"> Sort downloads into Video, Music, Documents and other folders</label>
-    </div>
+  <section class="sec" data-i="1" aria-label="Blocking">
+    <div class="text"><div class="kick">01 · Blocking</div><h2>Pages without the <em>noise.</em></h2>
+      <p>Ads, trackers and cookie walls are stopped before they load. Video ads too. Flip the switch to see this page the way other browsers show it.</p>
+      <div class="go"><button class="next">Next <span aria-hidden="true">→</span></button></div></div>
+    <div class="card"><div class="bar"><span class="shield" aria-hidden="true"><svg width="15" height="15" viewBox="0 -960 960 960"><path fill="currentColor" d="M480-80q-139-35-229.5-159.5T160-516v-244l320-120 320 120v244q0 152-90.5 276.5T480-80Z"/></svg><b>0</b></span>
+        <span>news.example</span><span class="grow swl" id="swl">Blocking</span><span class="sw" role="switch" tabindex="0" aria-checked="true" aria-labelledby="swl"><i></i></span></div>
+      <div class="site news" aria-hidden="true"><div class="mast">The Daily Ledger<span>TUE 4 DEC</span></div><div class="ad">ADVERTISEMENT</div><div class="hl"></div><div class="hl s"></div>
+        <div class="lines"><i></i><i></i><i></i><i class="s"></i></div><div class="ad tall">ADVERTISEMENT</div><div class="lines"><i></i><i></i><i></i><i class="s"></i></div>
+        <div class="vidad">AD 0:15</div><div class="cookie">We value your privacy<b>Accept all</b></div></div>
+      <div class="tag" aria-live="polite"></div></div>
   </section>
 
-  <div class="finish fade d4">
-    <button class="btn go" id="done">Start browsing</button>
-    <small>All of this can be changed later in Settings.</small>
-  </div>
+  <section class="sec" data-i="2" aria-label="Save video">
+    <div class="text"><div class="kick">02 · Save video</div><h2>Watching something? <em>Keep it.</em></h2>
+      <p>When a page plays a video, Save appears next to the address. One click and it’s in your downloads.</p>
+      <div class="go"><button class="next">Next <span aria-hidden="true">→</span></button></div></div>
+    <div class="card"><div class="bar"><span>video.example</span>
+        <button class="savepill" tabindex="-1" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>Save video</button>
+        <svg class="ring" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle class="tr" cx="12" cy="12" r="9"/><circle class="pr" cx="12" cy="12" r="9"/><path d="M12 8v7M9 12.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="site vid" aria-hidden="true"><div class="player"><div class="pbar"><i></i></div></div><div class="hl" style="margin-top:12px"></div><div class="lines"><i></i><i class="s"></i></div></div>
+      <div class="cursor" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M3,1.5 L3,16 L7,12.2 L9.8,18.2 L12.2,17.1 L9.5,11.2 L15,11.2 Z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg></div>
+      <div class="tap" aria-hidden="true"></div>
+      <div class="toast" aria-hidden="true"></div></div>
+  </section>
+
+  <section class="sec" data-i="3" aria-label="Downloads">
+    <div class="text"><div class="kick">03 · Downloads</div><h2>Big files, <em>finished.</em></h2>
+      <p>Big files come down over several connections at once. If the internet drops, Vireo waits and carries on from where it stopped, even after a restart.</p>
+      <div class="go"><button class="next">Next <span aria-hidden="true">→</span></button></div></div>
+    <div class="card dl" aria-hidden="true"><div class="bar"><span class="dlh">Downloads</span><span class="grow dlw">Saved to Downloads</span></div>
+      <div class="dlbody"><div class="dnow"><div class="nl">Now</div><div class="nsp"><span class="spd">0</span><small class="unit">KB/s</small></div>
+        <svg class="spark idle" viewBox="0 0 300 32" preserveAspectRatio="none"><path class="sl" d="M0 31 L300 31"/><circle class="sd" cx="300" cy="31" r="3"/></svg></div>
+        <div class="row live"><span class="ft"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 3v2M12 7v2M12 11v2" stroke-linecap="round"/><rect x="10.5" y="14" width="3" height="4" rx="1"/></svg></span>
+          <div class="grow"><div class="name">dataset-2026.zip</div><div class="meta">Starting…</div><span class="prog"><i></i></span></div>
+          <span class="rb"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.4" height="14" rx="1"/><rect x="13.6" y="5" width="3.4" height="14" rx="1"/></svg></span></div>
+        <div class="row"><span class="ft"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3z"/></svg></span>
+          <div class="grow"><div class="name">talk-recording.mp4</div><div class="meta">482 MB · Just now</div></div>
+          <span class="rb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></span></div></div></div>
+  </section>
+
+  <section class="sec" data-i="4" aria-label="Page Grabber">
+    <div class="text"><div class="kick">04 · Page Grabber</div><h2>Every picture, <em>one click.</em></h2>
+      <p>Page Grabber gathers every picture and video on a page into one tray. Keep the ones you want.</p>
+      <div class="go"><button class="next">Next <span aria-hidden="true">→</span></button></div></div>
+    <div class="card" aria-hidden="true"><div class="bar"><span>gallery.example</span><span class="grabbtn">Grab page</span></div>
+      <div class="site gal"></div>
+      <div class="tray"><div class="tray-h"><b>Page Grabber</b><span>12 pictures · 2 videos</span></div><div class="tray-grid"></div><button class="tray-save" tabindex="-1">Save 14</button></div></div>
+  </section>
+
+  <section class="sec look" data-i="5" aria-label="Your look">
+    <div class="split">
+      <button class="side dark" data-t="dark"><span class="big">Dark</span><span class="small">Always dark</span></button>
+      <div class="seam"><button class="auto" data-t="system"><span>Automatic</span></button></div>
+      <button class="side light" data-t="light"><span class="big">Light</span><span class="small">Always light</span></button>
+    </div>
+    <div class="look-hd"><div class="kick">05 · Your look</div><h2>Pick a <em>side.</em></h2><p id="lookText">Click one. Automatic follows Windows. Change it any time in Settings.</p></div>
+    <div class="finish"><div class="kick">All set</div><h2>You’re <em>set.</em></h2><p id="doneText">Blocking is on and downloads go through Vireo. Change any of it in Settings.</p>
+      <button class="next primary" id="done">Start browsing <span aria-hidden="true">→</span></button></div>
+  </section>
 </main>
 
 <script>
-  const $ = id => document.getElementById(id);
+(() => {
   const wv = window.chrome && window.chrome.webview;
-  const send = msg => wv && wv.postMessage(msg);
+  const send = m => { try { if (wv) wv.postMessage(m); } catch (_) { } };
+  const phone = !!window.vireoHost;
+  const root = document.documentElement;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const secs = $$('.sec'), S = i => secs[i];
+  const startLight = () => root.dataset.theme === 'light';
+  const wasLight = startLight();
+  let sysLight = matchMedia('(prefers-color-scheme: light)').matches;
 
-  function render(d) {
-    if (!d.isNew) {
-      $('kicker').textContent = 'New in Vireo';
-      $('title').textContent = 'Vireo is now a download manager too';
-      $('lead').textContent = 'It can stay by the clock for your downloads, start with Windows, and catch links you copy. Choose below; nothing changes unless you do.';
-    }
-    if (d.browsers && d.browsers.length) $('importText').textContent = `Found on this computer: ${d.browsers.join(', ')}. Nothing leaves it.`;
-    $('stepDefault').classList.toggle('done', !!d.isDefault);
-    $('stepDm').classList.toggle('done', d.dm === true);
-    $('dmYes').setAttribute('aria-pressed', d.dm === true ? 'true' : 'false');
-    $('dmNo').setAttribute('aria-pressed', d.dm === false ? 'true' : 'false');
-    $('extras').classList.toggle('on', d.dm === true);
-    $('sort').checked = !!d.sort;
+  if (phone) $('#lookText').textContent = 'Tap one. Automatic follows your phone. Change it any time in Settings.';
+
+  /* timers that one call stops (each section's demo runs only while it is on screen) */
+  const ids = new Set();
+  const sc = {
+    after(ms, fn) { const id = setTimeout(() => { ids.delete(id); fn(); }, ms); ids.add(id); return id; },
+    frame(fn) { const o = { alive: true }; const t0 = performance.now();
+      const loop = now => { if (!o.alive) return; if (fn((now - t0) / 1000) !== false) requestAnimationFrame(loop); };
+      requestAnimationFrame(loop); ids.add(o); return o; },
+    clear() { for (const id of ids) { if (typeof id === 'object') id.alive = false; else clearTimeout(id); } ids.clear(); }
+  };
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const eout = x => { x = clamp(x); return 1 - Math.pow(1 - x, 3); };
+  const einout = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+  const anim = (e, frames, o) => e.animate(frames, Object.assign({ fill: 'both', easing: 'cubic-bezier(.2,.8,.2,1)' }, o));
+  const rel = (e, ref) => { const r = e.getBoundingClientRect(), R = ref.getBoundingClientRect(); return { x: r.left - R.left, y: r.top - R.top, w: r.width, h: r.height }; };
+  const colors = () => { const cs = getComputedStyle(root); return { text: cs.getPropertyValue('--text').trim(), sig: cs.getPropertyValue('--sig').trim() }; };
+
+  /* the bird, the same shapes as Vireo's mark */
+  const BODY = 'M12,36C15,25 25,18 37,19.5C41,14.5 48,12.5 54,14.5C50.5,17.5 49,20.5 49,24C49,37 39,47 25,47C19,47 14,43 12,36Z';
+  const TAIL = 'M13,37L6.5,47.5L19,44Z';
+  const WING = 'M22,37C27,29.5 36,27.5 43,29.5C40,38 32,43 22,37Z';
+  let BIRD = null;
+  function bird() {
+    if (BIRD) return BIRD;
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.style.cssText = 'position:absolute;visibility:hidden'; document.body.appendChild(s);
+    const len = d => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.appendChild(p); return p.getTotalLength(); };
+    BIRD = { body: new Path2D(BODY), tail: new Path2D(TAIL), wing: new Path2D(WING), bl: len(BODY), tl: len(TAIL) }; s.remove(); return BIRD;
+  }
+  // A line across folds in to the middle and is drawn on as the bird; the wing and the eye fill in last.
+  function birdLine(ctx, t, k, W, H) {
+    const B = bird(), X0 = W * .06, X1 = W * .94, CX = W / 2, Y = H / 2 + 6;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const q = einout(t / .9);
+    if (q < 1) { ctx.strokeStyle = k.text; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(lerp(X0, CX, q), Y); ctx.lineTo(lerp(X1, CX, q), Y); ctx.stroke(); }
+    const s = H / 60 * .8;
+    ctx.save(); ctx.translate(CX, Y - 6); ctx.scale(s, s); ctx.translate(-30.25, -30);
+    ctx.lineWidth = 1.5 / s; ctx.strokeStyle = k.text;
+    const d = einout((t - .35) / 1.5), d2 = eout((t - 1.6) / .45);
+    ctx.setLineDash([B.bl * d, B.bl * 2]); ctx.stroke(B.body);
+    ctx.setLineDash([B.tl * d2, B.tl * 2]); ctx.stroke(B.tail); ctx.setLineDash([]);
+    const f = eout((t - 1.8) / .7);
+    if (f > 0) { ctx.globalAlpha = f; ctx.fillStyle = k.sig; ctx.fill(B.wing); ctx.beginPath(); ctx.arc(44, 21, 2.3, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+    ctx.restore();
+  }
+  const cv = $('.hello canvas'), cx = cv.getContext('2d');
+  let birdT = still ? 3 : 0;
+  function drawBird(t) {
+    const W = cv.offsetWidth, H = cv.offsetHeight, R = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(W * R)) { cv.width = Math.round(W * R); cv.height = Math.round(H * R); }
+    cx.setTransform(R, 0, 0, R, 0, 0); cx.clearRect(0, 0, W, H); birdLine(cx, t, colors(), W, H);
   }
 
-  $('import').addEventListener('click', () => { send({ t: 'welcome-import' }); $('stepImport').classList.add('done'); });
-  $('makeDefault').addEventListener('click', () => send({ t: 'welcome-default' }));
-  $('dmYes').addEventListener('click', () => send({ t: 'welcome-dm', on: true }));
-  $('dmNo').addEventListener('click', () => send({ t: 'welcome-dm', on: false }));
-  $('sort').addEventListener('change', e => send({ t: 'welcome-sort', on: e.target.checked }));
-  $('done').addEventListener('click', () => send({ t: 'welcome-done' }));
+  /* 01 blocking: flip the switch and the ads, the cookie wall and the video ad come back */
+  const site = $('.site.news'), sw = $('.sw'), tag = $('.tag'), shield = $('.shield'), count = $('.shield b');
+  let blocked = 0;
+  function bump(n) {
+    const from = blocked; blocked += n; shield.classList.add('live'); const t0 = performance.now();
+    sc.frame(() => { const p = eout((performance.now() - t0) / 700); count.textContent = Math.round(lerp(from, blocked, p)); if (p >= 1) { sc.after(900, () => shield.classList.remove('live')); return false; } });
+  }
+  function ads(on) {
+    site.classList.toggle('ads', on); sw.setAttribute('aria-checked', on ? 'false' : 'true');
+    tag.textContent = on ? 'Without blocking' : 'With Vireo'; tag.classList.add('on');
+    if (!on) bump(23);
+  }
+  const flip = () => { sc.clear(); ads(!site.classList.contains('ads')); };
+  sw.addEventListener('click', flip);
+  sw.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } });
+
+  /* 04 the gallery */
+  const GRAD = ['#9CC5D6,#4E7F99', '#E9C39B,#B76E4B', '#A7C4A0,#4F7A55', '#D8B4D6,#7D5A8C', '#F2D27C,#C98A2E', '#B9C2CF,#5B6676', '#F0A69A,#B0514A', '#9FD3C7,#3B8C7E', '#C9B79C,#7A6248', '#A3B8E8,#4A5FA3', '#E3E0D6,#9A958A', '#F5C2A8,#C2705A', '#B4D3E8,#5A86A8', '#D9C7A3,#8C7350'];
+  const g = i => `linear-gradient(160deg,${GRAD[i % GRAD.length]})`;
+  const narrow = matchMedia('(max-width: 759px)').matches;
+  $('.site.gal').innerHTML = [...Array(13)].map((_, i) => `<div class="gt${[0, 6].includes(i) ? ' big' : ''}${[3, 9].includes(i) ? ' v' : ''}" style="background:${g(i)}"></div>`).join('');
+  $('.tray-grid').innerHTML = [...Array(narrow ? 8 : 12)].map((_, i) => `<div class="th${[3, 9].includes(i) ? ' v' : ''}" style="background:${g(i)};transition-delay:${.25 + i * .04}s"><s></s></div>`).join('');
+
+  /* 03 downloads */
+  const D = S(3), drow = $('.row', D), dmeta = $('.meta', drow), dbar = $('.prog i', drow);
+  const dspd = $('.spd', D), dunit = $('.unit', D), dsvg = $('.spark', D), dsl = $('.sl', dsvg), dsd = $('.sd', dsvg);
+  const fmtMB = mb => mb < 999.5 ? Math.round(mb) + ' MB' : (mb / 1000).toFixed(1) + ' GB';
+
+  /* 05 the look */
+  const look = S(5);
+  let hinted = false, chosen = null;
+  function choose(t) {
+    if (chosen) return;
+    chosen = t; sc.clear();
+    const real = t === 'system' ? (sysLight ? 'light' : 'dark') : t;
+    $$('.side', look).forEach(s => s.classList.remove('hot'));
+    look.classList.add('chosen'); $('.side.' + real, look).classList.add('win');
+    $('.side.' + (real === 'dark' ? 'light' : 'dark'), look).classList.add('gone');
+    if (phone) send({ t: 'set', k: 'look', v: t }); else send({ t: 'welcome-look', look: t });
+    if (!phone && (real === 'light') !== wasLight) $('#doneText').textContent = 'Blocking is on and downloads go through Vireo. Vireo opens again once, in its new look.';
+    sc.after(still ? 0 : 800, () => {
+      if (!phone || t !== 'system') root.dataset.theme = real; // for Automatic the phone's app sets the real one itself
+      look.classList.add('done');
+      requestAnimationFrame(() => $('#done').focus({ preventScroll: true }));
+    });
+  }
+  $$('[data-t]', look).forEach(b => b.addEventListener('click', () => choose(b.dataset.t)));
+  $('.split', look).addEventListener('pointerenter', () => { hinted = true; sc.clear(); $$('.side', look).forEach(s => s.classList.remove('hot')); });
+  $('#done').addEventListener('click', () => phone ? send({ t: 'set-act', a: 'welcome-done' }) : send({ t: 'welcome-done' }));
+
+  const DEMO = [
+    () => {
+      const t0 = performance.now() - birdT * 1000;
+      if (birdT >= 3) { drawBird(3); return; }
+      sc.frame(() => { birdT = (performance.now() - t0) / 1000; drawBird(Math.min(birdT, 3)); return birdT < 3; });
+    },
+    () => {
+      site.classList.remove('ads'); sw.setAttribute('aria-checked', 'true'); tag.classList.remove('on');
+      const loop = () => { sc.after(1300, () => ads(true)); sc.after(3700, () => ads(false)); sc.after(6600, loop); };
+      loop();
+    },
+    () => {
+      const sec = S(2), card = $('.card', sec), pill = $('.savepill', sec), pb = $('.pbar i', sec), ring = $('.ring .pr', sec), toast = $('.toast', sec);
+      const cursor = $('.cursor', sec), tap = $('.tap', sec);
+      pill.classList.remove('show', 'press'); toast.classList.remove('on');
+      ring.getAnimations().forEach(a => a.cancel());
+      anim(pb, [{ transform: 'scaleX(.1)' }, { transform: 'scaleX(.55)' }], { duration: 9000, easing: 'linear' });
+      sc.after(900, () => pill.classList.add('show'));
+      if (!touch) sc.after(1300, () => {
+        const p = rel(pill, card);
+        anim(cursor, [{ opacity: 0, transform: `translate(${p.x - 120}px,${p.y + 210}px)` }, { opacity: 1, transform: `translate(${p.x - 120}px,${p.y + 210}px)`, offset: .15 },
+          { opacity: 1, transform: `translate(${p.x + p.w / 2}px,${p.y + p.h / 2}px)` }], { duration: 950 });
+      });
+      sc.after(2350, () => {
+        pill.classList.add('press'); sc.after(160, () => pill.classList.remove('press'));
+        const p = rel(pill, card);
+        if (touch) { tap.style.left = p.x + p.w / 2 + 'px'; tap.style.top = p.y + p.h / 2 + 'px';
+          anim(tap, [{ opacity: .9, transform: 'scale(.6)' }, { opacity: 0, transform: 'scale(1.6)' }], { duration: 600, easing: 'ease-out' }); }
+        else anim(cursor, [{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: 300 });
+        // The file leaves the button in an arc and drops into the download ring.
+        const from = rel(pill, sec), to = rel($('.ring', sec), sec);
+        const chip = document.createElement('div'); chip.className = 'chip'; chip.textContent = 'talk-recording.mp4'; sec.appendChild(chip);
+        const cw = 128, sx = from.x + from.w / 2 - cw / 2, sy = from.y, ex = to.x + to.w / 2 - 13, ey = to.y + to.h / 2 - 13, midY = Math.min(sy, ey) - 48;
+        const a = chip.animate([{ transform: `translate(${sx}px,${sy}px)`, width: cw + 'px', opacity: 1 },
+          { transform: `translate(${(sx + ex) / 2}px,${midY}px)`, width: '80px', opacity: 1, offset: .5 },
+          { transform: `translate(${ex}px,${ey}px)`, width: '26px', opacity: 0 }], { duration: still ? 1 : 800, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+        a.onfinish = () => chip.remove();
+        sc.after(780, () => {
+          ring.animate([{ strokeDashoffset: 56.55 }, { strokeDashoffset: 0 }], { duration: 1600, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+          sc.after(1650, () => { toast.innerHTML = 'talk-recording.mp4<span>482 MB · saved to Downloads</span>'; toast.classList.add('on'); sc.after(2600, () => toast.classList.remove('on')); });
+        });
+      });
+    },
+    () => {
+      // Vireo's own Downloads: "Now" over a 30-sample line, the row's mono status and a thin bar.
+      const W = dsvg.clientWidth || 300; dsvg.setAttribute('viewBox', `0 0 ${W} 32`);
+      const TOTAL = 2400, samples = Array(30).fill(0);
+      let p = .2, last = 0, lastSample = -1;
+      const spark = live => {
+        const pts = samples.map((s, i) => [i * (W / 29), 31 - Math.min(s, 46) / 46 * 28]);
+        dsl.setAttribute('d', 'M' + pts.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L'));
+        dsd.setAttribute('cx', W); dsd.setAttribute('cy', pts[29][1].toFixed(1)); dsvg.classList.toggle('idle', !live);
+      };
+      sc.frame(t => {
+        const dt = t - last; last = t;
+        const speed = t < .3 ? 0 : (37 + Math.sin(t * 5) * 2.4 + Math.sin(t * 13) * 1.1) * clamp((t - .3) / .8);
+        p = Math.min(.97, p + speed / 38 * .035 * dt);
+        if (t - lastSample >= .1) { lastSample = t; samples.shift(); samples.push(speed); spark(speed > 1); }
+        dbar.style.transform = `scaleX(${p})`;
+        dspd.textContent = speed < 1 ? '0' : speed.toFixed(1); dunit.textContent = speed < 1 ? 'KB/s' : 'MB/s';
+        const got = fmtMB(TOTAL * p);
+        const left = speed > 1 ? Math.round(TOTAL * (1 - p) / speed) : 0, eta = left >= 60 ? Math.round(left / 60) + ' min left' : left > 0 ? left + ' s left' : '';
+        dmeta.textContent = t < .3 ? 'Starting…' : phone ? [`${got} of 2.4 GB`, speed > 1 ? speed.toFixed(1) + ' MB/s' : '', eta].filter(Boolean).join(' · ')
+          : [`${got} / 2.4 GB`, speed > 1 ? speed.toFixed(1) + ' MB/s' : '', eta, '×8'].filter(Boolean).join(' · ');
+      });
+    },
+    () => {
+      const sec = S(4), tiles = $$('.gt', sec), btn = $('.grabbtn', sec), tray = $('.tray', sec);
+      tiles.forEach(t => t.classList.remove('found')); tray.classList.remove('open'); btn.classList.remove('press');
+      sc.after(1000, () => btn.classList.add('press'));
+      tiles.forEach((t, k) => sc.after(1200 + k * 80, () => t.classList.add('found')));
+      sc.after(1200 + tiles.length * 80 + 300, () => tray.classList.add('open'));
+    },
+    () => {
+      // A nudge that the halves answer: each leans in once, until the pointer is there.
+      if (chosen || hinted || touch) return;
+      sc.after(1400, () => !hinted && $('.side.dark', look).classList.add('hot'));
+      sc.after(2400, () => { if (hinted) return; $('.side.dark', look).classList.remove('hot'); $('.side.light', look).classList.add('hot'); });
+      sc.after(3400, () => $('.side.light', look).classList.remove('hot'));
+    }
+  ];
+
+  /* the section on screen runs its demo; the one before stops */
+  let cur = -1;
+  function show(i) {
+    if (i === cur) return;
+    cur = i; sc.clear(); S(i).classList.add('in');
+    if (i === 5) $$('.side', look).forEach(s => s.classList.remove('hot'));
+    const run = () => { if (cur === i) DEMO[i](); };
+    if (i === 0) run(); else sc.after(still ? 0 : 450, run);
+  }
+  const seen = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) show(+e.target.dataset.i); }, { root: $('#pages'), threshold: .6 });
+  secs.forEach(s => seen.observe(s));
+  const go = i => S(i).scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+  $('#show').addEventListener('click', () => go(1));
+  $$('.sec .go .next').forEach(b => b.addEventListener('click', () => go(+b.closest('.sec').dataset.i + 1)));
+  addEventListener('resize', () => { if (cur === 0) drawBird(Math.min(birdT, 3)); });
+  // The phone's app sets the look itself (also for Automatic); the bird follows it.
+  new MutationObserver(() => { if (cur === 0 || birdT >= 3) drawBird(Math.min(birdT, 3)); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 
   if (wv) {
-    wv.addEventListener('message', ev => { if (ev.data && ev.data.t === 'welcome') render(ev.data); });
-    send({ t: 'welcome-hello' });
-  } else render({ isNew: true, browsers: ['Chrome', 'Edge'], isDefault: false, dm: null, sort: false });
+    wv.addEventListener('message', ev => { const d = ev.data; if (d && d.t === 'welcome' && typeof d.sysLight === 'boolean') sysLight = d.sysLight; });
+    if (!phone) send({ t: 'welcome-hello' });
+  }
+  if (window.vireoDrawn) window.vireoDrawn();
+})();
 </script>
 </body>
 </html>

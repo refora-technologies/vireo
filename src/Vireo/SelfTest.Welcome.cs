@@ -14,9 +14,8 @@ internal sealed partial class SelfTest
     internal const string TestRunKey = @"Software\VireoSelfTest\Run";
 
     /// <summary>
-    /// The welcome page: it opens, says what Vireo does, and each of its buttons does the real thing (the download-manager
-    /// choice turns on the downloader's icon, the clipboard offer and "start with Windows"; "Just the browser" undoes them).
-    /// A page that is not the welcome cannot press its buttons.
+    /// The welcome page: it opens (once), its demos run, picking a side saves the look, and Start browsing goes to the
+    /// start page. A page that is not the welcome cannot send its messages.
     /// </summary>
     private async Task RunWelcomeStepsAsync()
     {
@@ -26,39 +25,42 @@ internal sealed partial class SelfTest
         await w.OpenWelcomeForTestAsync();
         var tab = w.Active!;
         for (var i = 0; i < 60 && await w.EvalAsync(tab, "!!document.getElementById('done')") != "true"; i++) await Task.Delay(200);
-        await Task.Delay(1200);
+        await Task.Delay(3200); // the line has become the bird, the name is in
         var title = await w.EvalAsync(tab, "document.getElementById('title').textContent");
-        Check("the welcome page opens", title.Contains("Welcome to Vireo") || title.Contains("download manager too"), title);
+        Check("the welcome page opens", title.Contains("Vireo"), title);
         Check("and is then marked as seen (shown once)", !w.WelcomeIsDue, $"seen {w.Settings.WelcomeSeen}");
         await Shot("70-welcome");
 
-        async Task Click(string id) { await w.EvalAsync(tab, $"document.getElementById('{id}').click()"); await Task.Delay(700); }
+        async Task Section(int i, int wait)
+        {
+            await w.EvalAsync(tab, $"document.querySelector('.sec[data-i=\"{i}\"]').scrollIntoView({{ behavior: 'auto' }})");
+            await Task.Delay(wait);
+        }
+        await Section(1, 2600);
+        Check("the blocking demo puts the ads back with the switch off", await w.EvalAsync(tab, "document.querySelector('.site.news').classList.contains('ads')") == "true");
+        await Shot("71-welcome-blocking");
 
-        await Click("dmYes");
-        await WaitFor(() => w.Settings.DownloadManager, 5000);
-        Check("\"Yes, use Vireo\" makes it the download manager", w.Settings.DownloadManager && w.Settings.WatchClipboard);
-        Check("the downloader starts with Windows (the test's own key)", AutoStart.IsOn(App.ProfileId, TestRunKey));
-        Check("its icon is in the notification area, watching for copied links", MainWindow.TrayShown && MainWindow.ClipboardWatched);
-        Check("the page shows what that brings", await w.EvalAsync(tab, "document.getElementById('extras').classList.contains('on')") == "true");
-        await Click("sort");
-        Check("sorting into folders can be chosen there", w.Settings.SortByType);
-        await Shot("71-welcome-download-manager");
+        var look = w.Settings.Look;
+        await Section(5, 900);
+        await w.EvalAsync(tab, "document.querySelector('.side.light').click()");
+        await WaitFor(() => w.Settings.Look == "light", 5000);
+        Check("picking a side saves the look", w.Settings.Look == "light", w.Settings.Look);
+        await Task.Delay(1400);
+        Check("then the page says it is set, in the new look", await w.EvalAsync(tab, "document.querySelector('.look').classList.contains('done') && document.documentElement.dataset.theme === 'light'") == "true");
+        await Shot("72-welcome-set");
 
-        // Another page cannot press the welcome's buttons.
+        // Another page cannot change the look through the welcome's messages.
         var other = await w.OpenTabAsync(baseUrl + "/pages/file.html");
         await WaitFor(() => !other.IsLoading && other.Title.Length > 0);
-        await w.EvalAsync(other, "chrome.webview.postMessage({ t: 'welcome-dm', on: false })");
+        await w.EvalAsync(other, "chrome.webview.postMessage({ t: 'welcome-look', look: 'dark' })");
         await Task.Delay(800);
-        Check("a web page's message to the welcome is ignored", w.Settings.DownloadManager && AutoStart.IsOn(App.ProfileId, TestRunKey));
+        Check("a web page's message to the welcome is ignored", w.Settings.Look == "light", w.Settings.Look);
         await w.CloseTabAsync(other);
         await w.ActivateAsync(tab);
 
-        await Click("dmNo");
-        await WaitFor(() => !w.Settings.DownloadManager, 5000);
-        Check("\"Just the browser\" undoes it all", !w.Settings.DownloadManager && !w.Settings.WatchClipboard && !AutoStart.IsOn(App.ProfileId, TestRunKey) && !MainWindow.TrayShown,
-            $"dm {w.Settings.DownloadManager}, clipboard {w.Settings.WatchClipboard}, autostart {AutoStart.IsOn(App.ProfileId, TestRunKey)}, tray {MainWindow.TrayShown}");
-        await Click("sort");
-        await Click("done");
+        w.Settings.Look = look; // back as it was, so the rest runs in the look it started in
+        w.Settings.Commit();
+        await w.EvalAsync(tab, "document.getElementById('done').click()");
         await WaitFor(() => tab.IsStartPage && tab.View?.CoreWebView2?.Source.Split('#')[0].EndsWith("/newtab.html") == true, 5000);
         Check("\"Start browsing\" goes to the start page", tab.View?.CoreWebView2?.Source.Split('#')[0].EndsWith("/newtab.html") == true, tab.View?.CoreWebView2?.Source);
     }

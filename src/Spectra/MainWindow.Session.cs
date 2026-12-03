@@ -53,6 +53,7 @@ public partial class MainWindow
         {
             More = others.Count > 0 ? others : null,
             Mini = InMiniMode,
+            Tray = InTray && !s_leaving, // Quit Spectra from the tray: the next start is not in the tray
             Closed = _recentlyClosed.Count > 0 ? _recentlyClosed.Take(SessionStore.MaxClosed).Select(c => new ClosedEntry(c.Url, c.Title)).ToList() : null,
         };
         // "Start fresh", or the last tab closed (the visit ended): no tabs come back, but the window's place and the rest do.
@@ -103,6 +104,7 @@ public partial class MainWindow
     {
         await _ready.Task;
         ComeBack();
+        if (IsApp && !IsVisible) Show(); // an app window hidden in the tray while it played comes back as it was
         UnminimizeAsItWas();
         // Windows will not let a program take the foreground by itself; a brief "topmost" moves it in front.
         var top = Topmost;

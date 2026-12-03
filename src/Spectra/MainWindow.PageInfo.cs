@@ -42,6 +42,7 @@ public partial class MainWindow
         var secure = url.StartsWith("https://", StringComparison.Ordinal);
         var local = Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.IsLoopback || u.Host.EndsWith(".local", StringComparison.Ordinal));
         var prefs = SiteSettings.For(_settings, url);
+        var origin = OriginOf(url);
 
         Popup popup = null!; // made below; the rows' clicks refresh it
         var stack = new StackPanel { Margin = new Thickness(0, 6, 0, 6) };
@@ -106,15 +107,21 @@ public partial class MainWindow
         foreach (var (label, kind) in new[] { ("Camera", CoreWebView2PermissionKind.Camera), ("Microphone", CoreWebView2PermissionKind.Microphone), ("Location", CoreWebView2PermissionKind.Geolocation), ("Notifications", CoreWebView2PermissionKind.Notifications) })
         {
             var now = PermissionOf(prefs, kind);
+            if (now == SitePermission.Ask && EngineChoice(origin, kind) is { } remembered) now = remembered; // answered at the engine's prompt
             var k = kind;
             stack.Children.Add(ChoiceRow(label, now switch { SitePermission.Allow => "Allowed", SitePermission.Block => "Blocked", _ => kind == CoreWebView2PermissionKind.Notifications ? "Blocked" : "Ask" },
                 [("Ask", now == SitePermission.Ask, () => SetPermission(k, SitePermission.Ask)), ("Allow", now == SitePermission.Allow, () => SetPermission(k, SitePermission.Allow)), ("Block", now == SitePermission.Block, () => SetPermission(k, SitePermission.Block))]));
         }
         // Reset: what this site was allowed or refused goes back to the usual (as Chrome's "Reset permissions").
-        if (prefs.Camera != SitePermission.Ask || prefs.Microphone != SitePermission.Ask || prefs.Location != SitePermission.Ask || prefs.Notifications != SitePermission.Ask || prefs.Popups is not null)
+        if (prefs.Camera != SitePermission.Ask || prefs.Microphone != SitePermission.Ask || prefs.Location != SitePermission.Ask || prefs.Notifications != SitePermission.Ask || prefs.Popups is not null
+            || PermissionKinds.Any(k => EngineChoice(origin, k) is not null))
         {
             var reset = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Reset", Height = 32, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
-            reset.Click += (_, _) => SetPrefs(p => p with { Camera = SitePermission.Ask, Microphone = SitePermission.Ask, Location = SitePermission.Ask, Notifications = SitePermission.Ask, Popups = null });
+            reset.Click += async (_, _) =>
+            {
+                foreach (var k in PermissionKinds) await SetEnginePermissionAsync(tab, origin, k, SitePermission.Ask);
+                SetPrefs(p => p with { Camera = SitePermission.Ask, Microphone = SitePermission.Ask, Location = SitePermission.Ask, Notifications = SitePermission.Ask, Popups = null });
+            };
             stack.Children.Add(CardRow("Reset permissions", "Back to asking, as on a first visit", "Text2", reset));
         }
         stack.Children.Add(Rule());
@@ -146,6 +153,8 @@ public partial class MainWindow
         popup = new Popup { PlacementTarget = PageInfoAnchor(), Placement = PlacementMode.Bottom, HorizontalOffset = -24, VerticalOffset = 6 - 24, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
         popup.Closed += (_, _) => { _pageInfoClosedAt = Environment.TickCount64; if (_pageInfo == popup) _pageInfo = null; };
         _pageInfo = popup;
+        // What the engine itself remembered (a camera prompt answered with Allow, say): read afresh, and the card follows.
+        _ = ReadEnginePermissionsAsync(tab, origin, () => Refresh());
         Native.KeepWithWindow(popup, this);
         popup.IsOpen = true;
         // It grows out of the shield.
@@ -157,13 +166,69 @@ public partial class MainWindow
 
         void Refresh() { if (_pageInfo == popup && popup.IsOpen) { popup.IsOpen = false; _pageInfoClosedAt = 0; ShowPageInfo(); } }
         void SetPrefs(Func<SitePrefs, SitePrefs> change) { SiteSettings.Change(_settings, url, change); _settings.Commit(); Refresh(); }
-        void SetPermission(CoreWebView2PermissionKind kind, SitePermission to) => SetPrefs(p => kind switch
+        async void SetPermission(CoreWebView2PermissionKind kind, SitePermission to)
+        {
+            await SetEnginePermissionAsync(tab, origin, kind, to); // the engine's own memory follows, so the two never disagree
+            SetPrefsFor(kind, to);
+        }
+        void SetPrefsFor(CoreWebView2PermissionKind kind, SitePermission to) => SetPrefs(p => kind switch
         {
             CoreWebView2PermissionKind.Camera => p with { Camera = to },
             CoreWebView2PermissionKind.Microphone => p with { Microphone = to },
             CoreWebView2PermissionKind.Geolocation => p with { Location = to },
             _ => p with { Notifications = to },
         });
+    }
+
+    private static readonly CoreWebView2PermissionKind[] PermissionKinds =
+        [CoreWebView2PermissionKind.Camera, CoreWebView2PermissionKind.Microphone, CoreWebView2PermissionKind.Geolocation, CoreWebView2PermissionKind.Notifications];
+
+    /// <summary>What the engine remembered per site (origin, kind): an answer given at its own prompt.</summary>
+    private static readonly Dictionary<(string Origin, CoreWebView2PermissionKind Kind), SitePermission> s_enginePermissions = [];
+
+    private static string OriginOf(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) ? $"{u.Scheme}://{u.Authority}".ToLowerInvariant() : "";
+
+    private static SitePermission? EngineChoice(string origin, CoreWebView2PermissionKind kind) =>
+        s_enginePermissions.TryGetValue((origin, kind), out var p) ? p : null;
+
+    /// <summary>Reads the engine's remembered answers for <paramref name="origin"/>; <paramref name="changed"/> runs if they differ from what was shown.</summary>
+    private static async Task ReadEnginePermissionsAsync(BrowserTab tab, string origin, Action changed)
+    {
+        if (origin.Length == 0 || tab.View?.CoreWebView2 is not { } core) return;
+        try
+        {
+            var all = await core.Profile.GetNonDefaultPermissionSettingsAsync();
+            var fresh = new Dictionary<CoreWebView2PermissionKind, SitePermission>();
+            foreach (var setting in all)
+            {
+                if (!string.Equals(setting.PermissionOrigin.TrimEnd('/'), origin, StringComparison.OrdinalIgnoreCase) || !PermissionKinds.Contains(setting.PermissionKind)) continue;
+                if (setting.PermissionState == CoreWebView2PermissionState.Allow) fresh[setting.PermissionKind] = SitePermission.Allow;
+                else if (setting.PermissionState == CoreWebView2PermissionState.Deny) fresh[setting.PermissionKind] = SitePermission.Block;
+            }
+            var differs = false;
+            foreach (var k in PermissionKinds)
+            {
+                var had = EngineChoice(origin, k);
+                fresh.TryGetValue(k, out var now);
+                var has = fresh.ContainsKey(k) ? now : (SitePermission?)null;
+                if (had == has) continue;
+                differs = true;
+                if (has is { } v) s_enginePermissions[(origin, k)] = v; else s_enginePermissions.Remove((origin, k));
+            }
+            if (differs) changed();
+        }
+        catch { /* an older engine without this, or a page gone: the card shows Spectra's own choice */ }
+    }
+
+    /// <summary>Sets the engine's own memory for a site (Ask: forget, so it asks again).</summary>
+    private static async Task SetEnginePermissionAsync(BrowserTab tab, string origin, CoreWebView2PermissionKind kind, SitePermission to)
+    {
+        if (to == SitePermission.Ask) s_enginePermissions.Remove((origin, kind)); else s_enginePermissions[(origin, kind)] = to;
+        if (origin.Length == 0 || tab.View?.CoreWebView2 is not { } core) return;
+        var state = to switch { SitePermission.Allow => CoreWebView2PermissionState.Allow, SitePermission.Block => CoreWebView2PermissionState.Deny, _ => CoreWebView2PermissionState.Default };
+        try { await core.Profile.SetPermissionStateAsync(kind, origin, state); }
+        catch { /* an older engine: Spectra's own choice still decides at the next request */ }
     }
 
     private static SitePermission PermissionOf(SitePrefs p, CoreWebView2PermissionKind kind) => kind switch
@@ -210,7 +275,13 @@ public partial class MainWindow
             var menu = new ContextMenu { PlacementTarget = b, Placement = PlacementMode.Right };
             foreach (var (text, chosen, pick) in choices)
             {
-                var item = new MenuItem { Header = text, IsChecked = chosen };
+                // The current choice wears a tick (the menu's own check mark is not drawn by Spectra's menu style); the others keep its
+                // room, so the words line up.
+                var head = new StackPanel { Orientation = Orientation.Horizontal };
+                head.Children.Add(new TextBlock { Text = "", FontFamily = (FontFamily)FindResource("Icons"), FontSize = 14, Width = 22, VerticalAlignment = VerticalAlignment.Center, Opacity = chosen ? 1 : 0 });
+                head.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, FontWeight = chosen ? FontWeights.SemiBold : FontWeights.Normal });
+                var item = new MenuItem { Header = head, IsChecked = chosen };
+                System.Windows.Automation.AutomationProperties.SetName(item, chosen ? text + " (current)" : text);
                 item.Click += (_, _) => pick();
                 menu.Items.Add(item);
             }

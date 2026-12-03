@@ -175,6 +175,8 @@
   .wn-h { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; }
   .wn-v { color: var(--muted); font: 500 12px/16px "Geist Mono", monospace; }
   .wn-x { margin-left: auto; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); }
+  /* Animation effects off: the "What's new" card, the search-mode underline, icon nudges and pop-overs stay still (colours may still change). */
+  @media (prefers-reduced-motion: reduce) { .wn, .sugg, .scrim, .card { animation: none; } .wn, .mode i, .jc .p, .ci .ico, .site .tile { transition: none; } .jc:hover .p, .ci:hover .ico { transform: none; } }
   .wn-x { transition: background-color 160ms var(--ease), color 160ms var(--ease); } .wn-x:hover { background: var(--surface2); color: var(--text); }
   .wn-x svg { width: 18px; height: 18px; }
   .wn ul { margin: 4px 24px 4px 0; padding-left: 18px; font-size: 13px; line-height: 19px; }

@@ -71,6 +71,7 @@ public partial class MainWindow
         if (_private || tab.IsStartPage || IsSettingsUrl(core.Source) || IsReaderUrl(core.Source) || !core.Source.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
         using var _crumb = Breadcrumbs.Scope("history");
         _library.Visit(core.Source, core.DocumentTitle);
+        MaybeOfferApp(tab, core.Source);
     }
 
     // ---- Suggestions under the address bar ----
@@ -106,6 +107,8 @@ public partial class MainWindow
 
     private void UpdateSuggestions()
     {
+        if (_inlineFilling) return; // Spectra finishing a site's name is not typing
+        _inlineTyped = null;
         if (!_suggesting || (!Address.IsKeyboardFocused && !SelfTesting)) { CloseSuggestions(); return; }
         var text = Address.Text.Trim();
         if (text.Length == 0) { CloseSuggestions(); return; }
@@ -120,11 +123,16 @@ public partial class MainWindow
         var asSearch = UrlInput.Resolve(text, _settings.SearchTemplate);
         var typed = asSearch is not null && asSearch.StartsWith(_settings.SearchTemplate[.._settings.SearchTemplate.IndexOf("{0}", StringComparison.Ordinal)], StringComparison.OrdinalIgnoreCase)
             ? new Suggestion(asSearch, text, false, IsSearch: true) : null;
+        // A sum's answer comes first ("12*4" → "= 48"); an app whose name was typed comes after your best page.
+        var sum = SumSuggestion(text);
+        var app = AppSuggestion(text);
         List<Suggestion> With(List<Suggestion> mine)
         {
-            var l = new List<Suggestion>(mine);
+            var l = MarkOpenTabs(mine);
+            if (app is not null) l.Insert(Math.Min(l.Count, 1), app);
             if (keyword is not null) l.Insert(0, keyword);
             if (typed is not null) l.Insert(Math.Min(l.Count, 3), typed); // after the best of your own pages
+            if (sum is not null) l.Insert(0, sum);
             return l;
         }
         _suggestions = With([]);
@@ -138,9 +146,10 @@ public partial class MainWindow
                 var mine = await localTask;
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || Address.Text.Trim() != text) return;
+                    if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || QueryText() != text) return;
                     _suggestions = With(mine);
                     RenderSuggestions();
+                    if (sum is null) TryInlineComplete(text, mine);
                 });
             }
             catch { /* typed on: a newer search took over */ }
@@ -155,12 +164,12 @@ public partial class MainWindow
                     await Task.Delay(90, ct);
                     var engineQueries = await (SuggestSource?.Invoke(text, ct) ?? FetchEngineSuggestionsAsync(text, ct));
                     if (ct.IsCancellationRequested || engineQueries.Count == 0) return;
-                    var local = With(await localTask);
+                    var mine = await localTask;
 
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || Address.Text.Trim() != text) return;
-                        var combined = new List<Suggestion>(local);
+                        if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || QueryText() != text) return;
+                        var combined = With(mine); // on the window's thread: it looks at the open tabs
                         foreach (var q in engineQueries)
                         {
                             if (!combined.Any(s => s.Title.Equals(q, StringComparison.OrdinalIgnoreCase)))
@@ -200,18 +209,23 @@ public partial class MainWindow
     private UIElement SuggestionRow(Suggestion s, int index)
     {
         var isSearch = s.IsSearch;
-        var host = isSearch
-            ? $"Search with {s.Engine ?? GetEngineName()}"
-            : (Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : s.Url);
+        var address = Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : s.Url;
+        var host = isSearch ? $"Search with {s.Engine ?? GetEngineName()}"
+            : s.Answer is not null ? "Calculator · Enter copies the answer"
+            : s.AppId is not null ? $"Open in app window · {(u?.Host ?? s.Url).Replace("www.", "")}"
+            : s.OpenTab ? $"Switch to tab · {address}"
+            : address;
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = s.Title, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 13, Foreground = UiKit.Brush("Text"), TextTrimming = TextTrimming.CharacterEllipsis });
         text.Children.Add(new TextBlock { Text = host, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 11.5, Foreground = UiKit.Brush("Text3"), TextTrimming = TextTrimming.CharacterEllipsis });
 
-        var iconCode = isSearch ? 0xE721 : s.IsBookmark ? 0xE735 : 0xE81C;
+        var iconCode = isSearch ? 0xE721 : s.Answer is not null ? 0xE8EF : s.AppId is not null ? 0xE8A7 : s.OpenTab ? 0xE8A7 : s.IsBookmark ? 0xE735 : 0xE81C;
         var iconFg = s.IsBookmark ? "Accent" : "Text3";
-        // A page Spectra has an icon for shows that icon; searches and the rest show a glyph.
-        UIElement mark = !isSearch && Services.SiteIcons.For(s.Url) is { } img ? new Image { Source = img, Width = 16, Height = 16 } : UiKit.Icon(iconCode, 13, iconFg);
+        // A page Spectra has an icon for shows that icon (an app its own); searches, sums and the rest show a glyph.
+        UIElement mark = s.AppId is { } appId && Controls.PrismWidget.CatalogIcon(appId) is { } appIcon ? new Image { Source = new System.Windows.Media.Imaging.BitmapImage(new Uri(appIcon)), Width = 18, Height = 18 }
+            : s.AppId is null && s.Answer is null && !isSearch && Services.SiteIcons.For(s.Url) is { } img ? new Image { Source = img, Width = 16, Height = 16 }
+            : UiKit.Icon(iconCode, 13, iconFg);
         var icon = new Border { Width = 28, Height = 28, Margin = new Thickness(0, 0, 10, 0), Child = mark };
 
         var row = new Grid();
@@ -226,9 +240,7 @@ public partial class MainWindow
         {
             e.Handled = true;
             _suggesting = false;
-            CloseSuggestions();
-            OpenInActive(s.Url);
-            Active?.View?.Focus();
+            PickSuggestion(s);
             _suggesting = true;
         };
         return card;
@@ -268,12 +280,13 @@ public partial class MainWindow
             case Key.Down: Highlight((_suggestIndex + 1) % _suggestions.Count); return true;
             case Key.Up: Highlight(_suggestIndex <= 0 ? _suggestions.Count - 1 : _suggestIndex - 1); return true;
             case Key.Enter when _suggestIndex >= 0:
-                var url = _suggestions[_suggestIndex].Url;
-                CloseSuggestions();
-                OpenInActive(url);
-                Active?.View?.Focus();
+                PickSuggestion(_suggestions[_suggestIndex]);
                 return true;
-            case Key.Delete when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && _suggestIndex >= 0 && !_suggestions[_suggestIndex].IsSearch:
+            case Key.Enter when _suggestions[0].Answer is not null && QueryText() == Address.Text.Trim():
+                // A sum: Enter copies its answer (as the row says), rather than searching for the sum.
+                PickSuggestion(_suggestions[0]);
+                return true;
+            case Key.Delete when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && _suggestIndex >= 0 && _suggestions[_suggestIndex] is { IsSearch: false, AppId: null, Answer: null }:
                 // Shift+Delete: forget this page, as other browsers do.
                 _library.RemoveHistory(_suggestions[_suggestIndex].Url);
                 UpdateSuggestions();

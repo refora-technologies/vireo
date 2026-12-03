@@ -33,8 +33,9 @@ public partial class MainWindow
     // ---- Opening ----
 
     /// <summary>The app's window comes forward, or opens (with <paramref name="adopt"/>'s page, alive, when given).</summary>
-    internal static async Task<MainWindow> OpenAppAsync(WebApp app, bool forceNew = false, Point? at = null, BrowserTab? adopt = null, MainWindow? from = null)
+    internal static async Task<MainWindow> OpenAppAsync(WebApp app, bool forceNew = false, Point? at = null, BrowserTab? adopt = null, MainWindow? from = null, bool learn = true)
     {
+        if (learn) NoteAppUse(app.Id); // one more use, for "Order by use" (not when Spectra reopens the apps that were open)
         if (!forceNew && adopt is null && AppWindowFor(app.Id) is { } open) { open.OpenFromOutside(""); return open; }
         var done = new TaskCompletionSource<MainWindow>();
         var win = new MainWindow(app)
@@ -67,7 +68,7 @@ public partial class MainWindow
     private static void ReopenApps()
     {
         foreach (var app in WebApps.All().Where(a => a.WasOpen && AppWindowFor(a.Id) is null))
-            _ = OpenAppAsync(app);
+            _ = OpenAppAsync(app, learn: false);
     }
 
     private void JoinApps()

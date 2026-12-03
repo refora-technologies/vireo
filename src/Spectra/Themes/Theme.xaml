@@ -144,12 +144,13 @@
         <Setter Property="FontFamily" Value="{StaticResource CaptionIcons}"/>
         <Setter Property="FontSize" Value="10"/>
         <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Padding" Value="0"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bg" Background="Transparent">
                         <Grid>
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <c:RippleLayer/>
                         </Grid>
                     </Border>
@@ -175,7 +176,7 @@
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bg" Background="Transparent">
                         <Grid>
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <c:RippleLayer/>
                         </Grid>
                     </Border>

@@ -71,6 +71,7 @@ public partial class MainWindow
         if (_private || tab.IsStartPage || IsSettingsUrl(core.Source) || IsReaderUrl(core.Source) || !core.Source.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
         using var _crumb = Breadcrumbs.Scope("history");
         _library.Visit(core.Source, core.DocumentTitle);
+        LearnHabit(core.Source, core.DocumentTitle);
         MaybeOfferApp(tab, core.Source);
     }
 

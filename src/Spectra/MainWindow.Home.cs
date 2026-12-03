@@ -16,6 +16,7 @@ public partial class MainWindow
     private const int SpeedSamples = 60;
     private string _homeTopKey = "";
     private string _homeContinueKey = "";
+    private string _homeSuggestKey = "";
     private static readonly Dictionary<string, string> s_appIconUris = [];
 
     /// <summary>The start page's address; the look rides along after the #, so the page is drawn in it from the first frame.</summary>
@@ -174,6 +175,11 @@ public partial class MainWindow
         var contKey = string.Join("|", cont.Select(c => c.kind + c.url + c.id + c.left + c.progress + (c.icon is null ? "" : "*")));
         var sendCont = only is not null || contKey != _homeContinueKey;
         _homeContinueKey = contKey;
+        // "Suggested for now": GoogleAP's habits (by hour, day and what usually comes next), sent only when they change.
+        var suggest = HabitSuggestions();
+        var suggestKey = System.Text.Json.JsonSerializer.Serialize(suggest);
+        var sendSuggest = only is not null || suggestKey != _homeSuggestKey;
+        _homeSuggestKey = suggestKey;
         var week = BlockDays.Week();
         var (todayAds, todayTrackers) = BlockDays.Today();
         var kinds = BlockDays.WeekKinds();
@@ -182,7 +188,7 @@ public partial class MainWindow
         var json = JsonSerializer.Serialize(new
         {
             // Downloads are not on the start page (they are in the toolbar and on Ctrl+J): it is not sent them.
-            t = "home", top = topWithIcons, cont = sendCont ? cont : null,
+            t = "home", top = topWithIcons, cont = sendCont ? cont : null, suggest = sendSuggest ? suggest : null,
             week, weekTotal = week.Sum(), weekAds = kinds.Ads, weekTrackers = kinds.Trackers, lastWeek = kinds.LastWeek, today = todayAds + todayTrackers, asleep, awake, recent,
             ads = BrowserTab.TotalAds, trackers = BrowserTab.TotalTrackers, found = _tabs.Sum(t => t.Media.Count(m => m.Status == MediaStatus.Ready)),
             engine = SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search",

@@ -96,7 +96,7 @@
 
   /* Continue where you left off: a video left part-way (with how far in), an article part-read, a closed tab, an app. Quiet
      rows, two across, the same width as "Jump back in". */
-  #contBox { width: 100%; margin-top: 32px; text-align: left; }
+  #contBox, #suggBox { width: 100%; margin-top: 32px; text-align: left; }
   .cont { display: grid; grid-template-columns: repeat(var(--c, 2), 312px); gap: 8px 16px; justify-content: start; }
   .ci { position: relative; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px; box-sizing: border-box; border-radius: 12px; background: var(--surface); overflow: hidden; text-align: left; min-width: 0; }
   .ci { transition: background-color 180ms var(--ease); } .ci:hover { background: var(--surface2); }
@@ -203,6 +203,7 @@
   <nav class="sites" id="sites" aria-label="Your sites"></nav>
   <div id="more">
     <div id="jumpBox" class="rise" style="animation-delay:220ms" hidden><div class="hd">Jump back in<button id="allTabs">All tabs</button></div><div class="jump" id="jump"></div></div>
+    <div id="suggBox" class="rise" style="animation-delay:230ms" hidden><div class="hd">Suggested for now</div><div class="cont" id="suggest"></div></div>
     <div id="contBox" class="rise" style="animation-delay:250ms" hidden><div class="hd">Continue where you left off</div><div class="cont" id="cont"></div></div>
     <button class="wk rise" id="week" style="animation-delay:280ms" hidden></button>
   </div>
@@ -355,7 +356,7 @@
   });
 
   let last = {}, data = null, counted = false, searchHint = 'Search or type an address';
-  const flowed = { jump: false, cont: false };
+  const flowed = { jump: false, cont: false, suggest: false };
   // One very faint, slow caustic over the empty page (motion.js; rests while hidden, off with reduced motion).
   if (window.SpectraMotion) SpectraMotion.caustic();
   const changed = (k, v) => { const s = JSON.stringify(v); if (last[k] === s) return false; last[k] = s; return true; };
@@ -389,6 +390,14 @@
       $('week').innerHTML = d.weekTotal > 0 ? `This week Spectra blocked <b id="wn">0</b> ads and trackers${tabs}` : `Spectra kept ${d.asleep === 1 ? '1 tab' : d.asleep + ' tabs'} asleep`;
       if (d.weekTotal > 0) countUp($('wn'), d.weekTotal, !counted);
       counted = true;
+    }
+    // "Suggested for now": what you usually open at this hour or day, or next after the site you came from (GoogleAP's habits).
+    if (d.suggest && changed('suggest', d.suggest)) {
+      const g = d.suggest;
+      $('suggBox').hidden = !g.length;
+      $('suggest').style.setProperty('--c', Math.min(2, g.length || 1));
+      $('suggest').innerHTML = g.map(x => `<a class="ci" href="${esc(x.url)}" title="${esc(x.title)}"><span class="ico">${x.icon ? `<img src="${esc(x.icon)}" alt="">` : ic('globe')}</span><span class="tx"><b>${esc(x.title)}</b><small>${esc(x.reason)}</small></span></a>`).join('');
+      if (!flowed.suggest && g.length && window.SpectraMotion) { flowed.suggest = true; SpectraMotion.flowChildren($('suggest'), { delay: 280, step: 30 }); }
     }
     if (d.cont && changed('cont', d.cont)) {
       const c = d.cont;

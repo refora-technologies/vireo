@@ -67,7 +67,12 @@ public sealed class ScriptDialogWindow : Window
             if (e.Key == Key.Escape) Finish(false);
             else if (e.Key == Key.Enter && _input is null) Finish(true);
         };
-        Loaded += (_, _) => { if (_input is not null) { _input.Focus(); _input.SelectAll(); } else Focus(); };
+        Loaded += (_, _) =>
+        {
+            // Surface tension: the card opens from 96% with a fade and settles (Motion.Settle; instant when reduced).
+            Services.Motion.SettleCard((FrameworkElement)Content, new Point(0.5, 0.5), 300);
+            if (_input is not null) { _input.Focus(); _input.SelectAll(); } else Focus();
+        };
         _input?.KeyDown += (_, e) => { if (e.Key == Key.Enter) Finish(true); };
     }
 

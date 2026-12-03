@@ -137,15 +137,9 @@ public partial class MainWindow
         DownloadRing.InvalidateVisual();
     }
 
-    private static void PopIn(FrameworkElement e)
-    {
-        e.RenderTransformOrigin = new Point(0.5, 0.5);
-        var scale = new ScaleTransform(0.4, 0.4);
-        e.RenderTransform = scale;
-        var anim = new DoubleAnimation(1, TimeSpan.FromMilliseconds(380)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.8 } };
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
-    }
+    // A droplet landing (Motion.Pop: from 60%, a hair past full size, settled; no bounce). It used a BackEase, which
+    // overshot by about 10% and read as a bounce.
+    private static void PopIn(FrameworkElement e) => Motion.Pop(e, 320);
 
     // ---- A page started a download ----
 
@@ -317,9 +311,8 @@ public partial class MainWindow
         _toast.VerticalOffset = Math.Max(0, Pages.ActualHeight - room.DesiredSize.Height);
         _toast.IsOpen = true;
         Native.KeepJustAbove(_toast, this);
-        Motion.CacheWhileMoving(card, 280); // its shadow is drawn once while it slides in
-        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)));
-        card.RenderTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        // Rises like a bubble: up 12 px with a fade, a hair past its place, and settles (its shadow is cached meanwhile).
+        Motion.Bubble(card, (TranslateTransform)card.RenderTransform);
 
         // A notice with buttons stays longer, so there is time to use them (and while the pointer is on it).
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(actions is { Length: > 0 } ? 7 : 3.5) };
@@ -328,10 +321,8 @@ public partial class MainWindow
         _toastTimer.Tick += (_, _) =>
         {
             _toastTimer!.Stop();
-            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(220));
-            fade.Completed += (_, _) => _toast.IsOpen = false;
-            Motion.CacheWhileMoving(card, 220);
-            card.BeginAnimation(OpacityProperty, fade);
+            // ...and sinks away, a little quicker than it rose.
+            Motion.Sink(card, (TranslateTransform)card.RenderTransform, () => { if (_toast.Child == room) _toast.IsOpen = false; });
         };
         _toastTimer.Start();
     }

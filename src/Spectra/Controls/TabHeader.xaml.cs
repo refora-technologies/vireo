@@ -157,8 +157,11 @@ public partial class TabHeader : UserControl
 
         var asleep = Tab.Life is TabLife.Suspended or TabLife.Discarded;
         // E767: speaker; E718: pin. A sleeping tab has no mark of its own: it is drawn dimmed (ApplyLook), which costs no room.
+        var badgeWas = Badge.Visibility == Visibility.Visible ? Badge.Text : "";
         Badge.Text = Tab.IsPlayingAudio ? Glyph.Speaker : Tab.IsPinned ? ((char)0xE718).ToString() : "";
         Badge.Visibility = Badge.Text.Length > 0 && !(_compact && _side is TabSide.Left or TabSide.Right) ? Visibility.Visible : Visibility.Collapsed;
+        // A sound or pin mark appearing (or changing) lands like a droplet (Motion.Pop; instant when reduced).
+        if (Badge.Visibility == Visibility.Visible && badgeWas != Badge.Text && IsLoaded) Motion.Pop(Badge, 300);
         ToolTip = asleep ? $"{Tab.DisplayTitle}\nAsleep to save memory. Click to wake it." : Tab.IsPinned ? $"{Tab.DisplayTitle} (Pinned)" : Tab.DisplayTitle;
         UpdateVisibilityForWidth(ActualWidth);
         ApplyLook();
@@ -169,7 +172,12 @@ public partial class TabHeader : UserControl
         Spinner.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (on && _spin is null)
         {
-            var turn = new DoubleAnimation(0, 360, new Duration(TimeSpan.FromMilliseconds(900))) { RepeatBehavior = RepeatBehavior.Forever };
+            // A flowing current, not a mechanical spin: each turn surges through its middle and eases at the ends without
+            // ever stopping (the curve's slope is the same at both ends, so turns join seamlessly). With fewer animations in
+            // Windows it turns at an even pace.
+            var turn = Motion.Reduced
+                ? new DoubleAnimationUsingKeyFrames { Duration = Motion.Ms(900), RepeatBehavior = RepeatBehavior.Forever, KeyFrames = { new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)), new LinearDoubleKeyFrame(360, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(900))) } }
+                : new DoubleAnimationUsingKeyFrames { Duration = Motion.Ms(1150), RepeatBehavior = RepeatBehavior.Forever, KeyFrames = { new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)), new SplineDoubleKeyFrame(360, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(1150)), new KeySpline(0.35, 0.15, 0.65, 0.85)) } };
             _spin = new Storyboard();
             Storyboard.SetTarget(turn, Spinner);
             Storyboard.SetTargetProperty(turn, new PropertyPath("(UIElement.RenderTransform).(RotateTransform.Angle)"));

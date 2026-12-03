@@ -136,6 +136,8 @@
   <div class="foot"><button class="go" id="go" disabled><span>Download</span><span class="roll" id="roll"><span>0</span></span><small id="size"></small></button></div>
 </div>
 <div class="peek" id="peek"><img alt=""><small></small></div>
+<script src="motion.js"></script>
+<script src="prism/ripple.js" data-ripple=".th, .vid, .file, .chip, .go, .tabs button, .sect button, .shut"></script>
 <script>
   const wv = window.chrome && window.chrome.webview;
   // The phone's Material Symbols Sharp drawings (Apache 2.0) for what this page shows.
@@ -186,8 +188,10 @@
     }
     $('body').innerHTML = html;
     if (first) {
-      // The previews rise in, a few at a time.
-      document.querySelectorAll('.th, .vid, .file').forEach((t, n) => t.animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: 120 + Math.min(n, 18) * 16, easing: 'cubic-bezier(.22,.9,.3,1)', fill: 'both' }));
+      // Flow (motion.js): the previews come in one after another, 20 ms apart and rising 7 px, the whole stagger capped at
+      // 250 ms; only those that can be seen move. Off with reduced motion.
+      const seen = [...document.querySelectorAll('.sect, .th, .vid, .file')].filter(t => t.getBoundingClientRect().top < innerHeight);
+      if (window.SpectraMotion) SpectraMotion.flow(seen, { delay: 100, step: 20, cap: 250, drift: 7, duration: 340 });
       first = false;
     }
     count();

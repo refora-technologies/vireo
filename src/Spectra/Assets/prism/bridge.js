@@ -85,7 +85,13 @@
       .np { display: flex; align-items: center; gap: 10px; margin: 2px 14px 6px; padding: 7px 8px 7px 12px; border-radius: 12px; background: rgba(255,255,255,.06); animation: npIn .32s var(--out, ease-out); }
       .np[hidden] { display: none; }
       @keyframes npIn { from { opacity: 0; transform: translateY(-4px); } }
+      .np { transition: background-color .2s var(--flow, ease-out); }
+      .np:hover { background: rgba(255,255,255,.09); }
       .np .np-t { flex: 1; min-width: 0; cursor: pointer; }
+      /* The title settles in when the song changes (the row itself surfaced with npIn). */
+      .np .np-n.sp-new { animation: npName .34s var(--flow, ease-out); }
+      @keyframes npName { from { opacity: 0; transform: translateY(4px); } }
+      @media (prefers-reduced-motion: reduce) { .np, .np .np-n.sp-new { transition: none; animation: none; } }
       .np .np-k { font-size: 11px; color: var(--muted); }
       .np .np-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .np .c svg { fill: currentColor; stroke: none; }
@@ -153,7 +159,10 @@
       lastKey = key;
       np.hidden = !d;
       if (d) {
-        np.querySelector('.np-n').textContent = d.title || d.host || '';
+        const name = np.querySelector('.np-n'), title = d.title || d.host || '';
+        // A new song (not a pause or play) settles its title in.
+        if (was && name.textContent !== title) { name.classList.remove('sp-new'); void name.offsetWidth; name.classList.add('sp-new'); }
+        name.textContent = title;
         const b = np.querySelector('.np-b');
         b.innerHTML = d.playing ? pause : play;
         b.title = d.playing ? 'Pause' : 'Play';

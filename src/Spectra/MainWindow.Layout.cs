@@ -183,11 +183,52 @@ public partial class MainWindow
         DrawerBody.Content = body;
         MenuPopup.IsOpen = false;
         if (_toast is { IsOpen: true }) _toast.IsOpen = false; // it would hang over the panel; the panel says the same
+        FlowDrawerList(body);
         if (_drawerOpen) return;
         _drawerOpen = true;
         // Its room is made once (the page beside it resizes once), then the card slides a little and fades in.
         Drawer.Width = TargetDrawerWidth;
         Motion.Run(DrawerCard, DrawerSlide, fromX: 48, toX: 0, fromOpacity: 0, toOpacity: 1, Motion.Ms(280), new CubicEase { EasingMode = EasingMode.EaseOut });
+    }
+
+    /// <summary>How many rows flowed in when the side panel last opened (for the self-test).</summary>
+    internal int DrawerFlowed { get; private set; }
+
+    /// <summary>
+    /// Flow: the rows of a panel's list (downloads, history, bookmarks, extensions) follow the card in, 22 ms apart, rising
+    /// 7 px. Only the rows that can be seen move (at most 16); the rest are simply there when scrolled to.
+    /// </summary>
+    private void FlowDrawerList(UIElement body)
+    {
+        DrawerFlowed = 0;
+        if (Motion.Reduced) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (DrawerBody.Content != body) return;
+            var scroll = Descendants<ScrollViewer>(body).FirstOrDefault(s => s.Content is Panel);
+            if (scroll?.Content is not Panel list) return;
+            var shown = new List<UIElement>();
+            foreach (var child in list.Children.OfType<FrameworkElement>())
+            {
+                if (child.Visibility != Visibility.Visible) continue;
+                double top;
+                try { top = child.TranslatePoint(new Point(0, 0), scroll).Y; } catch (InvalidOperationException) { continue; }
+                if (top > scroll.ActualHeight) break;
+                shown.Add(child);
+                if (shown.Count == 16) break;
+            }
+            DrawerFlowed = Motion.Flow(shown, stepMs: 22, capMs: 220, drift: 7, durMs: 300, delayMs: 60);
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T t) yield return t;
+            foreach (var d in Descendants<T>(child)) yield return d;
+        }
     }
 
     internal void CloseDrawer()

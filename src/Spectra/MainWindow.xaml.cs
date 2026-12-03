@@ -878,8 +878,8 @@ public partial class MainWindow : Window
     private void AnimateOmni(bool focused)
     {
         // Signal: typing is shown by a 2 px outline in the text colour; the field keeps its tone.
-        var to = focused ? (Color)FindResource("TextColor") : Colors.Transparent;
-        OmniBorder.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(to, TimeSpan.FromMilliseconds(140)));
+        // Meniscus: the edge swells in (a faint rim first, then the full line) rather than popping on, and ebbs away quicker.
+        Motion.Meniscus(OmniBorder, focused, (Color)FindResource("TextColor"));
     }
 
     private void SetLoadingBar(bool on)
@@ -1057,6 +1057,9 @@ public partial class MainWindow : Window
         MenuPopup.IsOpen = !MenuPopup.IsOpen;
     }
 
+    /// <summary>How many menu rows flowed in the last time the menu opened (0 with fewer animations; for the self-test).</summary>
+    internal int MenuFlowed { get; private set; }
+
     internal void ShowMenu() => MenuPopup.IsOpen = true;
     internal void HideMenu() => MenuPopup.IsOpen = false;
     internal double MenuHeight => MenuCard.ActualHeight;
@@ -1069,6 +1072,8 @@ public partial class MainWindow : Window
         Motion.Settle(MenuCard, MenuScale, 300);
         UpdateMenuZoomText();
         FillMenu();
+        // Flow: the rows follow the card in, 18 ms apart and rising 6 px, the whole stagger capped at 200 ms.
+        if (MenuScroll.Content is StackPanel rows) MenuFlowed = Motion.FlowChildren(rows, stepMs: 18, capMs: 200, drift: 6, durMs: 280, delayMs: 30);
     }
 
     private void OnMenuAllTabs(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; ShowAllTabs(); }
@@ -1262,7 +1267,12 @@ public partial class MainWindow : Window
     {
         if (MenuZoomText is null) return;
         var z = Active?.View is not null ? Active.View.ZoomFactor : 1.0;
-        MenuZoomText.Text = $"{Math.Round(z * 100):0}%";
+        var text = $"{Math.Round(z * 100):0}%";
+        var was = MenuZoomText.Text;
+        MenuZoomText.Text = text;
+        // The zoom figure ticks: a new number rolls in from below when it grows, from above when it shrinks (220 ms).
+        if (MenuPopup.IsOpen && was != text && int.TryParse(was.TrimEnd('%'), out var before))
+            Motion.Flow([MenuZoomText], drift: Math.Round(z * 100) > before ? 5 : -5, durMs: 220);
     }
 
     private void OnMenuZoomIn(object sender, RoutedEventArgs e) => ZoomActive(1.15);

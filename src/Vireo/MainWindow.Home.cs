@@ -156,7 +156,8 @@ public partial class MainWindow
         var topWithIcons = sendTop ? top.Select(t => new { t.title, t.url, t.pinned, icon = SiteIcons.DataUri(t.url) }).ToList() : null;
 
         // "Jump back in": the other tabs of this window, last left first, with their pictures.
-        var recent = _tabs.Where(t => t != Active && !t.IsStartPage && t.Url.StartsWith("http", StringComparison.Ordinal))
+        // Websites only: Vireo's own pages (Settings, the reader) are not places to jump back to.
+        var recent = _tabs.Where(t => t != Active && !t.IsStartPage && t.Url.StartsWith("http", StringComparison.Ordinal) && !(Uri.TryCreate(t.Url, UriKind.Absolute, out var own) && own.Host == StartHost))
             .OrderByDescending(t => t.HiddenSince ?? DateTime.MinValue).Take(4)
             .Select(t => new { i = _tabs.IndexOf(t), url = t.Url, title = t.DisplayTitle, host = Uri.TryCreate(t.Url, UriKind.Absolute, out var hu) ? hu.Host.Replace("www.", "") : "", icon = SiteIcons.DataUri(t.Url), pic = t.Picture }).ToList();
         var week = BlockDays.Week();

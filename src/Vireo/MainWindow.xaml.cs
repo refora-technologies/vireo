@@ -167,6 +167,8 @@ public partial class MainWindow : Window
         {
             tab.Title = string.IsNullOrWhiteSpace(title) ? (Uri.TryCreate(url, UriKind.Absolute, out var lu) ? lu.Host : url ?? "") : title;
             tab.Life = TabLife.Discarded;
+            // A tab waiting from last time shows the site's icon from before (it has no page yet to ask).
+            if (!_private && url is not null) tab.Favicon = SiteIcons.For(url);
             return tab;
         }
         await EnsureViewAsync(tab);
@@ -484,17 +486,22 @@ public partial class MainWindow : Window
     {
         try
         {
+            // The engine's stream cannot be read the way a picture decoder reads (it seeks): copied into memory first.
             using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
             if (stream is null) return null;
+            var copy = new System.IO.MemoryStream();
+            await stream.CopyToAsync(copy);
+            if (copy.Length == 0) return null;
+            copy.Position = 0;
             var bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.StreamSource = stream;
+            bmp.StreamSource = copy;
             bmp.EndInit();
             bmp.Freeze();
             return bmp;
         }
-        catch { return null; }
+        catch (Exception e) { App.Log("reading a site's icon", e); return null; }
     }
 
     // ---- Freezing and freeing hidden tabs ----
@@ -783,14 +790,19 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnBack(object sender, RoutedEventArgs e) { if (Active?.View?.CoreWebView2 is { CanGoBack: true } c) c.GoBack(); }
-    private void OnForward(object sender, RoutedEventArgs e) { if (Active?.View?.CoreWebView2 is { CanGoForward: true } c) c.GoForward(); }
+    // A tab whose page engine has just gone (freed, or the engine restarting) has nothing to go back or reload: no error.
+    private void OnBack(object sender, RoutedEventArgs e) { try { if (Active?.View?.CoreWebView2 is { CanGoBack: true } c) c.GoBack(); } catch (InvalidOperationException) { } }
+    private void OnForward(object sender, RoutedEventArgs e) { try { if (Active?.View?.CoreWebView2 is { CanGoForward: true } c) c.GoForward(); } catch (InvalidOperationException) { } }
 
     private void OnReload(object sender, RoutedEventArgs e)
     {
-        if (Active?.View?.CoreWebView2 is not { } c) return;
-        if (Active.IsLoading) c.Stop();
-        else c.Reload();
+        try
+        {
+            if (Active?.View?.CoreWebView2 is not { } c) return;
+            if (Active.IsLoading) c.Stop();
+            else c.Reload();
+        }
+        catch (InvalidOperationException) { }
     }
 
     // ---- Keyboard ----

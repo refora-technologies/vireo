@@ -70,19 +70,25 @@ public static partial class ReleaseNotes
 
     /// <summary>The words of a few points (for "What's new").</summary>
     /// The first point of each section first (so they cover different things), then the rest in order.
-    public static List<string> Highlights(IEnumerable<Block> blocks, int count)
+    /// <paramref name="first"/>: sections whose points come before all others (the phone's own, on the phone);
+    /// <paramref name="skip"/>: sections left out (the phone's, on the desktop).
+    public static List<string> Highlights(IEnumerable<Block> blocks, int count, IReadOnlyCollection<string>? first = null, IReadOnlyCollection<string>? skip = null)
     {
+        var preferred = new List<string>();
         var firsts = new List<string>();
         var others = new List<string>();
         var fresh = true;
+        var section = "";
         foreach (var b in blocks)
         {
-            if (b.Kind == Kind.Heading) { fresh = true; continue; }
+            if (b.Kind == Kind.Heading) { fresh = true; section = b.Text.Trim(); continue; }
             if (b.Kind != Kind.Point) continue;
+            if (skip?.Contains(section, StringComparer.OrdinalIgnoreCase) == true) continue;
+            if (first?.Contains(section, StringComparer.OrdinalIgnoreCase) == true) { preferred.Add(b.Text); continue; }
             (fresh ? firsts : others).Add(b.Text);
             fresh = false;
         }
-        return firsts.Concat(others).Take(count).ToList();
+        return preferred.Concat(firsts).Concat(others).Take(count).ToList();
     }
 
     /// <summary>The notes as plain, safe HTML (h4, ul/li, p, b, code) for Vireo's own pages.</summary>

@@ -63,7 +63,7 @@ public sealed partial class BrowserActivity
         s.WhatsNewSeen = version;
         s.Commit();
         if (fresh) return;
-        var points = ReleaseNotes.Highlights(ReleaseNotes.Parse(ReleaseNotes.Bundled()), 3);
+        var points = ReleaseNotes.Highlights(ReleaseNotes.Parse(ReleaseNotes.Bundled()), 3, first: ["On the phone", "Shred"]);
         if (points.Count == 0) return;
         _root.PostDelayed(() =>
         {

@@ -37,7 +37,22 @@ public static class Updater
 
     private static void Set(Stage stage, string? error = null) { State = stage; Error = error; Changed?.Invoke(); }
 
-    public static bool Enabled(Context c) => c.PackageName == "com.reforatech.vireo" && VireoApp.Instance.Settings.AutoUpdate;
+    public static bool Enabled(Context c) => (c.PackageName == "com.reforatech.vireo" || TestFeed(c) is not null) && VireoApp.Instance.Settings.AutoUpdate;
+
+    /// <summary>
+    /// Preview builds only: an address in update-feed.txt in the app's own files folder (put there by a test) stands in for
+    /// GitHub, to see the whole update path. The real app never reads it.
+    /// </summary>
+    private static string? TestFeed(Context c)
+    {
+        if (c.PackageName == "com.reforatech.vireo") return null;
+        try
+        {
+            var file = Path.Combine(c.GetExternalFilesDir(null)?.AbsolutePath ?? "", "update-feed.txt");
+            return File.Exists(file) && File.ReadAllText(file).Trim() is { Length: > 0 } url && url.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) ? url : null;
+        }
+        catch { return null; }
+    }
 
     public static Version Current(Context c) => Parse(c.PackageManager!.GetPackageInfo(c.PackageName!, 0)!.VersionName) ?? new Version(0, 0);
 
@@ -63,7 +78,7 @@ public static class Updater
         Set(Stage.Checking);
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, Latest);
+            using var req = new HttpRequestMessage(HttpMethod.Get, TestFeed(owner) ?? Latest);
             req.Headers.UserAgent.ParseAdd("Vireo-Android-updater");
             req.Headers.Accept.ParseAdd("application/vnd.github+json");
             using var res = await Http.SendAsync(req);
@@ -154,7 +169,7 @@ public static class Updater
         error = Error,
         checkedAt = LastChecked is { } at ? (at.Date == DateTime.Today ? $"today at {at:HH:mm}" : at.ToString("d MMM 'at' HH:mm")) : null,
         enabled = Enabled(c),
-        preview = c.PackageName != "com.reforatech.vireo",
+        preview = c.PackageName != "com.reforatech.vireo" && TestFeed(c) is null,
     };
 
     /// <summary>Hands the checked package to Android's installer (Android asks to confirm, and checks the signature).</summary>

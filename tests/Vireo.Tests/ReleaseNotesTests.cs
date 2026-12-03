@@ -62,5 +62,13 @@ public class ReleaseNotesTests
     }
 
     [Fact]
+    public void Highlights_can_put_a_section_first_or_leave_one_out()
+    {
+        var notes = ReleaseNotes.Parse("### Look\n- L1\n- L2\n### On the phone\n- P1\n- P2\n### Shred\n- S1");
+        Assert.Equal(["P1", "P2", "S1"], ReleaseNotes.Highlights(notes, 3, first: ["On the phone", "Shred"]));
+        Assert.Equal(["L1", "S1", "L2"], ReleaseNotes.Highlights(notes, 3, skip: ["On the phone"]));
+    }
+
+    [Fact]
     public void Nothing_gives_nothing() => Assert.Empty(ReleaseNotes.Parse(null));
 }

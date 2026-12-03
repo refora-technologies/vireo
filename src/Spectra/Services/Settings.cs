@@ -63,6 +63,11 @@ public sealed class Settings
     public string PrivateDownloadFolder { get; set; } = "";
     /// <summary>Closing Spectra while downloads run: "ask", "background" (keep downloading, browser closed) or "stop".</summary>
     public string CloseWithDownloads { get; set; } = "ask";
+    /// <summary>Closing the last browser window: "tray" (it hides, Spectra keeps running in the notification area: music and
+    /// downloads carry on) or "quit". See CloseRules.</summary>
+    public string CloseAction { get; set; } = "tray";
+    /// <summary>The "Spectra is still running in the tray" note has been shown once.</summary>
+    public bool CloseToTrayHintShown { get; set; }
     /// <summary>Download new versions in the background and install them when Spectra closes.</summary>
     public bool AutoUpdate { get; set; } = true;
 

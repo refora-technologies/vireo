@@ -77,7 +77,7 @@ public partial class MainWindow
             var settings = s_settings ??= Settings.Load(App.ProfileFolder());
             var last = LastSession();
             place = last?.Place;
-            s_startMini = last?.Mini == true && settings.RestoreTabs;
+            s_startMini = (last?.Mini == true && settings.RestoreTabs) || StartsInTray(last, settings);
             mini |= s_startMini;
         }
         if (place is null) return;
@@ -156,7 +156,16 @@ public partial class MainWindow
     {
         if (_private) return null;
         var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero) return null;
+        // Already closed (the session is saved once more as the window goes): where it was when last seen, never "nowhere".
+        if (hwnd == IntPtr.Zero) return _lastPlace;
+        return _lastPlace = PlaceNow(hwnd) ?? _lastPlace;
+    }
+
+    /// <summary>The place last worked out for this window (kept for the save made after it has closed).</summary>
+    private WindowPlace? _lastPlace;
+
+    private WindowPlace? PlaceNow(IntPtr hwnd)
+    {
         var rect = _normalRect;
         if (rect is null && WindowState == WindowState.Normal && !_fullscreen && Native.IsNormalShown(hwnd)) rect = Native.PixelBounds(hwnd);
         if (rect is null)
@@ -200,11 +209,18 @@ public partial class MainWindow
         RegisterWithRestartManager();
         DecideStartWithWindows();
         var mini = last?.Mini == true && _settings.RestoreTabs;
-        if (mini) Park(animate: false);
+        // In the tray when Windows restarted (or signed out): back in the tray, quietly, with its icon; the icon brings back
+        // what was on screen before (mini mode or the browser).
+        if (StartsInTray(last, _settings))
+            HideToTray(mini ? TrayRestore.Widget : CloseRules.Restore(false, Controls.PrismWidget.KeepBoth && Controls.PrismWidget.WasVisible), quiet: true);
+        else if (mini) Park(animate: false);
         // In browser mode the widget comes back only when it is pinned to stay with the browser and was showing when Spectra
         // closed (in mini mode it is always there).
         else if (Controls.PrismWidget.KeepBoth && Controls.PrismWidget.WasVisible) Controls.PrismWidget.ShowWidget(quiet: true);
     }
+
+    /// <summary>Spectra was in the tray when it last ended and Windows is starting it (sign-in, restart): it starts in the tray.</summary>
+    private static bool StartsInTray(SessionState? last, Settings settings) => last?.Tray == true && QuietStart && CloseRules.ToTray(settings.CloseAction);
 
     /// <summary>A window that was in full screen (F11) comes back in full screen (not one a video made full screen).</summary>
     private void ApplyStartFullscreen()
@@ -384,9 +400,11 @@ public partial class MainWindow
     /// <summary>The tab playing sound (or the one paused from the widget), for the widget's "Now playing" row.</summary>
     internal static (BrowserTab Tab, bool Playing)? NowPlaying()
     {
-        var playing = s_windows.SelectMany(w => w._tabs).FirstOrDefault(t => t.IsPlayingAudio);
+        // Browser tabs first, then app windows (music in a YouTube app window counts too).
+        var all = s_windows.Concat(s_apps).ToList();
+        var playing = all.SelectMany(w => w._tabs).FirstOrDefault(t => t.IsPlayingAudio);
         if (playing is not null) return (playing, true);
-        if (s_pausedFromWidget is { View: not null } paused && s_windows.Any(w => w._tabs.Contains(paused))) return (paused, false);
+        if (s_pausedFromWidget is { View: not null } paused && all.Any(w => w._tabs.Contains(paused))) return (paused, false);
         return null;
     }
 

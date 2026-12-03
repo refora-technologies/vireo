@@ -229,8 +229,10 @@ public partial class MainWindow
     {
         base.OnClosing(e);
         Controls.PrismWidget.LetGoOf(this); // (it takes hold again if this window stays)
-        // With the widget on, the last window is put away behind it instead of closing.
-        if (!e.Cancel && ParkInsteadOfClosing()) { e.Cancel = true; return; }
+        // "Keep running in the tray": the last browser window hides instead of closing (its music and downloads carry on).
+        if (!e.Cancel && HideInsteadOfClosing()) { e.Cancel = true; return; }
+        // An app window playing music (YouTube as an app, say) hides to the tray too, so the music carries on.
+        if (!e.Cancel && HideAppInsteadOfClosing()) { e.Cancel = true; return; }
         // A private window forgets its downloads when it closes, so one still running would be lost: say so first.
         if (!e.Cancel && _private && !SelfTesting && _downloads is { } dl && dl.Items.Count(i => i.State is Spectra.Downloads.DownloadState.Downloading or Spectra.Downloads.DownloadState.Queued) is var running and > 0)
         {

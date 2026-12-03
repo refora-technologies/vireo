@@ -26,8 +26,9 @@ public sealed record ClosedEntry(string Url, string Title);
 /// <summary>The tabs that were open, so the next start can carry on where this one stopped.</summary>
 /// <param name="Mini">Spectra was in mini mode (the browser put away behind the widget).</param>
 /// <param name="Closed">Recently closed tabs, newest first.</param>
+/// <param name="Tray">Spectra was hidden in the tray (nothing on screen); with <paramref name="Mini"/> it went there from mini mode.</param>
 public sealed record SessionState(List<SessionTab> Tabs, int Active, List<SessionWindow>? More = null, WindowPlace? Place = null, WindowLook? Look = null,
-    bool Mini = false, List<ClosedEntry>? Closed = null);
+    bool Mini = false, List<ClosedEntry>? Closed = null, bool Tray = false);
 
 /// <summary>Another window of the same session (the first window's tabs are the session's own).</summary>
 public sealed record SessionWindow(List<SessionTab> Tabs, int Active, WindowPlace? Place = null, WindowLook? Look = null);
@@ -98,7 +99,7 @@ public static class SessionStore
                 .Where(x => x.t.Count > 0).Select(x => new SessionWindow(x.t, Math.Clamp(x.w.Active, 0, x.t.Count - 1), Valid(x.w.Place), x.w.Look)).Take(10).ToList();
             var closed = state.Closed?.Where(c => c is not null && Restorable(c.Url)).Select(c => c with { Title = c.Title ?? "" }).Take(MaxClosed).ToList();
             return new SessionState(tabs, Math.Clamp(state.Active, 0, Math.Max(0, tabs.Count - 1)), more is { Count: > 0 } ? more : null,
-                Valid(state.Place), state.Look, state.Mini, closed is { Count: > 0 } ? closed : null);
+                Valid(state.Place), state.Look, state.Mini, closed is { Count: > 0 } ? closed : null, state.Tray);
         }
         catch { return null; }
 

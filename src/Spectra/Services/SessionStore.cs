@@ -7,8 +7,9 @@ namespace Spectra.Services;
 /// A tab as it is remembered: its page, and where you were in it. <paramref name="Scroll"/> is how far down the page was
 /// scrolled (CSS pixels); <paramref name="Video"/> the time the page's main video had reached (seconds) and
 /// <paramref name="Playing"/> whether it was playing. They come back only on the same address (see Assets/memory.js).
+/// <paramref name="Seen"/> is when the tab was last looked at (UTC), so a tab left alone for days is still known as one after a restart.
 /// </summary>
-public sealed record SessionTab(string Url, string Title, bool Pinned, double Scroll = 0, double Video = 0, bool Playing = false);
+public sealed record SessionTab(string Url, string Title, bool Pinned, double Scroll = 0, double Video = 0, bool Playing = false, DateTime? Seen = null);
 
 /// <summary>
 /// Where a window was: its rectangle in screen pixels (for a maximized or full-screen window, the size it goes back to),

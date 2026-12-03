@@ -232,7 +232,11 @@ public partial class MainWindow
         // The cards: as many to a row as fit, the rows centred.
         const double cardW = 248, gap = 16;
         _overviewGrid = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 32) };
-        var scroll = new ScrollViewer { Content = _overviewGrid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        // Housekeeping, only when there is some: the same page open twice, tabs untouched for days. Suggested, never done by itself.
+        var content = new StackPanel();
+        if (TidyRow(() => { if (OverviewShowing) { OverviewHost.Child = BuildOverview(); OverviewHost.Focus(); } }) is { } tidy) content.Children.Add(tidy);
+        content.Children.Add(_overviewGrid);
+        var scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         scroll.SizeChanged += (_, e) =>
         {
             var columns = Math.Max(1, (int)((e.NewSize.Width - 48 + gap) / (cardW + gap)));

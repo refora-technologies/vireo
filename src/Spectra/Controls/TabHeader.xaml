@@ -36,10 +36,11 @@
             <TextBlock x:Name="Title" Grid.Column="1" Margin="9,0,4,0" FontSize="13" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" Foreground="{StaticResource Text2}" Text="New tab"/>
 
-            <!-- Sound playing, or the tab has been put to sleep. -->
+            <!-- Recording (camera, microphone, screen), muted, playing sound, or pinned. A click mutes or unmutes; on a
+                 recording tab it shows the site's controls. -->
             <TextBlock x:Name="Badge" Grid.Column="2" FontFamily="{StaticResource Icons}" FontSize="14"
-                       VerticalAlignment="Center" Margin="0,0,2,0" Visibility="Collapsed"
-                       Foreground="{StaticResource Text3}"/>
+                       VerticalAlignment="Center" Margin="0,0,1,0" Padding="2" Visibility="Collapsed" Background="Transparent"
+                       Foreground="{StaticResource Text3}" MouseLeftButtonDown="OnBadgeDown"/>
 
             <Button x:Name="Close" Grid.Column="3" Width="20" Height="20" Focusable="False" Cursor="Hand" AutomationProperties.Name="Close tab"
                     VerticalAlignment="Center" Opacity="0" Click="OnClose">

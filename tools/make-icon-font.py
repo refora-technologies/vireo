@@ -25,6 +25,8 @@ MAP = {
     0xF005: 'cookie', 0xF006: 'bedtime', 0xF007: 'download_done', 0xF008: 'undo', 0xF009: 'content_copy',
     # The menu and the page card (Classic layout): share, what a site may use, a row that opens more, the sleeping tabs.
     0xF00A: 'share', 0xF00B: 'location_on', 0xF00C: 'notifications', 0xF00D: 'chevron_right', 0xF00E: 'memory', 0xF00F: 'mic',
+    # Sound: a muted tab, and what a page is using now (camera, screen; the microphone is 0xF00F).
+    0xE74F: 'volume_off', 0xF010: 'videocam', 0xF011: 'screen_share',
 }
 cache = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.icon-cache')
 os.makedirs(cache, exist_ok=True)
@@ -57,7 +59,8 @@ fb.setupCharacterMap(cmap)
 fb.setupGlyf(glyphs)
 fb.setupHorizontalMetrics({g: (960, glyphs[g].xMin if hasattr(glyphs[g], 'xMin') and glyphs[g].numberOfContours else 0) for g in order})
 fb.setupHorizontalHeader(ascent=960, descent=0)
-fb.setupNameTable({'familyName': 'Spectra Icons', 'styleName': 'Regular', 'uniqueFontIdentifier': 'Spectra Icons 1', 'fullName': 'Spectra Icons',
+# The family name Theme.xaml asks for ("#Vireo Icons"): a different name makes WPF fall back to Segoe and drop the new icons.
+fb.setupNameTable({'familyName': 'Vireo Icons', 'styleName': 'Regular', 'uniqueFontIdentifier': 'Spectra Icons 1', 'fullName': 'Spectra Icons',
                    'version': 'Version 1.0', 'psName': 'SpectraIcons-Regular',
                    'licenseDescription': 'Material Symbols by Google, Apache License 2.0'})
 fb.setupOS2(sTypoAscender=960, sTypoDescender=0, sTypoLineGap=0, usWinAscent=960, usWinDescent=0, fsType=0)

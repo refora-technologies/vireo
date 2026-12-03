@@ -67,25 +67,19 @@ public partial class MainWindow : Window
         // Windows 11: the frame is Mica (see Native.UseMica). The glass frame covers the whole window so Windows can draw it
         // behind everything Spectra leaves see-through. A private window keeps its own solid colour, so it is never mistaken.
         var wantMica = !_private && Native.CanUseMica && Environment.GetEnvironmentVariable("SPECTRA_NOMICA") != "1";
-        // App windows draw their own caption buttons, the bar's full height (see HookCaptionButtons): the glass then reaches
+        // Every window draws its own caption buttons, the bar's full height (see HookCaptionButtons): the glass then reaches
         // in from the sides and bottom only, so Windows does not draw its own a second time over them.
         if (wantMica && System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome)
-            chrome.GlassFrameThickness = IsApp ? new Thickness(Native.GlassReach, 0, Native.GlassReach, Native.GlassReach) : new Thickness(-1);
+            chrome.GlassFrameThickness = new Thickness(Native.GlassReach, 0, Native.GlassReach, Native.GlassReach);
         SourceInitialized += (_, _) =>
         {
             Native.StyleWindow(this);
-            if (!wantMica || !Native.UseMica(this, ownCaptionButtons: IsApp)) return;
+            if (!wantMica || !Native.UseMica(this, ownCaptionButtons: true)) return;
             Mica = true;
             Background = Brushes.Transparent;
-            // Browser windows: Windows' own caption buttons, drawn on the Mica frame with its hover and snap layouts; Spectra's
-            // keep their place in the row, unseen, so the tabs never run under them. App windows keep Spectra's own, the full
-            // height of their 48 px bar, so the glyphs sit on the bar's centre line (Windows' sit in a short strip at the very
-            // top, out of line with the bar's buttons, maximized or not); snap layouts still open from them.
-            if (!IsApp)
-            {
-                if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } c) c.UseAeroCaptionButtons = true;
-                CaptionButtons.Visibility = Visibility.Hidden;
-            }
+            // Spectra's own caption buttons, browser and app windows alike (Windows' own sat in a short strip at the very top,
+            // about 7 px above the tabs' centre line): their glyphs share the tabs' (or the bar's) centre line, the same
+            // buttons float over the page when the bar is folded away (CaptionOverlay), and snap layouts still open from them.
             // The window can be laid out before Windows gives it Mica: lay it out again for the floating page.
             ApplyTabSide(_settings.TabSide, animate: false);
         };
@@ -96,6 +90,8 @@ public partial class MainWindow : Window
         Drop += (_, e) => { var targets = DroppedTargets(e.Data); if (targets.Count > 0) { OpenDropped(targets); e.Handled = true; } };
         StateChanged += (_, _) => OnStateChanged();
         DpiChanged += (_, _) => OnStateChanged(); // moved to a screen with other scaling: the maximized overhang changes
+        IsVisibleChanged += (_, _) => UpdateCaptionOverlay(); // hidden to the tray or mini mode: the floating caption buttons go too
+        SizeChanged += (_, _) => UpdateCaptionOverlay();
         SourceInitialized += (_, _) => HookCaptionButtons();
         PreviewKeyDown += (_, e) => { if (HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true; };
         Loaded += async (_, _) => await StartAsync();
@@ -449,8 +445,8 @@ public partial class MainWindow : Window
         if (!view.IsVisible || view.ActualWidth < 2) return;
         var dpi = VisualTreeHelper.GetDpi(view);
         Native.RoundWindow(view.Handle, (int)Math.Ceiling(view.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(view.ActualHeight * dpi.DpiScaleY),
-            // Mica: the web page is cut to the card's inner corners (the card's 1 px edge shows round it); full screen, square.
-            0); // edge to edge: the window's own rounded corners clip the page
+            0, // edge to edge: the window's own rounded corners clip the page
+            PageHoleIn(view)); // cut under the lit caption pill's maximize button (snap layouts), see OnCaptionPillHot
     }
 
     private async Task EnsureViewAsync(BrowserTab tab)
@@ -1012,6 +1008,7 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized && !_settings.BackgroundPlay && !_trayHidePending)
             foreach (var t in _tabs.Where(t => t.IsPlayingAudio)) PauseMedia(t);
         MaxButton.Content = WindowState == WindowState.Maximized ? Glyph.Restore : Glyph.Maximize;
+        UpdateCaptionOverlay();
         // A maximized window with a custom frame overhangs the screen by its invisible border.
         // (Measured from Windows at the window's own scaling: a fixed 8 px cut the bar's top off at 125-150%.)
         Frame.Margin = WindowState == WindowState.Maximized && !_fullscreen ? Native.MaximizedOverhang(this) : new Thickness(0);

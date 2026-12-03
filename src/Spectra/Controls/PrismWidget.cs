@@ -228,6 +228,7 @@ internal sealed partial class PrismWidget : Window
             ["title"] = tab.Value.Tab.DisplayTitle,
             ["host"] = Uri.TryCreate(tab.Value.Tab.Url, UriKind.Absolute, out var u) ? u.Host : "",
             ["playing"] = tab.Value.Playing,
+            ["muted"] = tab.Value.Tab.IsMuted,
         };
         var key = data?.ToJsonString() ?? "";
         if (key == _nowPlaying) return;
@@ -312,6 +313,7 @@ internal sealed partial class PrismWidget : Window
                 FollowBrowser(KeepBoth ? Spectra.MainWindow.LastActive : null);
                 return KeepBoth;
             case "mediaToggle": Spectra.MainWindow.ToggleNowPlaying(); _ = Task.Delay(400).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
+            case "mediaMute": Spectra.MainWindow.ToggleNowPlayingMute(); _ = Task.Delay(150).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
             case "savePrefs":
                 if (args.Count > 0 && args[0] is JsonObject patch)
                     foreach (var (k, v) in patch.ToList())

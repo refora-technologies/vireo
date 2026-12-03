@@ -358,6 +358,7 @@ public partial class MainWindow
             var type = root.GetProperty("t").GetString() ?? "";
             if (type is "reader-hello" or "reader-close" && OnReaderMessage(tab, core, type)) return;
             if (type == "mem") { if (frame is null) OnMemMessage(tab, root); return; }
+            if (type == "cap") { OnCaptureMessage(tab, frame, root); return; }
             if (type == "readerable" && frame is null) { OnReaderable(tab, root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True); return; }
             if (type == "guard-hello")
             {

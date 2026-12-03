@@ -31,7 +31,7 @@ public partial class MainWindow
 
     private void JoinWindows()
     {
-        Activated += (_, _) => { if (!_private && !IsApp) LastActive = this; };
+        Activated += (_, _) => { if (!_private && !IsApp) { LastActive = this; Controls.PrismWidget.FollowBrowser(this); } };
         if (_private) return;
         if (IsApp) { JoinApps(); return; }
         s_windows.Add(this);

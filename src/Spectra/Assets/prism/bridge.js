@@ -48,6 +48,8 @@
     onLiveAccent: on('accent'),
     onPrefsUpdated: on('prefs'),
     toggleMini: () => call('toggleMini'),
+    getKeepBoth: () => call('getKeepBoth'),
+    setKeepBoth: (on) => call('setKeepBoth', !!on),
     mediaToggle: () => call('mediaToggle'),
     onNowPlaying: on('nowPlaying'),
   };
@@ -64,7 +66,11 @@
       .np .np-t { flex: 1; min-width: 0; cursor: pointer; }
       .np .np-k { font-size: 11px; color: var(--muted); }
       .np .np-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .np .c svg { fill: currentColor; stroke: none; }`;
+      .np .c svg { fill: currentColor; stroke: none; }
+      #btnKeepBoth svg { transition: transform .28s var(--out, ease-out); }
+      #btnKeepBoth.on { background: rgba(255,255,255,.14); color: var(--text, #fff); }
+      #btnKeepBoth.on svg { transform: rotate(-35deg); }
+      @media (prefers-reduced-motion: reduce) { #btnKeepBoth svg { transition: none; } }`;
     document.head.appendChild(style);
     const ctl = document.querySelector('.head .ctl');
     if (ctl) {
@@ -73,6 +79,15 @@
       b.innerHTML = '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 9h17"/></svg>';
       b.addEventListener('click', () => call('toggleMini'));
       ctl.insertBefore(b, ctl.firstChild);
+      // Pin: keep the widget open beside the browser (both at once). Unpinned, browser mode is the browser alone and the
+      // widget is a quick panel that goes when you click back into the browser.
+      const k = document.createElement('button');
+      k.className = 'c'; k.id = 'btnKeepBoth';
+      k.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>';
+      const show = (on) => { k.classList.toggle('on', !!on); k.title = on ? 'Pinned: stays open with the browser' : 'Keep open with the browser'; k.setAttribute('aria-pressed', on ? 'true' : 'false'); };
+      call('getKeepBoth').then(show);
+      k.addEventListener('click', () => call('setKeepBoth', !k.classList.contains('on')).then(show));
+      ctl.insertBefore(k, b.nextSibling);
     }
     const search = document.querySelector('.search');
     const np = document.createElement('div');

@@ -24,6 +24,7 @@ internal sealed partial class PrismWidget : Window
 {
     private const string Host = "spectra.test";
     private static PrismWidget? s_one;
+    private static DateTime s_hiddenByFocus = DateTime.MinValue;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
 
     private readonly WebView2 _view = new() { DefaultBackgroundColor = System.Drawing.Color.Transparent };
@@ -42,6 +43,9 @@ internal sealed partial class PrismWidget : Window
     /// <summary>Shows the widget (made the first time), or hides it when it is already in front.</summary>
     public static void Toggle()
     {
+        // The widget hid itself a moment ago because this very click (the toolbar button) took the focus from it: that click
+        // meant "close it", not "open it again".
+        if (DateTime.UtcNow - s_hiddenByFocus < TimeSpan.FromMilliseconds(400)) return;
         if (s_one is { IsVisible: true } w && w.IsActive)
         {
             if (Spectra.MainWindow.Parked) Spectra.MainWindow.Unpark(); // something must stay on screen (the browser grows out of the widget)
@@ -73,6 +77,7 @@ internal sealed partial class PrismWidget : Window
         s_one.Topmost = true; // Windows only lets a window come forward by itself this way
         s_one.Activate();
         s_one.Topmost = top;
+        FollowBrowser(Spectra.MainWindow.LastActive);
         _ = s_one.RefreshProfileAsync(force: false);
     }
 
@@ -116,6 +121,15 @@ internal sealed partial class PrismWidget : Window
             }
         };
         _appsTimer.Tick += (_, _) => { PushOpenApps(); PushNowPlaying(); };
+        // Browser mode: the widget is a quick panel over the browser and goes when you go back to the browser (or open an app),
+        // unless it is pinned ("Keep with the browser": both stay open). In mini mode it is all there is, so it always stays.
+        Deactivated += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (_closing || !IsVisible || KeepBoth || Spectra.MainWindow.Parked || Spectra.MainWindow.Moving) return;
+            if (OwnedWindows.Cast<Window>().Any(o => o.IsActive)) return; // a dialog of its own
+            s_hiddenByFocus = DateTime.UtcNow;
+            Hide();
+        });
         // Closing only hides it (it comes back with Alt+G); it really closes with the last browser window.
         Closing += (_, e) => { if (_closing || Spectra.MainWindow.EndingSession) return; e.Cancel = true; PutAway(); };
     }
@@ -123,6 +137,39 @@ internal sealed partial class PrismWidget : Window
     private bool _closing;
 
     /// <summary>"Close the browser, get the widget; close the widget, get the browser" (on unless turned off in the options).</summary>
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern nint SetWindowLongPtr(nint hwnd, int index, nint value);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLongPtr(nint hwnd, int index);
+    private const int GWLP_HWNDPARENT = -8;
+
+    /// <summary>
+    /// Pinned, the widget rides above the browser window it is used with (owned by it, the way Windows keeps a tool window over
+    /// its main window): it never sinks behind a maximized browser, yet does not float over other programs, and it goes down
+    /// with the browser when that is minimized. Unpinned or in mini mode it stands on its own.
+    /// </summary>
+    internal static void FollowBrowser(Window? browser)
+    {
+        if (s_one is not { } w) return;
+        var me = new WindowInteropHelper(w).Handle;
+        if (me == 0) return;
+        nint owner = 0;
+        if (browser is not null && KeepBoth && !Spectra.MainWindow.Parked && browser.IsVisible && w.IsVisible)
+            owner = new WindowInteropHelper(browser).Handle;
+        if (GetWindowLongPtr(me, GWLP_HWNDPARENT) != owner) SetWindowLongPtr(me, GWLP_HWNDPARENT, owner);
+    }
+
+    /// <summary>A browser window is closing or going away: the widget lets go of it first (Windows would take it down too).</summary>
+    internal static void LetGoOf(Window browser)
+    {
+        if (s_one is not { } w) return;
+        var me = new WindowInteropHelper(w).Handle;
+        if (me != 0 && GetWindowLongPtr(me, GWLP_HWNDPARENT) == new WindowInteropHelper(browser).Handle) SetWindowLongPtr(me, GWLP_HWNDPARENT, 0);
+    }
+
+    /// <summary>Pinned: the widget stays open beside the browser (both at once). Off: browser mode is the browser alone.</summary>
+    public static bool KeepBoth => (s_one?._prefs ?? LoadPrefs())["keepBoth"]?.GetValue<bool>() == true;
+
     public static bool SwapOnClose => (s_one?._prefs ?? LoadPrefs())["swapOnClose"]?.GetValue<bool>() != false;
 
     /// <summary>The widget goes away; with the swap on, the browser comes back in its place (always, if it was put away).</summary>
@@ -245,6 +292,12 @@ internal sealed partial class PrismWidget : Window
                 _prefs["launchOnStartup"] = AutoStartOn(); // Spectra's own "Start with Windows", the one switch for both
                 return _prefs;
             case "toggleMini": Spectra.MainWindow.ToggleMini(); return true;
+            case "getKeepBoth": return KeepBoth;
+            case "setKeepBoth":
+                _prefs["keepBoth"] = args.Count > 0 && args[0]?.GetValue<bool>() == true;
+                SavePrefs();
+                FollowBrowser(KeepBoth ? Spectra.MainWindow.LastActive : null);
+                return KeepBoth;
             case "mediaToggle": Spectra.MainWindow.ToggleNowPlaying(); _ = Task.Delay(400).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
             case "savePrefs":
                 if (args.Count > 0 && args[0] is JsonObject patch)

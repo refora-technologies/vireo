@@ -292,11 +292,13 @@ public partial class MainWindow
     private SessionTab TabMemory(BrowserTab t)
     {
         var here = _settings.RememberPlaces && SameAddress(t.MemUrl, t.Url);
-        return new SessionTab(t.Url, t.Title, t.IsPinned, here ? t.ScrollY : 0, here ? t.VideoTime : 0, here && t.VideoPlaying);
+        // When it was last looked at (changes only on switching tabs, so the session is not written again for it).
+        return new SessionTab(t.Url, t.Title, t.IsPinned, here ? t.ScrollY : 0, here ? t.VideoTime : 0, here && t.VideoPlaying, t.LastShown);
     }
 
     private static void PrepareMemory(BrowserTab tab, SessionTab t)
     {
+        if (t.Seen is { } seen && seen <= DateTime.UtcNow) tab.LastShown = seen;
         tab.MemUrl = t.Url;
         tab.ScrollY = t.Scroll;
         tab.VideoTime = t.Video;

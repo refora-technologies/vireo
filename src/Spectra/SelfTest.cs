@@ -192,6 +192,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("home", RunHomeStepsAsync);
         await Step("stress", RunStressStepsAsync);
         if (Only?.Contains("adtest") == true) await Step("adtest", RunAdTestStepsAsync);
+        if (Only?.Contains("intel") == true) await Step("intel", RunIntelligenceStepsAsync);
         if (Only?.Contains("sites") == true) await Step("sites", RunSiteSurveyAsync);
         if (Only?.Contains("freezes") == true) await Step("freezes", RunFreezeStepsAsync);
         if (Only?.Contains("animations") == true) await Step("animations", RunAnimationStepsAsync);

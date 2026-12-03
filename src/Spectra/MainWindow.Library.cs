@@ -314,11 +314,12 @@ public partial class MainWindow
         _findPopup!.PlacementTarget = Pages;
         UpdateFindPosition();
         _findPopup.VerticalOffset = 6;
+        var wasOpen = _findPopup.IsOpen;
         _findPopup.IsOpen = true;
         Native.KeepJustAbove(_findPopup, this);
-        // Surface tension, growing out of its top-right corner (where it sits).
-        var card = UiKit.CardOf<Border>(_findPopup)!;
-        Motion.SettleCard(card, new Point(1, 0), 260);
+        // Surface tension, growing out of its top-right corner (where it sits); Ctrl+F again while it is open only
+        // selects the text, it does not open it a second time.
+        if (!wasOpen) Motion.SettleCard(UiKit.CardOf<Border>(_findPopup)!, new Point(1, 0), 260);
         _findBox!.Focus();
         _findBox.SelectAll();
         if (_findBox.Text.Length > 0) _ = StartFindAsync(core);

@@ -197,9 +197,17 @@ public partial class MainWindow
     {
         if (Active?.View is not { } view || !IsVisible) return;
         var percent = $"{Math.Round(view.ZoomFactor * 100):0}%";
+        // The ⋯ menu already shows the figure (it ticks there): no second note beside it.
+        if (MenuPopup.IsOpen) return;
         if (_zoomNote is { IsOpen: true } && _zoomNoteText is not null)
         {
             _zoomNoteText.Text = percent;
+            // Zoomed again while it was fading away: it stays, fully shown (the fade no longer closes it).
+            if (UiKit.CardOf<Border>(_zoomNote) is { } shown && (shown.HasAnimatedProperties || shown.Opacity < 1))
+            {
+                shown.BeginAnimation(OpacityProperty, null);
+                shown.Opacity = 1;
+            }
         }
         else
         {
@@ -231,7 +239,8 @@ public partial class MainWindow
             };
             _zoomNote.IsOpen = true;
             Native.KeepJustAbove(_zoomNote, this);
-            card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Motion.Ms(140)));
+            // Surface tension out of its top-right corner, like the find bar beside it (instant when reduced).
+            Motion.SettleCard(card, new Point(1, 0), 240);
         }
         _zoomNoteTimer?.Stop();
         _zoomNoteTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
@@ -240,13 +249,19 @@ public partial class MainWindow
         _zoomNoteTimer.Start();
     }
 
+    /// <summary>For the self-test: the note starts fading away now (as when its time is up).</summary>
+    internal void FadeZoomNoteForTest() => HideZoomNote(null, EventArgs.Empty);
+
     private void HideZoomNote(object? sender, EventArgs e)
     {
         _zoomNoteTimer?.Stop();
         if (_zoomNote is { } note && UiKit.CardOf<Border>(note) is { } card)
         {
-            var fade = new DoubleAnimation(0, Motion.Ms(160));
-            fade.Completed += (_, _) => { note.IsOpen = false; if (_zoomNote == note) _zoomNote = null; };
+            void Close() { note.IsOpen = false; if (_zoomNote == note) _zoomNote = null; }
+            if (Motion.Reduced) { Close(); return; }
+            // It goes quicker than it came (ease in); a zoom meanwhile keeps it (ShowZoomNote stops this fade).
+            var fade = new DoubleAnimation(0, Motion.Ms(150)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
+            fade.Completed += (_, _) => { if (card.Opacity < 0.05) Close(); };
             card.BeginAnimation(OpacityProperty, fade);
         }
     }

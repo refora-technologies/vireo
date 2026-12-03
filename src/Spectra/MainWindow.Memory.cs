@@ -30,6 +30,9 @@ public partial class MainWindow
     private WindowPlace? _place;
     /// <summary>The window's last normal rectangle (screen pixels): what a maximized or full-screen window goes back to.</summary>
     private PixelRect? _normalRect;
+    /// <summary>Where a window that starts out of sight (mini mode, "Start minimized") belongs: WPF shows such a window at a spot of
+    /// its own (Windows' default one) rather than where it was put before showing, so it is put back once (see SettleStartPlace).</summary>
+    private PixelRect? _startRect;
     private string _lastShownState = "normal";
     /// <summary>Started minimized (mini mode, or "Start minimized"): how it is shown when it comes back.</summary>
     private WindowState? _unminimizeTo;
@@ -63,10 +66,12 @@ public partial class MainWindow
     /// <summary>Before the window is first shown: it goes where it was (or, for a window of the last session, where that window was).</summary>
     private void ApplyRememberedPlace()
     {
-        if (IsApp || InSelfTest) return;
+        // App windows: the place their app remembered (set by PlaceAppWindow), if any.
+        if (InSelfTest || (IsApp && _place is null)) return;
         var place = _place;
         // Shown minimized on purpose ("--widget"), or a window of a session that comes back in mini mode: it stays out of sight.
-        var mini = WindowState == WindowState.Minimized || (place is not null && s_startMini);
+        // App windows are not part of mini mode: they come back as they were.
+        var mini = WindowState == WindowState.Minimized || (!IsApp && place is not null && s_startMini);
         if (place is null && _fill is null && s_windows.Count > 0 && s_windows[0] == this)
         {
             var settings = s_settings ??= Settings.Load(App.ProfileFolder());
@@ -88,7 +93,7 @@ public partial class MainWindow
         _restoreFullscreen = place.State == "fullscreen";
         _lastShownState = place.State;
         var want = mini || StartMinimizedNow ? WindowState.Minimized : shown;
-        if (want == WindowState.Minimized) _unminimizeTo = shown;
+        if (want == WindowState.Minimized) { _unminimizeTo = shown; _startRect = rect; }
         WindowState = want;
         // WPF can show the window normal whatever was set this early: the state is made sure of as soon as it is on screen.
         void Ensure(object? s, EventArgs e) { ContentRendered -= Ensure; if (WindowState != want && (want != WindowState.Minimized || _unminimizeTo is not null)) WindowState = want; }
@@ -100,8 +105,25 @@ public partial class MainWindow
     {
         if (_unminimizeTo is not { } to || WindowState == WindowState.Minimized) return;
         _unminimizeTo = null;
+        SettleStartPlace();
         if (to == WindowState.Maximized && WindowState == WindowState.Normal) WindowState = WindowState.Maximized;
         if (_restoreFullscreen) { _restoreFullscreen = false; SetFullscreen(true); }
+    }
+
+    /// <summary>
+    /// A window that started out of sight goes back where it was remembered: while hidden (put away in mini mode), or once shown
+    /// normal again. Until then its place is not noted, so quitting while still in mini mode keeps the remembered place.
+    /// </summary>
+    internal void SettleStartPlace()
+    {
+        if (_startRect is not { } r) return;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || (IsVisible && WindowState == WindowState.Minimized)) return; // still minimized: when it comes back
+        _startRect = null;
+        if (IsVisible && WindowState != WindowState.Normal) return; // maximized: Windows keeps the normal place itself
+        Native.MoveWindow(hwnd, r);
+        Native.MoveWindow(hwnd, r);
+        _normalRect = r;
     }
 
     /// <summary>Shown again from minimized (a link, the tray, the widget): back as it was, not merely "normal".</summary>
@@ -112,6 +134,7 @@ public partial class MainWindow
         {
             _unminimizeTo = null;
             WindowState = to;
+            SettleStartPlace();
             if (_restoreFullscreen) { _restoreFullscreen = false; SetFullscreen(true); }
             return;
         }
@@ -123,7 +146,7 @@ public partial class MainWindow
     {
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero || !IsLoaded) return;
-        if (WindowState == WindowState.Normal && !_fullscreen && Native.IsNormalShown(hwnd)) _normalRect = Native.PixelBounds(hwnd);
+        if (WindowState == WindowState.Normal && !_fullscreen && Native.IsNormalShown(hwnd) && _startRect is null) _normalRect = Native.PixelBounds(hwnd);
         if (WindowState != WindowState.Minimized) _lastShownState = _fullscreen && !_fullscreenFromPage ? "fullscreen" : _fullscreen ? (_beforeFullscreen == WindowState.Maximized ? "maximized" : "normal")
             : WindowState == WindowState.Maximized ? "maximized" : "normal";
     }

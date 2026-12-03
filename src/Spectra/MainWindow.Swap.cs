@@ -86,6 +86,8 @@ public partial class MainWindow
             void HideAll() { foreach (var w in windows) w.Hide(); }
             if (picture is not null && PrismWidget.ScreenRect is { } to) await MiniMotion.RunAsync(picture, from, to, 1, 0.12, started: HideAll);
             else HideAll();
+            // Out of sight now: a window that started in mini mode goes to its remembered place, ready to come back there.
+            foreach (var w in windows) w.SettleStartPlace();
         }
         finally { s_moving = false; }
     }

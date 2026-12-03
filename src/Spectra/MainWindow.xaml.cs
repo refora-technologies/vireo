@@ -221,7 +221,12 @@ public partial class MainWindow : Window
         var tab = new BrowserTab { IsStartPage = url is null && popup is null, Url = url ?? "", OpenedByPage = popup is not null, IsPinned = pinned, Owner = this, CountsDays = !_private };
         // Its icon from the start (the site's, kept from an earlier visit; Settings wears Spectra's mark), so a sleeping tab
         // brought back with the session is not a row of grey globes.
-        if (url is not null) tab.Favicon = IsSettingsUrl(url) ? (ImageSource)FindResource("AppMark") : SiteIcons.For(url);
+        // A link opened in a new tab shows its site's name and icon while it loads, not "New tab" and a grey globe; the start
+        // page wears Spectra's mark.
+        var first = url ?? popup?.Uri;
+        if (first is not null) tab.Favicon = IsSettingsUrl(first) ? (ImageSource)FindResource("AppMark") : SiteIcons.For(first);
+        else if (tab.IsStartPage) tab.Favicon = (ImageSource)FindResource("AppMark");
+        if (popup is not null && Uri.TryCreate(popup.Uri, UriKind.Absolute, out var pu)) tab.Title = SiteName(pu);
         prepare?.Invoke(tab); // a restored tab knows where it was before its page loads
         _tabs.Add(tab);
         AttachHeader(tab);
@@ -516,8 +521,8 @@ public partial class MainWindow : Window
         core.FaviconChanged += async (_, _) =>
         {
             // Spectra's own Settings page wears Spectra's mark.
-            if (IsSettingsUrl(core.Source)) { tab.Favicon = (ImageSource)FindResource("AppMark"); return; }
-            tab.Favicon = await LoadFaviconAsync(core);
+            if (IsSettingsUrl(core.Source) || tab.IsStartPage) { tab.Favicon = (ImageSource)FindResource("AppMark"); return; }
+            tab.Favicon = await LoadFaviconAsync(core) ?? SiteIcons.For(core.Source);
             if (!_private) SiteIcons.Remember(core.Source, tab.Favicon);
         };
         core.ContainsFullScreenElementChanged += (_, _) => O().SetFullscreen(core.ContainsFullScreenElement, fromPage: true);
@@ -563,9 +568,14 @@ public partial class MainWindow : Window
         tab.IsStartPage = onStart;
         tab.Url = onStart ? "" : source;
         if (onStart) tab.Title = "";
-        if (IsSettingsUrl(source)) tab.Favicon = (ImageSource)FindResource("AppMark");
+        var mark = (ImageSource)FindResource("AppMark");
+        if (onStart || IsSettingsUrl(source)) tab.Favicon = mark;
+        else if (tab.Favicon == mark || tab.Favicon is null) tab.Favicon = SiteIcons.For(source); // from the start page to a site
         if (tab == Active) { RefreshToolbar(); UpdateSettingsHost(tab); UpdateBookmarksBar(); }
     }
+
+    /// <summary>A short name for a site while its page has no title yet: "youtube.com" for www.youtube.com.</summary>
+    internal static string SiteName(Uri u) => u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host;
 
     private static void UpdateHistory(BrowserTab tab, CoreWebView2 core)
     {

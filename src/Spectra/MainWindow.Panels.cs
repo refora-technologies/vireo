@@ -163,7 +163,7 @@ public partial class MainWindow
             UiKit.Row("Offer to save passwords", "The browser engine keeps them (the same password manager Microsoft Edge uses). Never in private windows.", UiKit.Switch(s.SavePasswords, on => { s.SavePasswords = on; Save(); })),
             UiKit.Row("Fill in forms", "Names, addresses and similar fields.", UiKit.Switch(s.FillForms, on => { s.FillForms = on; Save(); })),
             UiKit.Block("Clear browsing data now", "Removes it from this computer at once.", ClearButtons()),
-            UiKit.Row("Clear what Spectra learned", "How often you open each app, the sites already offered as apps, and where you were in pages. History stays (clear it above). Private windows never learn anything.",
+            UiKit.Row("Clear what Spectra learned", "How often you open each app, your habits (which sites at which hours, and what comes next), the sites already offered as apps, and where you were in pages. History stays (clear it above). Private windows never learn anything.",
                 PanelButton("Clear", () => { ClearLearned(); ShowToast("Cleared", "What Spectra learned"); })),
             UiKit.Row("Forget everything when closing", "Clears history, cookies and site data each time Spectra closes.", UiKit.Switch(s.ClearDataOnExit, on => { s.ClearDataOnExit = on; Save(); })));
 

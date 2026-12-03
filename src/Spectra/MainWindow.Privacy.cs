@@ -208,6 +208,7 @@ public partial class MainWindow
             {
                 case "history":
                     _library.ClearHistory();
+                    ForgetHabits(); // habits are learned from history: they go with it
                     BlockDays.Clear();
                     if (profile is not null) await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.BrowsingHistory | CoreWebView2BrowsingDataKinds.DownloadHistory);
                     break;

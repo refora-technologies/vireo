@@ -153,8 +153,8 @@ public sealed class Settings
     public bool RememberPlaces { get; set; } = true;
     /// <summary>Memory saver: above this much memory for pages, the tabs you have not looked at longest are freed first. 0: off.</summary>
     public int MemoryBudgetMB { get; set; }
-    /// <summary>"Save memory in mini mode": while the browser is put away (mini mode or the tray) its background tabs sleep. Off by default.</summary>
-    public bool SaveRamInMini { get; set; }
+    /// <summary>"Save memory in mini mode": while the browser is put away (mini mode or the tray) its background tabs sleep. On by default, as GoogleAP did.</summary>
+    public bool SaveRamInMini { get; set; } = true;
     /// <summary>Smooth scrolling with the mouse wheel, as Zen has it: "zen" (soft glide), "quick", or "off" (the engine's own).</summary>
     public string SmoothScroll { get; set; } = "zen";
     /// <summary>The widget's apps and the start page's sites in order of real use (how often and how lately), not your own order.</summary>
@@ -204,6 +204,12 @@ public sealed class Settings
             // Automatic connections arrived: 8 was the old default, so whoever still has it gets the new default.
             if (s.DownloadConnections == 8) s.DownloadConnections = 0;
             s.Version = 3;
+        }
+        if (s.Version < 4)
+        {
+            // GoogleAP's system arrived: going to mini mode puts the background tabs to sleep (the switch stays in Settings).
+            s.SaveRamInMini = true;
+            s.Version = 4;
         }
         if (!s.SearchTemplate.Contains("{0}")) s.SearchTemplate = UrlInput.DefaultSearch;
         s.CustomEngines.RemoveAll(e => e is null || !e.Template.Contains("{0}") || !e.Template.StartsWith("http", StringComparison.OrdinalIgnoreCase));

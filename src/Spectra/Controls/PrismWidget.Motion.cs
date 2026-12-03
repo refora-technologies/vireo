@@ -8,7 +8,7 @@ namespace Spectra.Controls;
 // (bridge.js): a fade of the whole window was tried (DWM's layered-window alpha) but a layered window loses its acrylic
 // backdrop and its WebView stops drawing, so the acrylic stays put and only what is on it moves. A show during a hide takes
 // over (they never stack). With fewer animations in Windows (or prefers-reduced-motion in the page) it simply appears and
-// goes. The move to and from mini mode has its own picture (MiniMotion): then the widget appears and goes at once.
+// goes. Moving between mini mode and the browser it fades too, as GoogleAP did, while the browser minimizes or restores.
 internal sealed partial class PrismWidget
 {
     internal const double EnterMs = 260, ExitMs = 190;
@@ -18,8 +18,8 @@ internal sealed partial class PrismWidget
     /// <summary>Fading out: about to hide (it counts as gone already, see IsShowing).</summary>
     private bool _hiding;
 
-    /// <summary>The motion is skipped: Windows shows fewer animations, or the move to mini mode has its own picture.</summary>
-    private static bool Instant => Motion.Reduced || Spectra.MainWindow.Moving;
+    /// <summary>The motion is skipped: Windows shows fewer animations.</summary>
+    private static bool Instant => Motion.Reduced;
 
     /// <summary>The widget appears: its content fades in and settles into place (or simply shows, without motion).</summary>
     private void Enter()

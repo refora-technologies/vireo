@@ -190,9 +190,10 @@ public partial class MainWindow
         {
             _suggest.IsOpen = true;
             Native.KeepJustAbove(_suggest, this);
+            // Surface tension from the address bar's corner, and the rows flow in under it (20 ms apart).
             var card = (Border)_suggest.Child;
-            card.Opacity = 0;
-            card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
+            Motion.SettleCard(card, new Point(0, 0), 240);
+            Motion.FlowChildren(_suggestList, stepMs: 20, capMs: 160, drift: 6, durMs: 260, delayMs: 20);
         }
     }
 
@@ -219,7 +220,7 @@ public partial class MainWindow
         Grid.SetColumn(text, 1);
         row.Children.Add(icon);
         row.Children.Add(text);
-        var card = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 5, 8, 5), Child = row, Background = Brushes.Transparent, Cursor = Cursors.Hand, Tag = index };
+        var card = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 5, 8, 5), Child = row, Background = new SolidColorBrush(Colors.Transparent), Cursor = Cursors.Hand, Tag = index };
         card.MouseEnter += (_, _) => Highlight(index);
         card.MouseLeftButtonDown += (_, e) =>
         {
@@ -237,8 +238,11 @@ public partial class MainWindow
     {
         _suggestIndex = index;
         if (_suggestList is null) return;
+        // Liquid: the highlight eases in under the row and drains from the one left.
+        var on = ((SolidColorBrush)UiKit.Brush("Surface3")).Color;
         foreach (var b in _suggestList.Children.OfType<Border>())
-            b.Background = (int)b.Tag == index ? UiKit.Brush("Surface3") : Brushes.Transparent;
+            if (b.Background is SolidColorBrush fill && !fill.IsFrozen) Motion.Liquid(fill, (int)b.Tag == index ? on : Color.FromArgb(0, on.R, on.G, on.B));
+            else b.Background = (int)b.Tag == index ? UiKit.Brush("Surface3") : Brushes.Transparent;
     }
 
     /// <summary>Closes the list and stops any request for ideas that is still on its way.</summary>
@@ -299,9 +303,9 @@ public partial class MainWindow
         _findPopup.VerticalOffset = 6;
         _findPopup.IsOpen = true;
         Native.KeepJustAbove(_findPopup, this);
+        // Surface tension, growing out of its top-right corner (where it sits).
         var card = UiKit.CardOf<Border>(_findPopup)!;
-        card.Opacity = 0;
-        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
+        Motion.SettleCard(card, new Point(1, 0), 260);
         _findBox!.Focus();
         _findBox.SelectAll();
         if (_findBox.Text.Length > 0) _ = StartFindAsync(core);

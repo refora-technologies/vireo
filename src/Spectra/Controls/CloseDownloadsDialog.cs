@@ -81,7 +81,8 @@ public sealed class CloseDownloadsDialog : Window
             Effect = new DropShadowEffect { BlurRadius = 32, ShadowDepth = 8, Opacity = 0.55, Color = Colors.Black },
         };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Finish(CloseChoice.Cancel); };
-        Loaded += (_, _) => keep.Focus();
+        // Surface tension: the card opens from 96% with a fade and settles (Motion.Settle; instant when reduced).
+        Loaded += (_, _) => { Services.Motion.SettleCard((FrameworkElement)Content, new Point(0.5, 0.5), 300); keep.Focus(); };
     }
 
     private void Finish(CloseChoice choice)

@@ -8,7 +8,7 @@ namespace Spectra;
 // shrink-to-the-taskbar animation, then hides a moment later; the tray icon stays and nothing closes. Coming back it is shown
 // still minimized and restored (UnminimizeAsItWas), so Windows plays its grow-from-the-taskbar animation, maximized or full
 // screen as it was. Clicking its taskbar button during that moment cancels the hide. With fewer animations in Windows it
-// simply hides. (Alt+M's move to mini mode keeps its own picture, see MiniMotion.)
+// simply hides. Alt+M's move to mini mode is the same motion (with the widget fading in), as GoogleAP did it.
 public partial class MainWindow
 {
     /// <summary>Counts hides to the tray: a newer one, or a cancel, makes an older pending hide do nothing.</summary>

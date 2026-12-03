@@ -9,7 +9,8 @@ namespace Spectra;
 // Mini mode and browser mode. The browser and the Google-apps widget take turns: Alt+M (anywhere), "Mini mode" in the menu
 // or the widget's Browser button puts the browser away (hidden, not closed: every tab, scroll position, video and panel
 // stays exactly as it was, nothing reloads) and the widget is left, or brings the browser back where it was. The move between
-// the two is a picture of the browser shrinking into the widget (and growing back out of it), see Controls/MiniMotion.
+// the two is GoogleAP's: the browser minimizes into its taskbar button as the widget fades in, and grows back out of the taskbar
+// as the widget fades out (see MinimizeThenHide and ComeBack).
 // Closing never swaps: closing the last browser window (or the widget in mini mode) hides Spectra in the tray, with music,
 // videos and downloads carrying on (see CloseRules); the tray icon brings back what was on screen. One icon in the
 // notification area says Spectra is still there whenever the browser is put away (in mini mode or in the tray).
@@ -19,7 +20,6 @@ public partial class MainWindow
     private static MainWindow? s_parked;
     /// <summary>Every browser window put away with it (all of them go to mini mode together, and come back together).</summary>
     private static readonly List<MainWindow> s_parkedAll = [];
-    private static BitmapSource? s_parkPicture;
     private static bool s_moving;
     private static TrayIcon? s_parkTray;
     /// <summary>Quitting for real: no putting away, every window closes.</summary>
@@ -228,33 +228,21 @@ public partial class MainWindow
             var windows = s_windows.Where(w => w == this || w.IsVisible).ToList();
             foreach (var w in windows) PrismWidget.LetGoOf(w); // mini mode: the widget stands on its own
             foreach (var w in windows) { w.HideGhost(); w.MenuPopup.IsOpen = false; }
-            var hwnd = new WindowInteropHelper(this).Handle;
-            var showing = IsVisible && WindowState != WindowState.Minimized;
-            var picture = animate && showing && !toTray ? Native.Picture(hwnd) : null;
-            var from = Native.PixelBounds(hwnd);
             s_parked = this;
             s_parkedAll.Clear();
             s_parkedAll.AddRange(windows);
-            s_parkPicture = picture ?? s_parkPicture;
             ShowParkTray();
-            if (toTray)
+            // As GoogleAP did it: each window plays Windows' own minimize animation into its taskbar button, then hides (a window
+            // already out of sight hides at once). Clicking its taskbar button during that moment calls the hide off.
+            foreach (var w in windows) w.MinimizeThenHide(quiet: !animate, hidden: w.SettleStartPlace, cancelled: w.BackDuringTrayMinimize);
+            if (!toTray)
             {
-                // Each window plays Windows' own minimize animation, then hides (a window already out of sight hides at once).
-                foreach (var w in windows) w.MinimizeThenHide(quiet: !animate, hidden: w.SettleStartPlace, cancelled: w.BackDuringTrayMinimize);
-                SleepPutAwayTabs(windows);
-                return;
+                // Mini mode: the widget fades in (with its gentle scale) while the browser goes down to the taskbar.
+                PrismWidget.ShowWidget(quiet: QuietStart && !IsActive);
+                SaveSession();
             }
-            PrismWidget.ShowWidget(quiet: QuietStart && !IsActive);
-            SaveSession();
-            // The first time in a session the widget's page is still starting: the browser waits (on screen, as it is) for it,
-            // so the picture shrinks into the real widget rather than an empty grey one.
-            await PrismWidget.ReadyAsync(1500);
-            void HideAll() { foreach (var w in windows) w.Hide(); }
-            if (picture is not null && PrismWidget.ScreenRect is { } to) await MiniMotion.RunAsync(picture, from, to, 1, 0.12, started: HideAll);
-            else HideAll();
-            // Out of sight now: a window that started in mini mode goes to its remembered place, ready to come back there.
-            foreach (var w in windows) w.SettleStartPlace();
             SleepPutAwayTabs(windows);
+            await Task.CompletedTask;
         }
         finally { s_moving = false; }
     }
@@ -268,17 +256,11 @@ public partial class MainWindow
         s_moving = true;
         try
         {
-            var from = PrismWidget.ScreenRect;
-            var hwnd = new WindowInteropHelper(w).Handle;
-            var to = Native.PixelBounds(hwnd);
-            var picture = w.WindowState == WindowState.Minimized || w._fullscreen ? null : s_parkPicture;
-            if (fromWidget && from is { } f && picture is not null)
-                await MiniMotion.RunAsync(picture, f, to, 0.12, 1, started: HideWidgetUnlessPinned, ending: () => w.OpenFromOutside(""));
-            else
-            {
-                HideWidgetUnlessPinned();
-                w.OpenFromOutside(""); // shows it again (see ComeBack) and brings it in front
-            }
+            // As GoogleAP did it: the widget fades out while every put-away window is shown still minimized and restored, so
+            // Windows plays its grow-from-the-taskbar animation (maximized or full screen as it was; see ComeBack).
+            HideWidgetUnlessPinned();
+            w.OpenFromOutside(""); // shows it again (see ComeBack) and brings it in front
+            await Task.CompletedTask;
         }
         finally { s_moving = false; }
     }
@@ -305,7 +287,6 @@ public partial class MainWindow
         var all = s_parkedAll.Count > 0 ? s_parkedAll.ToList() : [s_parked!];
         s_parked = null;
         s_parkedAll.Clear();
-        s_parkPicture = null;
         HideWidgetUnlessPinned(); // browser mode is the browser alone, unless the widget is pinned beside it
         foreach (var w in all.Where(w => s_windows.Contains(w)))
         {
@@ -362,8 +343,18 @@ public partial class MainWindow
         }).ToList();
         // Each app window hidden in the tray can be opened from here too ("Open YouTube").
         items.InsertRange(0, s_hiddenApps.Select(w => ((string, Action)?)($"Open {w._app?.Name ?? w.Title}", w.ShowFromTray)));
+        // As GoogleAP's tray had: the Google apps widget and the everyday apps, one click away (not ones already listed above).
+        var quick = new List<(string Text, Action Do)?> { ("Google apps (Alt+G)", PrismWidget.ShowWidget) };
+        foreach (var id in TrayQuickApps)
+            if (ResolveApp(id) is { } app && !s_hiddenApps.Any(w => w._app?.Id == id))
+                quick.Add(($"Open {app.Name}", () => _ = OpenAppAsync(app)));
+        quick.Add(null);
+        items.InsertRange(Math.Max(0, items.Count - 1), quick); // just above "Quit Spectra"
         tray.ShowMenu(items);
     }
+
+    /// <summary>The apps GoogleAP's tray offered: YouTube, Gmail, Drive and Gemini.</summary>
+    private static readonly string[] TrayQuickApps = ["youtube", "gmail", "drive", "gemini"];
 
     private static void HideParkTray()
     {

@@ -93,6 +93,7 @@ public partial class MainWindow
         Learned.Clear();
         s_places?.Clear();
         ForgetSiteUse();
+        ForgetHabits();
         foreach (var w in s_windows) w._homeTopKey = w._homeContinueKey = "";
     }
 

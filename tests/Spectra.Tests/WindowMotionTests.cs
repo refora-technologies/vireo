@@ -51,9 +51,9 @@ public class WindowMotionTests
     private static MiniTabFacts Background(TabFacts? tab = null) => new(IsActive: false, InAppWindow: false, TabLife.Background, tab ?? Quiet);
 
     [Fact]
-    public void Off_by_default_and_off_changes_nothing()
+    public void On_by_default_like_GoogleAP_and_off_changes_nothing()
     {
-        Assert.False(new Settings().SaveRamInMini);
+        Assert.True(new Settings().SaveRamInMini);
         Assert.Equal(MiniSleepAction.None, MiniSleep.Decide(false, Background()));
         Assert.Equal(MiniSleepAction.None, MiniSleep.Decide(false, Background() with { IsActive = true, Life = TabLife.Active }));
     }
@@ -105,10 +105,10 @@ public class WindowMotionTests
         try
         {
             var s = Settings.Load(folder);
-            s.SaveRamInMini = true;
+            s.SaveRamInMini = false; // turned off by the person: stays off (the one-time switch-on is only for older settings)
             s.Commit();
             Settings.WaitForWrites();
-            Assert.True(Settings.Load(folder).SaveRamInMini);
+            Assert.False(Settings.Load(folder).SaveRamInMini);
         }
         finally { try { System.IO.Directory.Delete(folder, true); } catch { } }
     }

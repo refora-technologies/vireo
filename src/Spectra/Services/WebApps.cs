@@ -18,6 +18,9 @@ public sealed record WebApp(string Id, string Name, string Url)
     /// <summary>Where its window was (screen units), and whether it was maximized: it comes back there (Prism's window memory).</summary>
     public double[]? Bounds { get; init; }
     public bool Maximized { get; init; }
+    /// <summary>Where its window was in screen pixels, with its screen and scaling (as browser windows are remembered): it comes back
+    /// on the same screen, or centred on the main one when that screen is gone. Null in apps.json written before this existed.</summary>
+    public WindowPlace? Place { get; init; }
     /// <summary>Open when Spectra last closed: it comes back with the browser (Prism's session memory).</summary>
     public bool WasOpen { get; init; }
 

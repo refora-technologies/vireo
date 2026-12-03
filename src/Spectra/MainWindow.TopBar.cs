@@ -341,10 +341,17 @@ public partial class MainWindow
         if (tab.View?.CoreWebView2 is not { } core || tab.View.ActualWidth < 10) return null;
         try
         {
-            using var stream = new MemoryStream();
+            var stream = new MemoryStream();
             var capture = core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, stream);
-            if (await Task.WhenAny(capture, Task.Delay(90)) != capture) return null; // never hold the switch up for a picture
+            if (await Task.WhenAny(capture, Task.Delay(90)) != capture)
+            {
+                // Never hold the switch up for a picture. The capture finishes on its own: its stream stays open until then (closing
+                // it under the engine failed the capture, and that failure, never looked at, ended up in crash.log).
+                _ = capture.ContinueWith(t => { _ = t.Exception; stream.Dispose(); }, TaskScheduler.Default);
+                return null;
+            }
             await capture;
+            using var picture = stream;
             stream.Position = 0;
             var image = new BitmapImage();
             image.BeginInit();

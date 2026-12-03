@@ -46,7 +46,8 @@ public partial class MainWindow
                 done.TrySetResult(w);
             },
         };
-        if (at is { } p) { win.WindowState = WindowState.Normal; win.Left = p.X - 60; win.Top = p.Y - 18; }
+        // Dragged out: it goes where it was dropped, not where the app was last.
+        if (at is { } p) { win._place = null; win.WindowState = WindowState.Normal; win.Left = p.X - 60; win.Top = p.Y - 18; }
         win.Show();
         if (!win.IsActive) win.Activate();
         await done.Task;
@@ -151,6 +152,11 @@ public partial class MainWindow
     {
         WindowStartupLocation = WindowStartupLocation.Manual;
         var saved = WebApps.Find(_app!.Id) ?? _app;
+        var sameAppOpen = s_apps.Any(a => a != this && a._app?.Id == _app.Id);
+        // The remembered place, in screen pixels with its screen: applied exactly once the window exists (ApplyRememberedPlace),
+        // through the same screen fallback as browser windows. A second window of the same app does not take it (it would sit
+        // exactly on top of the first).
+        if (!sameAppOpen && SessionStore.Valid(saved.Place) is { } place) _place = place;
         var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
         if (saved.Bounds is [var x, var y, var w, var h] && w >= 320 && h >= 240)
         {
@@ -159,7 +165,12 @@ public partial class MainWindow
             if (!seen.IsEmpty && seen.Width >= 160 && seen.Height >= 80 && y >= screen.Top - 8)
             {
                 Left = x; Top = y; Width = w; Height = h;
-                if (saved.Maximized) WindowState = WindowState.Maximized;
+                // Another app window already starts exactly here (two apps that last opened at the same spot): this one steps
+                // aside, and so does not take its remembered pixel place either.
+                var (left, top) = (Left, Top);
+                StepAsideFromOtherApps();
+                if (Left != left || Top != top) _place = null;
+                else if (saved.Maximized && _place is null) WindowState = WindowState.Maximized;
                 return;
             }
         }
@@ -168,9 +179,21 @@ public partial class MainWindow
         Height = Math.Min(760, area.Height - 40);
         Left = area.Left + (area.Width - Width) / 2;
         Top = area.Top + (area.Height - Height) / 2;
-        // A second window of the same app steps aside, so it is not hidden exactly behind the first.
-        var others = s_apps.Count(a => a != this && a._app?.Id == _app.Id);
-        if (others > 0) { Left += 28 * others; Top += 28 * others; }
+        // Apps opened for the first time (or a second window of one) cascade, so none is hidden exactly behind another.
+        if (_place is null) StepAsideFromOtherApps();
+    }
+
+    /// <summary>Moves down and right, a step at a time, while another app window already starts at this spot.</summary>
+    private void StepAsideFromOtherApps()
+    {
+        var area = SystemParameters.WorkArea;
+        for (var i = 0; i < 12 && s_apps.Any(a => a != this && Math.Abs(a.Left - Left) < 8 && Math.Abs(a.Top - Top) < 8); i++)
+        {
+            Left += 28;
+            Top += 28;
+            // Stepped off the bottom or right of the screen: start again at its top left corner.
+            if (Left + Width > area.Right || Top + Height > area.Bottom) { Left = area.Left + 28 * i; Top = area.Top; }
+        }
     }
 
     private void RememberSoon()
@@ -191,7 +214,7 @@ public partial class MainWindow
         // only its place, never the old "installed" state.
         var current = WebApps.Find(app.Id) ?? app with { Installed = false, Desktop = false };
         var bounds = b.IsEmpty || double.IsInfinity(b.Width) ? current.Bounds : [Math.Round(b.X), Math.Round(b.Y), Math.Round(b.Width), Math.Round(b.Height)];
-        try { WebApps.Save(current with { Bounds = bounds, Maximized = WindowState == WindowState.Maximized, WasOpen = stillOpen }); }
+        try { WebApps.Save(current with { Bounds = bounds, Maximized = WindowState == WindowState.Maximized, Place = CurrentPlace() ?? current.Place, WasOpen = stillOpen }); }
         catch { /* the next move writes it */ }
     }
 

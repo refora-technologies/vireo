@@ -368,7 +368,7 @@ public class StreamEngineTests : IDisposable
         await engine.WhenIdleAsync(TimeSpan.FromSeconds(20));
         Assert.Equal(DownloadState.Failed, item.State);
         Assert.Contains("DRM", item.Error);
-        Assert.Empty(Directory.GetFiles(box.Files).Where(f => !f.EndsWith(".json")));
+        Assert.DoesNotContain(Directory.GetFiles(box.Files), f => !f.EndsWith(".json"));
     }
 
     [Fact]

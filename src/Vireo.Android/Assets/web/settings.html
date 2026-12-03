@@ -17,7 +17,7 @@
   .upd { background: var(--surface2); border-radius: 12px 12px 4px 4px; overflow: hidden; }
   .uh { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
   .um { width: 40px; height: 40px; border-radius: 12px; background: var(--pressed); flex: none; display: grid; place-items: center; }
-  .um i { width: 16px; height: 16px; border-radius: 50%; background: var(--sig); display: block; }
+  .um img { width: 24px; height: 24px; display: block; }
   .ut { flex: 1; min-width: 0; }
   .ut b { display: block; font-weight: 600; font-size: 15px; line-height: 20px; }
   .ut small { display: block; color: var(--muted); font-size: 12px; line-height: 16px; margin-top: 2px; }
@@ -83,7 +83,7 @@
     }
     if (u.preview) { sub = 'A test build: it does not update itself'; btn = ''; }
     else if (!u.enabled && u.state !== 'available' && u.state !== 'ready') { sub = 'Checking for updates is off'; }
-    return `<div class="upd" id="vireo"><div class="uh"><span class="um"><i></i></span><span class="ut"><b>${title}</b><small>${sub}</small></span>`
+    return `<div class="upd" id="vireo"><div class="uh"><span class="um"><img src="vireo-mark.svg" alt=""></span><span class="ut"><b>${title}</b><small>${sub}</small></span>`
       + (btn ? `<button class="btn${primary ? ' p' : ''}" data-a="${a}">${btn}</button>` : '') + `</div>`
       + (u.state === 'downloading' ? `<div class="umeter"><i style="width:${u.progress}%"></i></div>` : '')
       + (u.notes ? `<div class="unotes"><div class="ufold" id="ufold">${u.notes}</div><button class="uall" id="uall">All notes</button></div>` : '')

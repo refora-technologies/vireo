@@ -237,12 +237,30 @@ internal static class Native
     /// Rounds the corners of a native child window (a web page), which WPF cannot clip. <paramref name="radius"/> and the size are
     /// in pixels; a radius of 0 makes it square again. Windows owns the region once it is set.
     /// </summary>
-    public static void RoundWindow(IntPtr hwnd, int width, int height, int radius)
+    public static void RoundWindow(IntPtr hwnd, int width, int height, int radius, Rect? hole = null)
     {
         if (hwnd == IntPtr.Zero || width <= 0 || height <= 0) return;
         var region = radius <= 0 ? IntPtr.Zero : CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
+        // A hole (in the window's own pixels): that spot belongs to the window underneath (the floating caption pill's maximize
+        // button, for snap layouts).
+        if (hole is { } h && h.Right > 0 && h.Bottom > 0 && h.Left < width && h.Top < height)
+        {
+            if (region == IntPtr.Zero) region = CreateRectRgn(0, 0, width, height);
+            var cut = CreateRectRgn(h.Left, h.Top, h.Right, h.Bottom);
+            _ = CombineRgn(region, region, cut, 4 /* RGN_DIFF */);
+            _ = DeleteObject(cut);
+        }
         _ = SetWindowRgn(hwnd, region, true);
     }
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+    [DllImport("gdi32.dll")]
+    private static extern int CombineRgn(IntPtr dest, IntPtr a, IntPtr b, int mode);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr obj);
 
     [DllImport("kernel32.dll")]
     private static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr minSize, IntPtr maxSize);

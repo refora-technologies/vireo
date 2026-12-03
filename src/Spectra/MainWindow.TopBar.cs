@@ -25,7 +25,7 @@ namespace Spectra;
 public partial class MainWindow
 {
     private const double BarMs = 260;
-    private const double HotZone = 6;      // px at the window's top edge that bring the bar back
+    private const double HotZone = 16;     // px at the window's top edge that bring the bar back (the drag strip and a bit more)
     private const double LeaveMargin = 24; // px below the bar before the pointer counts as "in the page"
 
     private double _barTop = -1, _barTool;  // the rows' natural heights (as the layout set them)
@@ -38,7 +38,8 @@ public partial class MainWindow
     private DateTime _inPageSince = DateTime.MaxValue;
     private DateTime _hotSince = DateTime.MaxValue; // the pointer has rested in the top edge since then
     private string? _barHost;                       // the site the bar last showed itself for
-    private const double HotDwellMs = 140;          // a pointer only passing over the top edge does not bring the bar
+    private const double HotDwellMs = 120;          // a pointer only passing over the top edge does not bring the bar
+    private const double PillDwellMs = 600;         // resting on the floating caption buttons brings the full bar too, after a while
     private const double HideAfterMs = 400;         // the pointer away from the bar this long: it folds away
     private TranslateTransform? _barShiftTop, _barShiftTool;
 
@@ -64,7 +65,13 @@ public partial class MainWindow
         _barShiftTop ??= new TranslateTransform();
         _barShiftTool ??= new TranslateTransform();
         // The caption buttons take the row's full height, so their glyphs share the bar's centre line.
-        foreach (var b in CaptionButtons.Children.OfType<Button>()) b.Height = _barTop;
+        // With tabs on top, a tab is 34 px under a 6 px gap: the glyphs drop by half that gap onto the tabs' centre line.
+        var onTabsLine = !IsApp && _settings.TabSide == TabSide.Top;
+        foreach (var b in CaptionButtons.Children.OfType<Button>())
+        {
+            b.Height = _barTop;
+            b.Padding = new Thickness(0, onTabsLine ? 6 : 0, 0, 0);
+        }
         TitleGrid.RenderTransform = _barShiftTop;
         ToolbarHost.RenderTransform = _barShiftTool;
         ApplyReveal(_reveal);
@@ -106,15 +113,30 @@ public partial class MainWindow
 
     [StructLayout(LayoutKind.Sequential)] private struct CursorPoint { public int X, Y; }
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out CursorPoint p);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
 
     private void WatchPointer()
     {
+        UpdateCaptionOverlay();
         if (!HidesTopBar)
         {
             if (_reveal < 1 && !_revealAnimating) AnimateReveal(1, true);
             return;
         }
         if (!IsVisible || WindowState == WindowState.Minimized || !GetCursorPos(out var c)) return;
+        // The floating caption buttons: lit while the pointer is on them; resting there a while brings the full bar.
+        if (_captionOverlay is { } overlay)
+        {
+            var onPill = _reveal <= 0.5 && overlay.InPill(new Point(c.X, c.Y), 1);
+            if (overlay.Hot != onPill) overlay.SetHot(onPill);
+            // (Not over its maximize button: resting there is how snap layouts open, and the bar coming down would end them.)
+            if (onPill && !overlay.MaxScreenRect().Contains(c.X, c.Y))
+            {
+                if (_pillSince == DateTime.MaxValue) _pillSince = DateTime.UtcNow;
+                else if ((DateTime.UtcNow - _pillSince).TotalMilliseconds >= PillDwellMs) RevealBar();
+            }
+            else _pillSince = DateTime.MaxValue;
+        }
         Point top, bottomRight;
         try
         {
@@ -126,14 +148,15 @@ public partial class MainWindow
         var insideX = c.X >= top.X && c.X <= bottomRight.X;
         var fromTop = (c.Y - top.Y) / scale; // DIPs below the window's top edge
         var busy = Address.IsKeyboardFocusWithin || MenuPopup.IsOpen || _findPopup?.IsOpen == true || DateTime.UtcNow < _holdUntil
-                   || Mouse.Captured is not null || IsMouseOverBar();
+                   || Mouse.Captured is not null; // (where the pointer is comes from Windows below: WPF's own "mouse over" stays set when the pointer leaves for snap layouts)
 
         var now = DateTime.UtcNow;
         // The top edge: the pointer has to rest there a moment (passing over it on the way somewhere else does nothing).
         var hot = insideX && fromTop >= -2 && fromTop <= HotZone && c.Y <= bottomRight.Y;
         if (hot)
         {
-            if (_hotSince == DateTime.MaxValue) _hotSince = now;
+            // A button held (dragging by the strip, a double-click on it): the bar waits until it is let go.
+            if (_hotSince == DateTime.MaxValue || (GetAsyncKeyState(0x01) & 0x8000) != 0) _hotSince = now;
             else if ((now - _hotSince).TotalMilliseconds >= HotDwellMs) RevealBar();
             return;
         }
@@ -149,8 +172,6 @@ public partial class MainWindow
         }
         else _inPageSince = DateTime.MaxValue;
     }
-
-    private bool IsMouseOverBar() => TitleGrid.IsMouseOver || ToolbarHost.IsMouseOver || (TopHost.Child as FrameworkElement)?.IsMouseOver == true;
 
     private void AnimateReveal(double to, bool animate)
     {
@@ -197,7 +218,99 @@ public partial class MainWindow
         TitleGrid.IsHitTestVisible = ToolbarHost.IsHitTestVisible = r > 0.5;
         // The caption area (window dragging) folds with the bar.
         if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome) chrome.CaptionHeight = Math.Max(0, _barTop * r);
+        // The floating caption buttons give way as the full bar (with its own) comes down, and come back as it folds.
+        UpdateCaptionOverlay();
     }
+
+    // ---- The grip while the bar is folded away: a drag strip along the top and floating caption buttons (CaptionOverlay) ----
+
+    private Controls.CaptionOverlay? _captionOverlay;
+    private DateTime _pillSince = DateTime.MaxValue;
+    private Rect? _pageHole;            // the page cut away under the pill's maximize button (screen pixels), while the pill is lit
+    private int _holeRun;
+
+    /// <summary>The overlay shows while the bar is folded away and the window is on screen (not minimized, hidden, full screen).</summary>
+    private bool WantsCaptionOverlay =>
+        IsLoaded && IsVisible && WindowState != WindowState.Minimized && HidesTopBar && _barTop > 0 && _reveal < 0.99 && Opacity > 0.01
+        && new WindowInteropHelper(this).Handle != IntPtr.Zero;
+
+    private void UpdateCaptionOverlay()
+    {
+        if (!WantsCaptionOverlay)
+        {
+            if (_captionOverlay is { IsVisible: true } gone)
+            {
+                gone.SetHot(false);
+                gone.Hide();
+            }
+            return;
+        }
+        if (_captionOverlay is null)
+        {
+            _captionOverlay = new Controls.CaptionOverlay(this, () => OnMaximize(this, new RoutedEventArgs()));
+            _captionOverlay.HotChanged += OnCaptionPillHot;
+            new WindowInteropHelper(_captionOverlay).EnsureHandle(); // placed before it is first seen
+        }
+        var overlay = _captionOverlay;
+        overlay.SetMaximized(WindowState == WindowState.Maximized);
+        overlay.SetShown(Math.Clamp((1 - _reveal) * Opacity, 0, 1));
+        if (_reveal > 0.5 && overlay.Hot) overlay.SetHot(false);
+        overlay.Follow(Frame);
+        if (!overlay.IsVisible)
+        {
+            overlay.Show();
+            overlay.Follow(Frame);
+        }
+        // The window moved or changed size with the pill lit (dragged by the pill): the cut follows its maximize button.
+        if (_pageHole is { } hole && overlay.MaxScreenRect() is { IsEmpty: false } now && now != hole) { _pageHole = now; CutActivePage(); }
+    }
+
+    /// <summary>
+    /// The pill lit (the pointer on it): the page is cut away under its maximize button, so that spot is the browser window's
+    /// own and Windows can open snap layouts from it. The lit pill is opaque, so the cut never shows; it closes once the pill
+    /// has faded back.
+    /// </summary>
+    private async void OnCaptionPillHot(bool hot)
+    {
+        var run = ++_holeRun;
+        if (hot)
+        {
+            await Task.Delay(Motion.Reduced ? 0 : 130); // once the pill has faded fully in over it
+            if (run != _holeRun || _captionOverlay is not { Hot: true } overlay) return;
+            if (overlay.MaxScreenRect() is { IsEmpty: false } r) { _pageHole = r; CutActivePage(); }
+            return;
+        }
+        SetMaxHot(false);
+        await Task.Delay(Motion.Reduced ? 0 : 220);
+        if (run != _holeRun || _pageHole is null) return;
+        _pageHole = null;
+        CutActivePage();
+    }
+
+    private void CutActivePage()
+    {
+        foreach (var t in _tabs) if (t.View is { IsVisible: true } v) RoundPage(v);
+    }
+
+    /// <summary>The page's cut under the pill's maximize button, in the view's own pixels; null when there is none.</summary>
+    private Native.Rect? PageHoleIn(FrameworkElement view)
+    {
+        if (_pageHole is not { } hole) return null;
+        try
+        {
+            var o = view.PointToScreen(new Point(0, 0));
+            return new Native.Rect
+            {
+                Left = (int)Math.Floor(hole.Left - o.X), Top = (int)Math.Floor(hole.Top - o.Y),
+                Right = (int)Math.Ceiling(hole.Right - o.X), Bottom = (int)Math.Ceiling(hole.Bottom - o.Y),
+            };
+        }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    /// <summary>For tests and checks: the overlay's state (shown, lit, pill and maximize button on the screen).</summary>
+    internal (bool Shown, bool Hot, Rect Pill, Rect Max) CaptionOverlayForTest() =>
+        _captionOverlay is { } o ? (o.IsVisible, o.Hot, o.PillScreenRect(), o.MaxScreenRect()) : (false, false, Rect.Empty, Rect.Empty);
 
     private void OnMenuToggleTopBar(object sender, RoutedEventArgs e)
     {
@@ -228,7 +341,11 @@ public partial class MainWindow
         switch (msg)
         {
             case 0x0084: // WM_NCHITTEST
-                if (OverMaxButton(lParam)) { handled = true; return HtMaxButton; }
+                // The bar's maximize button, or the floating pill's (which steps aside for this window over it).
+                if (OverMaxButton(lParam) || OverPillMax(lParam)) { handled = true; return HtMaxButton; }
+                break;
+            case 0x0047: // WM_WINDOWPOSCHANGED: the floating caption buttons keep up with every move, as it happens
+                if (_captionOverlay is { IsVisible: true }) UpdateCaptionOverlay();
                 break;
             case 0x00A0: // WM_NCMOUSEMOVE
                 SetMaxHot(wParam.ToInt32() == HtMaxButton);
@@ -265,8 +382,16 @@ public partial class MainWindow
         catch (InvalidOperationException) { return false; }
     }
 
+    private bool OverPillMax(IntPtr lParam)
+    {
+        if (_pageHole is null || _captionOverlay is null) return false;
+        var l = lParam.ToInt64();
+        return _captionOverlay.OverMax(new Point((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)));
+    }
+
     private void SetMaxHot(bool hot)
     {
+        _captionOverlay?.SetMaxHot(hot && _captionOverlay.Hot);
         if (_maxHot == hot) return;
         _maxHot = hot;
         MaxButton.Tag = hot ? "hot" : null; // the caption button style lights up for it, as for the pointer

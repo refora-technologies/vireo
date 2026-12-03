@@ -505,6 +505,7 @@ public partial class MainWindow : Window
         await UpdateYouTubeAdsAsync(tab, core); // before the first page loads, so YouTube's first page is covered too
         AttachMedia(tab, core);
         AttachMemory(tab, core);
+        AttachSmoothScroll(core);
         AttachFeatures(core);
         AttachSound(tab, core);
         core.NavigationStarting += (_, e) => O().OnPrivacyNavigation(tab, core, e);

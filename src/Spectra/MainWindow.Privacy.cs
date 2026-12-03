@@ -49,8 +49,12 @@ public partial class MainWindow
 
     internal void OpenPrivateWindow()
     {
-        var win = new MainWindow(true) { Left = Left + 36, Top = Top + 36, Width = Width, Height = Height };
+        // Beside this window at its normal size (a maximized window's size is the whole screen and more), maximized like it.
+        var normal = NormalBounds;
+        var win = new MainWindow(true) { Left = normal.Left + 36, Top = normal.Top + 36, Width = normal.Width, Height = normal.Height, WindowStartupLocation = WindowStartupLocation.Manual };
+        if (WindowState == WindowState.Maximized) win.WindowState = WindowState.Maximized;
         win.Show();
+        win.KeepOnScreen();
     }
 
     private static bool IsLocalAddress(Uri u)

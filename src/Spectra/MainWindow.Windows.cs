@@ -90,15 +90,19 @@ public partial class MainWindow
     /// <summary>A new normal window beside this one (or at <paramref name="at"/>, in screen units), doing <paramref name="fill"/> once ready.</summary>
     internal MainWindow OpenWindow(Func<MainWindow, Task>? fill = null, Point? at = null, WindowPlace? place = null)
     {
-        var win = new MainWindow(false) { _fill = fill, _place = place, Width = Width, Height = Height, WindowStartupLocation = WindowStartupLocation.Manual };
+        var normal = NormalBounds;
+        var win = new MainWindow(false) { _fill = fill, _place = place, Width = normal.Width, Height = normal.Height, WindowStartupLocation = WindowStartupLocation.Manual };
         if (at is { } p) { win.Left = p.X; win.Top = p.Y; }
-        else { win.Left = Left + 36; win.Top = Top + 36; }
+        else { win.Left = normal.Left + 36; win.Top = normal.Top + 36; }
         if (WindowState == WindowState.Maximized && at is null && place is null) win.WindowState = WindowState.Maximized;
         if (QuietStart) win.ShowActivated = false;
         win.Show();
-        if (at is not null) win.KeepOnScreen();
+        win.KeepOnScreen();
         return win;
     }
+
+    /// <summary>This window's normal (not maximized or full screen) place and size, for a new window opened beside it.</summary>
+    private Rect NormalBounds => WindowState == WindowState.Normal || RestoreBounds.IsEmpty ? new Rect(Left, Top, Width, Height) : RestoreBounds;
 
     /// <summary>A window opened where a tab was dropped stays whole on that screen (near its right or bottom edge it moves in).</summary>
     private void KeepOnScreen()

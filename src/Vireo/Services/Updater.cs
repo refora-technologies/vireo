@@ -83,6 +83,16 @@ public sealed class Updater
     /// <summary>Checks in a row that could not reach the server: sets how soon the next one is.</summary>
     public int FailuresInARow { get; private set; }
 
+    /// <summary>For the self-test: shows a state without the network.</summary>
+    internal void SetForTest(UpdateState state, UpdateInfo? latest, int progress = 0)
+    {
+        State = state;
+        Latest = latest;
+        Progress = progress;
+        LastChecked = DateTime.Now;
+        Changed?.Invoke();
+    }
+
     /// <summary>Raised (on any thread) whenever the state, the progress or the latest release changes.</summary>
     public event Action? Changed;
 

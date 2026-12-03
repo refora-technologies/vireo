@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Vireo.Downloads;
@@ -28,7 +28,6 @@ internal sealed partial class SelfTest
 
         w.Settings.PinnedSites = [new("Mail", "https://mail.example.com/"), new("Calendar", "https://calendar.example.com/"), new("Notes", "https://notes.example.com/"),
             new("Music", "https://music.example.com/"), new("News", "https://news.example.com/"), new("Learn", "https://learn.example.com/")];
-        w.Settings.PinnedSitesChangedAt = DateTime.UtcNow;
         w.Settings.Commit();
         BrowserTab.TotalAds = 1284;
         BrowserTab.TotalTrackers = 312;
@@ -67,10 +66,10 @@ internal sealed partial class SelfTest
         w.Settings.DownloadManager = true;
         w.Settings.WatchClipboard = true;
         w.Settings.Commit();
-        w.ShowSettings();
-        await Task.Delay(800);
-        var body = w.DrawerContent as DependencyObject;
-        var scroll = body as ScrollViewer ?? FindAll<ScrollViewer>(body).FirstOrDefault();
+        await w.ShowSettingsAsync();
+        await WaitFor(() => w.SettingsShowing, 5000);
+        await Task.Delay(500);
+        var scroll = w.SettingsScroll;
         var heading = FindAll<TextBlock>(scroll).FirstOrDefault(t => t.Text == "Download manager");
         if (scroll is not null && heading is not null)
         {

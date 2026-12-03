@@ -7,7 +7,8 @@ published by hand. Installed copies of Vireo only ever see published releases.
 
 1. Merge everything that goes into the release into `main`.
 2. Set the version in `src/Vireo/Vireo.csproj` (`<Version>1.2.0</Version>`). Versions are `major.minor.patch`:
-   patch for fixes, minor for new features, major for changes that break something people rely on.
+   patch for fixes, minor for new features, major for changes that break something people rely on. The Android app takes
+   the same version from there (and its build number, 1.2.0 = 10200): every release carries both apps.
 3. Write `release-notes/1.2.0.md`: what changed, in plain words, for the people using Vireo.
 4. Run everything on a Windows machine:
 
@@ -31,13 +32,27 @@ git push origin v1.2.0
 The **Release build** workflow checks that the tag, the version and the notes agree, runs the tests, builds
 `VireoSetup.exe` and its `.sha256`, attests the build, and creates a **draft** release with both files.
 
+## 2b. Add the Android app to the draft
+
+The workflow builds only the Windows installer: the Android key never leaves the maintainer's computer. Build the signed
+packages there (it asks for the key's password), then add the four files to the draft release, names unchanged:
+
+```
+powershell -File scripts/build-android.ps1 -Release -KeyStore <path to vireo-release.keystore> -KeyAlias vireo
+gh release upload v1.2.0 out/android/Vireo-Android.apk out/android/Vireo-Android.apk.sha256 out/android/Vireo-Android-32bit.apk out/android/Vireo-Android-32bit.apk.sha256
+```
+
+Phones find the release the same way as Windows does, show a dot and "Vireo 1.2.0 is out", and download only when the
+person presses Download (Android then asks to install, and checks the signature).
+
 ## 3. Try the draft
 
 Download `VireoSetup.exe` from the draft and check, on at least one machine that had the previous version:
 
 - it installs over the previous version and keeps the tabs, history and settings;
 - Vireo starts, and Settings → About shows the new version;
-- a fresh install on a machine without Vireo works, and so does uninstalling.
+- a fresh install on a machine without Vireo works, and so does uninstalling;
+- on a phone with the previous version: the release APK installs over it and keeps the tabs; What's new shows once.
 
 ## 4. Publish
 

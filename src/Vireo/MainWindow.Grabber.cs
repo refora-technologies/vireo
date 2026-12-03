@@ -1,164 +1,163 @@
 using System.IO;
 using System.Text.Json;
-using Vireo.Controls;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
 using Vireo.Downloads;
-using Vireo.Media;
 using Vireo.Models;
 using Vireo.Services;
 
 namespace Vireo;
 
+/// <summary>
+/// The Page Grabber: the phone's page (<c>Assets/grabber.html</c>, its desktop layout) in a card over the page, with
+/// previews of what it will download. The collection is shared with the phone (<see cref="PageGrab"/>).
+/// </summary>
 public partial class MainWindow
 {
+    private Popup? _grabPopup;
+    private WebView2? _grabView;
+    private BrowserTab? _grabTab;
+    private List<PageGrab.Row> _grabRows = [];
+
+    /// <summary>What the grabber found (for tests); empty while it is closed.</summary>
+    internal IReadOnlyList<PageGrab.Row> GrabberRows => _grabPopup is null ? [] : _grabRows;
+    internal bool GrabberShowing => _grabPopup is not null;
+    internal WebView2? GrabberView => _grabView;
+
     internal async Task ShowBatchGrabberAsync()
     {
         var tab = Active;
-        if (tab?.View?.CoreWebView2 is not { } core) return;
+        if (tab?.View?.CoreWebView2 is not { } core || _env is null) return;
+        if (_grabPopup is not null) { CloseGrabber(); return; } // the same key again closes it
 
-        const string script = """
-            (() => {
-                try {
-                    const seen = new Set();
-                    const results = [];
-                    const add = (url, name, tag) => {
-                        if (!url || typeof url !== 'string') return;
-                        try {
-                            const u = new URL(url, document.baseURI).href;
-                            if (!u.startsWith('http://') && !u.startsWith('https://')) return;
-                            if (seen.has(u)) return;
-                            seen.add(u);
-                            results.push({ url: u, title: (name || '').trim().replace(/[\r\n\t]+/g, ' ').slice(0, 100), tag: tag });
-                        } catch {}
-                    };
+        string json = "{}";
+        try { json = await core.ExecuteScriptAsync(PageGrab.Script); } catch { /* a page that is going away */ }
+        _grabTab = tab;
+        _grabRows = PageGrab.Collect(tab.Media, json, tab.DisplayTitle, tab.Url);
 
-                    for (const a of document.querySelectorAll('a[href]')) {
-                        add(a.getAttribute('href'), a.textContent || a.title || a.getAttribute('download'), 'a');
-                    }
-                    for (const img of document.querySelectorAll('img[src], img[data-src], img[srcset]')) {
-                        const s = img.currentSrc || img.src || img.getAttribute('data-src');
-                        add(s, img.alt || img.title, 'img');
-                        // the biggest picture a srcset offers
-                        const sets = (img.getAttribute('srcset') || '').split(',').map(x => x.trim().split(/\s+/));
-                        const best = sets.filter(x => x[0]).sort((a, b) => parseFloat(b[1] || '0') - parseFloat(a[1] || '0'))[0];
-                        if (best) add(best[0], img.alt || img.title, 'img');
-                    }
-                    for (const m of document.querySelectorAll('video, audio, source')) {
-                        add(m.src || m.getAttribute('src'), m.title, m.tagName.toLowerCase());
-                        if (m.poster) add(m.poster, m.title, 'img');
-                    }
-                    return JSON.stringify(results);
-                } catch {
-                    return '[]';
-                }
-            })()
-            """;
+        MenuPopup.IsOpen = false;
+        CloseDrawer();
 
-        string json = "[]";
+        // One window over the page: the dim (a click on it closes) and the card in its middle. The page draws the card,
+        // corners and all, on a clear background; the dim and the shadow are here.
+        var width = Math.Min(980, Body.ActualWidth - 48);
+        var height = Math.Min(700, Body.ActualHeight - 48);
+        var view = new WebView2 { Width = width, Height = height, DefaultBackgroundColor = System.Drawing.Color.Transparent };
+        var card = new Border
+        {
+            Width = width, Height = height, CornerRadius = new CornerRadius(16), Child = view,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 40, ShadowDepth = 12, Opacity = 0.5, Color = Colors.Black },
+        };
+        var dim = new Grid { Width = Body.ActualWidth, Height = Body.ActualHeight, Background = new SolidColorBrush(Color.FromArgb(App.LightLook && !_private ? (byte)0x66 : (byte)0x99, 0, 0, 0)) };
+        dim.Children.Add(card);
+        dim.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == dim) CloseGrabber(); };
+        dim.KeyDown += (_, e) => { if (e.Key == Key.Escape) CloseGrabber(); };
+        var popup = new Popup { AllowsTransparency = true, StaysOpen = true, PopupAnimation = PopupAnimation.Fade, Placement = PlacementMode.Relative, PlacementTarget = Body, Child = dim };
+        _grabPopup = popup;
+        _grabView = view;
+        Native.KeepWithWindow(popup, this);
+        popup.IsOpen = true;
+        // It sits over the page: moving or resizing the window, or leaving it minimized, closes it.
+        LocationChanged += GrabberGone;
+        SizeChanged += GrabberGone;
+        StateChanged += GrabberGone;
+
         try
         {
-            json = await core.ExecuteScriptAsync(script);
+            await view.EnsureCoreWebView2Async(_env);
+            if (_grabView != view) return; // closed while it started
+            var c = view.CoreWebView2;
+            c.Settings.AreDefaultContextMenusEnabled = false;
+            c.Settings.AreDevToolsEnabled = false;
+            c.Settings.IsZoomControlEnabled = false;
+            c.Settings.IsStatusBarEnabled = false;
+            c.SetVirtualHostNameToFolderMapping(StartHost, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
+            c.NewWindowRequested += (_, e) => e.Handled = true;
+            c.WebMessageReceived += (_, e) => OnGrabberMessage(view, e.WebMessageAsJson);
+            var look = "desk" + (_private ? ",private" : App.LightLook ? ",light" : "");
+            c.Navigate($"https://{StartHost}/grabber.html#{look}");
+            view.Focus();
         }
-        catch { }
+        catch { CloseGrabber(); }
+    }
 
-        var list = new List<GrabbedItem>();
-        var seenUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        // 1. Add all streams already detected on the tab
-        foreach (var m in tab.Media.Where(m => m.Status == MediaStatus.Ready))
-        {
-            var best = m.Choices.FirstOrDefault(c => !c.AudioOnly) ?? m.Choices.FirstOrDefault();
-            if (best is not null && seenUrls.Add(best.Url))
-            {
-                var title = string.IsNullOrWhiteSpace(m.Title) ? tab.DisplayTitle : m.Title;
-                var ext = m.Kind == MediaKind.File ? m.Container : "mp4";
-                list.Add(new GrabbedItem
-                {
-                    Url = best.Url,
-                    FileName = $"{FileNaming.Sanitize(title)}.{ext}",
-                    Title = title,
-                    Extension = ext,
-                    Category = GrabCategory.Media,
-                    StreamMedia = m,
-                    IsSelected = true
-                });
-            }
-        }
-
-        // 2. Parse scraped DOM items
+    private void OnGrabberMessage(WebView2 view, string json)
+    {
+        if (_grabView != view) return;
         try
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
-            if (root.ValueKind == JsonValueKind.String)
+            switch (root.GetProperty("t").GetString())
             {
-                using var innerDoc = JsonDocument.Parse(root.GetString() ?? "[]");
-                ExtractItems(innerDoc.RootElement, list, seenUrls);
-            }
-            else if (root.ValueKind == JsonValueKind.Array)
-            {
-                ExtractItems(root, list, seenUrls);
+                case "grab-hello":
+                    var page = _grabTab is { } t ? t.DisplayTitle : "";
+                    view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(PageGrab.Data(_grabRows, page)));
+                    break;
+                case "grab-go":
+                    var picked = root.GetProperty("picked").EnumerateArray().Select(x => x.GetInt32()).Where(i => i >= 0 && i < _grabRows.Count).Select(i => _grabRows[i].Item).ToList();
+                    if (_grabTab is { } tab) _ = DownloadGrabbedAsync(tab, picked);
+                    break;
+                case "grab-close":
+                    CloseGrabber();
+                    break;
             }
         }
-        catch { }
-
-        OpenDrawer("Page Grabber", new BatchGrabberPanel(this, list));
+        catch { /* a message this side does not know */ }
     }
 
-    private static readonly HashSet<string> PageExtensions = new(StringComparer.OrdinalIgnoreCase)
-        { "html", "htm", "xhtml", "php", "asp", "aspx", "jsp", "cgi", "js", "mjs", "css", "json", "xml", "map", "woff", "woff2", "ttf", "otf" };
-
-    private static void ExtractItems(JsonElement array, List<GrabbedItem> list, HashSet<string> seenUrls)
+    internal void CloseGrabber()
     {
-        foreach (var el in array.EnumerateArray())
+        if (_grabPopup is not { } popup) return;
+        _grabPopup = null;
+        LocationChanged -= GrabberGone;
+        SizeChanged -= GrabberGone;
+        StateChanged -= GrabberGone;
+        var view = _grabView;
+        _grabView = null;
+        popup.IsOpen = false;
+        popup.Child = null;
+        view?.Dispose();
+        Active?.View?.Focus();
+    }
+
+    private void GrabberGone(object? sender, EventArgs e) => CloseGrabber();
+
+    /// <summary>Downloads every row (for tests: the page's own choice is checked by its look, the saving here).</summary>
+    internal Task GrabAllForTestAsync() => _grabTab is { } tab ? DownloadGrabbedAsync(tab, [.. _grabRows.Select(r => r.Item)]) : Task.CompletedTask;
+
+    private async Task DownloadGrabbedAsync(BrowserTab tab, List<GrabbedItem> picked)
+    {
+        if (picked.Count == 0) return;
+        var core = tab.View?.CoreWebView2;
+        var referer = core?.Source ?? tab.Url;
+        var agent = core?.Settings.UserAgent;
+        foreach (var item in picked)
         {
-            var url = el.GetProperty("url").GetString();
-            if (string.IsNullOrWhiteSpace(url) || !seenUrls.Add(url)) continue;
-
-            var title = el.GetProperty("title").GetString();
-            var tag = el.GetProperty("tag").GetString();
-
-            string ext = "";
-            string name = "";
-            try
+            // What Vireo found playing is saved as a video (its best quality), the rest as files with the page's cookies.
+            if (item.StreamMedia is { } media && (media.Choices.FirstOrDefault(c => !c.AudioOnly) ?? media.Choices.FirstOrDefault()) is { } best)
             {
-                var uri = new Uri(url);
-                var path = uri.AbsolutePath;
-                var lastSlash = path.LastIndexOf('/');
-                var rawName = lastSlash >= 0 ? path[(lastSlash + 1)..] : "";
-                var dot = rawName.LastIndexOf('.');
-                if (dot >= 0)
+                _ = StartChoiceAsync(tab, media, best);
+                continue;
+            }
+            string? cookie = null;
+            if (core is not null)
+            {
+                try
                 {
-                    ext = rawName[(dot + 1)..].ToLowerInvariant();
-                    name = Uri.UnescapeDataString(rawName);
+                    var cookies = await core.CookieManager.GetCookiesAsync(item.Url);
+                    if (cookies.Count > 0) cookie = string.Join("; ", cookies.Select(c => $"{c.Name}={c.Value}"));
                 }
+                catch { /* without cookies, then */ }
             }
-            catch { }
-
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                name = !string.IsNullOrWhiteSpace(title) ? FileNaming.Sanitize(title) : "download";
-                if (!string.IsNullOrEmpty(ext)) name += "." + ext;
-            }
-
-            var category = GrabbedItem.ClassifyExtension(ext);
-            if (category == GrabCategory.Other)
-            {
-                if (tag is "img") category = GrabCategory.Images;
-                else if (tag is "video" or "audio") category = GrabCategory.Media;
-            }
-
-            // Exclude clutter: links to ordinary web pages and scripts are not files worth saving
-            if (category == GrabCategory.Other && (string.IsNullOrWhiteSpace(ext) || PageExtensions.Contains(ext))) continue;
-
-            list.Add(new GrabbedItem
-            {
-                Url = url,
-                FileName = name,
-                Title = title,
-                Extension = ext,
-                Category = category,
-                IsSelected = category != GrabCategory.Other
-            });
+            Downloads.Add(new DownloadRequest(item.Url, item.FileName, referer, agent, cookie));
         }
+        ShowToast("Downloading", picked.Count == 1 ? picked[0].FileName : $"{picked.Count} files", ShowDownloads);
     }
 }

@@ -37,7 +37,7 @@ public sealed partial class DownloadEngine
 
         var video = item.Children[0].PartPath;
         var audio = item.Children[1].PartPath;
-        item.Note = "Joining video and audio…";
+        item.Note = JoiningNote;
         Changed(item, save: false);
         var target = FileNaming.Unique(item.Folder, stem + ".mp4", _ => false);
         string? note = null;

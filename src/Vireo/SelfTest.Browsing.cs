@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -81,7 +81,7 @@ internal sealed partial class SelfTest
             <audio src="/sound/song.mp3" controls></audio>
             </body></html>
             """)
-            .Add("/pics/a.png", "image/png", new byte[2000]).Add("/pics/b.jpg", "image/jpeg", new byte[3000])
+            .Add("/pics/a.png", "image/png", TestPicture(640, 420, false)).Add("/pics/b.jpg", "image/jpeg", TestPicture(480, 480, true))
             .Add("/docs/report.pdf", "application/pdf", new byte[4000]).Add("/files/archive.zip", "application/zip", new byte[5000])
             .Add("/sound/song.mp3", "audio/mpeg", new byte[6000])
             .Html("/popups.html", """
@@ -92,25 +92,51 @@ internal sealed partial class SelfTest
                 </body></html>
                 """)
             .Html("/target.html", "<!doctype html><title>pending</title><script>document.title = window.opener ? 'has-opener' : 'no-opener';</script>")
-            .Html("/plain.html", "<!doctype html><title>Plain</title><body><p>hello</p></body>");
+            .Html("/plain.html", "<!doctype html><title>Plain</title><body><p>hello</p></body>")
+            .Html("/article.html", "<!doctype html><html lang=en><head><title>The red-eyed vireo</title></head><body><nav>Home | Birds | About</nav><article><h1>The red-eyed vireo</h1>"
+                + string.Concat(Enumerable.Range(0, 8).Select(i => $"<p>{ArticleText} ({i + 1})</p>")) + "</article><footer>Field notes</footer></body></html>");
 
         // ---- Page Grabber ----
         var grab = await w.OpenTabAsync(site.Base + "/grab.html");
         await WaitFor(() => !grab.IsLoading && grab.Title == "Files");
         await w.ShowBatchGrabberAsync();
-        await Task.Delay(500);
-        var items = w.GrabberPanel?.Items ?? [];
+        var items = w.GrabberRows.Select(r => r.Item).ToList();
         string Names() => string.Join(",", items.Select(i => $"{i.FileName}:{i.Category}"));
         Check("the Page Grabber lists the pictures, documents, archives and sounds", new[] { "/pics/a.png", "/pics/b.jpg", "/docs/report.pdf", "/files/archive.zip", "/sound/song.mp3" }.All(n => items.Any(i => i.Url.EndsWith(n))), Names());
         Check("sorted into their kinds", items.Any(i => i.FileName == "report.pdf" && i.Category == GrabCategory.Documents) && items.Any(i => i.FileName == "archive.zip" && i.Category == GrabCategory.Archives) && items.Any(i => i.FileName == "a.png" && i.Category == GrabCategory.Images), Names());
         Check("and leaves out ordinary pages and scripts", !items.Any(i => i.FileName is "next.html" or "app.js"), Names());
+        // Its page: previews drawn, the documents and sounds ticked to start with, pictures waiting to be picked.
+        string drawn = "";
+        // The grabber starts its own page engine: on a busy computer that takes a few seconds.
+        for (var i = 0; i < 100 && !drawn.Contains("pictures, Download") || i < 100 && drawn.StartsWith("\"0 "); i++)
+        {
+            await Task.Delay(200);
+            if (w.GrabberView?.CoreWebView2 is { } gc) try { drawn = await gc.ExecuteScriptAsync("document.querySelectorAll('.th').length + ' pictures, ' + document.getElementById('go').textContent + ' | ' + location.href + ' | ' + document.getElementById('sub').textContent"); } catch { /* loading */ }
+        }
+        Check("its page shows the pictures as previews, with the ticked ones counted on Download", drawn.Contains("Download") && !drawn.StartsWith("\"0 "), drawn);
+        await Task.Delay(400);
         await Shot("29-page-grabber");
-        await HoverEveryButtonAsync("Page Grabber");
-        if (w.GrabberPanel is { } panel) await panel.DownloadForTestAsync();
+        await w.GrabAllForTestAsync();
         await WaitFor(() => w.Downloads.Items.Count(i => i.State == DownloadState.Completed) >= 5, 20000);
         var saved = Directory.GetFiles(folder).Select(Path.GetFileName).Order().ToList();
-        Check("Download Selected saves them all", new[] { "a.png", "archive.zip", "b.jpg", "report.pdf" }.All(n => saved.Contains(n)) && saved.Any(n => n!.EndsWith(".mp3")), string.Join(",", saved));
-        w.CloseDrawer();
+        Check("Download saves them all", new[] { "a.png", "archive.zip", "b.jpg", "report.pdf" }.All(n => saved.Contains(n)) && saved.Any(n => n!.EndsWith(".mp3")), string.Join(",", saved));
+        w.CloseGrabber();
+        Check("and it closes", !w.GrabberShowing);
+
+        // ---- Reader: an article gets the reader button; F9 shows the text alone, and goes back ----
+        var article = await w.OpenTabAsync(site.Base + "/article.html");
+        await WaitFor(() => !article.IsLoading && article.Readable, 8000);
+        Check("an article gets the reader button", article.Readable && w.ReaderButtonShown);
+        await w.ToggleReaderAsync();
+        await WaitFor(() => MainWindow.IsReaderUrl(article.Url) && !article.IsLoading, 8000);
+        string shown = "";
+        for (var i = 0; i < 40 && !shown.Contains("vireo"); i++) { await Task.Delay(200); shown = await w.EvalAsync(article, "document.title + ' | ' + (document.querySelector('h1.title') ? document.querySelector('h1.title').textContent : '')"); }
+        Check("the reader shows the article on Vireo's own page", MainWindow.IsReaderUrl(article.Url) && shown.Contains("red-eyed vireo"), shown);
+        await Shot("50-reader");
+        await w.ToggleReaderAsync();
+        await WaitFor(() => article.Url.EndsWith("/article.html") && !article.IsLoading, 8000);
+        Check("and F9 goes back to the page", article.Url.EndsWith("/article.html"), article.Url);
+        await w.CloseTabAsync(article);
 
         // ---- Zoom is remembered per site ----
         var zoomTab = await w.OpenTabAsync(site.Base + "/plain.html");
@@ -173,4 +199,25 @@ internal sealed partial class SelfTest
         Check("a link that opens a new tab works", w.AllTabs.Count == withLink + 1 && w.AllTabs.Any(t => t.Url.Contains("?link")), $"{withLink} -> {w.AllTabs.Count}");
         foreach (var t in w.AllTabs.Where(t => t.Url.Contains("/target.html")).ToList()) await w.CloseTabAsync(t);
     }
+
+    /// <summary>A real picture for the grabber's previews: a soft two-colour field (drawn here, nothing from this PC).</summary>
+    private static byte[] TestPicture(int width, int height, bool jpeg)
+    {
+        var visual = new System.Windows.Media.DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            var brush = new System.Windows.Media.LinearGradientBrush(System.Windows.Media.Color.FromRgb(0x2F, 0x6F, 0x5E), System.Windows.Media.Color.FromRgb(0xE9, 0xC4, 0x6A), jpeg ? 90 : 30);
+            dc.DrawRectangle(brush, null, new System.Windows.Rect(0, 0, width, height));
+            dc.DrawEllipse(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x55, 255, 255, 255)), null, new System.Windows.Point(width * .62, height * .4), width * .22, width * .22);
+        }
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        System.Windows.Media.Imaging.BitmapEncoder encoder = jpeg ? new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 85 } : new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
+    }
+
+    private const string ArticleText = "The red-eyed vireo is a small songbird of the forests of North America. It sings through the long summer days, often hundreds of short phrases an hour, and goes on long after other birds have stopped for the heat of the afternoon. ";
 }

@@ -1,4 +1,4 @@
-using System.Drawing;
+﻿using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Text.Json;
@@ -47,11 +47,10 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
     private async Task Shot(string name)
     {
         await Task.Delay(500); // let animations settle
-        var (x, y, width, height) = Native.WindowBounds(w);
         try
         {
-            using var bmp = new Bitmap(width, height);
-            using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(x, y, 0, 0, bmp.Size);
+            // Only Vireo's own windows are drawn into the picture: nothing else on the screen is ever captured.
+            using var bmp = Native.CaptureOwnWindows(w);
             Directory.CreateDirectory(outDir);
             bmp.Save(Path.Combine(outDir, name + ".png"), ImageFormat.Png);
         }
@@ -169,7 +168,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         // 7. Menu and memory panel
         w.ShowMenu();
         await Task.Delay(400);
-        Check("menu shows memory", w.MemoryText.Contains("MB"), w.MemoryText);
+        Check("the menu says how many tabs there are", w.MemoryText.Contains("tab"), w.MemoryText);
         await Shot("04-menu");
         w.HideMenu();
 
@@ -187,12 +186,13 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("hidden", RunHiddenStreamStepsAsync);
         await Step("gestures", RunGestureStepsAsync);
         await Step("windows", RunWindowStepsAsync);
-        await Step("profiles", RunProfileAndSyncStepsAsync);
+        await Step("profiles", RunProfileStepsAsync);
         await Step("media", RunMediaStepsAsync);
         await Step("youtube", RunYouTubeStepsAsync);
         await Step("home", RunHomeStepsAsync);
         await Step("stress", RunStressStepsAsync);
         if (Only?.Contains("adtest") == true) await Step("adtest", RunAdTestStepsAsync);
+        if (Only?.Contains("icons") == true) await Step("icons", RunIconStepsAsync);
         if (Only?.Contains("sites") == true) await Step("sites", RunSiteSurveyAsync);
         if (Only?.Contains("freezes") == true) await Step("freezes", RunFreezeStepsAsync);
         if (Only?.Contains("animations") == true) await Step("animations", RunAnimationStepsAsync);
@@ -201,6 +201,10 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("welcome", RunWelcomeStepsAsync);
         await Step("manager", RunDownloadManagerStepsAsync);
         await Step("settingslook", RunSettingsLookStepsAsync);
+        await Step("pagetools", RunPageToolStepsAsync);
+        await Step("updates", RunUpdateStepsAsync);
+        await Step("shred", RunShredStepsAsync);
+        await Step("keys", RunKeyStepsAsync);
 
         // 8. Many tabs share the width
         for (var i = 0; i < 9; i++) await w.OpenTabAsync(null, activate: false);

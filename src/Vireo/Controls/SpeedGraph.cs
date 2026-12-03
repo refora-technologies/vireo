@@ -19,7 +19,7 @@ public sealed class SpeedGraph : FrameworkElement
         var w = ActualWidth;
         var h = ActualHeight;
         if (w < 4 || h < 4) return;
-        var accent = (Color)Application.Current.FindResource("AccentColor");
+        var accent = (Color)UiKit.Find("AccentColor");
         var baseline = new Pen(new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)), 1);
         baseline.Freeze();
         dc.DrawLine(baseline, new Point(0, h - 0.5), new Point(w, h - 0.5));

@@ -46,7 +46,7 @@ public sealed class WhenDoneCountdown : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ResizeMode = ResizeMode.NoResize;
-        var font = (FontFamily)Application.Current.FindResource("UiFont");
+        var font = (FontFamily)UiKit.Find("UiFont");
 
         var stack = new StackPanel { Margin = new Thickness(24, 22, 24, 20), Width = 380 };
         stack.Children.Add(new TextBlock { Text = "Downloads finished", FontSize = 12, Foreground = UiKit.Brush("Text3"), FontFamily = font });
@@ -61,9 +61,9 @@ public sealed class WhenDoneCountdown : Window
         });
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-        var now = new Button { Content = what == AfterDownloads.ShutDown ? "Shut down now" : "Sleep now", Style = (Style)Application.Current.FindResource("SecondaryButton"), Padding = new Thickness(14, 7, 14, 7), FontSize = 12.5, Margin = new Thickness(0, 0, 8, 0) };
+        var now = new Button { Content = what == AfterDownloads.ShutDown ? "Shut down now" : "Sleep now", Style = (Style)UiKit.Find("SecondaryButton"), Padding = new Thickness(14, 7, 14, 7), FontSize = 12.5, Margin = new Thickness(0, 0, 8, 0) };
         now.Click += (_, _) => Finish(true);
-        var cancel = new Button { Content = "Cancel", Style = (Style)Application.Current.FindResource("PrimaryButton"), Padding = new Thickness(20, 7, 20, 7), FontSize = 12.5, IsDefault = true, IsCancel = true };
+        var cancel = new Button { Content = "Cancel", Style = (Style)UiKit.Find("PrimaryButton"), Padding = new Thickness(20, 7, 20, 7), FontSize = 12.5, IsDefault = true, IsCancel = true };
         cancel.Click += (_, _) => Finish(false);
         row.Children.Add(now);
         row.Children.Add(cancel);

@@ -63,7 +63,9 @@ public partial class TabHeader : UserControl
         (Height, Margin, Root.CornerRadius) = side switch
         {
             // Pills floating on the frame, in a row or in a list.
-            TabSide.Top or TabSide.Bottom => (32.0, new Thickness(0, 6, 0, 6), new CornerRadius(10)),
+            // Signal: the shown tab joins the toolbar (square where they meet).
+            TabSide.Top => (34.0, new Thickness(0, 6, 0, 0), new CornerRadius(8, 8, 0, 0)),
+            TabSide.Bottom => (34.0, new Thickness(0, 0, 0, 6), new CornerRadius(0, 0, 8, 8)),
             _ => (double.NaN, new Thickness(6, 1, 6, 1), new CornerRadius(10)),
         };
         AccentBar.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
@@ -105,10 +107,11 @@ public partial class TabHeader : UserControl
                 IconHost.HorizontalAlignment = HorizontalAlignment.Center;
                 Root.Padding = new Thickness(0);
             }
-            else if (w < 68)
+            else if (w < 150)
             {
+                // Narrow: the title keeps the room; the cross shows on the tab shown and under the mouse.
                 Title.Visibility = Visibility.Visible;
-                Close.Visibility = _active ? Visibility.Visible : Visibility.Collapsed;
+                Close.Visibility = _active || _hover ? Visibility.Visible : Visibility.Collapsed;
                 IconHost.HorizontalAlignment = HorizontalAlignment.Left;
                 Root.Padding = new Thickness(8, 0, 4, 0);
             }
@@ -127,14 +130,15 @@ public partial class TabHeader : UserControl
     private void Refresh()
     {
         Title.Text = Tab.DisplayTitle;
+        System.Windows.Automation.AutomationProperties.SetName(this, Tab.DisplayTitle);
         Favicon.Source = Tab.Favicon;
         Favicon.Visibility = Tab.Favicon is not null && !Tab.IsLoading ? Visibility.Visible : Visibility.Collapsed;
         FallbackIcon.Visibility = Tab.Favicon is null && !Tab.IsLoading ? Visibility.Visible : Visibility.Collapsed;
         SetSpinning(Tab.IsLoading);
 
         var asleep = Tab.Life is TabLife.Suspended or TabLife.Discarded;
-        // E767: speaker. E708: moon, for a tab that is asleep.
-        Badge.Text = Tab.IsPlayingAudio ? Glyph.Speaker : Tab.IsPinned ? ((char)0xE718).ToString() : asleep ? Glyph.Moon : "";
+        // E767: speaker; E718: pin. A sleeping tab has no mark of its own: it is drawn dimmed (ApplyLook), which costs no room.
+        Badge.Text = Tab.IsPlayingAudio ? Glyph.Speaker : Tab.IsPinned ? ((char)0xE718).ToString() : "";
         Badge.Visibility = Badge.Text.Length > 0 && !(_compact && _side is TabSide.Left or TabSide.Right) ? Visibility.Visible : Visibility.Collapsed;
         ToolTip = asleep ? $"{Tab.DisplayTitle}\nAsleep to save memory. Click to wake it." : Tab.IsPinned ? $"{Tab.DisplayTitle} (Pinned)" : Tab.DisplayTitle;
         UpdateVisibilityForWidth(ActualWidth);
@@ -164,18 +168,18 @@ public partial class TabHeader : UserControl
     {
         var asleep = Tab.Life is TabLife.Suspended or TabLife.Discarded;
         // The shown tab is a lifted pill of light on the frame; others only glow faintly under the mouse.
-        var back = _active ? System.Windows.Media.Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF) : _hover ? Color("HoverColor") : Colors.Transparent;
-        Root.BorderBrush = new SolidColorBrush(_active ? System.Windows.Media.Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF) : Colors.Transparent);
+        // The shown tab is the toolbar's colour (they read as one piece); others only take a soft tone under the mouse.
+        var back = _active ? Color("Surface1Color") : _hover ? Color("HoverColor") : Colors.Transparent;
         Animate(Root.Background, SolidColorBrush.ColorProperty, back);
         Title.Foreground = _active ? (Brush)FindResource("Text") : (Brush)FindResource("Text2");
-        Title.FontWeight = _active ? FontWeights.SemiBold : FontWeights.Normal;
+        Title.FontWeight = _active ? FontWeights.Medium : FontWeights.Normal;
         Title.Opacity = asleep && !_active ? 0.55 : 1;
         Favicon.Opacity = asleep && !_active ? 0.55 : 1;
         Animate(AccentBar, OpacityProperty, _active ? 1.0 : 0.0);
         Animate(Close, OpacityProperty, (_active || _hover) && Close.Visibility == Visibility.Visible ? 1.0 : 0.0);
     }
 
-    private static Color Color(string key) => (Color)Application.Current.FindResource(key);
+    private Color Color(string key) => (Color)(TryFindResource(key) ?? UiKit.Find(key));
 
     private static void Animate(Animatable target, DependencyProperty property, object to)
     {
@@ -190,8 +194,8 @@ public partial class TabHeader : UserControl
         target.BeginAnimation(property, anim);
     }
 
-    private void OnEnter(object sender, MouseEventArgs e) { _hover = true; ApplyLook(); }
-    private void OnLeave(object sender, MouseEventArgs e) { _hover = false; ApplyLook(); }
+    private void OnEnter(object sender, MouseEventArgs e) { _hover = true; UpdateVisibilityForWidth(ActualWidth); ApplyLook(); }
+    private void OnLeave(object sender, MouseEventArgs e) { _hover = false; UpdateVisibilityForWidth(ActualWidth); ApplyLook(); }
     private void OnDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;

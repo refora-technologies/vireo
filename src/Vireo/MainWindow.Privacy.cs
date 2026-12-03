@@ -17,9 +17,24 @@ public partial class MainWindow
     public MainWindow(bool isPrivate)
     {
         _private = isPrivate;
-        InitializeComponent();
-        Construct();
-        JoinWindows();
+        var outer = UiKit.Scope;
+        if (isPrivate)
+        {
+            // Navy, whatever the look: the theme is loaded again on the private colours (its StaticResources find them here).
+            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Palette.Private.xaml") });
+            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
+            UiKit.Scope = this;
+            Activated += (_, _) => UiKit.Scope = this;
+            Closed += (_, _) => { if (UiKit.Scope == this) UiKit.Scope = null; };
+        }
+        else Activated += (_, _) => UiKit.Scope = null;
+        try
+        {
+            InitializeComponent();
+            Construct();
+            JoinWindows();
+        }
+        finally { if (isPrivate) UiKit.Scope = outer; }
     }
 
     internal bool IsPrivate => _private;
@@ -118,6 +133,8 @@ public partial class MainWindow
             if (!levelSet)
             {
                 try { core.Profile.PreferredTrackingPreventionLevel = Level(_settings.Tracking); } catch { /* older runtime */ }
+                // Dark pages: sites that have a dark look of their own show it (the engine asks them for it).
+                try { core.Profile.PreferredColorScheme = _settings.DarkPages ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Auto; } catch { /* older runtime */ }
                 levelSet = true; // the profile is shared by every tab
             }
             try
@@ -179,6 +196,7 @@ public partial class MainWindow
             {
                 case "history":
                     _library.ClearHistory();
+                    BlockDays.Clear();
                     if (profile is not null) await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.BrowsingHistory | CoreWebView2BrowsingDataKinds.DownloadHistory);
                     break;
                 case "cookies":
@@ -219,12 +237,18 @@ public partial class MainWindow
             if (_settings.ClearDataOnExit) SessionStore.Delete(SessionPath);
             else SaveSession();
         }
-        if (e.Cancel || _cleared || _private || !_settings.ClearDataOnExit) return;
+        // Forget everything clears all; Shred when Vireo closes clears what sites keep (cookies, storage, cache) and leaves history.
+        if (e.Cancel || _cleared || _private || !(_settings.ClearDataOnExit || _settings.ShredOnExit)) return;
         var profile = _tabs.Select(t => t.View?.CoreWebView2?.Profile).FirstOrDefault(p => p is not null);
         if (profile is null) return;
         e.Cancel = true;
         _cleared = true;
-        try { await profile.ClearBrowsingDataAsync(); } catch { /* closing anyway */ }
+        try
+        {
+            if (_settings.ClearDataOnExit) await profile.ClearBrowsingDataAsync();
+            else await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.AllSite | CoreWebView2BrowsingDataKinds.DiskCache);
+        }
+        catch { /* closing anyway */ }
         Close();
     }
 }

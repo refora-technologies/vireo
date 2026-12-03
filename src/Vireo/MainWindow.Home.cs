@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Vireo.Downloads;
@@ -16,10 +16,46 @@ public partial class MainWindow
     private const int SpeedSamples = 60;
     private string _homeTopKey = "";
 
+    /// <summary>The start page's address; the look rides along after the #, so the page is drawn in it from the first frame.</summary>
+    internal string StartPageUrl => $"https://{StartHost}/newtab.html" + (_private ? "#private" : App.LightLook ? "#light" : "");
+
+    /// <summary>A picture of a page once it has loaded (320 px wide, a JPEG), for "Jump back in". Never in a private window.</summary>
+    internal async Task KeepPictureAsync(BrowserTab tab, CoreWebView2 core, bool settle = true)
+    {
+        if (_private || tab.IsStartPage) return;
+        if (settle) await Task.Delay(900); // let it settle (fonts, the first pictures)
+        if (tab != Active || tab.View is not { IsVisible: true } || tab.IsStartPage) return;
+        try
+        {
+            using var shot = new System.IO.MemoryStream();
+            await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, shot);
+            var bytes = shot.ToArray();
+            // Shrinking and saving it again happen off the window's thread (the picture is full size until then).
+            tab.Picture = await Task.Run(() =>
+            {
+                var image = new System.Windows.Media.Imaging.BitmapImage();
+                image.BeginInit();
+                image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                image.DecodePixelWidth = 480;
+                image.StreamSource = new System.IO.MemoryStream(bytes);
+                image.EndInit();
+                image.Freeze();
+                var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 72 };
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                using var small = new System.IO.MemoryStream();
+                encoder.Save(small);
+                return "data:image/jpeg;base64," + Convert.ToBase64String(small.ToArray());
+            });
+        }
+        catch { /* the page went away, or the engine could not draw it */ }
+    }
+
     private void StartHome()
     {
         _homeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _homeTimer.Tick += (_, _) => { SampleSpeed(); SendHome(); };
+        var ticks = 0;
+        _homeTimer.Tick += (_, _) => { SampleSpeed(); SendHome(); if (++ticks % 30 == 0) _ = Task.Run(BlockDays.Save); }; // the counts are written off the window's thread
+        Closed += (_, _) => BlockDays.Save();
         _homeTimer.Start();
         Closed += (_, _) => _homeTimer?.Stop();
     }
@@ -36,6 +72,15 @@ public partial class MainWindow
         if (!Uri.TryCreate(core.Source, UriKind.Absolute, out var from) || from.Host != StartHost) return false;
         switch (type)
         {
+            case "whatsnew-seen":
+                _settings.WhatsNewSeen = Updater.Label(Updater.Current);
+                _settings.Commit();
+                return true;
+            case "whatsnew-all":
+                _settings.WhatsNewSeen = Updater.Label(Updater.Current);
+                _settings.Commit();
+                _ = OpenTabAsync($"{Updater.ReleasesPage}/tag/v{Updater.Label(Updater.Current)}");
+                return true;
             case "home-hello":
                 SendHome(core);
                 return true;
@@ -55,7 +100,6 @@ public partial class MainWindow
                 else if (old is not null && _settings.PinnedSites.Count < 10) _settings.PinnedSites.Add(entry); // editing a most-visited site pins it
                 else if (_settings.PinnedSites.Count < 10) _settings.PinnedSites.Add(entry);
                 if (old is not null && at < 0) _settings.HiddenSites.Add(SiteIcons.Key(old) ?? old);
-                _settings.PinnedSitesChangedAt = DateTime.UtcNow;
                 _settings.Commit();
                 SendHome(core);
                 return true;
@@ -63,12 +107,24 @@ public partial class MainWindow
                 var gone = root.TryGetProperty("url", out var gg) ? gg.GetString() ?? "" : "";
                 if (_settings.PinnedSites.RemoveAll(p => p.Url == gone) == 0 && SiteIcons.Key(gone) is { } key && !_settings.HiddenSites.Contains(key))
                     _settings.HiddenSites.Add(key);
-                _settings.PinnedSitesChangedAt = DateTime.UtcNow;
                 _settings.Commit();
                 SendHome(core);
                 return true;
             case "open-panel":
                 ShowDownloads();
+                return true;
+            case "home-tab":
+                // A tab from "Jump back in": by its place, checked against its address (the list may have moved).
+                var i = root.TryGetProperty("i", out var ii) ? ii.GetInt32() : -1;
+                var want = root.TryGetProperty("url", out var wu) ? wu.GetString() ?? "" : "";
+                if (i >= 0 && i < _tabs.Count && _tabs[i].Url == want) _ = ActivateAsync(_tabs[i]);
+                else if (_tabs.FirstOrDefault(t => t.Url == want) is { } found) _ = ActivateAsync(found);
+                return true;
+            case "home-tabs":
+                ShowAllTabs();
+                return true;
+            case "home-free":
+                _ = Dispatcher.InvokeAsync(async () => { await FreeMemoryNowAsync(); SendHome(core); });
                 return true;
             case "quick-dl":
                 var link = root.GetProperty("url").GetString() ?? "";
@@ -90,28 +146,6 @@ public partial class MainWindow
         if (targets.Count == 0) return;
         using var _crumb = Breadcrumbs.Scope("start page");
 
-        var items = Downloads.Items.Where(i => i.Parent is null && i.State != DownloadState.Cancelled).ToList();
-        var active = items.Count(i => i.State == DownloadState.Downloading);
-        var queued = items.Count(i => i.State == DownloadState.Queued);
-        var done = items.Count(i => i.State == DownloadState.Completed && i.CompletedAt?.Date == DateTime.Today);
-        var speed = _speeds.Count > 0 ? _speeds[^1] : 0;
-        var text = Format.Speed(speed);
-        var (number, unit) = text.Length == 0 ? ("0", "KB/s") : (text[..text.IndexOf(' ')], text[(text.IndexOf(' ') + 1)..]);
-        var shown = items.OrderByDescending(i => i.State is DownloadState.Downloading or DownloadState.Queued or DownloadState.Paused).ThenByDescending(i => i.CompletedAt ?? i.CreatedAt).Take(5)
-            .Select(i => new
-            {
-                name = i.FileName.Length > 0 ? i.FileName : i.Url,
-                pct = i.State == DownloadState.Completed ? 1.0 : i.Total > 0 ? Math.Clamp((double)i.Downloaded / i.Total, 0, 1) : 0,
-                state = i.State switch { DownloadState.Completed => "done", DownloadState.Paused => "paused", DownloadState.Failed => "failed", _ => "" },
-                detail = i.State switch
-                {
-                    DownloadState.Completed => $"{Format.Bytes(i.Total)} · {Format.When(i.CompletedAt ?? i.CreatedAt)}",
-                    DownloadState.Failed => i.Error ?? "Failed",
-                    DownloadState.Paused => $"Paused · {Format.Bytes(i.Downloaded)}",
-                    DownloadState.Queued => "Waiting for a free slot",
-                    _ => string.Join(" · ", new[] { Format.Bytes(i.Downloaded) + (i.Total > 0 ? " / " + Format.Bytes(i.Total) : ""), Format.Speed(i.Speed), i.Speed > 1 && i.Total > 0 ? Format.Eta(TimeSpan.FromSeconds((i.Total - i.Downloaded) / i.Speed)) : "", i.ActiveConnections > 1 ? $"×{i.ActiveConnections}" : "" }.Where(s => s.Length > 0)),
-                },
-            }).ToList();
         // Only the sites the person put there with "Add site" (up to ten): the start page is theirs, not a list of their
         // history. (It used to fill the rest with the most visited sites; history stays in History, Ctrl+H.)
         var top = _settings.PinnedSites.Select(p => new { title = p.Title, url = p.Url, pinned = true }).Take(10).ToList();
@@ -121,13 +155,40 @@ public partial class MainWindow
         _homeTopKey = topKey;
         var topWithIcons = sendTop ? top.Select(t => new { t.title, t.url, t.pinned, icon = SiteIcons.DataUri(t.url) }).ToList() : null;
 
+        // "Jump back in": the other tabs of this window, last left first, with their pictures.
+        // Websites only: Vireo's own pages (Settings, the reader) are not places to jump back to.
+        var recent = _tabs.Where(t => t != Active && !t.IsStartPage && t.Url.StartsWith("http", StringComparison.Ordinal) && !(Uri.TryCreate(t.Url, UriKind.Absolute, out var own) && own.Host == StartHost))
+            .OrderByDescending(t => t.HiddenSince ?? DateTime.MinValue).Take(4)
+            .Select(t => new { i = _tabs.IndexOf(t), url = t.Url, title = t.DisplayTitle, host = Uri.TryCreate(t.Url, UriKind.Absolute, out var hu) ? hu.Host.Replace("www.", "") : "", icon = SiteIcons.DataUri(t.Url), pic = t.Picture }).ToList();
+        var week = BlockDays.Week();
+        var (todayAds, todayTrackers) = BlockDays.Today();
+        var kinds = BlockDays.WeekKinds();
+        var asleep = _tabs.Count(t => t.Life is TabLife.Suspended or TabLife.Discarded);
+        var awake = _tabs.Count(t => t != Active && t.Life is TabLife.Background);
         var json = JsonSerializer.Serialize(new
         {
-            t = "home", speedNumber = number, speedUnit = unit, speeds = _speeds, active, queued, done, downloads = shown, top = topWithIcons,
+            // Downloads are not on the start page (they are in the toolbar and on Ctrl+J): it is not sent them.
+            t = "home", top = topWithIcons,
+            week, weekTotal = week.Sum(), weekAds = kinds.Ads, weekTrackers = kinds.Trackers, lastWeek = kinds.LastWeek, today = todayAds + todayTrackers, asleep, awake, recent,
             ads = BrowserTab.TotalAds, trackers = BrowserTab.TotalTrackers, found = _tabs.Sum(t => t.Media.Count(m => m.Status == MediaStatus.Ready)),
-            engine = SearchEngines.For(_settings.SearchTemplate)?.Name ?? "Search",
+            engine = SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search",
+            whatsNew = WhatsNew(),
         });
         foreach (var core in targets) try { core.PostWebMessageAsJson(json); } catch { /* going away */ }
+    }
+
+    /// <summary>
+    /// "What's new", once after an update: this version's three biggest points (from its notes, built into Vireo). A fresh
+    /// install has nothing to tell; private windows never show it.
+    /// </summary>
+    private object? WhatsNew()
+    {
+        var version = Updater.Label(Updater.Current);
+        if (_private || _settings.WhatsNewSeen == version) return null;
+        var updatedInTest = SelfTesting && _settings.WhatsNewSeen.Length > 0; // the self-test plays an update by naming an older version
+        if (!updatedInTest && (_settings.IsNew || _settings.WhatsNewSeen.Length == 0 && WelcomeIsDue)) { _settings.WhatsNewSeen = version; _settings.Commit(); return null; }
+        var points = ReleaseNotes.Highlights(ReleaseNotes.Parse(ReleaseNotes.Bundled()), 3, skip: ["On the phone"]);
+        return points.Count == 0 ? null : new { version, points };
     }
 
     private static string SiteName(HistoryEntry h)

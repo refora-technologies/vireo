@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -19,11 +19,18 @@ public sealed class Settings
 
     // Memory
     public bool SleepHiddenTabs { get; set; } = true;
+    /// <summary>Phone: videos and music keep playing when their tab is left, the tab screen is open or Vireo is in the
+    /// background (with a notification to pause or stop). Off: they pause as soon as you leave them.</summary>
+    public bool BackgroundPlay { get; set; } = true;
     /// <summary>Zero means automatic: faster on computers with little memory.</summary>
     public int SleepAfterSeconds { get; set; }
     public int FreeAfterMinutes { get; set; }
 
     // Blocking and privacy
+    /// <summary>Translate page has been explained once (it sends the address to Google Translate).</summary>
+    public bool TranslateAsked { get; set; }
+    /// <summary>The bookmarks bar: "off", "always", or "start" (only on the start page).</summary>
+    public string BookmarksBar { get; set; } = "start";
     public bool BlockAds { get; set; } = true;
     public bool BlockPopups { get; set; } = true;
     /// <summary>Also load EasyList and EasyPrivacy (downloaded and refreshed in the background).</summary>
@@ -63,14 +70,40 @@ public sealed class Settings
     public bool WatchClipboard { get; set; }
     /// <summary>Put downloads in Video, Music, Documents, ... folders inside the download folder.</summary>
     public bool SortByType { get; set; }
+    /// <summary>Android: downloads wait while the phone is on mobile data, and carry on on Wi-Fi.</summary>
+    public bool WifiOnly { get; set; }
+    /// <summary>Android: cookie notices ("accept all?") hidden by the EasyList Cookie list.</summary>
+    public bool HideCookieNotices { get; set; } = true;
+    /// <summary>Android: other nags hidden too (app banners, newsletter pop-ups, chat bubbles: Fanboy's Annoyance list).</summary>
+    public bool HideAnnoyances { get; set; }
+    /// <summary>Android: pages without a dark look of their own are darkened.</summary>
+    public bool DarkPages { get; set; }
+    /// <summary>The phone app's own look: "system" (follow the phone), "light" or "dark".</summary>
+    public string Look { get; set; } = "system";
+    /// <summary>What the phone app shows when it opens: "last" (the tab you were on) or "new" (a new tab in front, the others kept).</summary>
+    public string OpenWith { get; set; } = "last";
+    /// <summary>Android: text size of pages, in percent.</summary>
+    public int TextZoom { get; set; } = 100;
     /// <summary>When paused downloads start by themselves (see Schedule); null when nothing is scheduled.</summary>
     public DateTime? ScheduledStart { get; set; }
     /// <summary>The "Vireo Downloads stays here" message has been shown once.</summary>
     public bool TrayHintShown { get; set; }
+    /// <summary>Desktop: the "Press Ctrl+K" note has been shown once.</summary>
+    public bool PaletteHintShown { get; set; }
+    /// <summary>Phone: Shred (every site's cookies, storage and cache) each time Vireo closes.</summary>
+    public bool ShredOnExit { get; set; }
+    /// <summary>Phone: how the tabs go when shredded: bubble, ribbons, button, slash or crosscut.</summary>
+    public string ShredMotion { get; set; } = "bubble";
+    /// <summary>The version whose "What's new" has been shown (or was installed fresh, with nothing to tell).</summary>
+    public string WhatsNewSeen { get; set; } = "";
 
     // Welcome
     /// <summary>The welcome this person has seen (0: none yet); a new welcome for an update raises the number.</summary>
     public int WelcomeSeen { get; set; }
+    /// <summary>Phone only: which one-time changes of the phone's defaults have been made (1: player download buttons off).</summary>
+    public int PhoneDefaults { get; set; }
+    /// <summary>Phone: how many times the "pull the bar up" note was shown (99 once the gesture was used or the note dismissed).</summary>
+    public int GestureHint { get; set; }
     /// <summary>No settings file existed: this is a first start (not someone updating).</summary>
     [JsonIgnore] public bool IsNew { get; private set; }
 
@@ -87,15 +120,6 @@ public sealed class Settings
     public List<PinnedSite> PinnedSites { get; set; } = [];
     /// <summary>Often-visited sites the person took off the start page.</summary>
     public List<string> HiddenSites { get; set; } = [];
-    /// <summary>When the pinned sites last changed (UTC), so sync knows which computer's list is newest.</summary>
-    public DateTime? PinnedSitesChangedAt { get; set; }
-
-    // Sync
-    /// <summary>The "Vireo Sync" folder inside a cloud-synced folder; null when sync is off.</summary>
-    public string? SyncFolder { get; set; }
-    /// <summary>This computer's name for its file in the sync folder (random, says nothing about the computer).</summary>
-    public string? SyncDeviceId { get; set; }
-    public string? SyncDeviceName { get; set; }
 
     // Search
     /// <summary>Which version of the file this is; lets an older default be replaced once.</summary>
@@ -103,6 +127,8 @@ public sealed class Settings
     public string SearchTemplate { get; set; } = UrlInput.DefaultSearch;
     /// <summary>Ask the search engine for ideas while typing. This sends what you type in the address bar to that engine.</summary>
     public bool SearchSuggestions { get; set; } = true;
+    /// <summary>Engines the person added (searched by keyword, or picked as the default).</summary>
+    public List<SearchEngine> CustomEngines { get; set; } = [];
 
     // Starting and remembering
     /// <summary>Open the tabs of the last visit when Vireo starts.</summary>
@@ -115,6 +141,8 @@ public sealed class Settings
     // Pages
     /// <summary>Zoom chosen for a site (1.0 is not stored). Remembered like other browsers do, per site.</summary>
     public Dictionary<string, double> SiteZoom { get; set; } = [];
+    /// <summary>What the person chose for each site: permissions, pop-ups, text size, desktop site (see <see cref="SiteSettings"/>).</summary>
+    public Dictionary<string, SitePrefs> Sites { get; set; } = [];
     public const int MaxSiteZooms = 300;
 
     [JsonIgnore] public string? Path { get; private set; }
@@ -126,10 +154,11 @@ public sealed class Settings
 
     public static Settings Load(string folder)
     {
+        WaitForWrites(); // a save still on its way is read, not the file before it
         var path = System.IO.Path.Combine(folder, "settings.json");
         Settings s;
         var existed = File.Exists(path);
-        try { s = existed ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), Json) ?? new() : new(); }
+        try { s = existed ? JsonSerializer.Deserialize(File.ReadAllText(path), SettingsJson.Default.Settings) ?? new() : new(); }
         catch { s = new(); } // a damaged file must never stop the browser from starting
         s.IsNew = !existed;
         s.Path = path;
@@ -146,6 +175,8 @@ public sealed class Settings
             s.Version = 3;
         }
         if (!s.SearchTemplate.Contains("{0}")) s.SearchTemplate = UrlInput.DefaultSearch;
+        s.CustomEngines.RemoveAll(e => e is null || !e.Template.Contains("{0}") || !e.Template.StartsWith("http", StringComparison.OrdinalIgnoreCase));
+        s.Sites = s.Sites.Where(kv => kv.Value is not null && kv.Key.Length is > 0 and < 254).ToDictionary(kv => kv.Key, kv => kv.Value);
         if (string.IsNullOrWhiteSpace(s.DownloadFolder))
             s.DownloadFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         s.DownloadConnections = Math.Clamp(s.DownloadConnections, 0, 32);
@@ -153,20 +184,51 @@ public sealed class Settings
         return s;
     }
 
-    /// <summary>Tells everything that listens, and saves.</summary>
+    private static readonly object s_writes = new();
+    private static Task s_lastWrite = Task.CompletedTask;
+    private long _version;
+
+    /// <summary>
+    /// Tells everything that listens, and saves: the settings are put into words here (a snapshot), and written to disk on
+    /// a background thread, in order, the newest winning (a burst of changes, like zooming, writes once or twice).
+    /// </summary>
     public void Commit()
     {
         Changed?.Invoke();
         if (Path is null) return;
-        try
-        {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-            var tmp = Path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
-            File.Move(tmp, Path, overwrite: true);
-        }
-        catch { /* settings are a convenience; never crash over them */ }
+        string json;
+        try { json = JsonSerializer.Serialize(this, SettingsJson.Default.Settings); }
+        catch { return; /* settings are a convenience; never crash over them */ }
+        var path = Path;
+        var version = Interlocked.Increment(ref _version);
+        lock (s_writes)
+            s_lastWrite = s_lastWrite.ContinueWith(_ =>
+            {
+                if (Interlocked.Read(ref _version) != version) return; // a newer one is queued after this
+                try
+                {
+                    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+                    File.WriteAllText(path + ".tmp", json);
+                    File.Move(path + ".tmp", path, overwrite: true);
+                }
+                catch { /* the next change tries again */ }
+            }, TaskScheduler.Default);
     }
 
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
+    /// <summary>Waits for settings still being written (before reading them, and when Vireo closes).</summary>
+    public static void WaitForWrites()
+    {
+        Task last;
+        lock (s_writes) last = s_lastWrite;
+        try { last.Wait(TimeSpan.FromSeconds(3)); } catch { /* written or not, go on */ }
+    }
+
 }
+
+/// <summary>
+/// Reads and writes settings.json with code made when Vireo is built, not worked out by reflection each start (that took
+/// about a second when the phone app opened). Same file as before: indented, enums as words.
+/// </summary>
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(Settings))]
+internal sealed partial class SettingsJson : JsonSerializerContext;

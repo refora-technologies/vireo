@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
@@ -64,6 +64,8 @@ public partial class MainWindow
         core.SourceChanged += (_, _) => O().CheckYouTube(tab, core);
         core.NavigationCompleted += (_, _) => O().CheckYouTube(tab, core);
         core.NavigationCompleted += (_, _) => _ = O().CheckSitesAsync(tab, core);
+        // A small picture of the page for the start page's "Jump back in" (taken once it has loaded, never on a tab switch).
+        core.NavigationCompleted += (_, e) => { if (e.IsSuccess) _ = O().KeepPictureAsync(tab, core); };
         core.SourceChanged += (_, _) => _ = O().CheckSitesAsync(tab, core);
         core.NavigationStarting += (_, e) =>
         {
@@ -212,11 +214,25 @@ public partial class MainWindow
         return m;
     }
 
+    /// <summary>
+    /// Reads something from a page without it counting as a click there. (A script the host runs with ExecuteScriptAsync
+    /// gives the page "user activation": it could then open windows, go full screen or redirect on the strength of it.)
+    /// Used for everything Vireo looks at by itself; ExecuteScriptAsync stays for what you asked for (Grabber, Reader).
+    /// Gives back the value as JSON, as ExecuteScriptAsync does ("null" when there is none or the script failed).
+    /// </summary>
+    internal static async Task<string> EvaluateQuietlyAsync(CoreWebView2 core, string expression)
+    {
+        var args = JsonSerializer.Serialize(new { expression, returnByValue = true, userGesture = false, awaitPromise = false, silent = true });
+        using var result = JsonDocument.Parse(await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", args));
+        if (result.RootElement.TryGetProperty("exceptionDetails", out _)) return "null";
+        return result.RootElement.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v) ? v.GetRawText() : "null";
+    }
+
     private async Task ProbeAsync(BrowserTab tab, CoreWebView2 core, DetectedMedia m)
     {
         try
         {
-            var iframesJson = await core.ExecuteScriptAsync(
+            var iframesJson = await EvaluateQuietlyAsync(core,
                 "JSON.stringify([...document.querySelectorAll('iframe')].map(f => f.src).filter(s => s && s.startsWith('http')))"
             );
             if (!string.IsNullOrWhiteSpace(iframesJson) && iframesJson != "null")
@@ -343,15 +359,20 @@ public partial class MainWindow
         var count = Active?.Media.Count(m => m.Showable) ?? 0;
         MediaCount.Text = count > 0 ? count.ToString() : "";
         MediaCountHost.Visibility = Visibility.Collapsed; // the pill says it in words
-        MediaIcon.Foreground = count > 0 ? UiKit.Brush("Accent") : UiKit.Brush("Text2");
+        MediaIcon.Foreground = count > 0 ? UiKit.Brush("AccentInk") : UiKit.Brush("Text");
+        MediaIcon.Text = ""; // the download icon, as the phone's Save chip
         var audioOnly = count > 0 && Active!.Media.Where(m => m.Showable).All(m => m.IsAudio);
         MediaPillText.Text = count switch { 0 => "", 1 => audioOnly ? "Save audio" : "Save video", _ => $"{count} to save" };
         MediaPillText.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        MediaPill.Background = count > 0 ? UiKit.Brush("AccentSoft") : System.Windows.Media.Brushes.Transparent;
+        MediaPill.Background = count > 0 ? UiKit.Brush("AccentFill") : System.Windows.Media.Brushes.Transparent; // the one teal button
         // The best quality on offer, as a small label beside the words: "4K", "1080p".
         var best = count == 0 ? 0 : Active!.Media.Where(m => m.Showable).SelectMany(m => m.Choices.Select(c => QualityOf(c.Label)).Append(m.Height ?? 0)).DefaultIfEmpty(0).Max();
-        MediaQualityText.Text = best >= 2160 ? "4K" : best >= 1440 ? "2K" : best > 0 ? $"{best}p" : "";
+        var quality = best >= 2160 ? "4K" : best >= 1440 ? "2K" : best > 0 ? $"{best}p" : "";
+        var one = count == 1 ? Active!.Media.First(m => m.Showable) : null;
+        var size = one?.Choices.Where(c => !c.AudioOnly).OrderByDescending(c => QualityOf(c.Label)).FirstOrDefault()?.SizeBytes ?? one?.Choices.FirstOrDefault()?.SizeBytes;
+        MediaQualityText.Text = string.Join(" · ", new[] { quality, size is > 0 ? Format.Bytes(size.Value) : "" }.Where(x => x.Length > 0));
         MediaQuality.Visibility = MediaQualityText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MediaButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         MediaButton.ToolTip = count > 0 ? $"{count} video or audio found on this page" : "Videos and audio on this page";
         if (count > _mediaShown) PopIn(MediaPill);
         _mediaShown = count;

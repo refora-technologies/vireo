@@ -1,4 +1,4 @@
-namespace Vireo;
+﻿namespace Vireo;
 
 internal sealed partial class SelfTest
 {
@@ -14,6 +14,11 @@ internal sealed partial class SelfTest
         await WaitFor(() => second.AllTabs.Count == 1 && second.Active is not null);
         Check("Ctrl+N opens a second window", MainWindow.NormalWindows.Count == 2 && second.AllTabs.Count == 1, $"{MainWindow.NormalWindows.Count} windows");
         Check("which shares the downloads, history and settings", second.Downloads == w.Downloads && second.Library == w.Library && second.Settings == w.Settings);
+        // The title bar, as in Chrome: the strip's empty space (here, past one tab and "+") drags the window; tabs and "+" take clicks.
+        await Task.Delay(300);
+        var bar = second.TitleBarForTest();
+        Check("the empty tab strip drags the window", bar.Empty == 2, $"hit {bar.Empty}");
+        Check("tabs and + take their clicks", bar.Tab == 1 && bar.Plus == 1, $"tab {bar.Tab}, + {bar.Plus}");
         second.Close();
         await WaitFor(() => MainWindow.NormalWindows.Count == 1);
         Check("and closing it leaves the first", MainWindow.NormalWindows.Count == 1 && w.AllTabs.Count > 0);
@@ -75,18 +80,42 @@ internal sealed partial class SelfTest
         await Shot("47-menu-many-tabs");
         Check("with many tabs open the menu still fits on the screen", menuHeight > 0 && menuHeight <= System.Windows.SystemParameters.WorkArea.Height - 100, $"{menuHeight:0} of {System.Windows.SystemParameters.WorkArea.Height:0}");
         w.HideMenu();
-        w.ShowAllTabs();
-        await Task.Delay(400);
-        var panel = w.DrawerContent as Controls.TabsPanel;
-        Check("Ctrl+Shift+A / See all tabs opens the Tabs panel listing every tab", panel is not null && panel.RowCount == w.AllTabs.Count, $"{panel?.RowCount} rows, {w.AllTabs.Count} tabs");
-        await Shot("48-tabs-panel");
-        panel?.Search("Two");
-        await Task.Delay(200);
-        var twos = w.AllTabs.Count(t => t.Title == "Two");
-        Check("typing in it narrows the list", panel?.RowCount == twos, $"{panel?.RowCount} rows, {twos} named Two");
+        // It opens as the phone's does: the page shrinks into its card (a picture mid-way, then the grid).
+        var opening = w.ToggleOverviewAsync();
+        await WaitFor(() => w.OverviewShowing, 3000);
+        await Shot("48-all-tabs-zooming");
+        await opening;
+        Check("the page flies into its card", w.OverviewFlight == "flew", w.OverviewFlight);
+        await Task.Delay(500);
+        Check("Ctrl+Shift+A / All tabs shows every tab as a card", w.OverviewShowing && w.OverviewCardCount == w.AllTabs.Count, $"{w.OverviewCardCount} cards, {w.AllTabs.Count} tabs");
+        await Shot("48-all-tabs");
         var target = w.AllTabs.First(t => t.Title == "Two" && t != w.Active);
-        if (panel is not null) await panel.OpenAsync(target);
-        Check("and clicking one switches to it and closes the panel", w.Active == target && w.DrawerContent is null);
+        await w.OpenFromOverviewAsync(target);
+        Check("and clicking one switches to it and closes the grid", w.Active == target && !w.OverviewShowing);
+
+        // The one-time note says Ctrl+K is there; Ctrl+K itself puts it away.
+        w.ShowPaletteHintForTest();
+        await Task.Delay(700);
+        await Shot("49a-ctrl-k-hint");
+        Check("a note says Ctrl+K is there", w.PaletteHintShowing);
+
+        // Ctrl+K: one box for tabs, bookmarks, history and commands.
+        w.TogglePalette();
+        Check("and Ctrl+K puts the note away", !w.PaletteHintShowing);
+        await Task.Delay(300);
+        w.PaletteTypeForTest("Two");
+        await WaitFor(() => w.PaletteResults > 0, 3000);
+        Check("Ctrl+K finds open tabs by their title", w.PaletteShowing && w.PaletteResults > 0, $"{w.PaletteResults} found");
+        w.PaletteTypeForTest("settings");
+        await WaitFor(() => w.PaletteResults > 0, 3000);
+        await Task.Delay(200);
+        await Shot("49-ctrl-k");
+        var box = w.PalettePlace;
+        Check("the box is centred over the page, 16 px under the toolbar", Math.Abs(box.Left - box.Right) < 2 && Math.Abs(box.Top - 16) < 1.5, $"left {box.Left:0}, right {box.Right:0}, top {box.Top:0}");
+        Check("and Vireo's own commands", w.PaletteResults > 0, $"{w.PaletteResults} found");
+        w.TogglePalette();
+        await Task.Delay(200);
+        Check("and closes again", !w.PaletteShowing);
         var count = w.AllTabs.Count;
         foreach (var t in w.AllTabs.Skip(2).ToList()) await w.CloseTabAsync(t);
         Check("tabs close from it", w.AllTabs.Count == 2, $"{count} -> {w.AllTabs.Count}");

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Vireo's colours from the first frame on, so starting shows no flash (light look; values-night: dark). -->
+    <style name="VireoTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/vireo_bg</item>
+        <item name="android:statusBarColor">@color/vireo_bg</item>
+        <item name="android:navigationBarColor">@color/vireo_bar</item>
+        <item name="android:colorAccent">@color/vireo_accent</item>
+        <item name="android:colorPrimary">@color/vireo_bg</item>
+        <item name="android:colorBackground">@color/vireo_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

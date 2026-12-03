@@ -38,8 +38,8 @@ Apart from the sites you visit, Vireo only connects to these, and only for these
 | GitHub (`api.github.com`, `github.com`) | A minute after Vireo starts, then once a day, to look for updates | Vireo's version number, in the request |
 | YouTube, Bilibili | Only when a page you opened there plays a video, to list its qualities | The video's address |
 
-Sync, when you turn it on, writes to a folder in **your own** cloud storage (OneDrive, Google Drive, Dropbox), encrypted
-with a key made from your passphrase. Neither Refora Technologies nor your cloud provider can read it.
+Vireo has no sync: your bookmarks, history, settings and profiles stay on your device. (Older versions could sync through
+a folder in your own cloud storage; that was taken out, and the files it wrote there are yours to delete.)
 
 ## The browser engine
 

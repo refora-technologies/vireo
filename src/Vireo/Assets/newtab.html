@@ -2,268 +2,438 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>New tab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-Medium.woff2) format("woff2"); font-weight: 500; font-display: block; }
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: block; }
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-Bold.woff2) format("woff2"); font-weight: 700; font-display: block; }
-  @font-face { font-family: "Jakarta"; src: url(fonts/PlusJakartaSans-ExtraBold.woff2) format("woff2"); font-weight: 800; font-display: block; }
-
-  /* "Soft frame": the same palette as the window around this page. */
-  :root {
-    color-scheme: dark;
-    --page: #161D1C; --card: #1B2423; --field: #131A19; --tile: #222D2B; --tile-hover: #2A3735; --search: #1F2928;
-    --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.14);
-    --text: #EAF2F0; --t2: #A9BAB6; --t3: #829591;
-    --accent: #3DDBB9; --accent-strong: #5FE6C8; --accent-soft: rgba(61,219,185,.14); --ink: #04241D; --bad: #FF8A8A;
-    --ease: cubic-bezier(.2,.8,.2,1);
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; min-height: 100%; }
-  body { background: var(--page); color: var(--text); font: 14px/1.5 "Jakarta", "Segoe UI", system-ui, sans-serif; font-feature-settings: "tnum"; -webkit-font-smoothing: antialiased; }
+  /* No scrollbar to be seen: the wheel and the keyboard scroll. */
+  * { scrollbar-width: none; } *::-webkit-scrollbar { display: none; }
+  @font-face { font-family: "Geist"; src: url(fonts/Geist-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
+  @font-face { font-family: "Geist"; src: url(fonts/Geist-Medium.woff2) format("woff2"); font-weight: 500; font-display: block; }
+  @font-face { font-family: "Geist"; src: url(fonts/Geist-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: block; }
+  @font-face { font-family: "Geist Mono"; src: url(fonts/GeistMono-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
+  @font-face { font-family: "Geist Mono"; src: url(fonts/GeistMono-Medium.woff2) format("woff2"); font-weight: 500; font-display: block; }
+  /* Signal (the phone's look): near-black with a faint green, one teal for live work. The look comes after the # (light,
+     private); dark otherwise. */
+  :root { color-scheme: dark; --bg: #0A0D0C; --surface: #151918; --surface2: #1E2321; --pressed: #283029; --outline: #6B7572; --text: #EEF3F1; --muted: #9FAAA6;
+          --sig: #3DDBB9; --sigtext: #3DDBB9; --ink: #04241D; --danger: #FF5C7A; --chartoff: #2E3533; --line: rgba(238,243,241,.08); --scrim: rgba(0,0,0,.48);
+          --ease: cubic-bezier(.22,.9,.3,1); }
+  :root.light { color-scheme: light; --bg: #F1F4F2; --surface: #FFFFFF; --surface2: #E4EAE7; --pressed: #D6DEDA; --outline: #84908B; --text: #101614; --muted: #56625D;
+          --sigtext: #08705C; --danger: #C21A3A; --chartoff: #C6CFCB; --line: rgba(16,22,20,.1); --scrim: rgba(0,0,0,.32); }
+  :root.private { --bg: #0B0F1A; --surface: #141B2B; --surface2: #1C2538; --pressed: #26304A; --text: #EEF2FA; --muted: #A3A9B8; --chartoff: #2A3550; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 400 14px/20px "Geist", system-ui, sans-serif; }
   button, input { font: inherit; color: inherit; }
+  button { background: none; border: 0; padding: 0; cursor: pointer; }
   a { color: inherit; text-decoration: none; }
-  .wrap { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 0 24px; }
+  svg.ms { width: 20px; height: 20px; flex: none; fill: currentColor; display: block; }
+  .num { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .mono { font-family: "Geist Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; font-weight: 500; }
+  /* One centred column, 640 wide; the whole group sits in the middle of the page when it is short. */
+  .col { width: min(640px, calc(100vw - 48px)); min-height: 100vh; margin: 0 auto; padding: 32px 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .col > * { width: 100%; }
+  .rise { animation: rise 430ms var(--ease) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+  @media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
 
-  /* Mark and name */
-  /* The mark and the name as one lockup: the tile is as tall as the name's capitals plus a little, centred on them. */
-  .hero { display: flex; align-items: center; gap: 14px; margin-top: max(6vh, 32px); }
-  .hero img { width: 52px; height: 52px; display: block; }
-  .hero b { font-size: 40px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; display: block; transform: translateY(var(--name-nudge, -2px)); }
+  .greet { font-size: 56px; line-height: 60px; font-weight: 600; letter-spacing: -.02em; }
+  .date { color: var(--muted); font-size: 16px; line-height: 24px; margin-top: 4px; }
+  .sbox { position: relative; margin-top: 32px; text-align: left; }
+  .search { height: 48px; border-radius: 12px; background: var(--surface2); display: flex; align-items: center; gap: 12px; padding: 0 4px 0 16px; box-shadow: inset 0 0 0 0 var(--text); transition: box-shadow 200ms var(--ease); }
+  .search:focus-within { box-shadow: inset 0 0 0 2px var(--text); }
+  .search.bad { box-shadow: inset 0 0 0 2px var(--danger); }
+  .search > svg { color: var(--muted); }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 16px; }
+  .search input::placeholder { color: var(--muted); }
+  /* Search | Download: the same field searches, or takes a link to download. */
+  .mode { display: flex; background: var(--bg); border-radius: 12px; padding: 4px; position: relative; flex: none; }
+  .mode button { height: 32px; padding: 0 12px; border-radius: 8px; display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 600; position: relative; z-index: 1; transition: color 200ms; }
+  .mode button svg { width: 16px; height: 16px; }
+  .mode button.on { color: var(--text); }
+  .mode button:not(.on):hover { color: var(--text); }
+  .mode i { position: absolute; top: 4px; bottom: 4px; left: 4px; border-radius: 8px; background: var(--pressed); transition: left 300ms var(--ease), width 300ms var(--ease), background 200ms; }
+  .search.dl .mode button.on { color: var(--ink); } .search.dl .mode i { background: var(--sig); }
+  .result { min-height: 20px; margin-top: 4px; padding-left: 16px; font-size: 12px; line-height: 20px; color: var(--muted); }
+  .result.bad { color: var(--danger); } .result.ok { color: var(--sigtext); }
+  .sugg { position: absolute; left: 0; right: 0; top: 52px; background: var(--surface); border-radius: 12px; padding: 4px; box-shadow: 0 16px 40px rgba(0,0,0,.35); z-index: 2; animation: drop 200ms var(--ease) both; }
+  .sugg button { width: 100%; height: 40px; border-radius: 8px; display: flex; align-items: center; gap: 12px; padding: 0 12px; text-align: left; }
+  .sugg button span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sugg button.on, .sugg button:hover { background: var(--surface2); } .sugg svg { color: var(--muted); } .sugg small { color: var(--muted); font-size: 12px; }
+  @keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
 
-  /* Search */
-  form.search { width: min(640px, 100%); height: 52px; margin-top: 28px; display: flex; align-items: center; gap: 14px; padding: 0 20px; border-radius: 999px;
-    background: var(--search); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); transition: box-shadow .15s, background .15s; }
-  form.search:focus-within { box-shadow: inset 0 0 0 1px rgba(61,219,185,.45), 0 8px 30px -12px rgba(61,219,185,.35); background: #212C2B; }
-  .search svg { width: 20px; height: 20px; stroke: var(--t2); fill: none; stroke-width: 2; stroke-linecap: round; flex: none; }
-  .search input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none; font-size: 16px; }
-  .search input::placeholder { color: #8EA19D; }
+  .sites { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 4px; }
+  .site { width: 88px; display: grid; justify-items: center; gap: 8px; padding: 8px 4px; box-sizing: border-box; border-radius: 12px; position: relative; font-size: 12px; line-height: 16px; color: var(--muted); }
+  .site:hover { background: var(--surface); }
+  .site .tile { width: 48px; height: 48px; border-radius: 12px; background: var(--surface2); display: grid; place-items: center; overflow: hidden; }
+  .site .tile img { width: 24px; height: 24px; border-radius: 4px; }
+  .site .tile > svg { width: 24px; height: 24px; color: var(--muted); }
+  .site span { max-width: 80px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .site.in { animation: open 430ms var(--ease) both; } @keyframes open { from { opacity: 0; transform: translateX(var(--from)) scale(.9); } }
+  .site.add .tile { background: transparent; box-shadow: inset 0 0 0 1.5px var(--outline); color: var(--muted); }
+  .site .acts { position: absolute; top: 2px; right: 2px; display: flex; gap: 2px; opacity: 0; transition: opacity 150ms; }
+  .site:hover .acts { opacity: 1; }
+  .site .acts button { width: 22px; height: 22px; border-radius: 6px; background: var(--surface2); color: var(--muted); display: grid; place-items: center; }
+  .site .acts button:hover { color: var(--text); background: var(--pressed); }
+  .site .acts svg { width: 14px; height: 14px; }
 
-  /* Your sites */
-  .sites { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 30px; max-width: 960px; }
-  .site { width: 92px; position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 0 10px; border-radius: 14px; cursor: pointer; transition: background .12s; min-width: 0; }
-  .site:hover { background: rgba(255,255,255,.04); }
-  .tile { width: 52px; height: 52px; border-radius: 16px; background: var(--tile); display: grid; place-items: center; transition: background .12s, transform .2s var(--ease); }
-  .site:hover .tile { background: var(--tile-hover); transform: translateY(-1px); }
-  .tile img { width: 24px; height: 24px; }
-  .tile b { font-size: 19px; font-weight: 700; color: var(--t2); }
-  .site span { max-width: 86px; font-size: 12.5px; color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .site.add .tile { background: transparent; border: 1.5px dashed rgba(255,255,255,.2); color: var(--t2); font-size: 22px; font-weight: 300; }
-  .site.add:hover .tile { border-color: var(--accent); color: var(--accent); }
-  .pin { position: absolute; top: 12px; left: 22px; width: 7px; height: 7px; border-radius: 4px; background: var(--accent); box-shadow: 0 0 0 2px var(--page); }
-  .acts { position: absolute; top: 6px; right: 8px; display: none; gap: 3px; }
-  .site:hover .acts { display: flex; }
-  .acts button { width: 22px; height: 22px; border: 0; border-radius: 7px; background: #2D3A38; color: var(--t2); font-size: 11px; cursor: pointer; padding: 0; }
-  .acts button:hover { background: #3A4A47; color: var(--text); }
+  .hd { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-weight: 600; color: var(--muted); }
+  .hd button { color: var(--text); font-weight: 600; }
+  #more { display: flex; flex-direction: column; align-items: center; }
+  #jumpBox { width: auto !important; min-width: 312px; margin-top: 40px; text-align: left; align-self: center; }
+  .jump { display: grid; grid-template-columns: repeat(var(--n, 4), 148px); gap: 16px; justify-content: center; }
+  .jc { min-width: 0; text-align: left; border-radius: 12px; }
+  .jc .p { height: 92px; border-radius: 12px; overflow: hidden; background: var(--surface2); display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--muted); font-size: 12px; transition: transform 300ms var(--ease); }
+  .jc:hover .p { transform: translateY(-2px); }
+  .jc .p img { width: 100%; height: 92px; object-fit: cover; object-position: top; display: block; }
+  .jc .t { display: flex; align-items: center; gap: 8px; height: 32px; font-size: 12px; min-width: 0; }
+  .jc .t span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .jc .t i { width: 16px; height: 16px; border-radius: 4px; flex: none; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+  .jc .t i img { width: 16px; height: 16px; } .jc .t i svg { width: 16px; height: 16px; }
 
-  /* Downloads */
-  .card { width: min(640px, 100%); margin-top: 28px; border-radius: 18px; background: var(--card); border: 1px solid rgba(255,255,255,.06); padding: 18px 18px 14px; }
-  .head { display: flex; align-items: center; gap: 18px; margin-bottom: 8px; }
-  .k { font-size: 12px; color: var(--t3); font-weight: 500; }
-  .speed { font-size: 13px; color: var(--t2); margin-top: 1px; white-space: nowrap; }
-  .speed b { font-size: 24px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
-  .spark { flex: 1; height: 34px; display: flex; align-items: flex-end; gap: 3px; }
-  .spark i { flex: 1; min-height: 2px; border-radius: 2px; background: var(--accent); opacity: .85; transition: height .6s var(--ease); }
-  .spark.idle { visibility: hidden; }
-  .all { font-size: 13px; color: var(--accent-strong); font-weight: 600; cursor: pointer; white-space: nowrap; }
-  .items { list-style: none; margin: 0; padding: 0; }
-  .item { display: flex; align-items: center; gap: 14px; padding: 12px 6px; border-top: 1px solid var(--line); }
-  .badge { width: 40px; height: 40px; flex: none; border-radius: 11px; background: var(--tile); display: grid; place-items: center; font-size: 10.5px; font-weight: 700; color: var(--t2); letter-spacing: .02em; }
-  .meta { flex: 1; min-width: 0; }
-  .name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.08); margin: 8px 0 6px; overflow: hidden; }
-  .bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width .8s var(--ease); }
-  .item.paused .bar i { background: #6B7C78; }
-  .sub { font-size: 12px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .item.done .sub, .item.failed .sub { margin-top: 3px; }
-  .item.failed .sub { color: var(--bad); }
-  .pct { width: 48px; flex: none; text-align: right; font-size: 13px; font-weight: 600; color: var(--accent-strong); display: flex; justify-content: flex-end; }
-  .item.paused .pct { color: var(--t3); }
-  .empty { color: var(--t3); font-size: 13px; padding: 12px 6px 4px; border-top: 1px solid var(--line); line-height: 1.6; }
-  .empty b { color: var(--t2); font-weight: 600; }
+  /* The week, as one line (the number in teal, as live numbers are); it opens the week's card. */
+  .wk { width: auto !important; align-self: center; margin-top: 32px; color: var(--muted); font-size: 14px; line-height: 20px; border-radius: 8px; padding: 4px 8px; }
+  .wk:hover { color: var(--text); }
+  .wk b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--sigtext); }
 
-  form.paste { margin-top: 8px; height: 46px; display: flex; align-items: center; gap: 12px; padding: 0 5px 0 14px; border-radius: 12px; background: var(--field); border: 1px solid transparent; transition: border-color .15s; }
-  form.paste:focus-within { border-color: rgba(61,219,185,.6); }
-  .paste svg { width: 16px; height: 16px; stroke: var(--t3); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-  .paste input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none; font-size: 13.5px; }
-  .paste input::placeholder { color: var(--t3); }
-  .paste button { height: 36px; padding: 0 18px; border: 0; border-radius: 9px; background: var(--accent); color: var(--ink); font-weight: 700; font-size: 13px; cursor: pointer; }
-  .paste button:hover { background: var(--accent-strong); }
-  .paste button:disabled { opacity: .5; cursor: default; }
-  .result { min-height: 18px; font-size: 12.5px; color: var(--t2); padding: 6px 4px 0; }
-  .result:empty { display: none; }
-  .result.ok { color: var(--accent-strong); } .result.bad { color: var(--bad); }
+  .ptitle { font-size: 32px; line-height: 40px; font-weight: 600; }
+  .pnote { color: var(--muted); margin: 8px auto 0; max-width: 34em; }
 
-  footer { margin-top: auto; padding: 26px 0 18px; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--t3); text-align: center; }
-  footer svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2; flex: none; }
+  /* The whole week, in a card over the page. */
+  .scrim { position: fixed; inset: 0; background: var(--scrim); animation: fade 215ms var(--ease) both; }
+  .card { position: fixed; left: 50%; top: 96px; width: 480px; margin-left: -240px; background: var(--surface); border-radius: 16px; padding: 24px; box-shadow: 0 24px 60px rgba(0,0,0,.4); animation: pop 300ms var(--ease) both; }
+  @keyframes fade { from { opacity: 0; } } @keyframes pop { from { opacity: 0; transform: scale(.96) translateY(-8px); } }
+  .card { --bar: 64; --dayoff: color-mix(in srgb, var(--text) 18%, var(--surface)); text-align: left; padding: 24px 20px 20px; }
+  .wk-label { font-size: 14px; line-height: 20px; color: var(--muted); }
+  .wk-head { display: flex; align-items: flex-end; gap: 16px; margin-top: 4px; }
+  .wk-hero { font-size: 56px; line-height: 56px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--sigtext); }
+  .wk-hero.none { color: var(--muted); }
+  .wk-kinds { margin-left: auto; display: grid; gap: 4px; padding-bottom: 6px; text-align: right; }
+  .wk-kinds div { display: flex; align-items: center; justify-content: flex-end; gap: 8px; color: var(--muted); font-size: 14px; line-height: 20px; }
+  .wk-kinds b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .wk-kinds i { width: 8px; height: 8px; border-radius: 2px; background: var(--sigtext); } .wk-kinds div + div i { opacity: .45; }
+  .wk-split { display: flex; gap: 2px; height: 4px; margin-top: 16px; border-radius: 2px; overflow: hidden; }
+  .wk-split i { height: 100%; background: var(--sigtext); transition: width 430ms var(--ease); } .wk-split i + i { opacity: .45; }
+  .wk-vs { color: var(--muted); font-size: 14px; line-height: 20px; margin-top: 12px; } .wk-vs b { color: var(--text); font-weight: 600; }
+  .wk-empty { color: var(--muted); font-size: 14px; line-height: 20px; margin-top: 8px; }
+  /* Seven days across the whole width: today in teal with its number, the others quiet; a day with nothing is a stub. */
+  .wk-chart { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 24px; }
+  /* Each day's number sits right on its bar (the column ends at the day's name). */
+  .wk-day { height: 108px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; }
+  .wk-day .v { font-size: 12px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 150ms; }
+  .wk-day.today .v, .wk-day.peek .v { opacity: 1; } .wk-day.today .v { color: var(--text); font-weight: 600; }
+  .wk-day .b { width: 100%; max-width: 32px; border-radius: 6px 6px 2px 2px; background: var(--dayoff); transform-origin: bottom; animation: wkgrow 430ms var(--ease) both; }
+  .wk-day.today .b { background: var(--sigtext); }
+  .wk-day .b.zero { height: 4px !important; background: var(--chartoff); border-radius: 2px; }
+  .wk-day .d { font-size: 12px; line-height: 20px; color: var(--muted); } .wk-day.today .d { color: var(--text); font-weight: 600; }
+  @keyframes wkgrow { from { transform: scaleY(0); } }
+  @media (prefers-reduced-motion: reduce) { .wk-day .b { animation: none; } }
+  .card .rows { margin-top: 24px; }
+  .row { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 6px 14px; background: var(--surface2); border-radius: 4px; }
+  .card .row:first-of-type { border-radius: 12px 12px 4px 4px; } .card .row:last-of-type { border-radius: 4px 4px 12px 12px; } .card .row:only-of-type { border-radius: 12px; }
+  .row > svg { color: var(--muted); } .row > span { flex: 1; } .row small { display: block; color: var(--muted); font-size: 12px; line-height: 16px; }
+  .row .tbtn { height: 32px; padding: 0 12px; border-radius: 8px; background: var(--bg); font-weight: 600; font-size: 13px; }
+  .rows { display: flex; flex-direction: column; gap: 2px; }
 
-  dialog { border: 1px solid var(--line2); border-radius: 16px; background: #1F2928; color: var(--text); padding: 22px; width: 380px; }
-  dialog::backdrop { background: rgba(5,10,9,.6); }
-  dialog h3 { margin: 0 0 14px; font-size: 16px; font-weight: 700; }
-  dialog label { display: block; font-size: 12px; color: var(--t2); margin: 12px 0 6px; }
-  dialog input { width: 100%; height: 40px; border-radius: 10px; border: 1px solid var(--line2); background: var(--field); padding: 0 12px; font-size: 14px; outline: none; }
-  dialog input:focus { border-color: var(--accent); }
-  dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
-  dialog button { height: 36px; padding: 0 16px; border-radius: 9px; border: 1px solid var(--line2); background: transparent; cursor: pointer; font-weight: 600; }
-  dialog button.go { background: var(--accent); color: var(--ink); border: 0; }
-
-  .fade { animation: fade .5s var(--ease) both; }
-  .fade.d1 { animation-delay: .05s; } .fade.d2 { animation-delay: .1s; } .fade.d3 { animation-delay: .15s; }
-  @keyframes fade { from { opacity: 0; transform: translateY(6px); } }
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  dialog { border: 0; border-radius: 16px; padding: 24px; width: 360px; background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+  dialog::backdrop { background: var(--scrim); }
+  dialog h3 { margin: 0 0 16px; font-size: 18px; font-weight: 600; }
+  dialog label { display: block; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+  dialog input { width: 100%; box-sizing: border-box; height: 40px; border-radius: 10px; border: 0; background: var(--surface2); padding: 0 12px; margin-bottom: 14px; outline: 0; }
+  dialog input:focus { box-shadow: inset 0 0 0 2px var(--text); }
+  dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  dialog .acts button { height: 36px; padding: 0 16px; border-radius: 10px; font-weight: 600; }
+  dialog .acts .go { background: var(--text); color: var(--bg); }
+  .wn { box-sizing: border-box; width: 100%; margin-top: 12px; background: var(--surface); border-radius: 12px; padding: 12px 8px 12px 16px; text-align: left; animation: wnIn 430ms var(--ease, cubic-bezier(.22,.9,.3,1)) both; transition: opacity 200ms, transform 200ms; }
+  .wn.going { opacity: 0; transform: translateY(-4px); }
+  @keyframes wnIn { from { opacity: 0; transform: translateY(6px); } }
+  .wn-h { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; }
+  .wn-v { color: var(--muted); font: 500 12px/16px "Geist Mono", monospace; }
+  .wn-x { margin-left: auto; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); }
+  .wn-x:hover { background: var(--surface2); color: var(--text); }
+  .wn-x svg { width: 18px; height: 18px; }
+  .wn ul { margin: 4px 24px 4px 0; padding-left: 18px; font-size: 13px; line-height: 19px; }
+  .wn li::marker { color: var(--muted); }
+  .wn-all { color: var(--sigtext, var(--accent)); font-weight: 600; font-size: 13px; padding: 4px 0; }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="hero fade">
-    <img src="vireo-mark.svg" alt="" width="52" height="52">
-    <b>Vireo</b>
-  </div>
-
-  <form class="search fade d1" id="search">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input name="q" id="q" placeholder="Search or type an address" autocomplete="off" autofocus aria-label="Search or type an address">
-  </form>
-
-  <nav class="sites fade d2" id="sites" aria-label="Your sites"></nav>
-
-  <section class="card fade d3" aria-label="Downloads">
-    <div class="head">
-      <div><div class="k" id="dlState">Downloads</div><div class="speed" id="speedText"><b>0</b> KB/s</div></div>
-      <div class="spark idle" id="spark"></div>
-      <a class="all" id="openDl" title="Ctrl+J">All downloads</a>
-    </div>
-    <ul class="items" id="items"></ul>
-    <form class="paste" id="paste">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>
-      <input id="link" placeholder="Paste any link: a video page, a stream, a file" autocomplete="off" aria-label="Link to download">
-      <button id="go" type="submit">Download</button>
-    </form>
-    <div class="result" id="result" role="status"></div>
+<div class="col" id="col">
+  <section id="normal" class="rise">
+    <div class="greet" id="greet"></div>
+    <div class="date" id="date"></div>
   </section>
-
-  <footer id="footer"></footer>
-
-  <dialog id="siteDlg">
-    <form method="dialog" id="siteForm">
-      <h3 id="siteDlgTitle">Add a site</h3>
-      <label for="siteName">Name</label><input id="siteName" maxlength="40" autocomplete="off">
-      <label for="siteUrl">Address</label><input id="siteUrl" placeholder="example.com" autocomplete="off" required>
-      <div class="row"><button type="button" id="siteCancel">Cancel</button><button class="go" type="submit">Save</button></div>
-    </form>
-  </dialog>
+  <section id="private" hidden>
+    <div class="ptitle rise">Private window</div>
+    <p class="pnote rise" style="animation-delay:40ms">Nothing is kept from this window: no history, cookies or site data once it closes. Downloads you save stay on this computer.</p>
+  </section>
+  <div class="sbox rise" style="animation-delay:60ms">
+    <form class="search" id="search"><span id="si"></span><input name="q" id="q" placeholder="Search or type an address" autocomplete="off" aria-label="Search or type an address">
+      <div class="mode" id="mode" role="radiogroup" aria-label="What the field does"><i></i><button type="button" id="modeSearch" class="on" role="radio" aria-checked="true" title="Search or open an address"></button><button type="button" id="modeDl" role="radio" aria-checked="false" title="Paste a link to download: a video page, a stream, a file"></button></div></form>
+    <div class="result" id="result" role="status"></div>
+  </div>
+  <section class="wn" id="whatsNew" hidden aria-label="What's new"></section>
+  <nav class="sites" id="sites" aria-label="Your sites"></nav>
+  <div id="more">
+    <div id="jumpBox" class="rise" style="animation-delay:220ms" hidden><div class="hd">Jump back in<button id="allTabs">All tabs</button></div><div class="jump" id="jump"></div></div>
+    <button class="wk rise" id="week" style="animation-delay:280ms" hidden></button>
+  </div>
 </div>
-
+<dialog id="siteDlg"><form method="dialog" id="siteForm">
+  <h3 id="siteDlgTitle">Add a site</h3>
+  <label for="siteName">Name</label><input id="siteName" maxlength="40" autocomplete="off">
+  <label for="siteUrl">Address</label><input id="siteUrl" placeholder="example.com" autocomplete="off" required>
+  <div class="acts"><button type="button" id="siteCancel">Cancel</button><button class="go" type="submit">Save</button></div>
+</form></dialog>
 <script>
+  // The same Material Symbols Sharp drawings as the phone (Apache 2.0).
+  const P = {
+    search: 'M796-121 533-384q-30 26-69.96 40.5Q423.08-329 378-329q-108.16 0-183.08-75Q120-479 120-585t75-181q75-75 181.5-75t181 75Q632-691 632-584.85 632-542 618-502q-14 40-42 75l264 262-44 44ZM377-389q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139.54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z',
+    download: 'M480-313 287-506l43-43 120 120v-371h60v371l120-120 43 43-193 193ZM160-160v-203h60v143h520v-143h60v203H160Z',
+    shield: 'M480-81q-140-35-230-162.5T160-523v-238l320-120 320 120v238q0 152-90 279.5T480-81Zm0-62q115-38 187.5-143.5T740-523v-196l-260-98-260 98v196q0 131 72.5 236.5T480-143Zm0-337Z',
+    chevron: 'M530-481 332-679l43-43 241 241-241 241-43-43 198-198Z',
+    add: 'M450-450H200v-60h250v-250h60v250h250v60H510v250h-60v-250Z',
+    globe: 'M480-80q-84 0-157-31.5T196-197q-54-54-85-127.5T80-482q0-84 31-156.5T196-765q54-54 127-84.5T480-880q84 0 157 30.5T764-765q54 54 85 126.5T880-482q0 84-31 157.5T764-197q-54 54-127 85.5T480-80Zm0-58q35-36 58.5-82.5T577-331H384q14 60 37.5 108t58.5 85Zm-85-12q-25-38-43-82t-30-99H172q38 71 88 111.5T395-150Zm171-1q72-23 129.5-69T788-331H639q-13 54-30.5 98T566-151ZM152-391h159q-3-27-3.5-48.5T307-482q0-25 1-44.5t4-43.5H152q-7 24-9.5 43t-2.5 45q0 26 2.5 46.5T152-391Zm221 0h215q4-31 5-50.5t1-40.5q0-20-1-38.5t-5-49.5H373q-4 31-5 49.5t-1 38.5q0 21 1 40.5t5 50.5Zm275 0h160q7-24 9.5-44.5T820-482q0-26-2.5-45t-9.5-43H649q3 35 4 53.5t1 34.5q0 22-1.5 41.5T648-391Zm-10-239h150q-33-69-90.5-115T565-810q25 37 42.5 80T638-630Zm-254 0h194q-11-53-37-102.5T480-820q-32 27-54 71t-42 119Zm-212 0h151q11-54 28-96.5t43-82.5q-75 19-131 64t-91 115Z',
+    edit: 'M180-180h44l472-471-44-44-472 471v44Zm-60 60v-128l617-616 128 128-617 616H120Zm659-617-41-41 41 41Zm-105 64-22-22 44 44-22-22Z',
+    link: 'M450-280H280q-83 0-141.5-58.5T80-480q0-83 58.5-141.5T280-680h170v60H280q-58.33 0-99.17 40.76-40.83 40.77-40.83 99Q140-422 180.83-381q40.84 41 99.17 41h170v60ZM325-450v-60h310v60H325Zm185 170v-60h170q58.33 0 99.17-40.76 40.83-40.77 40.83-99Q820-538 779.17-579q-40.84-41-99.17-41H510v-60h170q83 0 141.5 58.5T880-480q0 83-58.5 141.5T680-280H510Z',
+    close: 'm249-207-42-42 231-231-231-231 42-42 231 231 231-231 42 42-231 231 231 231-42 42-231-231-231 231Z',
+    bolt: 'm393-165 279-335H492l36-286-253 366h154l-36 255Zm-73 85 40-280H160l360-520h80l-40 320h240L400-80h-80Zm154-396Z',
+    memory: 'M377-377v-205h205v205H377Zm60-60h85v-85h-85v85Zm-77 317v-80H200v-160h-80v-60h80v-124h-80v-60h80v-160h160v-76h60v76h124v-76h60v76h160v160h76v60h-76v124h76v60h-76v160H604v80h-60v-80H420v80h-60Zm344-140v-444H260v444h444ZM480-480Z',
+  };
+  const ic = n => `<svg class="ms" viewBox="0 -960 960 960" aria-hidden="true"><path d="${P[n] || ''}"/></svg>`;
   const $ = id => document.getElementById(id);
   const wv = window.chrome && window.chrome.webview;
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const post = m => wv && wv.postMessage(m);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const ext = n => { const m = /\.([a-z0-9]{1,4})$/i.exec(n); return m ? m[1].toUpperCase() : 'FILE'; };
-  const fmt = n => Number(n).toLocaleString();
-  const CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-label="done"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
-  const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>';
+  const fmt = n => Number(n).toLocaleString('en-US');
+  const look = location.hash.slice(1);
+  if (look === 'light' || look === 'private') document.documentElement.classList.add(look);
+  const priv = look === 'private';
+  $('normal').hidden = priv; $('private').hidden = !priv; $('more').hidden = priv;
+  $('si').outerHTML = ic('search');
+  $('modeSearch').innerHTML = ic('search') + 'Search'; $('modeDl').innerHTML = ic('download') + 'Download';
 
-  // Search goes through the browser, so it follows the engine chosen in Settings.
-  $('search').addEventListener('submit', e => {
-    const q = $('q').value.trim();
-    if (wv) { e.preventDefault(); if (q) wv.postMessage({ t: 'search', q }); }
-  });
-
-  $('paste').addEventListener('submit', e => {
-    e.preventDefault();
-    const url = $('link').value.trim();
-    if (!url) { $('link').focus(); return; }
-    if (!wv) { $('result').textContent = 'Open this page in Vireo.'; return; }
-    $('go').disabled = true; $('result').className = 'result'; $('result').textContent = 'Reading the link…';
-    wv.postMessage({ t: 'quick-dl', url });
-  });
-  $('openDl').addEventListener('click', () => wv && wv.postMessage({ t: 'open-panel', panel: 'downloads' }));
-
-  // Speed over the last minute, as thirty small bars
-  const BARS = 30;
-  $('spark').innerHTML = '<i></i>'.repeat(BARS);
-  function spark(values, live) {
-    const v = values.slice(-BARS);
-    while (v.length < BARS) v.unshift(0);
-    const max = Math.max(1, ...v);
-    [...$('spark').children].forEach((bar, i) => bar.style.height = Math.max(6, (v[i] / max) * 100) + '%');
-    $('spark').className = 'spark' + (live ? '' : ' idle');
+  function greet() {
+    const now = new Date(), h = now.getHours();
+    $('greet').textContent = h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening';
+    $('date').textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   }
+  greet();
+  requestAnimationFrame(slide);
+  addEventListener('resize', slide);
 
-  // Your sites: pinned ones first (a dot marks them), then the ones you visit most. Hover a tile to edit or remove it.
-  let sitesKey = '', editing = null;
+  // The field searches (through the browser, so it follows the engine chosen in Settings), or, in Download mode, takes a
+  // link to save: a video page, a stream or a file. A link typed in Search mode offers to download it too.
+  let dl = false, pick = 0;
+  const isLink = v => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/i.test(v.trim());
+  function setMode(down) {
+    dl = down; closeSugg();
+    $('search').classList.toggle('dl', dl); $('search').classList.remove('bad');
+    $('modeSearch').classList.toggle('on', !dl); $('modeDl').classList.toggle('on', dl);
+    $('modeSearch').setAttribute('aria-checked', String(!dl)); $('modeDl').setAttribute('aria-checked', String(dl));
+    $('search').firstElementChild.outerHTML = ic(dl ? 'link' : 'search');
+    $('q').placeholder = dl ? 'Paste a link: a video page, a stream, a file' : searchHint;
+    $('q').setAttribute('aria-label', $('q').placeholder);
+    $('result').textContent = ''; $('result').className = 'result';
+    slide(); $('q').focus();
+  }
+  // The switch's pill slides under the side that is on.
+  function slide() { const on = $('mode').querySelector('.on'), i = $('mode').querySelector('i'); i.style.left = on.offsetLeft + 'px'; i.style.width = on.offsetWidth + 'px'; }
+  $('modeSearch').onclick = () => setMode(false);
+  $('modeDl').onclick = () => setMode(true);
+  function download(url) {
+    if (!url) { $('q').focus(); return; }
+    closeSugg();
+    $('result').className = 'result'; $('result').textContent = 'Reading the link…';
+    post({ t: 'quick-dl', url });
+  }
+  function closeSugg() { document.querySelector('.sugg')?.remove(); }
+  function sugg() {
+    closeSugg();
+    const v = $('q').value.trim(); $('search').classList.remove('bad');
+    if (dl) { $('result').textContent = ''; $('result').className = 'result'; return; }
+    if (!isLink(v)) return;
+    pick = 0;
+    const box = document.createElement('div'); box.className = 'sugg'; box.setAttribute('role', 'listbox');
+    box.innerHTML = `<button type="button" class="on" data-s="open">${ic('globe')}<span>Open ${esc(v.replace(/^https?:\/\//, ''))}</span><small>Enter</small></button><button type="button" data-s="dl">${ic('download')}<span>Download this link</span><small>Alt+Enter</small></button>`;
+    box.onmousedown = e => e.preventDefault();
+    box.onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; if (b.dataset.s === 'dl') download(v); else post({ t: 'search', q: v }); };
+    $('search').parentElement.append(box);
+  }
+  $('q').addEventListener('input', sugg);
+  $('q').addEventListener('blur', () => setTimeout(closeSugg, 100));
+  $('q').addEventListener('keydown', e => {
+    const box = document.querySelector('.sugg');
+    if (e.key === 'Escape') { closeSugg(); return; }
+    if (box && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); pick = pick ? 0 : 1; box.querySelectorAll('button').forEach((b, n) => b.classList.toggle('on', n === pick)); }
+    if (e.key === 'Enter' && e.altKey) { e.preventDefault(); download($('q').value.trim()); }
+  });
+  $('search').addEventListener('submit', e => {
+    e.preventDefault();
+    const q = $('q').value.trim(); if (!q) return;
+    if (dl || (document.querySelector('.sugg') && pick === 1)) {
+      if (!isLink(q)) { $('search').classList.add('bad'); $('result').className = 'result bad'; $('result').textContent = 'That is not a link. Paste the address of a video page, a stream or a file.'; return; }
+      download(q); return;
+    }
+    post({ t: 'search', q });
+  });
+  $('allTabs').onclick = () => post({ t: 'home-tabs' });
+
+  // Your sites (up to ten): hover one to change or remove it.
+  let sitesKey = '', editing = null, first = true;
   function sites(top) {
-    const key = JSON.stringify(top.map(s => [s.url, s.title, !!s.icon, !!s.pinned]));
+    const key = JSON.stringify(top.map(s => [s.url, s.title, !!s.icon]));
     if (key === sitesKey) return;
     sitesKey = key;
     const tiles = top.slice(0, 10).map(s => {
       let host = ''; try { host = new URL(s.url).hostname.replace(/^www\./, ''); } catch {}
-      const mark = s.icon ? `<img src="${esc(s.icon)}" alt="">` : `<b>${esc((host[0] || '?').toUpperCase())}</b>`;
-      return `<a class="site" href="${esc(s.url)}" title="${esc(host)}" data-url="${esc(s.url)}" data-title="${esc(s.title || host)}">${s.pinned ? '<i class="pin" title="Pinned"></i>' : ''}<div class="acts"><button data-act="edit" title="Edit">✎</button><button data-act="remove" title="Remove">✕</button></div><div class="tile">${mark}</div><span>${esc(s.title || host)}</span></a>`;
+      const mark = s.icon ? `<img src="${esc(s.icon)}" alt="">` : ic('globe');
+      return `<a class="site" href="${esc(s.url)}" title="${esc(host)}" data-url="${esc(s.url)}" data-title="${esc(s.title || host)}"><div class="acts"><button data-act="edit" title="Change">${ic('edit')}</button><button data-act="remove" title="Remove">${ic('close')}</button></div><div class="tile">${mark}</div><span>${esc(s.title || host)}</span></a>`;
     });
-    if (top.length < 10) tiles.push('<a class="site add" data-act="add" title="Add a site"><div class="tile">+</div><span>Add site</span></a>');
-    $('sites').innerHTML = tiles.join('');
+    if (top.length < 10) tiles.push(`<a class="site add" data-act="add" title="Add a site" href="#"><div class="tile">${ic('add')}</div><span>Add site</span></a>`);
+    // Rows of up to 7; the first time, each tile opens out from the middle of its row.
+    const per = 7;
+    $('sites').innerHTML = tiles.map((t, k) => {
+      const col = k % per, row = Math.floor(k / per), inRow = Math.min(per, tiles.length - row * per), mid = (inRow - 1) / 2;
+      return first ? t.replace('class="site', `style="--from:${(mid - col) * 24}px;animation-delay:${140 + Math.abs(col - mid) * 30}ms" class="site in`) : t;
+    }).join('');
+    first = false;
   }
   $('sites').addEventListener('click', e => {
-    const btn = e.target.closest('[data-act]');
-    if (!btn) return;
+    const btn = e.target.closest('[data-act]'); if (!btn) return;
     e.preventDefault();
-    const tile = btn.closest('.site');
-    const act = btn.dataset.act;
-    if (act === 'remove') { wv && wv.postMessage({ t: 'site-remove', url: tile.dataset.url }); return; }
+    const tile = btn.closest('.site'), act = btn.dataset.act;
+    if (act === 'remove') { post({ t: 'site-remove', url: tile.dataset.url }); return; }
     editing = act === 'edit' ? tile.dataset.url : null;
-    $('siteDlgTitle').textContent = editing ? 'Edit site' : 'Add a site';
+    $('siteDlgTitle').textContent = editing ? 'Change site' : 'Add a site';
     $('siteName').value = editing ? tile.dataset.title : '';
     $('siteUrl').value = editing ? tile.dataset.url : '';
     $('siteDlg').showModal();
     (editing ? $('siteName') : $('siteUrl')).focus();
   });
-  $('siteCancel').addEventListener('click', () => $('siteDlg').close());
+  $('siteCancel').onclick = () => $('siteDlg').close();
   $('siteForm').addEventListener('submit', () => {
     const url = $('siteUrl').value.trim();
-    if (url && wv) wv.postMessage(editing ? { t: 'site-edit', old: editing, title: $('siteName').value, url } : { t: 'site-add', title: $('siteName').value, url });
+    if (url) post(editing ? { t: 'site-edit', old: editing, title: $('siteName').value, url } : { t: 'site-add', title: $('siteName').value, url });
   });
 
+  let last = {}, data = null, counted = false, searchHint = 'Search or type an address';
+  const changed = (k, v) => { const s = JSON.stringify(v); if (last[k] === s) return false; last[k] = s; return true; };
+  function countUp(el, n, first) {
+    if (!first || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(n); return; }
+    const t0 = performance.now();
+    const step = t => { const p = Math.min(1, (t - t0) / 600), e = 1 - (1 + 9 * p) * Math.exp(-9 * p); el.textContent = fmt(Math.round(n * Math.min(1, e / 0.9988))); if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+
   function render(d) {
-    $('q').placeholder = `Search with ${d.engine || 'your search engine'} or type an address`;
-    const live = d.active > 0;
-    $('dlState').textContent = live ? 'Downloading' : d.queued ? 'Waiting' : 'Downloads';
-    $('speedText').innerHTML = live ? `<b>${esc(d.speedNumber)}</b> ${esc(d.speedUnit)}` : d.queued ? `<b>${d.queued}</b> waiting` : '<b>Idle</b>';
-    spark(d.speeds || [], live);
+    data = d;
+    searchHint = `Search with ${d.engine || 'your search engine'} or type an address`;
+    if (!dl) $('q').placeholder = searchHint;
     if (d.top) sites(d.top);
+    if (priv) return;
+    greet();
+    if (changed('recent', d.recent)) {
+      $('jumpBox').hidden = !(d.recent && d.recent.length);
+      $('jump').style.setProperty('--n', Math.min(4, (d.recent || []).length || 1));
+      $('jump').innerHTML = (d.recent || []).map(r => `<button class="jc" data-i="${r.i}" data-url="${esc(r.url)}" title="${esc(r.title)}">
+        <span class="p">${r.pic ? `<img src="${esc(r.pic)}" alt="">` : ic('globe') + `<span>${esc(r.host)}</span>`}</span>
+        <span class="t"><i>${r.icon ? `<img src="${esc(r.icon)}" alt="">` : ic('globe')}</i><span>${esc(r.title)}</span></span></button>`).join('');
+    }
+    if (changed('week', [d.weekTotal, d.asleep])) {
+      const tabs = d.asleep > 0 ? ` and kept ${d.asleep === 1 ? '1 tab' : d.asleep + ' tabs'} asleep` : '';
+      // One line; on the first day (nothing blocked, nothing asleep) it waits.
+      $('week').hidden = !(d.weekTotal > 0 || d.asleep > 0);
+      $('week').innerHTML = d.weekTotal > 0 ? `This week Vireo blocked <b id="wn">0</b> ads and trackers${tabs}` : `Vireo kept ${d.asleep === 1 ? '1 tab' : d.asleep + ' tabs'} asleep`;
+      if (d.weekTotal > 0) countUp($('wn'), d.weekTotal, !counted);
+      counted = true;
+    }
+    drawWeek();
+    if (changed('whatsNew', d.whatsNew)) {
+      const w = d.whatsNew, box = $('whatsNew');
+      box.hidden = !w;
+      if (w) {
+        box.innerHTML = `<div class="wn-h"><b>What's new</b><span class="wn-v">${esc(w.version)}</span><button class="wn-x" id="wnClose" aria-label="Close">${ic('close')}</button></div>`
+          + `<ul>${w.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul><button class="wn-all" id="wnAll">All notes</button>`;
+        $('wnClose').onclick = () => { post({ t: 'whatsnew-seen' }); box.classList.add('going'); setTimeout(() => box.hidden = true, 220); };
+        $('wnAll').onclick = () => { post({ t: 'whatsnew-all' }); box.hidden = true; };
+      }
+    }
+  }
 
-    $('items').innerHTML = d.downloads && d.downloads.length
-      ? d.downloads.slice(0, 3).map(x => {
-          const pct = Math.round(x.pct * 100);
-          const cls = x.state || 'active';
-          const bar = cls === 'done' || cls === 'failed' ? '' : `<div class="bar"><i style="width:${pct}%"></i></div>`;
-          const right = cls === 'done' ? CHECK : cls === 'failed' ? '' : `${pct}%`;
-          return `<li class="item ${cls}"><div class="badge">${esc(ext(x.name))}</div><div class="meta"><div class="name" title="${esc(x.name)}">${esc(x.name)}</div>${bar}<div class="sub">${esc(x.detail)}</div></div><div class="pct">${right}</div></li>`;
-        }).join('')
-      : '<li class="empty">Nothing yet. Paste a link below, or press <b>Save video</b> on any page that plays one. Big files come down over many connections at once and resume after a break.</li>';
+  document.addEventListener('click', e => {
+    const j = e.target.closest('.jc'); if (j) { post({ t: 'home-tab', i: Number(j.dataset.i), url: j.dataset.url }); }
+  });
 
-    const parts = [`${fmt(d.ads)} ads and ${fmt(d.trackers)} trackers blocked this session`];
-    if (d.found) parts.push(`${fmt(d.found)} ${d.found === 1 ? 'video' : 'videos'} ready to save in your tabs`);
-    if (d.done) parts.push(`${fmt(d.done)} finished today`);
-    $('footer').innerHTML = SHIELD + parts.map(esc).join(' · ');
+  // The week (shared with the other app's start page): the number with ads and trackers beside it, one bar for the
+  // split, last week once there is one, then the seven days across the width, each named, today in teal.
+  function weekHtml() {
+    return '<div class="wk-label">Blocked this week</div><div class="wk-head"><span class="wk-hero">0</span><div class="wk-kinds"></div></div><div class="wk-more"></div><div class="wk-chart" aria-hidden="true"></div>';
+  }
+  function weekDraw(root, m, first, ch) {
+    const q = s => root.querySelector(s), total = m.weekTotal || 0;
+    if (ch('hero', total)) { q('.wk-hero').classList.toggle('none', !total); countUp(q('.wk-hero'), total, first); }
+    if (ch('kinds', [total, m.weekAds, m.weekTrackers, m.lastWeek])) {
+      const ads = m.weekAds || 0, tr = m.weekTrackers || 0;
+      q('.wk-kinds').innerHTML = total ? `<div><i></i><b>${fmt(ads)}</b> ${ads === 1 ? 'ad' : 'ads'}</div><div><i></i><b>${fmt(tr)}</b> ${tr === 1 ? 'tracker' : 'trackers'}</div>` : '';
+      const change = m.lastWeek > 0 ? Math.round(Math.abs(total - m.lastWeek) / m.lastWeek * 100) : 0;
+      q('.wk-more').innerHTML = total
+        ? `<div class="wk-split"><i style="width:${ads / total * 100}%"></i><i style="width:${tr / total * 100}%"></i></div>`
+          + (m.lastWeek > 0 ? `<div class="wk-vs">${change === 0 ? '<b>The same</b> as last week' : `<b>${change}% ${total < m.lastWeek ? 'fewer' : 'more'}</b> than last week`} (${fmt(m.lastWeek)})</div>` : '')
+        : '<div class="wk-empty">Nothing has tried to load yet this week. Vireo counts ads and trackers as it stops them.</div>';
+    }
+    if (ch('chart', m.week)) {
+      const max = Math.max(1, ...m.week), full = parseInt(getComputedStyle(root).getPropertyValue('--bar')) || 80;
+      const names = m.week.map((_, i) => { if (i === 6) return 'Today'; const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d.toLocaleDateString(undefined, { weekday: 'short' }); });
+      q('.wk-chart').innerHTML = m.week.map((v, i) => `<div class="wk-day${i === 6 ? ' today' : ''}"><span class="v">${v ? fmt(v) : ''}</span><span class="b${v ? '' : ' zero'}" style="height:${v ? Math.max(6, Math.round(v / max * full)) : 4}px;animation-delay:${first ? i * 30 : 0}ms${first ? '' : ';animation:none'}"></span><span class="d">${names[i]}</span></div>`).join('');
+      // Touch or point at a day to see its number.
+      q('.wk-chart').querySelectorAll('.wk-day').forEach(d => {
+        d.onpointerenter = d.onpointerdown = () => d.classList.add('peek');
+        d.onpointerleave = d.onpointerup = d.onpointercancel = () => d.classList.remove('peek');
+      });
+    }
+  }
+
+  // The whole week, in a card over the page, with the tabs (and Sleep other tabs) under it.
+  let week = null;
+  $('week').onclick = () => {
+    if (week || !data) return;
+    const scrim = document.createElement('div'); scrim.className = 'scrim';
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = weekHtml() + '<div class="rows"></div>';
+    const close = () => { scrim.remove(); card.remove(); week = null; };
+    scrim.onclick = close;
+    document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc); } });
+    document.body.append(scrim, card);
+    week = { card, first: true, last: {} };
+    drawWeek();
+  };
+  function drawWeek() {
+    if (!week || !data) return;
+    const w = week, q = s => w.card.querySelector(s), ch = (k, v) => { const s = JSON.stringify(v); if (w.last[k] === s) return false; w.last[k] = s; return true; };
+    weekDraw(w.card, data, w.first, ch);
+    w.first = false;
+    if (ch('rows', [data.today, data.weekTotal, data.asleep, data.awake])) {
+      const tabs = data.asleep + data.awake;
+      // Today only when it says something the week does not (on the first day they are the same number).
+      q('.rows').innerHTML = (data.today && data.today !== data.weekTotal ? `<div class="row">${ic('bolt')}<span>Blocked today</span><b class="num">${fmt(data.today)}</b></div>` : '')
+        + (tabs ? `<div class="row">${ic('memory')}<span>${data.asleep === 1 ? '1 tab asleep' : data.asleep + ' tabs asleep'}<small>${data.awake ? data.awake + " awake · " : ""}sleeping tabs use no memory</small></span>${data.awake ? '<button class="tbtn" id="free">Sleep other tabs</button>' : ''}</div>` : '');
+      const f = q('#free'); if (f) f.onclick = () => post({ t: 'home-free' });
+    }
   }
 
   if (wv) {
     wv.addEventListener('message', ev => {
-      const d = ev.data;
-      if (!d) return;
+      const d = ev.data; if (!d) return;
       if (d.t === 'home') render(d);
       else if (d.t === 'quick-dl-result') {
-        $('go').disabled = false;
         $('result').className = 'result ' + (d.ok ? 'ok' : 'bad');
+        $('search').classList.toggle('bad', !d.ok);
         $('result').textContent = d.text;
-        if (d.ok) $('link').value = '';
+        if (d.ok) $('q').value = '';
       }
     });
-    wv.postMessage({ t: 'home-hello' });
-  } else render({ speedNumber: '0', speedUnit: 'KB/s', active: 0, queued: 0, done: 0, speeds: [], downloads: [], top: [], ads: 0, trackers: 0, found: 0, engine: 'Google' });
+    post({ t: 'home-hello' });
+  } else render({ top: [], recent: [], week: [0, 0, 0, 0, 0, 0, 0], weekTotal: 0, today: 0, asleep: 0, awake: 0, engine: 'Google' });
 </script>
 </body>
 </html>

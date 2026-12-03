@@ -1,0 +1,21 @@
+/* The desktop start page on a phone: narrower margins, four sites to a row, everything in reach of a thumb. */
+html, body { -webkit-tap-highlight-color: transparent; }
+body { font-size: 14px; }
+.wrap { padding: 0 16px 24px; }
+/* The address bar at the bottom is the search box, so the page has none of its own (two boxes, one above the other, was
+   the most common start-page complaint); what is left sits lower, nearer the thumb. */
+.hero { margin-top: max(36px, 14vh); gap: 12px; }
+.hero img { width: 44px; height: 44px; }
+.hero b { font-size: 32px; }
+form.search { display: none !important; }
+.sites { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; width: 100%; margin-top: 28px; }
+.site { width: auto; padding: 10px 0 8px; gap: 8px; }
+.site:hover { background: none; }
+.site span { max-width: 76px; font-size: 12px; }
+.site .acts { display: none !important; }
+.tile { width: 50px; height: 50px; }
+section, .panel, .card { width: 100% !important; max-width: none !important; }
+.items li { padding-left: 0 !important; padding-right: 0 !important; }
+.paste input { font-size: 15px; }
+footer { font-size: 12px; text-align: center; padding: 0 8px; }
+dialog { width: calc(100vw - 32px); max-width: 420px; }

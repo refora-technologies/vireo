@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using Vireo.Services;
@@ -44,8 +44,36 @@ public partial class App : Application
         return i > 0 && args[i - 1] is "--profile";
     }
 
+    /// <summary>The look in use: the light one (Settings "Look": light, or system with Windows' apps light), else dark.</summary>
+    internal static bool LightLook { get; private set; }
+
+    /// <summary>
+    /// The chosen look's colours, then the theme on them (its StaticResources find that look's colours). Read once at start:
+    /// changing the look in Settings offers a restart, which brings the tabs back.
+    /// </summary>
+    private void LoadLook()
+    {
+        var look = "system";
+        try { look = Settings.Load(ProfileFolder()).Look; } catch { /* the default */ }
+        LightLook = look == "light" || (look == "system" && WindowsAppsUseLight());
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(LightLook ? "Light" : "Dark")}.xaml") });
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
+    }
+
+    internal static bool WindowsAppsUseLight()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue("AppsUseLightTheme") is int v && v == 1;
+        }
+        catch { return false; }
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
+        LoadLook();
+        Accessibility.NameButtonsEverywhere();
         // "Vireo.exe --register" lists Vireo among the browsers Windows can use, then quits.
         if (e.Args.Contains("--register")) { DefaultBrowser.Register(Environment.ProcessPath!); Shutdown(0); return; }
         // Uninstalling: out of the list of browsers, and the downloader no longer starts with Windows.
@@ -100,6 +128,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        Services.Settings.WaitForWrites(); // the last change is on disk before the process ends
         // A downloaded update installs as Vireo closes, ready for the next start.
         Vireo.MainWindow.InstallUpdateOnExit();
         base.OnExit(e);

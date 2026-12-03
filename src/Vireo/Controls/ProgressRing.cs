@@ -23,7 +23,7 @@ public sealed class ProgressRing : FrameworkElement
         track.Freeze();
         dc.DrawEllipse(null, track, c, r, r);
 
-        var accent = (Color)Application.Current.FindResource("AccentColor");
+        var accent = (Color)UiKit.Find("AccentColor");
         var value = Value;
         double start = -90, sweep;
         if (value < 0) { start = (Environment.TickCount64 / 4 % 360) - 90; sweep = 90; }

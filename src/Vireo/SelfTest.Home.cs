@@ -1,11 +1,11 @@
-using System.IO;
+﻿using System.IO;
 using Vireo.Downloads;
 
 namespace Vireo;
 
 internal sealed partial class SelfTest
 {
-    /// <summary>The start page: it shows live numbers, and its "Download from a link" box saves a stream someone pastes.</summary>
+    /// <summary>The start page: it shows live numbers, and its field, in Download mode, saves a stream someone pastes.</summary>
     private async Task RunHomeStepsAsync()
     {
         var folder = Path.Combine(outDir, "home-downloads");
@@ -16,24 +16,29 @@ internal sealed partial class SelfTest
         foreach (var old in w.Downloads.Items.ToList()) w.Downloads.Remove(old);
 
         var tab = await w.OpenTabAsync(null);
-        for (var i = 0; i < 40 && await w.EvalAsync(tab, "!!document.getElementById('paste')") != "true"; i++) await Task.Delay(200);
+        for (var i = 0; i < 40 && await w.EvalAsync(tab, "!!document.getElementById('modeDl')") != "true"; i++) await Task.Delay(200);
         await Task.Delay(1500);
-        var placeholder = await w.EvalAsync(tab, "document.getElementById('q').placeholder + ' | ' + document.getElementById('footer').textContent");
-        Check("the start page gets its live numbers", placeholder.Contains("Search with Google") && placeholder.Contains("blocked this session"), placeholder);
+        var placeholder = await w.EvalAsync(tab, "document.getElementById('q').placeholder + ' | ' + document.getElementById('week').textContent");
+        Check("the start page gets its live numbers", placeholder.Contains("Search with Google") && (placeholder.Contains("ads and trackers") || placeholder.Contains("asleep")), placeholder);
+        Check("it shows no downloads list", await w.EvalAsync(tab, "!document.getElementById('dls') && !document.getElementById('paste')") == "true");
 
-        await w.EvalAsync(tab, $"document.getElementById('link').value = '{baseUrl}/hls/720/index.m3u8'; document.getElementById('paste').requestSubmit()");
+        // A link typed in Search mode offers to download it; Download mode takes it straight.
+        await w.EvalAsync(tab, $"const q = document.getElementById('q'); q.value = '{baseUrl}/hls/720/index.m3u8'; q.dispatchEvent(new Event('input'))");
+        Check("a link typed in the search field offers \"Download this link\"", (await w.EvalAsync(tab, "document.querySelector('.sugg') ? document.querySelector('.sugg').textContent : ''")).Contains("Download this link"));
+        await w.EvalAsync(tab, $"document.getElementById('modeDl').click(); document.getElementById('q').value = '{baseUrl}/hls/720/index.m3u8'; document.getElementById('search').requestSubmit()");
         string result = "";
         for (var i = 0; i < 60 && !result.Contains("Downloading") && !result.Contains("not"); i++) { await Task.Delay(250); result = await w.EvalAsync(tab, "document.getElementById('result').textContent"); }
-        Check("a pasted stream link starts downloading", result.Contains("Downloading"), result);
+        Check("in Download mode a pasted stream link starts downloading", result.Contains("Downloading"), result);
         var d = await Finish(i => i.Stream is not null, 60000);
         Check("and is saved as one video file", d is { State: DownloadState.Completed } && d.FileName.EndsWith(".mp4"), $"{d?.State} {d?.FileName} {d?.Error}");
-        await Task.Delay(1500);
-        Check("the start page lists it", (await w.EvalAsync(tab, "document.getElementById('items').textContent")).Contains(".mp4"));
+        await Task.Delay(800);
         await Shot("41-start-page-live");
 
-        await w.EvalAsync(tab, "document.getElementById('link').value = 'not a link'; document.getElementById('paste').requestSubmit()");
-        await Task.Delay(800);
-        Check("something that is not a link gets a clear answer", (await w.EvalAsync(tab, "document.getElementById('result').textContent")).Contains("does not look like"));
+        await w.EvalAsync(tab, "document.getElementById('q').value = 'not a link at all'; document.getElementById('search').requestSubmit()");
+        await Task.Delay(500);
+        Check("something that is not a link gets a clear answer", (await w.EvalAsync(tab, "document.getElementById('result').textContent")).Contains("not a link"));
+        await w.EvalAsync(tab, "document.getElementById('modeSearch').click()");
+        Check("and Search mode comes back", (await w.EvalAsync(tab, "document.getElementById('q').placeholder")).Contains("Search with"));
 
         // The downloads list: the newest at the top, also when the panel is opened later (not only while it is open).
         foreach (var name in new[] { "older.mp4", "newer.mp4" })

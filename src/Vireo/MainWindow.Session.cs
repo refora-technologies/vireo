@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Vireo.Models;
@@ -23,13 +23,24 @@ public partial class MainWindow
     {
         if (_private) return;
         _sessionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-        _sessionTimer.Tick += (_, _) => SaveSession();
+        _sessionTimer.Tick += (_, _) => SaveSession(inBackground: true); // the timer's saves write off the window's thread
         _sessionTimer.Start();
         Closed += (_, _) => _sessionTimer?.Stop();
     }
 
+    /// <summary>
+    /// Sync between computers was taken out (profiles are local only). Its key, kept in the profile folder by older versions,
+    /// is a secret nothing needs any more, so it goes. Files it wrote into the person's own cloud folder are theirs: untouched.
+    /// </summary>
+    private void ForgetOldSync()
+    {
+        if (_private) return;
+        foreach (var name in new[] { "sync.key", "removals.json" })
+            try { File.Delete(Path.Combine(_dataFolder, name)); } catch { /* next start */ }
+    }
+
     /// <summary>Writes the open tabs to disk, but only when they changed.</summary>
-    internal void SaveSession()
+    internal void SaveSession(bool inBackground = false)
     {
         using var _crumb = Breadcrumbs.Scope("saving the session");
         if (_private || SelfTesting || _noSessionSave || !_settings.RestoreTabs || !IsFirstWindow) return;
@@ -38,8 +49,15 @@ public partial class MainWindow
         var json = SessionStore.ToJson(state);
         if (json == _lastSession) return;
         _lastSession = json;
-        SessionStore.Save(SessionPath, state);
+        var path = SessionPath;
+        var version = Interlocked.Increment(ref s_sessionVersion);
+        if (!inBackground) { lock (s_sessionWrite) SessionStore.Save(path, state); return; }
+        // An older save that comes late never overwrites a newer one (the one made when the window closes, above all).
+        _ = Task.Run(() => { lock (s_sessionWrite) if (version == Interlocked.Read(ref s_sessionVersion)) SessionStore.Save(path, state); });
     }
+
+    private static readonly object s_sessionWrite = new();
+    private static long s_sessionVersion;
 
     /// <summary>Brings back the tabs of the last visit: the one you were on loads now, the rest wait until you click them (no memory used).</summary>
     internal async Task<bool> RestoreSessionAsync(SessionState? state = null)
@@ -110,7 +128,7 @@ public partial class MainWindow
         tab.LastCrash = DateTime.UtcNow;
         if (again)
         {
-            ShowToast("This page keeps crashing", "Reload it to try again", () => { try { core.Reload(); } catch { /* gone */ } }, isError: true);
+            ShowToast("This page keeps crashing", "", null, isError: true, actions: [("Reload", () => { try { core.Reload(); } catch { /* gone */ } })]);
             return;
         }
         _renderRecoveries++;

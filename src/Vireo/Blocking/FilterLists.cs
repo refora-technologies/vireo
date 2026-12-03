@@ -17,6 +17,9 @@ public sealed class FilterLists(string folder)
         new("AdGuard DNS filter", "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt", 1, "adguard-dns.txt"),
     ];
 
+    /// <summary>Where the copies are kept (the extra lists sit here too, see <see cref="ExtraLists"/>).</summary>
+    public string Folder => folder;
+
     private string PathOf(Source s) => Path.Combine(folder, s.File);
 
     public DateTime? LastUpdated => Community.Select(s => File.Exists(PathOf(s)) ? File.GetLastWriteTime(PathOf(s)) : (DateTime?)null).Min();
@@ -65,6 +68,7 @@ public sealed class FilterLists(string folder)
         var engine = new FilterEngine();
         engine.AddList(builtIn, 0);
         foreach (var (source, text) in community) engine.AddList(text, source.Category);
+        engine.Freeze();
         return engine;
     }
 }

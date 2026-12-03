@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using Vireo.Media;
@@ -81,6 +81,8 @@ public sealed class BrowserTab : INotifyPropertyChanged
 
     /// <summary>The window the tab is in now (a tab can be dragged to another window).</summary>
     public MainWindow? Owner { get; set; }
+    /// <summary>Its blocks count toward the start page's week (not in a private window).</summary>
+    public bool CountsDays { get; init; } = true;
 
     public void ClearMedia()
     {
@@ -134,6 +136,7 @@ public sealed class BrowserTab : INotifyPropertyChanged
         if (_blockedUrls.Count < 20_000) _blockedUrls.Add(key);
         Blocked++;
         if (category == 1) { BlockedTrackers++; Interlocked.Increment(ref TotalTrackers); } else { BlockedAds++; Interlocked.Increment(ref TotalAds); }
+        if (CountsDays) Services.BlockDays.Add(tracker: category == 1);
         BlockedHosts[host] = BlockedHosts.GetValueOrDefault(host) + 1;
         return true;
     }
@@ -148,6 +151,12 @@ public sealed class BrowserTab : INotifyPropertyChanged
 
     public string Title { get => _title; set => Set(ref _title, value); }
     public string Url { get => _url; set => Set(ref _url, value); }
+    /// <summary>A small picture of the page (a JPEG data address) for the start page's "Jump back in"; kept while it sleeps.</summary>
+    public string? Picture { get; set; }
+
+    /// <summary>The page is an article (the reader button shows), and the article the reader was opened with.</summary>
+    public bool Readable { get; set; }
+    public string? ReaderArticle { get; set; }
     public ImageSource? Favicon { get => _favicon; set => Set(ref _favicon, value); }
     public bool IsLoading { get => _isLoading; set => Set(ref _isLoading, value); }
     public bool IsPlayingAudio

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -46,14 +46,15 @@ public partial class MainWindow
 
         Tabs.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
         Tabs.Visibility = Toolbar.Visibility = SideTabs.Visibility = Visibility.Visible;
-        TopRow.Height = new GridLength(merged ? 52 : 44);
-        ToolbarRow.Height = new GridLength(merged ? 0 : 50);
-        BottomRow.Height = new GridLength(side == TabSide.Bottom ? 44 : 0);
+        TopRow.Height = new GridLength(merged ? 48 : 40);
+        ToolbarRow.Height = new GridLength(merged ? 0 : 48);
+        BottomRow.Height = new GridLength(side == TabSide.Bottom ? 40 : 0);
         // A private window's frame glows violet instead of green, so it is never mistaken for a normal one.
         if (_private) Background = (Brush)FindResource("PrivateFrameBrush");
         Brand.Visibility = merged ? Visibility.Visible : Visibility.Collapsed;
         TabRowMark.Visibility = side == TabSide.Top ? Visibility.Visible : Visibility.Collapsed;
-        Body.Margin = side == TabSide.Bottom ? new Thickness(8, 0, 8, 0) : new Thickness(8, 0, 8, 8);
+        Body.Margin = new Thickness(0); // the page runs edge to edge under the toolbar
+        Dispatcher.BeginInvoke(UpdateBookmarksBar);
 
         switch (side)
         {
@@ -84,7 +85,6 @@ public partial class MainWindow
         SideTabs.Width = Compact ? 56 : 248;
         SideTitle.Visibility = Compact ? Visibility.Collapsed : Visibility.Visible;
         CollapseButton.HorizontalAlignment = Compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        foreach (var r in SideChooser.Children.OfType<RadioButton>()) r.IsChecked = (TabSide)r.Tag == side;
 
         if (!animate) return;
         foreach (var moved in new UIElement[] { Tabs, Toolbar })
@@ -109,7 +109,9 @@ public partial class MainWindow
         {
             _newTabButton.Content = Glyph.Add;
             _newTabButton.Width = _newTabButton.Height = 30;
-            _newTabButton.Margin = new Thickness(4, 0, 0, 0);
+            // On the tabs' own centre line: a tab in the top row is 34 px tall under a 6 px gap (and the other way round at
+            // the bottom), so "+" takes the same gap rather than centring in the whole row.
+            _newTabButton.Margin = _settings.TabSide == TabSide.Bottom ? new Thickness(4, 0, 0, 6) : new Thickness(4, 6, 0, 0);
             _newTabButton.VerticalAlignment = VerticalAlignment.Center;
             _newTabButton.HorizontalAlignment = HorizontalAlignment.Left;
             return;
@@ -147,17 +149,6 @@ public partial class MainWindow
         SideTitle.Visibility = Compact ? Visibility.Collapsed : Visibility.Visible;
         CollapseButton.HorizontalAlignment = Compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         StyleNewTabButton();
-    }
-
-    private void BuildSideChooser()
-    {
-        foreach (var (side, label) in new[] { (TabSide.Top, "Top"), (TabSide.Bottom, "Bottom"), (TabSide.Left, "Left"), (TabSide.Right, "Right") })
-        {
-            var r = new RadioButton { Style = (Style)FindResource("Segment"), Content = label, Tag = side, GroupName = "tabside", ToolTip = $"Tabs on the {label.ToLowerInvariant()}", FontSize = 11.5 };
-            var chosen = side;
-            r.Checked += (_, _) => SetTabSide(chosen);
-            SideChooser.Children.Add(r);
-        }
     }
 
     // ---- Drawer: one panel at a time, docked beside the page ----
@@ -212,7 +203,6 @@ public partial class MainWindow
     private void OnMenuSettings(object sender, RoutedEventArgs e) => ShowSettings();
     private void OnMenuPrivate(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; OpenPrivateWindow(); }
     private void OnBookmark(object sender, RoutedEventArgs e) => BookmarkActive();
-    private void OnShield(object sender, RoutedEventArgs e) => ToggleDrawer("Privacy", ShowShield);
 
     // ---- For the self-test ----
 
@@ -223,9 +213,49 @@ public partial class MainWindow
     internal double SideWidth => SideTabs.ActualWidth;
     internal double DrawerWidth => Drawer.ActualWidth;
     internal string DataFolder => _dataFolder;
+    /// <summary>What Windows makes of the empty tab strip, a tab and "+" (2 = drags the window, 1 = takes the click), and how far "+" sits off the tabs' centre line.</summary>
+    internal (int Empty, int Tab, int Plus, double PlusOffCentre) TitleBarForTest()
+    {
+        var header = Tabs.Children.OfType<Controls.TabHeader>().First();
+        Point Mid(FrameworkElement e) => e.PointToScreen(new Point(e.ActualWidth / 2, e.ActualHeight / 2));
+        // The strip's empty space: past "+" (the test asks in a window with one tab, so there is plenty).
+        var plusEnd = _newTabButton.TranslatePoint(new Point(_newTabButton.ActualWidth, 0), TopHost).X;
+        var empty = TopHost.PointToScreen(new Point(Math.Min(plusEnd + 60, TopHost.ActualWidth - 4), TopHost.ActualHeight / 2));
+        var off = Mid(_newTabButton).Y - Mid(header).Y;
+        return (Native.HitTest(this, empty), Native.HitTest(this, Mid(header)), Native.HitTest(this, Mid(_newTabButton)), off);
+    }
+
+    /// <summary>For tests: buttons in the window and the open menu that a screen reader could not name (their kind and place).</summary>
+    internal List<string> NamelessButtonsForTest()
+    {
+        MenuPopup.IsOpen = true;
+        UpdateLayout();
+        MenuPopup.Child?.UpdateLayout();
+        var missing = Accessibility.Nameless(this).Concat(MenuPopup.Child is { } menu ? Accessibility.Nameless(menu) : [])
+            .Select(b => $"{(b.Name.Length > 0 ? b.Name : b.GetType().Name)} '{b.Content}'").ToList();
+        MenuPopup.IsOpen = false;
+        return missing;
+    }
+
+    /// <summary>For tests: where a popup's card sits against an element of the window, in the window's units (left, top, right, bottom gaps).</summary>
+    internal (double Left, double Top, double Right, double Bottom) CardAgainst(System.Windows.Controls.Primitives.Popup? popup, FrameworkElement against)
+    {
+        if (popup is null || UiKit.CardOf<FrameworkElement>(popup) is not { IsVisible: true } card) return (double.NaN, double.NaN, double.NaN, double.NaN);
+        var scale = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
+        var c = card.PointToScreen(new Point(0, 0));
+        var c2 = card.PointToScreen(new Point(card.ActualWidth, card.ActualHeight));
+        var a = against.PointToScreen(new Point(0, 0));
+        var a2 = against.PointToScreen(new Point(against.ActualWidth, against.ActualHeight));
+        return ((c.X - a.X) / scale, (c.Y - a.Y) / scale, (a2.X - c2.X) / scale, (a2.Y - c2.Y) / scale);
+    }
+
+    internal double OmniBoxHeight => OmniBox.ActualHeight;
+    internal (double Left, double Top, double Right, double Bottom) PageCardPlace => CardAgainst(_pageInfo, OmniBox);
+    internal (double Left, double Top, double Right, double Bottom) PalettePlace => CardAgainst(_palette, Pages);
+
     internal int VisibleTabHeaders => Tabs.Children.OfType<Controls.TabHeader>().Count(h => h.ActualWidth > 20 && h.ActualHeight > 20);
     internal void ToggleCollapse() => OnCollapseTabs(this, new RoutedEventArgs());
-    internal bool DownloadBadgeShown => DownloadBadgeHost.Visibility == Visibility.Visible;
+    internal bool DownloadBadgeShown => DownloadRing.Visibility == Visibility.Visible;
     internal string DownloadBadgeText => DownloadBadge.Text;
 
     internal async Task RunScriptAsync(Models.BrowserTab tab, string script)

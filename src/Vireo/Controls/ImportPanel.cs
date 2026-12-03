@@ -43,7 +43,7 @@ public sealed class ImportPanel : Grid
 
     private Button FileButton(string text, string filter, Func<string, ImportReport> work)
     {
-        var b = new Button { Content = text, Style = (Style)Application.Current.FindResource("SecondaryButton"), Margin = new Thickness(0, 0, 8, 6) };
+        var b = new Button { Content = text, Style = (Style)UiKit.Find("SecondaryButton"), Margin = new Thickness(0, 0, 8, 6) };
         b.Click += (_, _) =>
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = filter };
@@ -92,7 +92,7 @@ public sealed class ImportPanel : Grid
         checks.Children.Add(history);
         stack.Children.Add(checks);
 
-        var go = new Button { Content = "Import", Style = (Style)Application.Current.FindResource("PrimaryButton"), Padding = new Thickness(18, 6, 18, 6), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+        var go = new Button { Content = "Import", Style = (Style)UiKit.Find("PrimaryButton"), Padding = new Thickness(18, 6, 18, 6), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
         go.Click += async (_, _) =>
         {
             go.IsEnabled = false;

@@ -34,7 +34,7 @@ public partial class MainWindow
         {
             await Task.Delay(1200);
             string json;
-            try { json = await core.ExecuteScriptAsync(BilibiliScript); } catch { return; }
+            try { json = await EvaluateQuietlyAsync(core, BilibiliScript); } catch { return; }
             if (json == "null" || JsonSerializer.Deserialize<string>(json) is not { } text) continue;
             var media = BilibiliMedia(text, core.Source);
             if (media is null) return;

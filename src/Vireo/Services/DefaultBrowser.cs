@@ -14,6 +14,9 @@ public static class DefaultBrowser
     public const string ProgIdUrl = "VireoURL";
     public const string ClientName = "Vireo";
 
+    /// <summary>Files Vireo shows itself (pages, PDFs in the engine's viewer, pictures): offered under "Open with".</summary>
+    public static readonly string[] FileTypes = [".htm", ".html", ".xhtml", ".xht", ".shtml", ".mhtml", ".mht", ".pdf", ".svg", ".webp", ".avif"];
+
     /// <summary>Writes the registration under <paramref name="software"/> in the current user's registry (a test points it elsewhere).</summary>
     public static void Register(string exePath, string software = "Software")
     {
@@ -46,7 +49,12 @@ public static class DefaultBrowser
         Set($@"{client}\Capabilities", "ApplicationIcon", icon);
         Set($@"{client}\Capabilities\URLAssociations", "http", ProgIdUrl);
         Set($@"{client}\Capabilities\URLAssociations", "https", ProgIdUrl);
-        foreach (var ext in new[] { ".htm", ".html", ".xhtml", ".shtml", ".pdf" }) Set($@"{client}\Capabilities\FileAssociations", ext, ProgIdPage);
+        foreach (var ext in FileTypes)
+        {
+            Set($@"{client}\Capabilities\FileAssociations", ext, ProgIdPage);
+            // In the file's right-click "Open with" list, without taking it over (the person's default stays theirs).
+            Set($@"{software}\Classes\{ext}\OpenWithProgids", ProgIdPage, "");
+        }
         Set($@"{client}\Capabilities\StartMenu", "StartMenuInternet", ClientName);
         Set($@"{software}\RegisteredApplications", ClientName, $@"{software}\Clients\StartMenuInternet\{ClientName}\Capabilities");
     }
@@ -58,6 +66,11 @@ public static class DefaultBrowser
             root.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
         using var apps = root.OpenSubKey($@"{software}\RegisteredApplications", writable: true);
         apps?.DeleteValue(ClientName, throwOnMissingValue: false);
+        foreach (var ext in FileTypes)
+        {
+            using var open = root.OpenSubKey($@"{software}\Classes\{ext}\OpenWithProgids", writable: true);
+            open?.DeleteValue(ProgIdPage, throwOnMissingValue: false);
+        }
     }
 
     /// <summary>Whether Vireo is registered (so Windows lists it).</summary>

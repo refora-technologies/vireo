@@ -4,6 +4,8 @@ using Xunit;
 namespace Vireo.Tests;
 
 /// <summary>What the shield counts, and when a blocked address is answered quietly.</summary>
+// Both count into the same week (BlockDays), so they take turns.
+[Collection("BlockDays")]
 public class BlockedCountTests
 {
     [Fact]

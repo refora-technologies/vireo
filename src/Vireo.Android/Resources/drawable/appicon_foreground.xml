@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bird of vireo-mark.svg on the 108 dp icon canvas: the badge's circle maps onto the 72 dp the launcher shows, so the
+     bird has the same size and place as in the round mark, inside the 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="54" android:translateY="54">
+        <group android:scaleX="0.99" android:scaleY="0.99">
+            <group android:translateX="-30.25" android:translateY="-30">
+                <path android:fillColor="#04241D" android:pathData="M12,36C15,25 25,18 37,19.5C41,14.5 48,12.5 54,14.5C50.5,17.5 49,20.5 49,24C49,37 39,47 25,47C19,47 14,43 12,36Z M13,37L6.5,47.5L19,44Z" />
+                <path android:fillColor="#3DDBB9" android:pathData="M22,37C27,29.5 36,27.5 43,29.5C40,38 32,43 22,37Z" />
+                <path android:fillColor="#3DDBB9" android:pathData="M41.7,21a2.3,2.3 0,1 0,4.6 0a2.3,2.3 0,1 0,-4.6 0Z" />
+            </group>
+        </group>
+    </group>
+</vector>

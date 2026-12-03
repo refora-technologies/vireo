@@ -1,0 +1,77 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Vireo for Android. Shares Vireo's core (streams, downloads, blocking, sync, history) with the Windows app, file for
+       file: the sources below are the desktop's own, compiled again for Android. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Vireo.Mobile</RootNamespace>
+    <AssemblyName>Vireo.Mobile</AssemblyName>
+    <!-- Preview builds have an id of their own, so the signed release later installs beside them, not over them. -->
+    <ApplicationId Condition="'$(VireoRelease)' != 'true'">com.reforatech.vireo.preview</ApplicationId>
+    <ApplicationId Condition="'$(VireoRelease)' == 'true'">com.reforatech.vireo</ApplicationId>
+    <ApplicationTitle Condition="'$(VireoRelease)' != 'true'">Vireo</ApplicationTitle>
+    <ApplicationTitle Condition="'$(VireoRelease)' == 'true'">Vireo</ApplicationTitle>
+    <!-- One version for both apps: the phone takes the desktop's (src/Vireo/Vireo.csproj), since every release carries both.
+         Android's build number follows from it (1.2.3 -> 10203), so it always rises with the version. -->
+    <VireoVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../Vireo/Vireo.csproj')), '(?&lt;=&lt;Version&gt;)[0-9]+\.[0-9]+\.[0-9]+').Value)</VireoVersion>
+    <ApplicationDisplayVersion>$(VireoVersion)</ApplicationDisplayVersion>
+    <VireoMajor>$([System.Text.RegularExpressions.Regex]::Match($(VireoVersion), '^[0-9]+').Value)</VireoMajor>
+    <VireoMinor>$([System.Text.RegularExpressions.Regex]::Match($(VireoVersion), '(?&lt;=^[0-9]+\.)[0-9]+').Value)</VireoMinor>
+    <VireoPatch>$([System.Text.RegularExpressions.Regex]::Match($(VireoVersion), '[0-9]+$').Value)</VireoPatch>
+    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Add($([MSBuild]::Multiply($(VireoMajor), 10000)), $([MSBuild]::Multiply($(VireoMinor), 100)))), $(VireoPatch)))</ApplicationVersion>
+    <!-- Previews: 64-bit ARM phones and the x86_64 emulator. Releases: 64-bit and 32-bit ARM phones, one APK each. -->
+    <RuntimeIdentifiers Condition="'$(VireoRelease)' != 'true'">android-arm64;android-x64</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(VireoRelease)' == 'true'">android-arm64;android-arm</RuntimeIdentifiers>
+    <AndroidCreatePackagePerAbi Condition="'$(VireoRelease)' == 'true'">true</AndroidCreatePackagePerAbi>
+    <TrimMode>partial</TrimMode>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <!-- Measured on a cheap phone: compiling everything ahead of time makes the blocker's first checks 3-4x faster and
+         costs no start-up time (design/mobile-plan.md, Phase 0). -->
+    <RunAOTCompilation>true</RunAOTCompilation>
+    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+  </PropertyGroup>
+
+  <!-- Vireo's core: the desktop's own files. -->
+  <ItemGroup>
+    <Compile Include="..\Vireo\Media\*.cs" Link="Core\Media\%(Filename)%(Extension)" />
+    <Compile Include="..\Vireo\Blocking\*.cs" Link="Core\Blocking\%(Filename)%(Extension)" />
+    <Compile Include="..\Vireo\Downloads\*.cs" Link="Core\Downloads\%(Filename)%(Extension)" />
+    <Compile Include="..\Vireo\Models\GrabbedItem.cs" Link="Core\Models\GrabbedItem.cs" />
+    <Compile Include="..\Vireo\Services\Format.cs;..\Vireo\Services\UrlCleaner.cs;..\Vireo\Services\Minisign.cs;..\Vireo\Services\YouTubeRules.cs;..\Vireo\Services\SearchEngines.cs;..\Vireo\Services\UrlInput.cs;..\Vireo\Services\PopupPolicy.cs;..\Vireo\Services\SuspensionPolicy.cs;..\Vireo\Services\Checksum.cs;..\Vireo\Services\Library.cs;..\Vireo\Services\BookmarksFile.cs;..\Vireo\Services\SiteSettings.cs;..\Vireo\Services\SessionStore.cs;..\Vireo\Services\Settings.cs;..\Vireo\Services\PageGrab.cs;..\Vireo\Services\ReleaseNotes.cs" Link="Core\Services\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Desktop's page scripts, reader, lists and fonts, the same files (the start page is the phone's own, home.html). -->
+  <ItemGroup>
+    <AndroidAsset Include="..\Vireo\Assets\guard.js" Link="Assets\web\guard.js" />
+    <AndroidAsset Include="..\Vireo\Assets\overlay.js" Link="Assets\web\overlay.js" />
+    <AndroidAsset Include="..\Vireo\Assets\playon.js" Link="Assets\web\playon.js" />
+    <AndroidAsset Include="..\Vireo\Assets\youtube.js" Link="Assets\web\youtube.js" />
+    <AndroidAsset Include="..\Vireo\Assets\vireo-mark.svg" Link="Assets\web\vireo-mark.svg" />
+    <AndroidAsset Include="..\Vireo\Assets\reader.html" Link="Assets\web\reader.html" />
+    <AndroidAsset Include="..\Vireo\Assets\grabber.html" Link="Assets\web\grabber.html" />
+    <!-- The welcome tour is one page for both; the phone's keeps its old name, so a tab restored from before still opens. -->
+    <AndroidAsset Include="..\Vireo\Assets\welcome.html" Link="Assets\web\welcome-phone.html" />
+    <AndroidAsset Include="..\Vireo\Assets\reader\*" Link="Assets\web\reader\%(Filename)%(Extension)" />
+    <AndroidAsset Include="..\Vireo\Assets\fonts\*.woff2" Link="Assets\web\fonts\%(Filename)%(Extension)" />
+    <AndroidAsset Include="..\Vireo\Assets\filters\vireo-core.txt" Link="Assets\vireo-core.txt" />
+    <AndroidAsset Include="..\Vireo\Assets\rules\*" Link="Assets\rules\%(Filename)%(Extension)" />
+    <!-- The phone's own look (Signal) uses Geist and Geist Mono (OFL 1.1), in Assets/fonts and Assets/web/fonts. -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\Vireo\rules-key.pub" LogicalName="rules-key.pub" Condition="Exists('..\Vireo\rules-key.pub')" />
+    <!-- This version's release notes, for "What's new" after an update (read offline). -->
+    <EmbeddedResource Include="..\..\release-notes\$(VireoVersion).md" LogicalName="WhatsNew.md" Condition="Exists('..\..\release-notes\$(VireoVersion).md')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Xamarin.AndroidX.WebKit" Version="1.17.1" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.*" />
+  </ItemGroup>
+</Project>

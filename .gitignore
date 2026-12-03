@@ -21,3 +21,4 @@ PROGRESS.json
 
 # Developer tools installed beside the project (dotnet-stack for freeze investigations)
 .tools/
+tools/.icon-cache/

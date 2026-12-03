@@ -64,6 +64,10 @@ internal sealed partial class SelfTest
         Check("a video file on the page is found", file is { Kind: MediaKind.File, Status: MediaStatus.Ready }, file?.Status.ToString() ?? "not found");
         Check("with its size", file?.SizeBytes > 100_000, $"{file?.SizeBytes} bytes");
         Check("the toolbar button counts it", w.MediaBadge == "1", $"'{w.MediaBadge}'");
+        // Finding and reading it never counted as a click on the page (which would let it open windows or redirect).
+        await Task.Delay(800);
+        var touched = tab.View?.CoreWebView2 is { } quietCore ? await MainWindow.EvaluateQuietlyAsync(quietCore, "navigator.userActivation.hasBeenActive") : "?";
+        Check("Vireo's own looks at the page never count as a click there", touched == "false", touched);
 
         // ---- The button drawn on the video ----
         await Task.Delay(1200);

@@ -12,6 +12,10 @@ public static partial class UrlInput
     [GeneratedRegex(@"^(localhost|(\d{1,3}\.){3}\d{1,3}|\[[0-9a-fA-F:]+\])(:\d{1,5})?([/?#].*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex LocalHost();
 
+    // C:\folder\file.pdf, C:/folder/file.pdf, or \\server\share\file.html.
+    [GeneratedRegex(@"^([a-zA-Z]:[\\/]|\\\\[^\\/\s]+[\\/])")]
+    private static partial Regex LocalPath();
+
     // host.tld[:port][/path] with no spaces; the last label is letters (or punycode).
     [GeneratedRegex(@"^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+([a-z]{2,}|xn--[a-z0-9-]+)(:\d{1,5})?([/?#]\S*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex Domain();
@@ -19,8 +23,12 @@ public static partial class UrlInput
     /// <summary>The address to open for typed text, or null when it is empty.</summary>
     public static string? Resolve(string? input, string searchTemplate = DefaultSearch)
     {
-        var text = input?.Trim();
+        var text = input?.Trim().Trim('"');
         if (string.IsNullOrEmpty(text)) return null;
+
+        // A file on this computer or the network ("Open with Vireo", a path pasted or dropped): its file:// address,
+        // never a search for the path.
+        if (LocalPath().IsMatch(text) && Uri.TryCreate(text, UriKind.Absolute, out var file) && file.IsFile) return file.AbsoluteUri;
 
         var colon = text.IndexOf(':');
         if (colon > 0 && Schemes.Contains(text[..colon], StringComparer.OrdinalIgnoreCase) && !(char.IsDigit(text.ElementAtOrDefault(colon + 1)) && !text.Contains("://")))

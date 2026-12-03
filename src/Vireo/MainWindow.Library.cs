@@ -1,4 +1,4 @@
-using System.Net.Http;
+﻿using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.IO;
@@ -34,7 +34,7 @@ public partial class MainWindow
     private void StartLibrary(string folder)
     {
         _library = _private ? new Library(null) : (s_library ??= new Library(Path.Combine(folder, "library")));
-        void Changed() => Dispatcher.BeginInvoke(UpdateBookmarkButton);
+        void Changed() => Dispatcher.BeginInvoke(() => { UpdateBookmarkButton(); UpdateBookmarksBar(); });
         _library.Changed += Changed;
         Closed += (_, _) => { _library.Changed -= Changed; if (_private) _library.Dispose(); };
     }
@@ -68,7 +68,7 @@ public partial class MainWindow
     /// <summary>Remembers a page once it has loaded.</summary>
     private void RecordVisit(BrowserTab tab, CoreWebView2 core)
     {
-        if (_private || tab.IsStartPage || !core.Source.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
+        if (_private || tab.IsStartPage || IsSettingsUrl(core.Source) || IsReaderUrl(core.Source) || !core.Source.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
         using var _crumb = Breadcrumbs.Scope("history");
         _library.Visit(core.Source, core.DocumentTitle);
     }
@@ -88,7 +88,7 @@ public partial class MainWindow
         _suggest = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Bottom, PlacementTarget = OmniBox, PopupAnimation = PopupAnimation.None, Child = card, Focusable = false };
     }
 
-    private string GetEngineName() => SearchEngines.For(_settings.SearchTemplate)?.Name ?? "Search";
+    private string GetEngineName() => SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search";
 
     private async Task<List<string>> FetchEngineSuggestionsAsync(string query, CancellationToken ct)
     {
@@ -114,13 +114,37 @@ public partial class MainWindow
         _suggestCts = new CancellationTokenSource();
         var ct = _suggestCts.Token;
 
-        var local = _library.Search(text, 5).ToList();
-        // What was typed comes first as a search of its own (unless it is plainly an address), so there is always something to pick at once.
+        // "w fjord": a keyword search comes first, saying which engine it goes to. What was typed comes as a search of its
+        // own (unless it is plainly an address), so there is always something to pick at once.
+        var keyword = SearchEngines.KeywordOf(text, _settings) is { } kw ? new Suggestion(SearchEngines.Resolve(text, _settings)!, kw.Query, false, IsSearch: true, Engine: kw.Engine.Name) : null;
         var asSearch = UrlInput.Resolve(text, _settings.SearchTemplate);
-        if (asSearch is not null && asSearch.StartsWith(_settings.SearchTemplate[.._settings.SearchTemplate.IndexOf("{0}", StringComparison.Ordinal)], StringComparison.OrdinalIgnoreCase))
-            local.Insert(Math.Min(local.Count, 3), new Suggestion(asSearch, text, false, IsSearch: true)); // after the best of your own pages
-        _suggestions = [.. local];
+        var typed = asSearch is not null && asSearch.StartsWith(_settings.SearchTemplate[.._settings.SearchTemplate.IndexOf("{0}", StringComparison.Ordinal)], StringComparison.OrdinalIgnoreCase)
+            ? new Suggestion(asSearch, text, false, IsSearch: true) : null;
+        List<Suggestion> With(List<Suggestion> mine)
+        {
+            var l = new List<Suggestion>(mine);
+            if (keyword is not null) l.Insert(0, keyword);
+            if (typed is not null) l.Insert(Math.Min(l.Count, 3), typed); // after the best of your own pages
+            return l;
+        }
+        _suggestions = With([]);
         RenderSuggestions();
+        // Your own pages: searched off the window's thread (history can hold 20,000 pages), shown as soon as they are found.
+        var localTask = Task.Run(() => _library.Search(text, 5).ToList(), ct);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var mine = await localTask;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || Address.Text.Trim() != text) return;
+                    _suggestions = With(mine);
+                    RenderSuggestions();
+                });
+            }
+            catch { /* typed on: a newer search took over */ }
+        }, ct);
 
         if (_settings.SearchSuggestions && !_private && text.Length >= 2 && !text.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !text.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
@@ -131,6 +155,7 @@ public partial class MainWindow
                     await Task.Delay(90, ct);
                     var engineQueries = await (SuggestSource?.Invoke(text, ct) ?? FetchEngineSuggestionsAsync(text, ct));
                     if (ct.IsCancellationRequested || engineQueries.Count == 0) return;
+                    var local = With(await localTask);
 
                     await Dispatcher.InvokeAsync(() =>
                     {
@@ -175,7 +200,7 @@ public partial class MainWindow
     {
         var isSearch = s.IsSearch;
         var host = isSearch
-            ? $"Search with {GetEngineName()}"
+            ? $"Search with {s.Engine ?? GetEngineName()}"
             : (Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : s.Url);
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -274,7 +299,7 @@ public partial class MainWindow
         _findPopup.VerticalOffset = 6;
         _findPopup.IsOpen = true;
         Native.KeepJustAbove(_findPopup, this);
-        var card = (Border)_findPopup.Child;
+        var card = UiKit.CardOf<Border>(_findPopup)!;
         card.Opacity = 0;
         card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
         _findBox!.Focus();
@@ -304,7 +329,7 @@ public partial class MainWindow
             BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1),
             Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 22, ShadowDepth = 5, Opacity = 0.5, Color = Colors.Black },
         };
-        _findPopup = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative, PopupAnimation = PopupAnimation.None, Child = card };
+        _findPopup = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
         Pages.SizeChanged += (_, _) => UpdateFindPosition();
 
         _findBox.TextChanged += async (_, _) =>

@@ -25,7 +25,7 @@ public sealed class PrivateFolderDialog : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.NoResize;
-        var font = (FontFamily)Application.Current.FindResource("UiFont");
+        var font = (FontFamily)UiKit.Find("UiFont");
 
         var stack = new StackPanel { Margin = new Thickness(24, 22, 24, 20), Width = 420 };
         stack.Children.Add(new TextBlock { Text = "Private downloads", FontSize = 12, Foreground = UiKit.Brush("Text3"), FontFamily = font });
@@ -47,7 +47,7 @@ public sealed class PrivateFolderDialog : Window
             text.Children.Add(new TextBlock { Text = detail, FontSize = 11.5, Foreground = UiKit.Brush("Text3"), FontFamily = UiKit.Mono, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 3, 0, 0) });
             var b = new Button
             {
-                Style = (Style)Application.Current.FindResource("GhostButton"), Content = text, HorizontalContentAlignment = HorizontalAlignment.Left,
+                Style = (Style)UiKit.Find("GhostButton"), Content = text, HorizontalContentAlignment = HorizontalAlignment.Left,
                 Padding = new Thickness(14, 11, 14, 11), Margin = new Thickness(0, 10, 0, 0), Cursor = Cursors.Hand,
                 Background = UiKit.Brush(chosen ? "AccentSoft" : "Bg"), BorderBrush = UiKit.Brush(chosen ? "Accent" : "Line2"), BorderThickness = new Thickness(1),
             };
@@ -66,7 +66,7 @@ public sealed class PrivateFolderDialog : Window
             if (dialog.ShowDialog(this) == true) Finish(dialog.FolderName);
         }));
 
-        var cancel = new Button { Content = "Not now", Style = (Style)Application.Current.FindResource("SecondaryButton"), Padding = new Thickness(16, 7, 16, 7), FontSize = 12.5, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0), ToolTip = "This download goes to your normal folder; you are asked again next time." };
+        var cancel = new Button { Content = "Not now", Style = (Style)UiKit.Find("SecondaryButton"), Padding = new Thickness(16, 7, 16, 7), FontSize = 12.5, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0), ToolTip = "This download goes to your normal folder; you are asked again next time." };
         cancel.Click += (_, _) => Finish(null);
         stack.Children.Add(cancel);
 

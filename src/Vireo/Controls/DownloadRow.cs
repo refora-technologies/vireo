@@ -105,7 +105,7 @@ public sealed class DownloadRow : Border
 
         _status.Text = StatusText(i);
         _status.Foreground = UiKit.Brush(i.State == DownloadState.Failed ? "Danger" : "Text3");
-        _status.FontFamily = i.State == DownloadState.Failed ? (FontFamily)Application.Current.FindResource("UiFont") : UiKit.Mono;
+        _status.FontFamily = i.State == DownloadState.Failed ? (FontFamily)UiKit.Find("UiFont") : UiKit.Mono;
         // Finished and cancelled rows need no bar: the green letters say it.
         _bar.Visibility = i.State is DownloadState.Cancelled or DownloadState.Completed ? Visibility.Collapsed : Visibility.Visible;
         _bar.Refresh();
@@ -171,7 +171,7 @@ public sealed class DownloadRow : Border
 
     private void Add(int glyph, string tip, Action click)
     {
-        var b = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = ((char)glyph).ToString(), ToolTip = tip, Width = 28, Height = 28, FontSize = 12 };
+        var b = new Button { Style = (Style)UiKit.Find("IconButton"), Content = ((char)glyph).ToString(), ToolTip = tip, Width = 28, Height = 28, FontSize = 12 };
         b.Click += (_, _) => click();
         _buttons.Children.Add(b);
     }

@@ -20,7 +20,7 @@ public readonly record struct Verdict(bool Block, string? Rule = null, int Categ
 /// a request is only compared with the few rules that share a word with its address.
 /// Build it once (AddList), then call Check from any thread.
 /// </summary>
-public sealed class FilterEngine
+public sealed partial class FilterEngine
 {
     private enum Party { Any, Third, First }
 
@@ -31,18 +31,54 @@ public sealed class FilterEngine
         public ResourceType Types = ResourceType.All;
         public Party Party;
         public string[]? Include, Exclude;
-        public Regex? Regex;
+        /// <summary>A regular-expression rule's pattern; the expression itself is made the first time it is needed.</summary>
+        public string? Pattern;
+        /// <summary>What every address the expression can match must have (see <see cref="RegexNeeds"/>); checked first.</summary>
+        public string[] Pieces = [];
+        public string? Prefix, Suffix;
+
+        /// <summary>A pattern rule's longest fixed piece of text (between "*" and "^"), looked for before the full match.</summary>
+        public string? Needle;
+
+        public void Prepare()
+        {
+            if (Pattern is not null) { (Pieces, Prefix, Suffix) = RegexNeeds(Pattern, MatchCase); return; }
+            string? best = null;
+            foreach (var part in Parts)
+                foreach (var piece in part.Split('^', StringSplitOptions.RemoveEmptyEntries))
+                    if (best is null || piece.Length > best.Length) best = piece;
+            Needle = best is { Length: >= 2 } ? best : null;
+        }
         public string Text = "";
         public int Category;
+        private Regex? _regex;
+        private bool _broken;
+
+        public Regex? Regex
+        {
+            get
+            {
+                if (Pattern is null || _broken) return null;
+                if (_regex is { } r) return r;
+                try { return _regex = Make(Pattern, MatchCase); }
+                catch (ArgumentException) { _broken = true; return null; }
+            }
+        }
+
+        public static Regex Make(string pattern, bool matchCase) =>
+            new(pattern, (matchCase ? RegexOptions.None : RegexOptions.IgnoreCase) | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(30));
     }
 
     /// <summary>
     /// Whole hosts blocked outright ("||tracker.example^" and nothing else), as host lists such as AdGuard's are made of.
-    /// Kept as 64-bit hashes rather than rule objects: 190,000 hosts cost about 5 MB this way instead of about 40 MB.
+    /// Kept as 64-bit hashes rather than rule objects. While lists are added they sit in a hash set; <see cref="Freeze"/>
+    /// turns them into one sorted array (8 bytes a host, plus one for its category), which is also what a saved engine holds.
     /// </summary>
     private readonly HashSet<ulong> _blockedHosts = [];
     private readonly Dictionary<ulong, int> _hostCategory = [];
-    public int BlockedHostCount => _blockedHosts.Count;
+    private ulong[] _hostKeys = [];
+    private byte[] _hostCats = [];
+    public int BlockedHostCount => _blockedHosts.Count + _hostKeys.Length;
 
     private readonly Dictionary<string, List<Rule>> _block = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<Rule>> _allow = new(StringComparer.Ordinal);
@@ -71,21 +107,62 @@ public sealed class FilterEngine
     public void AddList(string text, int category = 0)
     {
         var cat = category;
-        foreach (var raw in text.Split('\n'))
+        // Read line by line without making a string of every line: most lines are whole hosts, hashed straight from the text.
+        foreach (var range in text.AsSpan().Split('\n'))
         {
-            var line = raw.Trim();
-            if (line.Length < 2) continue;
-            if (line[0] == '!')
+            var span = text.AsSpan(range).Trim();
+            if (span.Length < 2) continue;
+            if (span[0] == '!')
             {
                 // Vireo's own lists may switch category part-way: "!#category trackers".
-                if (line.StartsWith("!#category ", StringComparison.Ordinal)) cat = line[11..].Trim() == "trackers" ? 1 : 0;
+                if (span.StartsWith("!#category ", StringComparison.Ordinal)) cat = span[11..].Trim().SequenceEqual("trackers") ? 1 : 0;
                 continue;
             }
-            if (line[0] == '[') continue; // [Adblock Plus 2.0]
-            if (TryHostRule(line, cat)) continue;
+            if (span[0] == '[') continue; // [Adblock Plus 2.0]
+            if (TryHostRule(span, cat)) continue;
+            var line = span.ToString();
             if (!TryCosmetic(line)) TryNetwork(line, cat);
         }
         _genericCss = BuildGenericCss();
+    }
+
+    /// <summary>
+    /// Done adding lists: the hosts go into one sorted array and the hash set is let go. Lists can still be added after
+    /// this (their hosts are kept apart until the next freeze). Checks give the same answers before and after.
+    /// </summary>
+    public void Freeze()
+    {
+        if (_blockedHosts.Count == 0) return;
+        var keys = new ulong[_hostKeys.Length + _blockedHosts.Count];
+        var cats = new byte[keys.Length];
+        _hostKeys.CopyTo(keys, 0);
+        _hostCats.CopyTo(cats, 0);
+        var i = _hostKeys.Length;
+        foreach (var key in _blockedHosts)
+        {
+            keys[i] = key;
+            cats[i] = (byte)(_hostCategory.TryGetValue(key, out var c) ? c : 1);
+            i++;
+        }
+        Array.Sort(keys, cats);
+        _hostKeys = keys;
+        _hostCats = cats;
+        _blockedHosts.Clear();
+        _blockedHosts.TrimExcess();
+        _hostCategory.Clear();
+        _hostCategory.TrimExcess();
+    }
+
+    /// <summary>The category of a blocked host, or null when the host is not on a host list.</summary>
+    private int? HostCategory(ulong key)
+    {
+        if (_hostKeys.Length > 0)
+        {
+            var at = Array.BinarySearch(_hostKeys, key);
+            if (at >= 0) return _hostCats[at];
+        }
+        if (_blockedHosts.Contains(key)) return _hostCategory.TryGetValue(key, out var c) ? c : 1;
+        return null;
     }
 
     private bool TryCosmetic(string line)
@@ -172,8 +249,10 @@ public sealed class FilterEngine
 
         if (pattern.Length > 2 && pattern[0] == '/' && pattern[^1] == '/')
         {
-            try { rule.Regex = new Regex(pattern[1..^1], (rule.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase) | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(30)); }
+            rule.Pattern = pattern[1..^1];
+            try { _ = Rule.Make(rule.Pattern, rule.MatchCase); } // a broken expression drops the rule, as before
             catch (ArgumentException) { return; }
+            rule.Prepare();
         }
         else
         {
@@ -187,6 +266,7 @@ public sealed class FilterEngine
             if (rule.Parts.Length == 0 && rule.Party == Party.Any && rule.Types == ResourceType.All && rule.Include is null) return;
         }
 
+        rule.Prepare();
         Index(rule);
         RuleCount++;
     }
@@ -238,11 +318,142 @@ public sealed class FilterEngine
         return rule.Types != ResourceType.None;
     }
 
+    /// <summary>
+    /// What every address a regular expression can match must have, so the expression is only run on addresses that do:
+    /// each piece of plain text it always needs, the text it must start with (after "^") and the text it must end with
+    /// (before "$"). Only text outside groups and character sets counts, and nothing a quantifier can leave out; an
+    /// expression with a top-level "|" needs nothing. Lower case unless the rule is match-case.
+    /// </summary>
+    internal static (string[] Pieces, string? Prefix, string? Suffix) RegexNeeds(string pattern, bool matchCase)
+    {
+        var p = pattern;
+        var n = p.Length;
+        // A top-level alternative means no piece is needed by every match.
+        for (var i = 0; i < n;)
+        {
+            var c = p[i];
+            if (c == '\\') i += 2;
+            else if (c == '[') i = SkipSet(p, i);
+            else if (c == '(') i = SkipGroup(p, i);
+            else if (c == '|') return ([], null, null);
+            else i++;
+        }
+
+        var pieces = new List<string>();
+        var run = new StringBuilder();
+        string? prefix = null;
+        var atStart = n > 0 && p[0] == '^'; // still on the plain text right after "^"
+        var lastRunEnd = -1;                  // where the last piece ended in the pattern
+        for (var i = atStart ? 1 : 0; i < n;)
+        {
+            // One piece of the expression: a plain character, or something that is not plain text (skipped whole).
+            char? literal = null;
+            var c = p[i];
+            if (c == '\\')
+            {
+                if (i + 1 >= n) break;
+                var e = p[i + 1];
+                i += 2;
+                if (!char.IsLetterOrDigit(e)) literal = e; // an escaped punctuation mark is itself
+                else if (e == 'x') i += 2;
+                else if (e == 'u') i += 4;
+                else if (e == 'c') i += 1;
+                else if (e is 'p' or 'P' or 'k' && i < n && p[i] is '{' or '<')
+                {
+                    var close = p.IndexOf(p[i] == '{' ? '}' : '>', i);
+                    i = close < 0 ? n : close + 1;
+                }
+                else if (char.IsDigit(e)) while (i < n && char.IsDigit(p[i])) i++; // a back-reference
+                // \d \w \s \b and the rest: not plain text
+            }
+            else if (c == '[') i = SkipSet(p, i);
+            else if (c == '(') i = SkipGroup(p, i);
+            else
+            {
+                if (char.IsLetterOrDigit(c) || "-_:/=,&%@!~#'\";<>".Contains(c)) literal = c;
+                i++; // . ^ $ { } ] ) and the rest: not plain text
+            }
+
+            // What follows decides whether the piece is needed: "?", "*" and "{0,...}" may leave it out.
+            var optional = false;
+            var repeats = false;
+            if (i < n)
+            {
+                var q = p[i];
+                if (q is '?' or '*') { optional = true; i++; }
+                else if (q == '+') { repeats = true; i++; }
+                else if (q == '{' && Quantifier(p, i) is var (end, min) && end > 0) { optional = min == 0; repeats = min > 0; i = end; }
+                if ((optional || repeats) && i < n && p[i] is '?' or '+') i++; // lazy or possessive mark
+            }
+            if (literal is null || optional) { Flush(); atStart = false; continue; }
+            run.Append(literal.Value);
+            if (repeats) { Flush(); atStart = false; continue; } // needed once, but it may repeat: the piece ends here
+            lastRunEnd = i;
+        }
+        Flush();
+
+        // "$" at the very end (not escaped): the address ends with the last piece, if nothing came between them.
+        string? suffix = null;
+        var dollar = n > 1 && p[^1] == '$' && p[^2] != '\\';
+        if (dollar && lastRunEnd == n - 1 && pieces.Count > 0) suffix = pieces[^1];
+
+        string Case(string s) => matchCase ? s : s.ToLowerInvariant();
+        return ([.. pieces.Select(Case)], prefix is null ? null : Case(prefix), suffix is null ? null : Case(suffix));
+
+        void Flush()
+        {
+            if (run.Length == 0) return;
+            var piece = run.ToString();
+            if (atStart) prefix = piece;
+            pieces.Add(piece);
+            run.Clear();
+        }
+    }
+
+    /// <summary>Index just past the character set that starts at <paramref name="i"/> ("[...]").</summary>
+    private static int SkipSet(string p, int i)
+    {
+        var j = i + 1;
+        if (j < p.Length && p[j] == '^') j++;
+        if (j < p.Length && p[j] == ']') j++; // a "]" first in the set is part of it
+        while (j < p.Length && p[j] != ']') j += p[j] == '\\' ? 2 : 1;
+        return Math.Min(j + 1, p.Length);
+    }
+
+    /// <summary>Index just past the group that starts at <paramref name="i"/> ("(...)"), nested groups and sets included.</summary>
+    private static int SkipGroup(string p, int i)
+    {
+        var depth = 0;
+        var j = i;
+        while (j < p.Length)
+        {
+            var c = p[j];
+            if (c == '\\') { j += 2; continue; }
+            if (c == '[') { j = SkipSet(p, j); continue; }
+            if (c == '(') depth++;
+            else if (c == ')' && --depth == 0) return j + 1;
+            j++;
+        }
+        return p.Length;
+    }
+
+    /// <summary>A "{n}", "{n,}" or "{n,m}" at <paramref name="i"/>: where it ends and its least count; (0, 0) when it is not one.</summary>
+    private static (int End, int Min) Quantifier(string p, int i)
+    {
+        var j = i + 1;
+        var start = j;
+        while (j < p.Length && char.IsDigit(p[j])) j++;
+        if (j == start) return (0, 0);
+        var min = int.Parse(p.AsSpan(start, j - start));
+        if (j < p.Length && p[j] == ',') { j++; while (j < p.Length && char.IsDigit(p[j])) j++; }
+        return j < p.Length && p[j] == '}' ? (j + 1, min) : (0, 0);
+    }
+
     // ---- Index: each rule is filed under one word from its pattern ----
 
     private void Index(Rule rule)
     {
-        var token = rule.Regex is null ? BestToken(rule)?.ToLowerInvariant() : null; // looked up in lower case, whatever the rule's own case
+        var token = rule.Pattern is null ? BestToken(rule)?.ToLowerInvariant() : null; // looked up in lower case, whatever the rule's own case
         var table = rule.Exception ? _allow : _block;
         if (token is null) { (rule.Exception ? _allowLoose : _blockLoose).Add(rule); return; }
         if (!table.TryGetValue(token, out var list)) table[token] = list = [];
@@ -286,28 +497,27 @@ public sealed class FilterEngine
         var third = docHost.Length > 0 && !SameSite(host, docHost);
 
         var hit = Find(_block, _blockLoose, url, lower, host, docHost, third, type);
-        var hostHit = hit is null && type != ResourceType.Document ? BlockedHost(host, docHost) : null;
+        var hostHit = hit is null && type != ResourceType.Document ? BlockedHost(host, docHost, third) : null;
         if (hit is null && hostHit is null) return default;
         if (Find(_allow, _allowLoose, url, lower, host, docHost, third, type) is not null) return default;
         return hit is not null ? new Verdict(true, hit.Text, hit.Category) : new Verdict(true, "||" + host + "^", hostHit!.Value);
     }
 
     /// <summary>The host, or a domain it belongs to, is on a host list. A page's own site is never refused this way.</summary>
-    private int? BlockedHost(string host, string docHost)
+    private int? BlockedHost(string host, string docHost, bool third)
     {
-        if (_blockedHosts.Count == 0 || host.Length == 0) return null;
-        if (docHost.Length > 0 && SameSite(host, docHost)) return null;
-        for (var h = host; ; )
+        if (BlockedHostCount == 0 || host.Length == 0) return null;
+        if (docHost.Length > 0 && !third) return null; // the page's own site (worked out once, in Check)
+        for (var h = host.AsSpan(); ; )
         {
-            var key = HostHash(h);
-            if (_blockedHosts.Contains(key)) return _hostCategory.TryGetValue(key, out var c) ? c : 1;
+            if (HostCategory(HostHash(h)) is { } c) return c;
             var dot = h.IndexOf('.');
-            if (dot < 0 || h.IndexOf('.', dot + 1) < 0) return null; // stop before the bare top-level part ("com")
+            if (dot < 0 || h[(dot + 1)..].IndexOf('.') < 0) return null; // stop before the bare top-level part ("com")
             h = h[(dot + 1)..];
         }
     }
 
-    private static ulong HostHash(string host)
+    private static ulong HostHash(ReadOnlySpan<char> host)
     {
         // FNV-1a, 64 bits: collisions among a few hundred thousand hosts are vanishingly unlikely.
         var hash = 14695981039346656037UL;
@@ -316,7 +526,7 @@ public sealed class FilterEngine
     }
 
     /// <summary>"||host^" with nothing after it: a whole host, filed in the compact set.</summary>
-    private bool TryHostRule(string line, int category)
+    private bool TryHostRule(ReadOnlySpan<char> line, int category)
     {
         if (line.Length < 6 || !line.StartsWith("||", StringComparison.Ordinal)) return false;
         var end = line.EndsWith("^|", StringComparison.Ordinal) ? line.Length - 2 : line.EndsWith('^') ? line.Length - 1 : -1;
@@ -325,18 +535,21 @@ public sealed class FilterEngine
         if (!host.Contains('.')) return false;
         foreach (var ch in host) if (!(ch is >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '-' or '_')) return false;
         var key = HostHash(host);
+        if (_hostKeys.Length > 0 && Array.BinarySearch(_hostKeys, key) >= 0) return true; // already there from before a freeze
         if (_blockedHosts.Add(key)) { if (category != 1) _hostCategory[key] = category; RuleCount++; }
         return true;
     }
 
     private Rule? Find(Dictionary<string, List<Rule>> table, List<Rule> loose, string url, string lower, string host, string docHost, bool third, ResourceType type)
     {
+        // Each word of the address is looked up as it stands in the address, without copying it out.
+        var words = table.GetAlternateLookup<ReadOnlySpan<char>>();
         for (var i = 0; i < lower.Length;)
         {
             if (!IsWord(lower[i])) { i++; continue; }
             var j = i;
             while (j < lower.Length && IsWord(lower[j])) j++;
-            if (j - i >= 3 && table.TryGetValue(lower[i..j], out var list))
+            if (j - i >= 3 && words.TryGetValue(lower.AsSpan(i, j - i), out var list))
                 foreach (var r in list)
                     if (Matches(r, url, lower, host, docHost, third, type)) return r;
             i = j;
@@ -353,14 +566,25 @@ public sealed class FilterEngine
         if (r.Party == Party.First && third) return false;
         if (r.Include is not null && !r.Include.Any(d => InDomain(docHost, d))) return false;
         if (r.Exclude is not null && r.Exclude.Any(d => InDomain(docHost, d))) return false;
-        if (r.Regex is not null)
+        if (r.Pattern is not null)
         {
-            try { return r.Regex.IsMatch(url); } catch (RegexMatchTimeoutException) { return false; }
+            // What the expression needs comes first: plain searches, so the expression rarely has to run at all.
+            var target = r.MatchCase ? url : lower;
+            if (r.Prefix is not null && !target.StartsWith(r.Prefix, StringComparison.Ordinal)) return false;
+            if (r.Suffix is not null && !target.EndsWith(r.Suffix, StringComparison.Ordinal)) return false;
+            foreach (var piece in r.Pieces) if (!target.Contains(piece, StringComparison.Ordinal)) return false;
+            if (r.Regex is not { } regex) return false;
+            try { return regex.IsMatch(url); } catch (RegexMatchTimeoutException) { return false; }
         }
-        return MatchPattern(r, r.MatchCase ? url : lower);
+        var s = r.MatchCase ? url : lower;
+        if (r.Needle is not null && !s.Contains(r.Needle, StringComparison.Ordinal)) return false; // a plain search first
+        return MatchPattern(r, s);
     }
 
-    private static bool InDomain(string host, string domain) => host == domain || host.EndsWith("." + domain, StringComparison.Ordinal);
+    /// <summary>The host is the domain or one of its subdomains (without building a string for each domain tried).</summary>
+    private static bool InDomain(string host, string domain) =>
+        host.Length == domain.Length ? host == domain
+        : host.Length > domain.Length && host[host.Length - domain.Length - 1] == '.' && host.EndsWith(domain, StringComparison.Ordinal);
 
     private static bool MatchPattern(Rule r, string s)
     {

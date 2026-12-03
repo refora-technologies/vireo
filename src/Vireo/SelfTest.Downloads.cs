@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -141,5 +141,18 @@ internal sealed partial class SelfTest
         await Shot("14-download-done");
         w.CloseDrawer();
         await Task.Delay(400);
+
+        // The notice's other shapes, on one line each: a long name (cut with "..."), a failure with Try again, one without actions.
+        w.ForegroundForTest = true;
+        w.ShowToast("Saved", "Spring birdsong at dawn - a long recording from the hills (1080p).mp4", null, actions: [("Open", () => { }), ("Show in folder", () => { })]);
+        await Shot("14b-notice-long-name");
+        w.ShowToast("Failed", "quarterly report.pdf", null, isError: true, actions: [("Try again", () => { })]);
+        await Shot("14c-notice-failed");
+        w.ShowToast("Link copied", "127.0.0.1:4173/pages/file.html");
+        await Shot("14d-notice-plain");
+        var gaps = w.ToastGaps();
+        Check("the notice sits 16 px from the page's corner", Math.Abs(gaps.Left - 16) < 1.5 && Math.Abs(gaps.Bottom - 16) < 1.5, $"left {gaps.Left:0.0}, bottom {gaps.Bottom:0.0}");
+        Check("a notice is one line, 48 px", w.ToastHeight is > 47 and < 49, $"{w.ToastHeight:0.0} px");
+        w.ForegroundForTest = null;
     }
 }

@@ -68,7 +68,7 @@ internal sealed partial class SelfTest
                 w.ShowMedia(); await Task.Delay(250);
                 w.ShowSettings(); await Task.Delay(250);
                 w.ShowHistory(); await Task.Delay(250);
-                await w.ShowBatchGrabberAsync(); await Task.Delay(250);
+                await w.ShowBatchGrabberAsync(); await Task.Delay(250); w.CloseGrabber();
                 w.ShowExtensions(); await Task.Delay(250);
             }
             w.CloseDrawer();

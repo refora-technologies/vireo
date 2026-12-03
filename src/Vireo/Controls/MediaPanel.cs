@@ -35,7 +35,7 @@ public sealed class MediaPanel : Grid
         head.Children.Add(_summary);
         _downloadAll = new Button
         {
-            Style = (Style)Application.Current.FindResource("SecondaryButton"),
+            Style = (Style)UiKit.Find("SecondaryButton"),
             Content = "Download all",
             FontSize = 11.5,
             Padding = new Thickness(10, 4, 10, 4),
@@ -54,7 +54,7 @@ public sealed class MediaPanel : Grid
 
         var grabber = new Button
         {
-            Style = (Style)Application.Current.FindResource("GhostButton"),
+            Style = (Style)UiKit.Find("GhostButton"),
             Content = "Save all from page…",
             FontSize = 11.5,
             Padding = new Thickness(8, 4, 8, 4),
@@ -231,7 +231,7 @@ public sealed class MediaPanel : Grid
                 stack.Children.Add(new TextBlock { Text = m.Error ?? "Could not read this.", FontSize = 11.5, Foreground = UiKit.Brush("Danger"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
                 var retry = new Button
                 {
-                    Style = (Style)Application.Current.FindResource("SecondaryButton"),
+                    Style = (Style)UiKit.Find("SecondaryButton"),
                     Content = "Try again",
                     Margin = new Thickness(0, 8, 0, 0),
                     HorizontalAlignment = HorizontalAlignment.Left
@@ -283,7 +283,7 @@ public sealed class MediaPanel : Grid
             var detail = new TextBlock { Text = c.Detail + (c.SizeBytes is { } b ? (c.Detail.Length > 0 ? " · " : "") + (m.Kind == MediaKind.File ? "" : "~") + Format.Bytes(b) : ""), FontSize = 11.5, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(detail, 1);
             r.Children.Add(detail);
-            var b2 = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = ((char)0xE896).ToString(), Width = 28, Height = 28, FontSize = 12, ToolTip = "Download this" };
+            var b2 = new Button { Style = (Style)UiKit.Find("IconButton"), Content = ((char)0xE896).ToString(), Width = 28, Height = 28, FontSize = 12, ToolTip = "Download this" };
             var choice = c;
             b2.Click += (_, _) => Start(m, choice);
             Grid.SetColumn(b2, 2);
@@ -303,13 +303,13 @@ public sealed class MediaPanel : Grid
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         if (best is not null)
         {
-            var go = new Button { Style = (Style)Application.Current.FindResource("PrimaryButton"), Content = m.Live ? "Record" : best.AudioOnly || m.IsAudio ? "Download audio" : $"Download {best.Label}" };
+            var go = new Button { Style = (Style)UiKit.Find("PrimaryButton"), Content = m.Live ? "Record" : best.AudioOnly || m.IsAudio ? "Download audio" : $"Download {best.Label}" };
             go.Click += (_, _) => Start(m, best);
             row.Children.Add(go);
         }
         if (m.Choices.Count > 1)
         {
-            var more = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = _open.Contains(m.Id) ? "Hide qualities" : $"All {m.Choices.Count} qualities", Margin = new Thickness(6, 0, 0, 0) };
+            var more = new Button { Style = (Style)UiKit.Find("GhostButton"), Content = _open.Contains(m.Id) ? "Hide qualities" : $"All {m.Choices.Count} qualities", Margin = new Thickness(6, 0, 0, 0) };
             more.Click += (_, _) => ToggleOptions(m);
             row.Children.Add(more);
         }
@@ -441,7 +441,7 @@ public sealed class MediaProgressView : StackPanel
 
         void AddIconBtn(int glyph, string tip, Action click)
         {
-            var b = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = ((char)glyph).ToString(), ToolTip = tip, Width = 30, Height = 30, FontSize = 12.5, Margin = new Thickness(0, 0, 4, 0) };
+            var b = new Button { Style = (Style)UiKit.Find("IconButton"), Content = ((char)glyph).ToString(), ToolTip = tip, Width = 30, Height = 30, FontSize = 12.5, Margin = new Thickness(0, 0, 4, 0) };
             b.Click += (_, _) => click();
             _buttons.Children.Add(b);
         }
@@ -462,7 +462,7 @@ public sealed class MediaProgressView : StackPanel
             case DownloadState.Completed:
                 var openBtn = new Button
                 {
-                    Style = (Style)Application.Current.FindResource("SecondaryButton"),
+                    Style = (Style)UiKit.Find("SecondaryButton"),
                     Content = "Open",
                     Margin = new Thickness(0, 0, 4, 0)
                 };
@@ -474,7 +474,7 @@ public sealed class MediaProgressView : StackPanel
             case DownloadState.Failed:
                 var retryBtn = new Button
                 {
-                    Style = (Style)Application.Current.FindResource("SecondaryButton"),
+                    Style = (Style)UiKit.Find("SecondaryButton"),
                     Content = "Try again",
                     Margin = new Thickness(0, 0, 4, 0)
                 };
@@ -488,7 +488,7 @@ public sealed class MediaProgressView : StackPanel
         {
             var optBtn = new Button
             {
-                Style = (Style)Application.Current.FindResource("GhostButton"),
+                Style = (Style)UiKit.Find("GhostButton"),
                 Content = "Other qualities",
                 Margin = new Thickness(4, 0, 0, 0),
                 ToolTip = "Download another quality or audio"

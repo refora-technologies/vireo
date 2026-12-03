@@ -103,6 +103,7 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) => { if (_drawerOpen) Drawer.Width = TargetDrawerWidth; };
         _sweep.Tick += async (_, _) => await SweepNowAsync();
         MenuPopup.Opened += (_, _) => OnMenuOpened();
+        WireHistoryMenus();
         MenuPopup.Closed += (_, _) => _menuClosedAt = MenuButton.IsMouseOver ? Environment.TickCount64 : 0;
         // A click anywhere else closes an extension's popup, as in other browsers.
         PreviewMouseDown += (_, e) => { if (_extensionPopup is { } p && !IsWithin(e.OriginalSource as DependencyObject, p.PlacementTarget)) CloseExtensionPopup(); };
@@ -313,10 +314,12 @@ public partial class MainWindow : Window
         }
 
         // Open it as a tab, in front when the person clicked for it, and keep the link to the page that asked.
+        // Ctrl+click and middle click: behind, as every browser does.
+        var inFront = e.IsUserInitiated && !OpensInBackground(e.IsUserInitiated);
         var deferral = e.GetDeferral();
         _ = Dispatcher.InvokeAsync(async () =>
         {
-            try { await OpenTabAsync(null, activate: e.IsUserInitiated, popup: e); }
+            try { await OpenTabAsync(null, activate: inFront, popup: e); }
             catch { e.Handled = true; }
             finally { deferral.Complete(); }
         });
@@ -501,6 +504,7 @@ public partial class MainWindow : Window
         await UpdateYouTubeAdsAsync(tab, core); // before the first page loads, so YouTube's first page is covered too
         AttachMedia(tab, core);
         AttachMemory(tab, core);
+        AttachFeatures(core);
         core.NavigationStarting += (_, e) => O().OnPrivacyNavigation(tab, core, e);
         core.NavigationCompleted += (_, e) => O().OnPrivacyNavigated(tab, core, e);
         ApplyEngineSettings();
@@ -927,6 +931,14 @@ public partial class MainWindow : Window
             switch (key)
             {
                 case Key.T when shift: _ = ReopenClosedAsync(); return true;
+                case Key.R when shift: HardReload(); return true;
+                case Key.F5: HardReload(); return true;
+                case Key.B when shift: ToggleBookmarksBar(); return true;
+                case Key.Delete when shift: _ = ShowClearDataAsync(); return true;
+                case Key.U when !shift: ViewSource(); return true;
+                case Key.S when !shift: _ = SavePageAsync(); return true;
+                case Key.PageDown when !shift: _ = StepTabAsync(1); return true;
+                case Key.PageUp when !shift: _ = StepTabAsync(-1); return true;
                 case Key.N when shift: OpenPrivateWindow(); return true;
                 case Key.W when shift: Close(); return true;
                 case Key.N: OpenWindow(); return true;
@@ -967,6 +979,7 @@ public partial class MainWindow : Window
                 case Key.Left: OnBack(this, new RoutedEventArgs()); return true;
                 case Key.Right: OnForward(this, new RoutedEventArgs()); return true;
                 case Key.D: Address.Focus(); return true;
+                case Key.Home: GoHome(); return true;
             }
         }
         switch (key)
@@ -981,6 +994,7 @@ public partial class MainWindow : Window
                 return true;
             case Key.F12: OpenDevTools(); return true;
             case Key.F9: _ = ToggleReaderAsync(); return true;
+            case Key.F5 when shift: HardReload(); return true;
             case Key.F5: OnReload(this, new RoutedEventArgs()); return true;
             case Key.F6: Address.Focus(); return true;
             case Key.F11: SetFullscreen(!_fullscreen); return true;
@@ -1129,7 +1143,7 @@ public partial class MainWindow : Window
     private void RememberZoom(BrowserTab tab)
     {
         if (tab.View is not { } view || view.CoreWebView2 is null) return;
-        if (tab == Active) UpdateMenuZoomText();
+        if (tab == Active) { UpdateMenuZoomText(); ShowZoomNote(); }
         if (ZoomKey(view.CoreWebView2.Source) is not { } host) return;
         var zoom = Math.Round(view.ZoomFactor, 2);
         if (Math.Abs(zoom - 1) < 0.005) _settings.SiteZoom.Remove(host);
@@ -1335,6 +1349,14 @@ public partial class MainWindow : Window
             var link = target.LinkUri;
             items.Insert(0, Command("Download link with Spectra", () => Save(link)));
             added++;
+            // The engine's "Open link in new window" opened a tab in front: here it opens a real window, with "in new tab" (behind) above it.
+            var engineWindow = items.FirstOrDefault(i => i.Name == "openLinkInNewWindow" || i.Label.Contains("new window", StringComparison.OrdinalIgnoreCase));
+            var at = engineWindow is not null ? items.IndexOf(engineWindow) : -1;
+            if (engineWindow is not null) items.Remove(engineWindow);
+            var own = new List<CoreWebView2ContextMenuItem> { Command("Open link in new tab", () => _ = OpenTabAsync(link, activate: false)) };
+            if (!_private && !IsApp) own.Add(Command("Open link in new window", () => OpenWindow(w => w.OpenTabAsync(link))));
+            if (at < 0) { at = 0; added += own.Count; }
+            for (var i = own.Count - 1; i >= 0; i--) items.Insert(at, own[i]);
         }
         if (target.HasSourceUri && target.SourceUri.StartsWith("http", StringComparison.OrdinalIgnoreCase))
         {
@@ -1348,6 +1370,11 @@ public partial class MainWindow : Window
             };
             items.Insert(0, Command($"Download {kind} with Spectra", () => Save(src)));
             added++;
+            if (target.Kind == CoreWebView2ContextMenuTargetKind.Video && tab == Active)
+            {
+                items.Insert(0, Command("Picture in picture", () => _ = TogglePictureInPictureAsync()));
+                added++;
+            }
         }
         if (!string.IsNullOrWhiteSpace(target.SelectionText))
         {

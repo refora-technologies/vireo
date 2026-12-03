@@ -98,6 +98,13 @@ public partial class MainWindow
             stack.Children.Add(ChoiceRow(label, now switch { SitePermission.Allow => "Allowed", SitePermission.Block => "Blocked", _ => kind == CoreWebView2PermissionKind.Notifications ? "Blocked" : "Ask" },
                 [("Ask", now == SitePermission.Ask, () => SetPermission(k, SitePermission.Ask)), ("Allow", now == SitePermission.Allow, () => SetPermission(k, SitePermission.Allow)), ("Block", now == SitePermission.Block, () => SetPermission(k, SitePermission.Block))]));
         }
+        // Reset: what this site was allowed or refused goes back to the usual (as Chrome's "Reset permissions").
+        if (prefs.Camera != SitePermission.Ask || prefs.Microphone != SitePermission.Ask || prefs.Location != SitePermission.Ask || prefs.Notifications != SitePermission.Ask || prefs.Popups is not null)
+        {
+            var reset = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Reset", Height = 32, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
+            reset.Click += (_, _) => SetPrefs(p => p with { Camera = SitePermission.Ask, Microphone = SitePermission.Ask, Location = SitePermission.Ask, Notifications = SitePermission.Ask, Popups = null });
+            stack.Children.Add(CardRow("Reset permissions", "Back to asking, as on a first visit", "Text2", reset));
+        }
         stack.Children.Add(Rule());
 
         // Cookies and site data, and the way to the rest.

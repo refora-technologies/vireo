@@ -39,14 +39,17 @@ public static class CloseRules
         fromMini ? TrayRestore.Widget : widgetPinnedAndShowing ? TrayRestore.BrowserAndWidget : TrayRestore.Browser;
 
     /// <summary>The tray icon's tooltip: "Spectra", and what is playing (Windows keeps up to 127 characters).</summary>
-    public static string Tip(string? playing) => Clean(playing) is { Length: > 0 } title ? "Spectra\nplaying: " + title : "Spectra";
+    public static string Tip(string? playing, bool muted = false) => Clean(playing) is { Length: > 0 } title ? (muted ? "Spectra\nmuted: " : "Spectra\nplaying: ") + title : "Spectra";
+
+    /// <summary>The tray menu's line that turns a muted playing tab's sound back on.</summary>
+    public const string Unmute = "Unmute";
 
     /// <summary>A page title without the unread count sites put in front ("(77) Song - YouTube" → "Song - YouTube").</summary>
     public static string Clean(string? title) =>
         System.Text.RegularExpressions.Regex.Replace(title ?? "", @"^\s*\(\d+\+?\)\s*", "").Trim();
 
     /// <summary>The tray menu, in order (null is a separator). Pause/Play appears only with a tab playing (or paused from Spectra).</summary>
-    public static IReadOnlyList<string?> Menu(string? nowPlayingTitle, bool playing)
+    public static IReadOnlyList<string?> Menu(string? nowPlayingTitle, bool playing, bool muted = false)
     {
         var items = new List<string?> { "Open browser", "Mini mode" };
         if (Clean(nowPlayingTitle) is { Length: > 0 } title)
@@ -54,6 +57,7 @@ public static class CloseRules
             if (title.Length > 40) title = title[..39] + "…";
             items.Add(null);
             items.Add($"{(playing ? "Pause" : "Play")} \"{title}\"");
+            if (muted) items.Add(Unmute); // a muted tab still "plays": its sound is one click away
         }
         items.Add(null);
         items.Add("Quit Spectra");

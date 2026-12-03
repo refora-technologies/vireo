@@ -228,6 +228,7 @@ public partial class MainWindow
     protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         base.OnClosing(e);
+        Controls.PrismWidget.LetGoOf(this); // (it takes hold again if this window stays)
         // With the widget on, the last window is put away behind it instead of closing.
         if (!e.Cancel && ParkInsteadOfClosing()) { e.Cancel = true; return; }
         // A private window forgets its downloads when it closes, so one still running would be lost: say so first.

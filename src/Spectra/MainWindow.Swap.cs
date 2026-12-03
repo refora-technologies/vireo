@@ -28,6 +28,9 @@ public partial class MainWindow
     /// <summary>The browser is put away behind the widget.</summary>
     internal static bool Parked => s_parked is not null;
 
+    /// <summary>Moving between mini mode and browser mode right now (the picture is shrinking or growing).</summary>
+    internal static bool Moving => s_moving;
+
     /// <summary>Spectra is quitting (the widget does not note itself as closed then).</summary>
     internal static bool Leaving => s_leaving;
 
@@ -68,6 +71,7 @@ public partial class MainWindow
         try
         {
             var windows = s_windows.Where(w => w == this || w.IsVisible).ToList();
+            foreach (var w in windows) PrismWidget.LetGoOf(w); // mini mode: the widget stands on its own
             foreach (var w in windows) { w.HideGhost(); w.MenuPopup.IsOpen = false; }
             var hwnd = new WindowInteropHelper(this).Handle;
             var showing = IsVisible && WindowState != WindowState.Minimized;
@@ -106,15 +110,18 @@ public partial class MainWindow
             var to = Native.PixelBounds(hwnd);
             var picture = w.WindowState == WindowState.Minimized || w._fullscreen ? null : s_parkPicture;
             if (fromWidget && from is { } f && picture is not null)
-                await MiniMotion.RunAsync(picture, f, to, 0.12, 1, started: PrismWidget.HideWidget, ending: () => w.OpenFromOutside(""));
+                await MiniMotion.RunAsync(picture, f, to, 0.12, 1, started: HideWidgetUnlessPinned, ending: () => w.OpenFromOutside(""));
             else
             {
-                if (fromWidget) PrismWidget.HideWidget();
+                HideWidgetUnlessPinned();
                 w.OpenFromOutside(""); // shows it again (see ComeBack) and brings it in front
             }
         }
         finally { s_moving = false; }
     }
+
+    /// <summary>Browser mode is the browser alone, unless the widget is pinned to stay with it (both at once).</summary>
+    private static void HideWidgetUnlessPinned() { if (!PrismWidget.KeepBoth) PrismWidget.HideWidget(); }
 
     /// <summary>Called as a window is shown again: mini mode is over, every window put away with it comes back.</summary>
     private void ComeBack()

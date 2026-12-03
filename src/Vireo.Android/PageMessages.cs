@@ -118,6 +118,9 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                         owner.RunOnUiThread(() => Reply(new { t = "quick-dl-result", ok, text }));
                     });
                     return;
+                case "drawn":
+                    owner.RunOnUiThread(() => owner.HubPageDrawn(tab));
+                    return;
                 case "dls-hello":
                     Reply(owner.DownloadsData());
                     return;

@@ -145,6 +145,7 @@
         $('state').textContent = m.active ? (m.active === 1 ? 'Now · 1 downloading' : `Now · ${m.active} downloading`) : 'Now';
         spark(m.speeds, m.active > 0);
         if (!document.querySelector('.pop')) draw();
+        window.vireoDrawn && vireoDrawn();
       } else if (m.t === 'quick-dl-result') {
         $('go').disabled = false; $('result').textContent = m.text;
         if (m.ok) $('link').value = '';

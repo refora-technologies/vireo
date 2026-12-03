@@ -168,6 +168,7 @@
       const open = $('ufold') && $('ufold').classList.contains('open');
       s = e.data; draw();
       if (open && $('ufold')) { $('ufold').classList.add('open'); $('uall').textContent = 'Fewer notes'; }
+      window.vireoDrawn && vireoDrawn();
     });
     wv.postMessage({ t: 'set-hello' });
   }

@@ -19,6 +19,7 @@ public sealed class Hub : IOverlay
 
     private readonly BrowserActivity _owner;
     private readonly FrameLayout _layer;
+    private readonly View _dim;
     private readonly AWebView _view;
     private readonly Tab _tab;
     private readonly LinearLayout _nav;
@@ -38,6 +39,9 @@ public sealed class Hub : IOverlay
         _owner = owner;
         var c = owner;
         _layer = new FrameLayout(c) { Clickable = true, Visibility = ViewStates.Gone };
+        _dim = new View(c) { Visibility = ViewStates.Gone };
+        _dim.SetBackgroundColor(Android.Graphics.Color.Argb(110, 0, 0, 0));
+        owner.Root.AddView(_dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
         _tab = new Tab { Url = PageAssets.DownloadsPage };
         _tab.Media = new MediaHub(owner, _tab);
@@ -147,15 +151,26 @@ public sealed class Hub : IOverlay
         _open = true;
         _owner.HideKeyboard();
         _owner.RegisterOverlay(this);
+        // As a new screen comes in on Android (and in Brave): it slides in from the right edge over the page, which steps a
+        // quarter of the way to the left and dims under it.
+        var w = Width();
+        _dim.Visibility = ViewStates.Visible;
+        _dim.BringToFront();
         _layer.Visibility = ViewStates.Visible;
         _layer.BringToFront();
-        _layer.Alpha = 0;
-        _layer.TranslationY = Ui.Dp(_owner, 24);
-        _layer.Animate()!.Alpha(1).TranslationY(0).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default).Start();
+        _layer.Alpha = 1;
+        _layer.TranslationY = 0;
+        _layer.TranslationX = w;
+        _layer.Animate()!.TranslationX(0).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default).Start();
+        _dim.Alpha = 0;
+        _dim.Animate()!.Alpha(1).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default).Start();
+        foreach (var v in _owner.UnderHub) v?.Animate()!.TranslationX(-w * .25f).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default).Start();
     }
 
+    private float Width() => _owner.Root.Width > 0 ? _owner.Root.Width : _owner.Resources!.DisplayMetrics!.WidthPixels;
+
     /// <summary>Stays over the page when the screen's layers are put back in order.</summary>
-    public void KeepOnTop() { if (_open) _layer.BringToFront(); }
+    public void KeepOnTop() { if (_open) { _dim.BringToFront(); _layer.BringToFront(); } }
 
     public void Go(Section section)
     {
@@ -172,18 +187,71 @@ public sealed class Hub : IOverlay
         if (same) return;
         // Bookmarks and History are one page: switching between them only changes its view (no reload).
         var wasLibrary = _tab.Url.Contains("library.html");
+        if (wasLibrary && url.Contains("library.html") && _drawnUrl is not null)
+        {
+            _tab.Url = url;
+            _drawnUrl = url;
+            _view.EvaluateJavascript($"location.hash = '{url[(url.IndexOf('#') + 1)..]}'", null);
+            return;
+        }
+        // The page shown last is still loaded: its data is asked for again, nothing reloads (no blank frame).
+        if (_tab.Url == url && _drawnUrl == url)
+        {
+            _view.EvaluateJavascript($"window.chrome && chrome.webview && chrome.webview.postMessage({{ t: '{HelloOf(section)}' }})", null);
+            return;
+        }
+        // A page that has to load stays out of sight, on the plain background, until it says it has drawn its content.
         _tab.Url = url;
-        if (wasLibrary && url.Contains("library.html")) _view.EvaluateJavascript($"location.hash = '{url[(url.IndexOf('#') + 1)..]}'", null);
-        else _view.LoadUrl(url);
+        _drawnUrl = null;
+        _view.Animate()?.Cancel();
+        _view.Alpha = 0;
+        var waiting = ++_loads;
+        _view.LoadUrl(url);
+        _view.PostDelayed(() => { if (waiting == _loads) Reveal(); }, 700);
     }
+
+    private string? _drawnUrl;
+    private int _loads;
+
+    private static string HelloOf(Section s) => s switch { Section.Settings => "set-hello", Section.Downloads => "dls-hello", _ => "lib-hello" };
+
+    /// <summary>The hub's page has drawn its content: it shows (a quick fade, so nothing pops).</summary>
+    public void Drawn()
+    {
+        _drawnUrl = _tab.Url;
+        Reveal();
+    }
+
+    private void Reveal()
+    {
+        _loads++;
+        if (_view.Alpha >= 1) return;
+        _view.Animate()!.Alpha(1).SetDuration(120).Start();
+    }
+
+    /// <summary>Loads the hub's first page while nothing else happens, so the first opening is as quick as the others.</summary>
+    public void Warm()
+    {
+        if (_open || _tab.Url.Length == 0 || _drawnUrl is not null || _loads > 0) return;
+        Paint();
+        _view.Alpha = 0;
+        _loads++;
+        _view.LoadUrl(_tab.Url);
+    }
+
+    public bool Owns(Tab tab) => tab == _tab;
 
     public void Close()
     {
         if (!_open) return;
         _open = false;
         _owner.UnregisterOverlay(this);
-        _layer.Animate()!.Alpha(0).TranslationY(Ui.Dp(_owner, 16)).SetDuration(Spring.Fast.Ms).SetInterpolator(Spring.Fast)
-            .WithEndAction(new Java.Lang.Runnable(() => _layer.Visibility = ViewStates.Gone)).Start();
+        // Back the same way: the screen slides out to the right, the page comes back into place and brightens.
+        _layer.Animate()!.TranslationX(Width()).SetDuration(Spring.Fast.Ms).SetInterpolator(Spring.Fast)
+            .WithEndAction(new Java.Lang.Runnable(() => { if (!_open) _layer.Visibility = ViewStates.Gone; })).Start();
+        _dim.Animate()!.Alpha(0).SetDuration(Spring.Fast.Ms).SetInterpolator(Spring.Fast)
+            .WithEndAction(new Java.Lang.Runnable(() => { if (!_open) _dim.Visibility = ViewStates.Gone; })).Start();
+        foreach (var v in _owner.UnderHub) v?.Animate()!.TranslationX(0).SetDuration(Spring.Fast.Ms).SetInterpolator(Spring.Fast).Start();
     }
 
     /// <summary>The hub's pages are Vireo's own; any other address goes to the page behind it.</summary>

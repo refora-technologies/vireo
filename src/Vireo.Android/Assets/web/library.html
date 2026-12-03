@@ -96,7 +96,7 @@
     return ms >= today - 6 * DAY ? time : t.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + time;
   }
   if (wv) {
-    wv.addEventListener('message', e => { if (e.data.t === 'lib') { data = e.data; draw(); } });
+    wv.addEventListener('message', e => { if (e.data.t === 'lib') { data = e.data; draw(); window.vireoDrawn && vireoDrawn(); } });
     wv.postMessage({ t: 'lib-hello' });
   }
   draw();

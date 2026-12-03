@@ -54,6 +54,12 @@ public sealed partial class BrowserActivity : Activity
     private Hub? _hub;
     /// <summary>Downloads, Bookmarks, History and Settings: one screen over the page (made the first time it is needed).</summary>
     public Hub Hub => _hub ??= new Hub(this);
+
+    /// <summary>What the hub slides over: the page and the bar (they step a little to the left as it comes in).</summary>
+    public View[] UnderHub => [_pageFrame, _barBox, _found];
+
+    /// <summary>A Vireo page said its content is on screen (only the hub's pages wait for it).</summary>
+    public void HubPageDrawn(Tab tab) { if (_hub is { } h && h.Owns(tab)) h.Drawn(); }
     public string ReadScript(string name) => Script(name);
 
     public void RemoveOverlay(IOverlay overlay, View view)
@@ -277,6 +283,9 @@ public sealed partial class BrowserActivity : Activity
         if (resumed > 0) { ApplyWifiOnly(); BackgroundDownloads.Kick(this); Say(resumed == 1 ? "Carrying on with a download" : $"Carrying on with {resumed} downloads", "View", () => Open(PageAssets.DownloadsPage)); }
         App.Downloads.ItemAdded += _ => RunOnUiThread(ApplyWifiOnly);
         AddShortcuts();
+        // Downloads, Bookmarks, History and Settings: their panel is made and its first page loaded while nothing else
+        // happens, so opening it the first time does not stutter.
+        _root.PostDelayed(() => { if (!IsFinishing) Hub.Warm(); }, 2500);
         Startup.Mark("after first frame");
     }
 

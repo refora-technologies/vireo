@@ -15,6 +15,13 @@
     addEventListener: (type, l) => { if (type === 'message' && typeof l === 'function') listeners.add(l); },
     removeEventListener: (type, l) => { if (type === 'message') listeners.delete(l); },
   });
+  // A Vireo page says once that its content is on screen (after the next two frames), so the app can show it only then.
+  let told = false;
+  window.vireoDrawn = () => {
+    if (told) return;
+    told = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => webview.postMessage({ t: 'drawn' })));
+  };
   try {
     if (!window.chrome) Object.defineProperty(window, 'chrome', { value: {}, configurable: true });
     Object.defineProperty(window.chrome, 'webview', { value: webview, configurable: false });

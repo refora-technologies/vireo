@@ -49,7 +49,7 @@ internal sealed partial class PrismWidget : Window
         if (s_one is { IsVisible: true } w && w.IsActive)
         {
             if (Spectra.MainWindow.Parked) Spectra.MainWindow.WidgetClosedInMini(); // mini mode: Spectra goes to the tray
-            else w.Hide();
+            else w.SoftHide();
             return;
         }
         ShowWidget();
@@ -64,14 +64,18 @@ internal sealed partial class PrismWidget : Window
     public static void ShowWidget(bool quiet)
     {
         s_one ??= new PrismWidget();
+        // Appearing (or brought back while fading out): it fades in as its page settles. Already showing: it just comes forward.
+        var appearing = !s_one.IsVisible || s_one._hiding;
         if (quiet)
         {
             s_one.ShowActivated = false;
             s_one.Show();
             s_one.ShowActivated = true;
+            if (appearing && s_one._pageReady.Task.IsCompleted) s_one.Enter();
             return;
         }
         s_one.Show();
+        if (appearing && s_one._pageReady.Task.IsCompleted) s_one.Enter(); // the first time, once its page has drawn (below)
         if (s_one.WindowState == WindowState.Minimized) s_one.WindowState = WindowState.Normal;
         var top = s_one.Topmost;
         s_one.Topmost = true; // Windows only lets a window come forward by itself this way
@@ -105,7 +109,12 @@ internal sealed partial class PrismWidget : Window
             if (!_pageReady.Task.IsCompleted)
             {
                 Native.Cloak(this, true);
-                _ = Task.WhenAny(_pageReady.Task, Task.Delay(3000)).ContinueWith(_ => Dispatcher.BeginInvoke(() => Native.Cloak(this, false)));
+                _ = Task.WhenAny(_pageReady.Task, Task.Delay(3000)).ContinueWith(_ => Dispatcher.BeginInvoke(async () =>
+                {
+                    // Seen at last: its content fades in (the page is told first, and is in its starting place when seen).
+                    if (IsVisible && !Instant) { Enter(); await Task.Delay(50); }
+                    Native.Cloak(this, false);
+                }));
             }
         };
         Loaded += async (_, _) => await StartAsync();
@@ -128,7 +137,7 @@ internal sealed partial class PrismWidget : Window
             if (_closing || !IsVisible || KeepBoth || Spectra.MainWindow.Parked || Spectra.MainWindow.Moving) return;
             if (OwnedWindows.Cast<Window>().Any(o => o.IsActive)) return; // a dialog of its own
             s_hiddenByFocus = DateTime.UtcNow;
-            Hide();
+            SoftHide();
         });
         // Closing only hides it (it comes back with Alt+G); it really closes with the last browser window. It never brings the
         // browser back: in mini mode Spectra goes to the tray.
@@ -177,7 +186,7 @@ internal sealed partial class PrismWidget : Window
     private void PutAway()
     {
         if (Spectra.MainWindow.Parked) { Spectra.MainWindow.WidgetClosedInMini(); return; }
-        Hide();
+        SoftHide();
     }
 
     /// <summary>The last browser window closed: the widget goes too (it runs on that window's engine), so Spectra can end.</summary>
@@ -194,13 +203,14 @@ internal sealed partial class PrismWidget : Window
     /// <summary>The widget was showing when Spectra last closed (it comes back at the next start).</summary>
     public static bool WasVisible => (s_one?._prefs ?? LoadPrefs())["wasVisible"]?.GetValue<bool>() == true;
 
-    public static bool IsShowing => s_one is { IsVisible: true };
+    /// <summary>On screen (one fading out counts as gone already).</summary>
+    public static bool IsShowing => s_one is { IsVisible: true, _hiding: false };
 
     /// <summary>Where the widget is on the screen, in pixels (for the move into mini mode); null when it is not showing.</summary>
     internal static PixelRect? ScreenRect => s_one is { IsVisible: true } w ? Native.PixelBounds(new WindowInteropHelper(w).Handle) : null;
 
-    /// <summary>Hides the widget (the browser comes back in its place, from mini mode).</summary>
-    internal static void HideWidget() => s_one?.Hide();
+    /// <summary>Hides the widget, softly (at once while the move to or from mini mode runs its own picture).</summary>
+    internal static void HideWidget() => s_one?.SoftHide();
 
     /// <summary>Saves where the widget is now (Windows is ending the session).</summary>
     internal static void SaveNow() => s_one?.SavePrefs();
@@ -291,6 +301,7 @@ internal sealed partial class PrismWidget : Window
             case "getPrefs":
                 _prefs["launchOnStartup"] = AutoStartOn(); // Spectra's own "Start with Windows", the one switch for both
                 _prefs["closeToTray"] = Spectra.MainWindow.CloseToTray; // Spectra's own "When you close Spectra", the one switch for both
+                _prefs["saveRamInMini"] = Spectra.MainWindow.SaveRamInMini; // Spectra's own "Save memory in mini mode"
                 _prefs.Remove("swapOnClose"); // the old "Swap with browser" is gone
                 return _prefs;
             case "toggleMini": Spectra.MainWindow.ToggleMini(); return true;
@@ -306,6 +317,7 @@ internal sealed partial class PrismWidget : Window
                     foreach (var (k, v) in patch.ToList())
                     {
                         if (k == "closeToTray") { Spectra.MainWindow.CloseToTray = v?.GetValue<bool>() != false; continue; } // kept in Spectra's settings
+                        if (k == "saveRamInMini") { Spectra.MainWindow.SaveRamInMini = v?.GetValue<bool>() == true; continue; }
                         _prefs[k] = v?.DeepClone();
                         if (k == "launchOnStartup") SetStartWithWindows(v?.GetValue<bool>() == true);
                     }
@@ -340,7 +352,7 @@ internal sealed partial class PrismWidget : Window
             case "minimize":
                 // Minimized while the browser is put away: Spectra goes to the tray (as closing it does).
                 if (Spectra.MainWindow.Parked) Spectra.MainWindow.WidgetClosedInMini();
-                else Hide();
+                else SoftHide();
                 return true;
             case "close": PutAway(); return true;
             case "quit": Spectra.MainWindow.QuitAll(); return true;

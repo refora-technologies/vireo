@@ -121,7 +121,7 @@ public class ResilienceTests
         }
         await engine.WhenIdleAsync(TimeSpan.FromSeconds(90));
 
-        Assert.Equal(DownloadState.Completed, item.State);
+        Assert.True(item.State == DownloadState.Completed, $"{item.State}: {item.Error}");
         Assert.Equal(server.Data, File.ReadAllBytes(item.FinalPath));
         Assert.Null(item.Note);
     }

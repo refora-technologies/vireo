@@ -54,7 +54,9 @@ public sealed class PlaceMemory
                 if (_places.Remove(key)) _dirty = true;
                 return;
             }
-            _places[key] = new Place(url, title ?? "", reading ? Math.Round(scroll) : 0, watching ? Math.Round(video, 1) : 0, Math.Round(duration), reading, DateTime.UtcNow);
+            // Without a site's unread count ("(77) Video - YouTube"): kept for later, the count would only be out of date.
+            title = System.Text.RegularExpressions.Regex.Replace(title ?? "", @"^\(\d+\+?\)\s+", "");
+            _places[key] = new Place(url, title,reading ? Math.Round(scroll) : 0, watching ? Math.Round(video, 1) : 0, Math.Round(duration), reading, DateTime.UtcNow);
             if (_places.Count > MaxPlaces)
                 foreach (var old in _places.OrderBy(kv => kv.Value.At).Take(_places.Count - MaxPlaces).Select(kv => kv.Key).ToList()) _places.Remove(old);
             _dirty = true;

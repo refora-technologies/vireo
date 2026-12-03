@@ -184,7 +184,8 @@ public sealed class BrowserTab : INotifyPropertyChanged
     public bool CanGoBack { get => _canGoBack; set => Set(ref _canGoBack, value); }
     public bool CanGoForward { get => _canGoForward; set => Set(ref _canGoForward, value); }
 
-    public string DisplayTitle => !string.IsNullOrWhiteSpace(Title) ? Title : IsStartPage || string.IsNullOrEmpty(Url) ? "New tab" : Url;
+    public string DisplayTitle => !string.IsNullOrWhiteSpace(Title) ? Title : IsStartPage || string.IsNullOrEmpty(Url) ? "New tab"
+        : Uri.TryCreate(Url, UriKind.Absolute, out var u) && u.Host.Length > 0 ? MainWindow.SiteName(u) : Url;
 
     public TabFacts Facts => new(PlayedLately, IsLoading, HasAddress: !IsStartPage && !string.IsNullOrEmpty(Url) && Url != "about:blank", IsPinned);
 

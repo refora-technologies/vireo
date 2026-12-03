@@ -94,7 +94,23 @@ public partial class MainWindow
         if (WindowState == WindowState.Maximized && at is null && place is null) win.WindowState = WindowState.Maximized;
         if (QuietStart) win.ShowActivated = false;
         win.Show();
+        if (at is not null) win.KeepOnScreen();
         return win;
+    }
+
+    /// <summary>A window opened where a tab was dropped stays whole on that screen (near its right or bottom edge it moves in).</summary>
+    private void KeepOnScreen()
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || WindowState != WindowState.Normal) return;
+        var r = Native.PixelBounds(hwnd);
+        var screens = Native.Screens();
+        if ((WindowMemory.ScreenFor(r, screens) ?? screens.FirstOrDefault(s => s.Primary)) is not { } screen) return;
+        var work = screen.Work;
+        var w = Math.Min(r.Width, work.Width);
+        var h = Math.Min(r.Height, work.Height);
+        var fit = new PixelRect(Math.Clamp(r.X, work.X, work.Right - w), Math.Clamp(r.Y, work.Y, work.Bottom - h), w, h);
+        if (fit != r) Native.MoveWindow(hwnd, fit);
     }
 
     private void OnMenuNewWindow(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; OpenWindow(); }

@@ -74,18 +74,30 @@ public partial class MainWindow
             IsVisibleChanged += (_, _) => { if (IsVisible && s_hiddenApps.Remove(this)) HideParkTrayIfIdle(); };
             Closed += (_, _) => { if (s_hiddenApps.Remove(this)) HideParkTrayIfIdle(); };
         }
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; // it comes back as a window, not a button
-        Hide();
         if (!s_hiddenApps.Contains(this)) s_hiddenApps.Add(this);
         ShowParkTray();
         FirstTimeTrayHint();
+        // Windows' own minimize animation, then hidden (brought back from its taskbar button meanwhile, it simply stays).
+        MinimizeThenHide(cancelled: () => { if (s_hiddenApps.Remove(this)) HideParkTrayIfIdle(); });
         return true;
     }
 
     /// <summary>The app windows hidden in the tray come back, in front.</summary>
     private static void ShowHiddenApps()
     {
-        foreach (var w in s_hiddenApps.ToList()) { w.Show(); w.Activate(); }
+        foreach (var w in s_hiddenApps.ToList()) w.ShowFromTray();
+    }
+
+    /// <summary>
+    /// A window hidden in the tray comes back: shown still minimized, then restored, so Windows plays its grow-from-the-taskbar
+    /// animation (maximized or full screen as it was). Brought back during its minimize, it simply stays.
+    /// </summary>
+    private void ShowFromTray()
+    {
+        CancelTrayHide();
+        if (!IsVisible) Show();
+        UnminimizeAsItWas();
+        Activate();
     }
 
     /// <summary>The tray icon goes once nothing is put away any more: no browser behind the widget and no app hidden in the tray.</summary>
@@ -103,7 +115,7 @@ public partial class MainWindow
         {
             var w = LastActive is { } last && s_windows.Contains(last) ? last : s_windows.FirstOrDefault();
             if (w is null) return;
-            w.PutAwayAll(toTray: true);
+            w.PutAwayAll(toTray: true, animate: !quiet);
         }
         PrismWidget.HideWidget();
         ShowParkTray();
@@ -130,6 +142,19 @@ public partial class MainWindow
             var action = value ? CloseRules.Tray : CloseRules.Quit;
             if (s.CloseAction == action) return;
             s.CloseAction = action;
+            s.Commit();
+        }
+    }
+
+    /// <summary>"Save memory in mini mode" (off by default). One setting for Settings and the widget.</summary>
+    internal static bool SaveRamInMini
+    {
+        get => (s_settings ??= Settings.Load(App.ProfileFolder())).SaveRamInMini;
+        set
+        {
+            var s = s_settings ??= Settings.Load(App.ProfileFolder());
+            if (s.SaveRamInMini == value) return;
+            s.SaveRamInMini = value;
             s.Commit();
         }
     }
@@ -196,6 +221,7 @@ public partial class MainWindow
     private async void PutAwayAll(bool toTray, bool animate = true)
     {
         if (_private || IsApp || Parked || s_moving) return;
+        if (toTray) PrismWidget.HideWidget(); // fades out as the browser minimizes (before the move starts: no picture here)
         s_moving = true;
         try
         {
@@ -213,9 +239,9 @@ public partial class MainWindow
             ShowParkTray();
             if (toTray)
             {
-                PrismWidget.HideWidget();
-                foreach (var w in windows) w.Hide();
-                foreach (var w in windows) w.SettleStartPlace();
+                // Each window plays Windows' own minimize animation, then hides (a window already out of sight hides at once).
+                foreach (var w in windows) w.MinimizeThenHide(quiet: !animate, hidden: w.SettleStartPlace, cancelled: w.BackDuringTrayMinimize);
+                SleepPutAwayTabs(windows);
                 return;
             }
             PrismWidget.ShowWidget(quiet: QuietStart && !IsActive);
@@ -228,6 +254,7 @@ public partial class MainWindow
             else HideAll();
             // Out of sight now: a window that started in mini mode goes to its remembered place, ready to come back there.
             foreach (var w in windows) w.SettleStartPlace();
+            SleepPutAwayTabs(windows);
         }
         finally { s_moving = false; }
     }
@@ -256,6 +283,18 @@ public partial class MainWindow
         finally { s_moving = false; }
     }
 
+    /// <summary>
+    /// Its taskbar button was clicked while it was minimizing to the tray: Spectra stays on screen (every window put away with
+    /// it comes back, and the pinned widget too if it was showing).
+    /// </summary>
+    private void BackDuringTrayMinimize()
+    {
+        if (!Parked) return; // already coming back (ComeBack calls off every pending hide)
+        var restore = s_trayRestore;
+        ComeBack();
+        if (restore == TrayRestore.BrowserAndWidget && PrismWidget.KeepBoth) { PrismWidget.ShowWidget(quiet: true); PrismWidget.FollowBrowser(this); }
+    }
+
     /// <summary>Browser mode is the browser alone, unless the widget is pinned to stay with it (both at once).</summary>
     private static void HideWidgetUnlessPinned() { if (!PrismWidget.KeepBoth) PrismWidget.HideWidget(); }
 
@@ -268,11 +307,19 @@ public partial class MainWindow
         s_parkedAll.Clear();
         s_parkPicture = null;
         HideWidgetUnlessPinned(); // browser mode is the browser alone, unless the widget is pinned beside it
-        foreach (var w in all.Where(w => !w.IsVisible && s_windows.Contains(w)))
+        foreach (var w in all.Where(w => s_windows.Contains(w)))
         {
-            if (w != this) w.ShowActivated = false;
-            w.Show();
-            w.ShowActivated = true;
+            // Still minimizing on its way to the tray: it stays (and is restored below, with the others).
+            var pending = w.TrayHidePending;
+            w.CancelTrayHide();
+            w.WakeActiveTab();
+            if (w.IsVisible && !pending) continue;
+            if (!w.IsVisible)
+            {
+                if (w != this) w.ShowActivated = false;
+                w.Show(); // a window hidden minimized shows on the taskbar first, then grows back out of it
+                w.ShowActivated = true;
+            }
             if (w != this) w.UnminimizeAsItWas();
         }
         HideParkTrayIfIdle();
@@ -313,7 +360,7 @@ public partial class MainWindow
             _ => (label, ToggleNowPlaying),
         }).ToList();
         // Each app window hidden in the tray can be opened from here too ("Open YouTube").
-        items.InsertRange(0, s_hiddenApps.Select(w => ((string, Action)?)($"Open {w._app?.Name ?? w.Title}", () => { w.Show(); w.Activate(); })));
+        items.InsertRange(0, s_hiddenApps.Select(w => ((string, Action)?)($"Open {w._app?.Name ?? w.Title}", w.ShowFromTray)));
         tray.ShowMenu(items);
     }
 

@@ -155,7 +155,19 @@ public partial class MainWindow
     {
         var op = e.DownloadOperation;
         // Only plain web addresses can be fetched again by the engine; leave blob: and data: to the browser.
-        if (!Uri.TryCreate(op.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return;
+        if (!Uri.TryCreate(op.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+        {
+            // The engine runs this one: the tab is downloading until it ends (it is not put to sleep meanwhile).
+            tab.EngineDownloads++;
+            var counted = true;
+            op.StateChanged += (_, _) =>
+            {
+                if (!counted || op.State == CoreWebView2DownloadState.InProgress) return;
+                counted = false;
+                tab.EngineDownloads = Math.Max(0, tab.EngineDownloads - 1);
+            };
+            return;
+        }
         // A site that starts download after download by itself is held back after the third in a minute, as other browsers ask first.
         var site = Blocking.FilterEngine.SiteOf(HostOnly(core.Source));
         var now = DateTime.UtcNow;

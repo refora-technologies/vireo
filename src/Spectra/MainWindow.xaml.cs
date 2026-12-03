@@ -514,7 +514,7 @@ public partial class MainWindow : Window
         core.WindowCloseRequested += (_, _) => Dispatcher.InvokeAsync(() => O().CloseTabAsync(tab));
         core.DocumentTitleChanged += (_, _) => { tab.Title = core.DocumentTitle; if (tab == Active) UpdateAppChrome(); if (!_private && !tab.IsStartPage) _library.UpdateTitle(core.Source, core.DocumentTitle); };
         core.SourceChanged += (_, _) => O().OnSource(tab, core.Source);
-        core.NavigationStarting += (_, _) => { tab.IsLoading = true; if (tab == O().Active) O().RefreshToolbar(); };
+        core.NavigationStarting += (_, _) => { tab.IsLoading = true; tab.InCall = false; if (tab == O().Active) O().RefreshToolbar(); };
         core.NavigationCompleted += (_, e) => { tab.IsLoading = false; UpdateHistory(tab, core); if (e.IsSuccess) { O().RecordVisit(tab, core); O().MaybeShowPaletteHint(); } if (tab == O().Active) O().RefreshToolbar(); };
         core.HistoryChanged += (_, _) => { UpdateHistory(tab, core); if (tab == O().Active) O().RefreshToolbar(); };
         core.IsDocumentPlayingAudioChanged += (_, _) => tab.IsPlayingAudio = core.IsDocumentPlayingAudio;
@@ -1007,8 +1007,9 @@ public partial class MainWindow : Window
 
     private void OnStateChanged()
     {
-        // Background play off: minimizing the window pauses what its tabs play.
-        if (WindowState == WindowState.Minimized && !_settings.BackgroundPlay)
+        OnStateChangedDuringTrayHide(); // restored from the taskbar while minimizing to the tray: it stays
+        // Background play off: minimizing the window pauses what its tabs play (not on its way to the tray: there music goes on).
+        if (WindowState == WindowState.Minimized && !_settings.BackgroundPlay && !_trayHidePending)
             foreach (var t in _tabs.Where(t => t.IsPlayingAudio)) PauseMedia(t);
         MaxButton.Content = WindowState == WindowState.Maximized ? Glyph.Restore : Glyph.Maximize;
         // A maximized window with a custom frame overhangs the screen by its invisible border.

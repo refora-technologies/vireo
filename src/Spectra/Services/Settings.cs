@@ -153,6 +153,8 @@ public sealed class Settings
     public bool RememberPlaces { get; set; } = true;
     /// <summary>Memory saver: above this much memory for pages, the tabs you have not looked at longest are freed first. 0: off.</summary>
     public int MemoryBudgetMB { get; set; }
+    /// <summary>"Save memory in mini mode": while the browser is put away (mini mode or the tray) its background tabs sleep. Off by default.</summary>
+    public bool SaveRamInMini { get; set; }
     /// <summary>The widget's apps and the start page's sites in order of real use (how often and how lately), not your own order.</summary>
     public bool OrderByUse { get; set; }
     /// <summary>The section of Settings last looked at.</summary>

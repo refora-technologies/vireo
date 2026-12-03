@@ -218,6 +218,8 @@ public partial class MainWindow
     private void DecidePermission(BrowserTab tab, CoreWebView2 core, CoreWebView2PermissionRequestedEventArgs e)
     {
         var choice = PermissionOf(SiteSettings.For(_settings, e.Uri.Length > 0 ? e.Uri : core.Source), e.PermissionKind);
+        // A call (camera or microphone not refused): "Save memory in mini mode" never puts this tab to sleep.
+        if (choice != SitePermission.Block && e.PermissionKind is CoreWebView2PermissionKind.Camera or CoreWebView2PermissionKind.Microphone) tab.InCall = true;
         if (choice == SitePermission.Allow) { e.State = CoreWebView2PermissionState.Allow; return; }
         if (choice == SitePermission.Block || e.PermissionKind == CoreWebView2PermissionKind.Notifications)
         {

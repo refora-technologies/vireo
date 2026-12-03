@@ -187,6 +187,11 @@ public sealed class BrowserTab : INotifyPropertyChanged
     public string DisplayTitle => !string.IsNullOrWhiteSpace(Title) ? Title : IsStartPage || string.IsNullOrEmpty(Url) ? "New tab"
         : Uri.TryCreate(Url, UriKind.Absolute, out var u) && u.Host.Length > 0 ? MainWindow.SiteName(u) : Url;
 
+    /// <summary>The page asked for the camera or microphone and was not refused (a call): never put to sleep behind your back.</summary>
+    public bool InCall { get; set; }
+    /// <summary>Downloads the engine itself is running for this page (blob: and data: files Spectra leaves to it).</summary>
+    public int EngineDownloads { get; set; }
+
     public TabFacts Facts => new(PlayedLately, IsLoading, HasAddress: !IsStartPage && !string.IsNullOrEmpty(Url) && Url != "about:blank", IsPinned);
 
     public event PropertyChangedEventHandler? PropertyChanged;

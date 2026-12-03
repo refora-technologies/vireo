@@ -113,7 +113,10 @@ public partial class MainWindow
             UiKit.Row("Free completely after", "Frees the page from memory. Its title and address are kept.",
                 UiKit.Stepper(s.FreeAfterMinutes, 0, 120, 1, v => v == 0 ? "Automatic" : $"{v} minutes", v => { s.FreeAfterMinutes = v; Save(); })),
             UiKit.Row("Memory saver", "Above this much memory for pages, the tabs you have not looked at for longest are freed first. Never the tab on screen, one playing sound or a pinned one. The menu shows what the pages use now.",
-                UiKit.Stepper(s.MemoryBudgetMB, 0, 16384, 512, v => v == 0 ? "Off" : v < 1024 ? $"{v} MB" : $"{v / 1024.0:0.#} GB", v => { s.MemoryBudgetMB = v; Save(); })));
+                UiKit.Stepper(s.MemoryBudgetMB, 0, 16384, 512, v => v == 0 ? "Off" : v < 1024 ? $"{v} MB" : $"{v / 1024.0:0.#} GB", v => { s.MemoryBudgetMB = v; Save(); })),
+            // The same switch as in the widget's options (see SleepPutAwayTabs).
+            UiKit.Row("Save memory in mini mode", "Background tabs sleep while you're in mini mode or in the tray. They reload when you open them.",
+                UiKit.Switch(s.SaveRamInMini, on => { s.SaveRamInMini = on; Save(); })));
 
         var search = UiKit.Card(
             UiKit.Row("Search engine", "For what you type in the address bar",

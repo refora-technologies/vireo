@@ -54,6 +54,28 @@
     onNowPlaying: on('nowPlaying'),
   };
 
+  // The widget opening and going (PrismWidget.Motion.cs fades the window): the page settles from a hair smaller and lower
+  // as it comes, and sinks a little as it goes. Off with prefers-reduced-motion.
+  const settle = (d) => {
+    const b = document.body;
+    if (!b || !d) return;
+    b.classList.remove('sp-from', 'sp-enter', 'sp-exit');
+    if (d.phase === 'reset' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    b.style.setProperty('--sp-ms', (d.ms || (d.phase === 'exit' ? 190 : 260)) + 'ms');
+    if (d.phase === 'enter') {
+      b.classList.add('sp-from');
+      void b.offsetWidth; // the starting place is drawn before it moves
+      b.classList.remove('sp-from');
+      b.classList.add('sp-enter');
+    } else if (d.phase === 'exit') b.classList.add('sp-exit');
+  };
+  on('motion')(settle);
+  // Never left faded: shown again without an "enter" (it always comes, this is only a safety net), the page shows itself.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    setTimeout(() => { const b = document.body; if (b && b.classList.contains('sp-exit')) b.classList.remove('sp-exit'); }, 500);
+  });
+
   // Spectra's own additions to the widget (Prism's page stays as it was): a "Browser" button in the header that brings the
   // browser back exactly as it was put away (Alt+M does the same), and a "Now playing" row, like Prism's mini player, while a
   // tab plays sound, with pause and play.
@@ -70,7 +92,12 @@
       #btnKeepBoth svg { transition: transform .28s var(--out, ease-out); }
       #btnKeepBoth.on { background: rgba(255,255,255,.14); color: var(--text, #fff); }
       #btnKeepBoth.on svg { transform: rotate(-35deg); }
-      @media (prefers-reduced-motion: reduce) { #btnKeepBoth svg { transition: none; } }`;
+      @media (prefers-reduced-motion: reduce) { #btnKeepBoth svg { transition: none; } }
+      body { transform-origin: 50% 0; }
+      body.sp-from { opacity: 0; transform: scale(.965) translateY(6px); transition: none; }
+      body.sp-enter { transition: transform var(--sp-ms, 260ms) cubic-bezier(.2, .8, .25, 1), opacity var(--sp-ms, 260ms) cubic-bezier(.215, .61, .355, 1); }
+      body.sp-exit { opacity: 0; transform: scale(.97) translateY(4px); transition: transform var(--sp-ms, 190ms) cubic-bezier(.5, 0, .75, .3), opacity var(--sp-ms, 190ms) cubic-bezier(.5, 0, .75, .3); }
+      @media (prefers-reduced-motion: reduce) { body.sp-from, body.sp-exit { opacity: 1; transform: none; } body.sp-enter, body.sp-exit { transition: none; } }`;
     document.head.appendChild(style);
     const ctl = document.querySelector('.head .ctl');
     if (ctl) {
@@ -88,6 +115,26 @@
       call('getKeepBoth').then(show);
       k.addEventListener('click', () => call('setKeepBoth', !k.classList.contains('on')).then(show));
       ctl.insertBefore(k, b.nextSibling);
+    }
+    // "Save memory in mini mode": Spectra's own setting (the same switch as in Settings, Tabs and memory).
+    const tray = document.getElementById('swTray');
+    if (tray && tray.closest('.row')) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.title = "Background tabs sleep while you're in mini mode or in the tray. They reload when you open them.";
+      row.innerHTML = '<span>Save memory in mini mode</span><button class="sw" id="swSaveRam"><i></i></button>';
+      tray.closest('.row').after(row);
+      const sw = row.querySelector('.sw');
+      // Read afresh each time the options open (Settings may have changed it meanwhile).
+      const read = () => call('getPrefs').then((p) => sw.classList.toggle('on', !!(p && p.saveRamInMini)));
+      read();
+      const opener = document.getElementById('btnPrefs');
+      if (opener) opener.addEventListener('click', read);
+      sw.addEventListener('click', () => {
+        const on = !sw.classList.contains('on');
+        sw.classList.toggle('on', on);
+        call('savePrefs', { saveRamInMini: on });
+      });
     }
     const search = document.querySelector('.search');
     const np = document.createElement('div');

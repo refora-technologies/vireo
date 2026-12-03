@@ -303,7 +303,15 @@ internal sealed partial class PrismWidget : Window
                 _prefs["closeToTray"] = Spectra.MainWindow.CloseToTray; // Spectra's own "When you close Spectra", the one switch for both
                 _prefs["saveRamInMini"] = Spectra.MainWindow.SaveRamInMini; // Spectra's own "Save memory in mini mode"
                 _prefs.Remove("swapOnClose"); // the old "Swap with browser" is gone
-                return _prefs;
+                {
+                    // Spectra's own "Order by use", and how much each app is really used (never saved in the widget's file).
+                    var answer = (JsonObject)_prefs.DeepClone();
+                    answer["orderByUse"] = Spectra.MainWindow.OrderByUse;
+                    var use = new JsonObject();
+                    foreach (var (appId, score) in Spectra.MainWindow.AppUse(CatalogApps())) use[appId] = score;
+                    answer["appUse"] = use;
+                    return answer;
+                }
             case "toggleMini": Spectra.MainWindow.ToggleMini(); return true;
             case "getKeepBoth": return KeepBoth;
             case "setKeepBoth":
@@ -318,6 +326,8 @@ internal sealed partial class PrismWidget : Window
                     {
                         if (k == "closeToTray") { Spectra.MainWindow.CloseToTray = v?.GetValue<bool>() != false; continue; } // kept in Spectra's settings
                         if (k == "saveRamInMini") { Spectra.MainWindow.SaveRamInMini = v?.GetValue<bool>() == true; continue; }
+                        if (k == "orderByUse") { Spectra.MainWindow.OrderByUse = v?.GetValue<bool>() == true; continue; }
+                        if (k == "appUse") continue; // worked out by Spectra, never stored
                         _prefs[k] = v?.DeepClone();
                         if (k == "launchOnStartup") SetStartWithWindows(v?.GetValue<bool>() == true);
                     }
@@ -471,6 +481,9 @@ internal sealed partial class PrismWidget : Window
     /// <summary>A Google app of the widget's catalogue as an app of its own (for "Spectra.exe --app=gmail" and the widget).</summary>
     internal static WebApp? CatalogApp(string id) =>
         Catalog.TryGetValue(id, out var url) ? new WebApp(id, s_names.GetValueOrDefault(id, id), url) : null;
+
+    /// <summary>Every app of the catalogue (with an installed copy's own name and place when there is one).</summary>
+    internal static List<WebApp> CatalogApps() => [.. Catalog.Keys.Select(id => WebApps.Find(id) ?? CatalogApp(id)).OfType<WebApp>()];
 
     /// <summary>The catalogue's app for a site (so a YouTube tab opened as an app gets YouTube's own icon).</summary>
     internal static WebApp? CatalogAppForHost(string host) =>

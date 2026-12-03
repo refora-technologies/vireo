@@ -154,7 +154,8 @@ public partial class MainWindow
 
         // Only the sites the person put there with "Add site" (up to ten): the start page is theirs, not a list of their
         // history. (It used to fill the rest with the most visited sites; history stays in History, Ctrl+H.)
-        var top = _settings.PinnedSites.Select(p => new { title = p.Title, url = p.Url, pinned = true }).Take(10).ToList();
+        // With "Order by use" on, they come by real use (history's frecency of each site), most used first.
+        var top = SitesInOrder().Select(p => new { title = p.Title, url = p.Url, pinned = true }).ToList();
         // The sites (with their icons) only travel when they change or a page has just opened: they are the heavy part.
         var topKey = string.Join("|", top.Select(t => t.title + "@" + t.url + (t.pinned ? "!" : "") + (SiteIcons.DataUri(t.url) is null ? "" : "*")));
         var sendTop = only is not null || topKey != _homeTopKey;

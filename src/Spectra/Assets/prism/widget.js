@@ -14,6 +14,14 @@ let openIds = new Set();
 
 const ui = () => prefs.lumaWidget || {};
 const favs = () => (ui().favs || DEFAULT_FAVS).filter((id) => APP_MAP[id]);
+// "Order by use" (Spectra's own setting): the favourites by real use (launches and visits, worked out by Spectra on this
+// computer), the most used first; apps never used keep your order after them. Off: your own order, untouched.
+const shownFavs = () => {
+  const list = favs();
+  if (!prefs.orderByUse) return list;
+  const use = prefs.appUse || {};
+  return list.map((id, i) => ({ id, i, s: use[id] || 0 })).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.id);
+};
 function saveUi(patch) {
   prefs.lumaWidget = { ...ui(), ...patch };
   api.savePrefs({ lumaWidget: prefs.lumaWidget });
@@ -114,7 +122,7 @@ function render() {
   box.innerHTML = '';
   const grid = document.createElement('div');
   grid.className = 'grid';
-  favs().map((id) => APP_MAP[id]).forEach((a, i) => grid.append(tile(a, i)));
+  shownFavs().map((id) => APP_MAP[id]).forEach((a, i) => grid.append(tile(a, i)));
   const more = document.createElement('button');
   more.className = 'app more enter';
   more.title = 'Find more Google apps';
@@ -285,6 +293,7 @@ function applyUi() {
   document.querySelectorAll('#segSize button').forEach((b) => b.classList.toggle('on', b.dataset.v === (ui().size || 'm')));
   $('#swNames').classList.toggle('on', ui().names !== false);
   $('#swGlow').classList.toggle('on', ui().glow !== false);
+  $('#swOrder').classList.toggle('on', !!prefs.orderByUse);
   $('#swStartup').classList.toggle('on', prefs.launchOnStartup !== false);
   $('#swTray').classList.toggle('on', prefs.closeToTray !== false);
   $('#swTop').classList.toggle('on', !!prefs.widgetAlwaysOnTop);
@@ -334,6 +343,24 @@ $('#btnDefault').addEventListener('click', async () => { togglePrefs(false); awa
 document.querySelectorAll('#segSize button').forEach((b) => b.addEventListener('click', () => setUi('size', b.dataset.v)));
 $('#swNames').addEventListener('click', () => setUi('names', ui().names === false));
 $('#swGlow').addEventListener('click', () => setUi('glow', ui().glow === false));
+$('#swOrder').addEventListener('click', async () => {
+  prefs.orderByUse = !prefs.orderByUse;
+  await api.savePrefs({ orderByUse: prefs.orderByUse });
+  if (prefs.orderByUse) prefs = { ...prefs, appUse: ((await api.getPrefs()) || {}).appUse || {} }; // the latest use
+  applyUi();
+  // The tiles glide to their new places (as Icon size does).
+  const before = new Map([...document.querySelectorAll('#content .app')].map((el) => [el.dataset.id, el.getBoundingClientRect()]));
+  if ($('#content').dataset.searching) return;
+  render();
+  document.querySelectorAll('#content .app').forEach((el) => {
+    const b = before.get(el.dataset.id);
+    if (!b) return;
+    const r = el.getBoundingClientRect();
+    el.classList.remove('enter');
+    const dx = b.left - r.left, dy = b.top - r.top;
+    if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.22,1.06,.36,1)' });
+  });
+});
 $('#swZen').addEventListener('click', () => { saveUi({ openInZen: !ui().openInZen }); applyUi(); toast(ui().openInZen ? 'Apps will open in Zen' : 'Apps will open in Spectra'); });
 $('#swTray').addEventListener('click', async () => { prefs.closeToTray = prefs.closeToTray === false; await api.savePrefs({ closeToTray: prefs.closeToTray }); applyUi(); });
 $('#btnQuit').addEventListener('click', () => { togglePrefs(false); api.quit(); });
@@ -367,6 +394,15 @@ api.onOpenAppsChanged?.((ids) => {
 });
 api.onLiveAccent?.((hex) => { if (hex) document.body.style.setProperty('--accent', hex); });
 api.onPrefsUpdated?.((p) => { if (p) { prefs = { ...prefs, ...p }; applyUi(); } });
+// "Order by use": the order is brought up to date when the widget comes back, never while you look at it.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || $('#content').dataset.searching) return;
+  const fresh = (await api.getPrefs()) || {};
+  const was = shownFavs().join();
+  prefs = { ...prefs, orderByUse: fresh.orderByUse, appUse: fresh.appUse || {} };
+  applyUi();
+  if (shownFavs().join() !== was) render();
+});
 
 (async () => {
   prefs = (await api.getPrefs()) || {};

@@ -48,7 +48,7 @@ internal sealed partial class PrismWidget : Window
         if (DateTime.UtcNow - s_hiddenByFocus < TimeSpan.FromMilliseconds(400)) return;
         if (s_one is { IsVisible: true } w && w.IsActive)
         {
-            if (Spectra.MainWindow.Parked) Spectra.MainWindow.Unpark(); // something must stay on screen (the browser grows out of the widget)
+            if (Spectra.MainWindow.Parked) Spectra.MainWindow.WidgetClosedInMini(); // mini mode: Spectra goes to the tray
             else w.Hide();
             return;
         }
@@ -130,13 +130,13 @@ internal sealed partial class PrismWidget : Window
             s_hiddenByFocus = DateTime.UtcNow;
             Hide();
         });
-        // Closing only hides it (it comes back with Alt+G); it really closes with the last browser window.
+        // Closing only hides it (it comes back with Alt+G); it really closes with the last browser window. It never brings the
+        // browser back: in mini mode Spectra goes to the tray.
         Closing += (_, e) => { if (_closing || Spectra.MainWindow.EndingSession) return; e.Cancel = true; PutAway(); };
     }
 
     private bool _closing;
 
-    /// <summary>"Close the browser, get the widget; close the widget, get the browser" (on unless turned off in the options).</summary>
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static extern nint SetWindowLongPtr(nint hwnd, int index, nint value);
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
@@ -170,14 +170,14 @@ internal sealed partial class PrismWidget : Window
     /// <summary>Pinned: the widget stays open beside the browser (both at once). Off: browser mode is the browser alone.</summary>
     public static bool KeepBoth => (s_one?._prefs ?? LoadPrefs())["keepBoth"]?.GetValue<bool>() == true;
 
-    public static bool SwapOnClose => (s_one?._prefs ?? LoadPrefs())["swapOnClose"]?.GetValue<bool>() != false;
-
-    /// <summary>The widget goes away; with the swap on, the browser comes back in its place (always, if it was put away).</summary>
+    /// <summary>
+    /// The widget goes away. In browser mode only the widget hides (the browser is untouched); in mini mode Spectra goes to the
+    /// tray, the browser staying put away (its music carries on). Closing never swaps the widget for the browser.
+    /// </summary>
     private void PutAway()
     {
-        if (Spectra.MainWindow.Parked) { Spectra.MainWindow.Unpark(); return; } // the widget goes as the browser grows out of it
+        if (Spectra.MainWindow.Parked) { Spectra.MainWindow.WidgetClosedInMini(); return; }
         Hide();
-        if (SwapOnClose) Spectra.MainWindow.Unpark();
     }
 
     /// <summary>The last browser window closed: the widget goes too (it runs on that window's engine), so Spectra can end.</summary>
@@ -290,6 +290,8 @@ internal sealed partial class PrismWidget : Window
             case "drag": Native.DragWindow(this); return null;
             case "getPrefs":
                 _prefs["launchOnStartup"] = AutoStartOn(); // Spectra's own "Start with Windows", the one switch for both
+                _prefs["closeToTray"] = Spectra.MainWindow.CloseToTray; // Spectra's own "When you close Spectra", the one switch for both
+                _prefs.Remove("swapOnClose"); // the old "Swap with browser" is gone
                 return _prefs;
             case "toggleMini": Spectra.MainWindow.ToggleMini(); return true;
             case "getKeepBoth": return KeepBoth;
@@ -303,6 +305,7 @@ internal sealed partial class PrismWidget : Window
                 if (args.Count > 0 && args[0] is JsonObject patch)
                     foreach (var (k, v) in patch.ToList())
                     {
+                        if (k == "closeToTray") { Spectra.MainWindow.CloseToTray = v?.GetValue<bool>() != false; continue; } // kept in Spectra's settings
                         _prefs[k] = v?.DeepClone();
                         if (k == "launchOnStartup") SetStartWithWindows(v?.GetValue<bool>() == true);
                     }
@@ -335,8 +338,8 @@ internal sealed partial class PrismWidget : Window
                 }
                 return true;
             case "minimize":
-                // Minimized while the browser is put away: nothing would be left on screen, so the browser comes back.
-                if (Spectra.MainWindow.Parked) Spectra.MainWindow.Unpark();
+                // Minimized while the browser is put away: Spectra goes to the tray (as closing it does).
+                if (Spectra.MainWindow.Parked) Spectra.MainWindow.WidgetClosedInMini();
                 else Hide();
                 return true;
             case "close": PutAway(); return true;
@@ -557,7 +560,7 @@ internal sealed partial class PrismWidget : Window
 
     private static JsonObject LoadPrefs()
     {
-        try { if (File.Exists(PrefsPath) && JsonNode.Parse(File.ReadAllText(PrefsPath)) is JsonObject o) { o["launchOnStartup"] = AutoStartOn(); return o; } }
+        try { if (File.Exists(PrefsPath) && JsonNode.Parse(File.ReadAllText(PrefsPath)) is JsonObject o) { o["launchOnStartup"] = AutoStartOn(); o.Remove("swapOnClose"); return o; } }
         catch { /* start fresh */ }
         return new JsonObject { ["launchOnStartup"] = AutoStartOn() };
     }

@@ -178,6 +178,51 @@ public sealed class TrayIcon : IDisposable
         return IntPtr.Zero;
     }
 
+    // ---- The right-click menu: Windows' own popup menu (it follows the light or dark app mode, as Explorer's menus do) ----
+
+    [DllImport("user32.dll")] private static extern IntPtr CreatePopupMenu();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool AppendMenu(IntPtr menu, uint flags, nuint id, string? text);
+    [DllImport("user32.dll")] private static extern bool DestroyMenu(IntPtr menu);
+    [DllImport("user32.dll")] private static extern bool SetMenuDefaultItem(IntPtr menu, uint item, uint byPosition);
+    [DllImport("user32.dll")] private static extern int TrackPopupMenuEx(IntPtr menu, uint flags, int x, int y, IntPtr hwnd, IntPtr tpm);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint p);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
+    [DllImport("uxtheme.dll", EntryPoint = "#135")] private static extern int SetPreferredAppMode(int mode);
+    [DllImport("uxtheme.dll", EntryPoint = "#133")] private static extern bool AllowDarkModeForWindow(IntPtr hwnd, bool allow);
+    [DllImport("uxtheme.dll", EntryPoint = "#136")] private static extern void FlushMenuThemes();
+    [StructLayout(LayoutKind.Sequential)] private struct NativePoint { public int X, Y; }
+
+    /// <summary>The menu's items as last shown (null: a separator), for tests.</summary>
+    public IReadOnlyList<string?> LastMenu { get; private set; } = [];
+
+    /// <summary>
+    /// Shows a small menu at the pointer (null items are separators) and runs the chosen item's action. The first item is
+    /// drawn bold: it is what a left click on the icon does.
+    /// </summary>
+    public void ShowMenu(IReadOnlyList<(string Text, Action Do)?> items, bool firstIsDefault = false)
+    {
+        LastMenu = items.Select(i => i?.Text).ToList();
+        var hwnd = _window.Handle;
+        try { SetPreferredAppMode(1 /* follow the app mode */); AllowDarkModeForWindow(hwnd, true); FlushMenuThemes(); }
+        catch { /* older Windows: the light menu */ }
+        var menu = CreatePopupMenu();
+        if (menu == IntPtr.Zero) return;
+        try
+        {
+            for (var i = 0; i < items.Count; i++)
+                if (items[i] is { } item) AppendMenu(menu, 0 /* MF_STRING */, (nuint)(i + 1), item.Text);
+                else AppendMenu(menu, 0x800 /* MF_SEPARATOR */, 0, null);
+            if (firstIsDefault && items.Count > 0 && items[0] is not null) SetMenuDefaultItem(menu, 1, 0);
+            GetCursorPos(out var p);
+            SetForegroundWindow(hwnd); // so the menu goes away when you click elsewhere
+            var chosen = TrackPopupMenuEx(menu, 0x0100 /* RETURNCMD */ | 0x0002 /* RIGHTBUTTON */ | 0x0020 /* BOTTOMALIGN */ | 0x0080 /* NONOTIFY */, p.X, p.Y, hwnd, IntPtr.Zero);
+            PostMessage(hwnd, 0 /* WM_NULL */, IntPtr.Zero, IntPtr.Zero);
+            if (chosen > 0 && chosen <= items.Count && items[chosen - 1] is { } pick) pick.Do();
+        }
+        finally { DestroyMenu(menu); }
+    }
+
     /// <summary>For tests: as if the person clicked the notification.</summary>
     internal void ClickBalloonForTest()
     {

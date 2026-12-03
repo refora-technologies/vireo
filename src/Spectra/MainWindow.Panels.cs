@@ -99,7 +99,10 @@ public partial class MainWindow
             UiKit.Row("Start Spectra with Windows", "At sign-in Spectra opens quietly where you left off, behind what you are doing. The widget comes up only if it was showing. Windows' Startup apps list shows it as Spectra.",
                 UiKit.Switch(AutoStart.IsOn(App.ProfileId, AutoStartKey), on => SetStartWithWindows(on))),
             UiKit.Row("Start minimized", "Starting with Windows, your windows wait on the taskbar instead of opening.",
-                UiKit.Switch(s.StartMinimized, on => { s.StartMinimized = on; Save(); })));
+                UiKit.Switch(s.StartMinimized, on => { s.StartMinimized = on; Save(); })),
+            // Closing never swaps the browser for the widget: it hides Spectra in the tray, or quits (see CloseRules).
+            UiKit.Row("When you close Spectra", "In the tray, music, videos and downloads carry on and the icon brings Spectra back. Right-click the icon to quit. App and private windows always close.",
+                UiKit.Choice<string>([("Keep running in the tray", CloseRules.Tray), ("Quit", CloseRules.Quit)], CloseRules.ToTray(s.CloseAction) ? CloseRules.Tray : CloseRules.Quit, v => { s.CloseAction = v; Save(); })));
 
         var memory = UiKit.Card(
             UiKit.Row("Put hidden tabs to sleep", "A sleeping tab uses no processor time and wakes at once.", UiKit.Switch(s.SleepHiddenTabs, on => { s.SleepHiddenTabs = on; Save(); })),

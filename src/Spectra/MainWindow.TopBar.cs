@@ -36,7 +36,10 @@ public partial class MainWindow
     private DispatcherTimer? _barWatch;
     private DateTime _holdUntil;           // kept shown until then (Alt, loading)
     private DateTime _inPageSince = DateTime.MaxValue;
-    private bool _wasLoading;
+    private DateTime _hotSince = DateTime.MaxValue; // the pointer has rested in the top edge since then
+    private string? _barHost;                       // the site the bar last showed itself for
+    private const double HotDwellMs = 140;          // a pointer only passing over the top edge does not bring the bar
+    private const double HideAfterMs = 400;         // the pointer away from the bar this long: it folds away
     private TranslateTransform? _barShiftTop, _barShiftTool;
 
     /// <summary>Whether this window folds its top bar away (app windows: on unless turned off; normal windows: off unless on).</summary>
@@ -46,7 +49,6 @@ public partial class MainWindow
     {
         Address.GotKeyboardFocus += (_, _) => RevealBar();
         MenuPopup.Opened += (_, _) => RevealBar();
-        Activated += (_, _) => { if (HidesTopBar) HoldBar(700); };
         _barWatch = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
         _barWatch.Tick += (_, _) => WatchPointer();
         Loaded += (_, _) => { ApplyBarMode(animate: false); _barWatch.Start(); };
@@ -89,12 +91,17 @@ public partial class MainWindow
         AnimateReveal(1, true);
     }
 
-    /// <summary>From RefreshToolbar: a page starting to load shows the bar for its first second.</summary>
+    /// <summary>
+    /// From RefreshToolbar: the bar shows for a moment only when the window moves to another site (so you see where you are),
+    /// never for pages of the same site loading (the next song in a playlist, a video, a mail), which used to drop it all the time.
+    /// </summary>
     private void NoteLoadingForBar()
     {
-        var loading = Active?.IsLoading == true;
-        if (loading && !_wasLoading) HoldBar(1000);
-        _wasLoading = loading;
+        if (Active is not { IsLoading: true } tab || tab.IsStartPage) return;
+        var host = Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) ? Media.MediaProbe.RootDomainOf(u.Host) : null;
+        if (string.IsNullOrEmpty(host)) return;
+        if (_barHost is not null && !host.Equals(_barHost, StringComparison.OrdinalIgnoreCase)) HoldBar(1200);
+        _barHost = host;
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct CursorPoint { public int X, Y; }
@@ -121,15 +128,26 @@ public partial class MainWindow
         var busy = Address.IsKeyboardFocusWithin || MenuPopup.IsOpen || _findPopup?.IsOpen == true || DateTime.UtcNow < _holdUntil
                    || Mouse.Captured is not null || IsMouseOverBar();
 
-        if (insideX && fromTop >= -8 && fromTop <= HotZone) { RevealBar(); return; }
-        var full = _barTop + _barTool;
-        var inPage = IsActive && insideX && fromTop > full + LeaveMargin && c.Y <= bottomRight.Y;
-        if (_revealTo > 0 && inPage && !busy)
+        var now = DateTime.UtcNow;
+        // The top edge: the pointer has to rest there a moment (passing over it on the way somewhere else does nothing).
+        var hot = insideX && fromTop >= -2 && fromTop <= HotZone && c.Y <= bottomRight.Y;
+        if (hot)
         {
-            if (_inPageSince == DateTime.MaxValue) _inPageSince = DateTime.UtcNow;
-            else if ((DateTime.UtcNow - _inPageSince).TotalMilliseconds > 350) AnimateReveal(0, true);
+            if (_hotSince == DateTime.MaxValue) _hotSince = now;
+            else if ((now - _hotSince).TotalMilliseconds >= HotDwellMs) RevealBar();
+            return;
         }
-        else if (!inPage) _inPageSince = DateTime.MaxValue;
+        _hotSince = DateTime.MaxValue;
+        // Shown and not in use: it folds away once the pointer is off the bar, wherever it went (into the page, another
+        // screen, another program) and whether or not this window is in front, so it never stays down by itself.
+        var full = _barTop + _barTool;
+        var onBar = insideX && fromTop > -2 && fromTop <= full + LeaveMargin && c.Y <= bottomRight.Y;
+        if (_revealTo > 0 && !onBar && !busy)
+        {
+            if (_inPageSince == DateTime.MaxValue) _inPageSince = now;
+            else if ((now - _inPageSince).TotalMilliseconds > HideAfterMs) AnimateReveal(0, true);
+        }
+        else _inPageSince = DateTime.MaxValue;
     }
 
     private bool IsMouseOverBar() => TitleGrid.IsMouseOver || ToolbarHost.IsMouseOver || (TopHost.Child as FrameworkElement)?.IsMouseOver == true;

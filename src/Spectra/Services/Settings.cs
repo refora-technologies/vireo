@@ -155,6 +155,8 @@ public sealed class Settings
     public int MemoryBudgetMB { get; set; }
     /// <summary>"Save memory in mini mode": while the browser is put away (mini mode or the tray) its background tabs sleep. Off by default.</summary>
     public bool SaveRamInMini { get; set; }
+    /// <summary>Smooth scrolling with the mouse wheel, as Zen has it: "zen" (soft glide), "quick", or "off" (the engine's own).</summary>
+    public string SmoothScroll { get; set; } = "zen";
     /// <summary>The widget's apps and the start page's sites in order of real use (how often and how lately), not your own order.</summary>
     public bool OrderByUse { get; set; }
     /// <summary>The section of Settings last looked at.</summary>

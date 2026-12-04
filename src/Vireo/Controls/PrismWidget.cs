@@ -90,6 +90,9 @@ internal sealed partial class PrismWidget : Window
     {
         _prefs = LoadPrefs();
         Title = "Vireo apps";
+        // Its own icon (the coloured grid), on its taskbar button and when pinned; an older pinned shortcut gets it too (once a run).
+        try { if (File.Exists(AppsIcon)) Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(AppsIcon)); } catch { /* Vireo's icon */ }
+        if (!s_shortcutsRefreshed && !Vireo.MainWindow.SelfTesting) { s_shortcutsRefreshed = true; RefreshAppsShortcuts(); }
         Width = 380;
         Height = 560;
         WindowStyle = WindowStyle.None;
@@ -396,7 +399,7 @@ internal sealed partial class PrismWidget : Window
             case "uninstallApp":
                 if (args.Count > 0 && args[0]?.GetValue<string>() is { } gone && WebApps.Find(gone) is { Installed: true } installed) { WebApps.Uninstall(installed); UserAppsChanged(); return true; }
                 return false;
-            case "pinToTaskbar": return PinToTaskbar();
+            case "pinToTaskbar": return await PinToTaskbarAsync();
             case "getOpenApps": return new JsonArray(OpenAppIds().Select(x => (JsonNode)x!).ToArray());
             case "openPrimaryBrowser": OpenInBrowser(args.Count > 0 ? args[0]?.GetValue<string>() ?? "" : ""); return true;
             case "setDefaultBrowser":
@@ -598,17 +601,50 @@ internal sealed partial class PrismWidget : Window
     /// pins it (Windows lets only the person pin a program, never the program itself). The pinned button then opens Apps
     /// directly, with or without the browser.
     /// </summary>
-    private bool PinToTaskbar()
+    /// <summary>Apps' own icon (the coloured grid of the toolbar button), for its shortcut, its taskbar button and its window.</summary>
+    private static bool s_shortcutsRefreshed;
+
+    /// <summary>The copy of the Vireo Apps shortcut Windows keeps once it is pinned to the taskbar.</summary>
+    private static string PinnedShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar", "Vireo Apps.lnk");
+
+    internal static string AppsIcon => Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "apps.ico");
+
+    /// <summary>
+    /// The "Vireo Apps" shortcuts Vireo made (Start menu, and the copy Windows keeps when it is pinned to the taskbar) get Apps'
+    /// own icon, so one pinned while it still showed the bird shows the grid from then on. Only Vireo's own shortcuts.
+    /// </summary>
+    internal static void RefreshAppsShortcuts()
+    {
+        if (Environment.ProcessPath is not { } exe || !File.Exists(AppsIcon)) return;
+        var args = (App.ProfileId.Length > 0 ? $"--profile {App.ProfileId} " : "") + "--widget";
+        foreach (var link in new[] { StartMenuShortcut, PinnedShortcut })
+            try { if (File.Exists(link)) Shell.CreateShortcut(link, exe, args, AppsIcon, AppsUserModelId, "Vireo Apps: your apps, without the browser"); }
+            catch (Exception e) { App.Log("Apps shortcut icon", e); }
+    }
+
+    private async Task<bool> PinToTaskbarAsync()
     {
         if (Environment.ProcessPath is not { } exe) return false;
         try
         {
             var args = (App.ProfileId.Length > 0 ? $"--profile {App.ProfileId} " : "") + "--widget";
-            Shell.CreateShortcut(StartMenuShortcut, exe, args, exe, AppsUserModelId, "Vireo Apps: your apps, without the browser");
+            Shell.CreateShortcut(StartMenuShortcut, exe, args, AppsIcon, AppsUserModelId, "Vireo Apps: your apps, without the browser");
             var hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd != IntPtr.Zero) Shell.SetWindowIdentity(hwnd, AppsUserModelId, $"\"{exe}\" {args}", "Vireo Apps", exe);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{StartMenuShortcut}\"") { UseShellExecute = false });
-            return true;
+            if (hwnd != IntPtr.Zero) Shell.SetWindowIdentity(hwnd, AppsUserModelId, $"\"{exe}\" {args}", "Vireo Apps", AppsIcon);
+            // Pinned straight away, by a short-lived Vireo of its own (it cannot take this one down if Windows refuses).
+            var link = StartMenuShortcut;
+            var pinned = await Task.Run(() =>
+            {
+                using var pin = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { ArgumentList = { "--pin-apps", link }, UseShellExecute = false });
+                if (pin is null || !pin.WaitForExit(10000) || pin.ExitCode != 0) return false;
+                // Believed only when the taskbar really has it (some Windows versions accept the request and ignore it).
+                for (var i = 0; i < 15; i++) { if (File.Exists(PinnedShortcut)) return true; Thread.Sleep(200); }
+                return false;
+            });
+            if (pinned) return true;
+            // Windows did not take it: Apps shows its own button on the taskbar, for a right-click and "Pin to taskbar".
+            ShowInTaskbar = true;
+            return false;
         }
         catch (Exception e) { App.Log("Pinning Apps", e); return false; }
     }

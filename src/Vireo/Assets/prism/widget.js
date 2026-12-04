@@ -370,7 +370,8 @@ document.querySelectorAll('#segHome button').forEach((b) => b.addEventListener('
 }));
 $('#btnPin').addEventListener('click', async () => {
   togglePrefs(false);
-  if (await api.pinToTaskbar?.()) toast('Right-click Vireo Apps there, then Pin to taskbar');
+  // Pinned at once; if Windows would not take it, Apps' own button is on the taskbar for a right-click.
+  toast(await api.pinToTaskbar?.() ? 'Vireo Apps is pinned to the taskbar' : 'Right-click Vireo Apps on the taskbar, then Pin to taskbar');
 });
 $('#swNames').addEventListener('click', () => setUi('names', ui().names === false));
 $('#swGlow').addEventListener('click', () => setUi('glow', ui().glow === false));

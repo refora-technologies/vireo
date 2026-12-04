@@ -203,7 +203,8 @@ public partial class MainWindow : Window
         ApplyStartFullscreen();
         _ready.TrySetResult();
         if (IsFirstWindow && !selfTest) ReopenApps(); // the apps that were open when Vireo closed come back (Prism's memory)
-        if (selfTest && IsFirstWindow) _ = new SelfTest(this, outDir, baseUrl).RunAsync();
+        // Once per run: a browser opened again later (from the tray or Apps) is the first window again, but not a new test.
+        if (selfTest && IsFirstWindow && !s_selfTestStarted) { s_selfTestStarted = true; _ = new SelfTest(this, outDir, baseUrl).RunAsync(); }
     }
 
     // ---- Tabs ----
@@ -332,6 +333,8 @@ public partial class MainWindow : Window
             finally { deferral.Complete(); }
         });
     }
+
+    private static bool s_selfTestStarted;
 
     private int _activateRun;
 

@@ -25,6 +25,9 @@
     <Color x:Key="StripColor">#F1F4F2</Color>
     <Color x:Key="PressedColor">#D6DEDA</Color>
     <Color x:Key="TabActiveColor">#B3FFFFFF</Color>
+    <!-- The top tab row: the shown tab and the toolbar it joins are one layer (as in File Explorer). -->
+    <Color x:Key="TabLayerColor">#FFFFFF</Color>
+    <SolidColorBrush x:Key="TabLayer" Color="{StaticResource TabLayerColor}"/>
     <Color x:Key="AccentTextColor">#08705C</Color>
     <!-- Brushes. "Accent" is teal as text and icons (darker in the light look, for contrast); "AccentFill" is the teal of buttons, bars and dots. -->
     <SolidColorBrush x:Key="Bg" Color="{StaticResource BgColor}"/>

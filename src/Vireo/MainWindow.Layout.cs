@@ -65,8 +65,11 @@ public partial class MainWindow
         // them). With Mica the toolbar and tabs sit on the see-through frame above it.
         Body.Margin = new Thickness(0);
         TopHost.Margin = new Thickness(0, 0, 56, 0); // somewhere to grab the window, however many tabs (an app's title is that)
-        Toolbar.Background = Mica ? Brushes.Transparent : (Brush)FindResource("Surface1");
-        Toolbar.BorderThickness = new Thickness(0, 0, 0, Mica ? 0 : 1);
+        // With tabs on top the shown tab and the toolbar are one layer, as in File Explorer (on Mica: a lighter layer over
+        // the see-through frame); with tabs elsewhere, Mica's toolbar sits on the frame itself.
+        if (Mica && side != TabSide.Top) Toolbar.Background = Brushes.Transparent;
+        else Toolbar.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, side == TabSide.Top ? "TabLayer" : "Surface1");
+        Toolbar.BorderThickness = new Thickness(0, 0, 0, Mica && side != TabSide.Top ? 0 : 1);
         PageCard.CornerRadius = new CornerRadius(0);
         PageCard.BorderThickness = new Thickness(0);
         Pages.Margin = new Thickness(0);

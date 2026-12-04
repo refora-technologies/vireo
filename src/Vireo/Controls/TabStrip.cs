@@ -29,7 +29,9 @@ public sealed class TabStrip : Panel
     public const double MaxTabWidth = 240;
     /// <summary>The narrowest a tab gets in a row: the icon and a few letters of the title (it scrolls past this).</summary>
     public const double MinTabWidth = 120;
-    private const double Gap = 2;
+    private const double Gap = 0; // tabs sit side by side, a thin line between them (as in File Explorer)
+    /// <summary>The curved feet of the shown tab where it meets the toolbar.</summary>
+    private const double Foot = 8;
     private const double Fade = 28;
 
     public static readonly DependencyProperty PresenceProperty = DependencyProperty.RegisterAttached(
@@ -130,8 +132,61 @@ public sealed class TabStrip : Panel
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
+        if (Orientation == Orientation.Horizontal) DrawLines(dc);
         if (_pill.IsEmpty || _pillBrush is null || _pillOwner is null) return;
-        dc.DrawGeometry(_pillBrush, null, Rounded(_pill, _pillOwner.PillCorners));
+        var joined = _pillOwner.InTopRow && Orientation == Orientation.Horizontal;
+        dc.DrawGeometry(_pillBrush, null, joined ? WithFeet(_pill, _pillOwner.PillCorners) : Rounded(_pill, _pillOwner.PillCorners));
+    }
+
+    /// <summary>
+    /// File Explorer's tab row: a short thin line between two tabs, left out beside the shown tab and the one under the mouse
+    /// (they have their own shape).
+    /// </summary>
+    private void DrawLines(DrawingContext dc)
+    {
+        if (TryFindResource("Line2Color") is not Color color) return;
+        Pen? pen = null;
+        TabHeader? before = null;
+        for (var i = 0; i < InternalChildren.Count - 1; i++)
+        {
+            if (InternalChildren[i] is not TabHeader { Visibility: Visibility.Visible, InTopRow: true } h || GetPresence(h) < 0.6) { before = null; continue; }
+            if (before is not null && !before.IsActive && !before.IsHovered && !h.IsActive && !h.IsHovered)
+            {
+                Point at;
+                try { at = h.TranslatePoint(new Point(0, 0), this); } catch (InvalidOperationException) { before = h; continue; }
+                var x = Math.Round(at.X) + 0.5;
+                if (x > 1 && x < _viewport - 1)
+                {
+                    pen ??= Frozen(new Pen(new SolidColorBrush(color), 1));
+                    var mid = at.Y + h.ActualHeight / 2;
+                    dc.DrawLine(pen, new Point(x, mid - 8), new Point(x, mid + 8));
+                }
+            }
+            before = h;
+        }
+    }
+
+    private static Pen Frozen(Pen p) { p.Freeze(); return p; }
+
+    /// <summary>The shown tab in the top row: rounded at the top, and its feet curve out into the toolbar below.</summary>
+    private static Geometry WithFeet(Rect r, CornerRadius c)
+    {
+        double Fit(double v) => Math.Max(0, Math.Min(v, Math.Min(r.Width, r.Height) / 2));
+        double tl = Fit(c.TopLeft), tr = Fit(c.TopRight), f = Math.Min(Foot, r.Height / 2);
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(new Point(r.Left - f, r.Bottom), true, true);
+            ctx.ArcTo(new Point(r.Left, r.Bottom - f), new Size(f, f), 0, false, SweepDirection.Counterclockwise, false, false);
+            ctx.LineTo(new Point(r.Left, r.Top + tl), false, false);
+            if (tl > 0) ctx.ArcTo(new Point(r.Left + tl, r.Top), new Size(tl, tl), 0, false, SweepDirection.Clockwise, false, false);
+            ctx.LineTo(new Point(r.Right - tr, r.Top), false, false);
+            if (tr > 0) ctx.ArcTo(new Point(r.Right, r.Top + tr), new Size(tr, tr), 0, false, SweepDirection.Clockwise, false, false);
+            ctx.LineTo(new Point(r.Right, r.Bottom - f), false, false);
+            ctx.ArcTo(new Point(r.Right + f, r.Bottom), new Size(f, f), 0, false, SweepDirection.Counterclockwise, false, false);
+        }
+        g.Freeze();
+        return g;
     }
 
     /// <summary>A rectangle with its own radius at each corner (the shown tab is square where it joins the toolbar).</summary>
@@ -228,6 +283,7 @@ public sealed class TabStrip : Panel
         var buttonX = _overflow > 0 ? _viewport : Math.Min(x, _viewport);
         InternalChildren[count - 1].Arrange(new Rect(buttonX, 0, trailing, finalSize.Height));
         UpdateFade(offset, finalSize.Width);
+        InvalidateVisual(); // the lines between tabs follow them
         return finalSize;
     }
 

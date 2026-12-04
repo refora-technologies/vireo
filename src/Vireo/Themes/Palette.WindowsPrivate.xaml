@@ -26,6 +26,9 @@
     <Color x:Key="PressedColor">#26304A</Color>
     <Color x:Key="AccentTextColor">#E6E6E6</Color>
     <Color x:Key="TabActiveColor">#1FFFFFFF</Color>
+    <!-- The top tab row: the shown tab and the toolbar it joins are one layer (as in File Explorer). -->
+    <Color x:Key="TabLayerColor">#14FFFFFF</Color>
+    <SolidColorBrush x:Key="TabLayer" Color="{StaticResource TabLayerColor}"/>
     <!-- Brushes. "Accent" is the accent as text and icons (darker in the light look, for contrast); "AccentFill" is the accent of buttons, bars and dots. -->
     <SolidColorBrush x:Key="Bg" Color="{StaticResource BgColor}"/>
     <SolidColorBrush x:Key="Surface1" Color="{StaticResource Surface1Color}"/>

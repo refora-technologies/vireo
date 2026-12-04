@@ -365,6 +365,8 @@ public partial class MainWindow
     private void DecideStartWithWindows()
     {
         if (Environment.ProcessPath is not { } exe) return;
+        // A self-test never reaches Windows' real Run key, even before it has switched to its own test key.
+        if (SelfTesting && AutoStartKey == AutoStart.DefaultRunKey) return;
         AutoStart.Migrate(exe, App.ProfileId, AutoStartKey);
         AutoStart.Refresh(exe, App.ProfileId, AutoStartKey);
         if (_settings.StartupDecided) return;

@@ -223,7 +223,10 @@ internal sealed partial class PrismWidget : Window
         w._closing = true;
         w._appsTimer.Stop();
         if (w._saveSoon is { IsEnabled: true }) { w._saveSoon.Stop(); w.SavePrefs(); } // a move just made is kept
+        w._freeTimer?.Stop();
         w.Close();
+        // The page view goes with the window (WPF does not dispose it): its process ends and the memory goes back.
+        try { w._view.Dispose(); } catch { /* already gone */ }
     }
 
     /// <summary>What the grid shows: "all" (every app, the default) or "favs" (favourites and installed sites).</summary>
@@ -436,6 +439,7 @@ internal sealed partial class PrismWidget : Window
         // Words typed in Apps: Vireo's own address-or-search rule, with the person's search engine.
         if (url.Length > 0 && !Uri.TryCreate(url, UriKind.Absolute, out _)) url = SearchEngines.Resolve(url, Vireo.MainWindow.SettingsNow) ?? url;
         if (Browser is { } w) { w.OpenFromOutside(url); return; }
+        if (Vireo.MainWindow.InBackground) { Vireo.MainWindow.OpenBrowserFromBackground(url); return; }
         // Only app windows are open: the browser opens for it.
         var fresh = new Vireo.MainWindow();
         fresh.Show();
@@ -486,7 +490,9 @@ internal sealed partial class PrismWidget : Window
     }
 
     private static IEnumerable<string> OpenAppIds() =>
-        Catalog.Where(c => Vireo.MainWindow.AppWindowFor(c.Key) is not null || FindTabs(c.Value).Any()).Select(c => c.Key).ToList();
+        Catalog.Where(c => Vireo.MainWindow.AppWindowFor(c.Key) is not null || FindTabs(c.Value).Any()).Select(c => c.Key)
+            .Concat(WebApps.All().Where(a => a.Installed && !Catalog.ContainsKey(a.Id) && Vireo.MainWindow.AppWindowFor(a.Id) is not null).Select(a => a.Id))
+            .ToList();
 
     private void PushOpenApps()
     {

@@ -354,7 +354,7 @@ public partial class MainWindow
         {
             null => ((string, Action)?)null,
             "Open browser" => (label, OpenBrowserFromTray),
-            "Mini mode" => (label, () => { if (Parked) ShowMini(); else ToggleMini(); }),
+            "Mini mode" => (label, () => { if (Parked) ShowMini(); else if (InBackground) PrismWidget.ShowWidget(); else ToggleMini(); }),
             "Quit Vireo" => (label, QuitAll),
             CloseRules.Unmute => (label, ToggleNowPlayingMute),
             _ => (label, ToggleNowPlaying),
@@ -411,7 +411,13 @@ public partial class MainWindow
             }
         }
         finally { s_leaving = false; }
-        if (s_windows.Count == 0 && s_apps.Count == 0) HideParkTray();
+        // Nothing may stay behind: not Apps, not the icon by the clock (unfinished downloads carry on at the next start).
+        if (s_windows.Count == 0 && s_apps.Count == 0)
+        {
+            PrismWidget.CloseForGood();
+            if (InBackground) QuitFromBackground();
+            else { HideParkTray(); LeaveTray(); Application.Current.Shutdown(); }
+        }
     }
 
     /// <summary>Closing would ask about running downloads (so the window must be on screen to ask).</summary>

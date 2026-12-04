@@ -270,6 +270,12 @@ public partial class MainWindow
     private static async Task<MainWindow> BrowserForAppsAsync()
     {
         var w = LastActive is { } last && s_windows.Contains(last) ? last : s_windows.FirstOrDefault();
+        if (w is null && InBackground)
+        {
+            OpenBrowserFromBackground(null);
+            w = LastActive ?? s_windows.FirstOrDefault();
+            if (w is not null) await w.Ready;
+        }
         if (w is null)
         {
             w = new MainWindow();

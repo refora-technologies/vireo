@@ -623,6 +623,9 @@ public partial class MainWindow
     /// The new page is ready to show: the picture of the old one fades into the new one's last picture (or into the
     /// page's own colour), then the real page appears where its picture was.
     /// </summary>
+    /// <summary>The page to give the focus to once its glide ends (it was hidden when its tab became the active one).</summary>
+    private Microsoft.Web.WebView2.Wpf.WebView2? _focusAfterGlide;
+
     private async Task GlideAsync(BitmapSource outgoing, BrowserTab to)
     {
         if (to.View is not { } view) return;
@@ -647,12 +650,20 @@ public partial class MainWindow
         await Task.Delay(185);
         if (run != _glideRun) return; // another switch took over
         // Still the one to show (not hidden meanwhile by Settings, the tab grid or another switch): the real page takes over.
+        var takeFocus = _focusAfterGlide == view;
+        if (takeFocus) _focusAfterGlide = null;
         if (Active == to && !OverviewShowing && view.Visibility == Visibility.Hidden) view.Visibility = Visibility.Visible;
         // The page draws its first frame, then the pictures go.
         await Task.Delay(30);
         if (run != _glideRun) return;
         _glideLayer.Visibility = Visibility.Collapsed;
         _glideLayer.Children.Clear();
+        // Now on screen, the page takes the focus it was given while hidden (keys, scrolling and the mouse's back button
+        // work at once), unless something to type in or a menu has it (the address bar, find, a menu just opened).
+        var elsewhere = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or System.Windows.Controls.MenuItem or System.Windows.Controls.ContextMenu
+            || (Keyboard.FocusedElement is DependencyObject d && Window.GetWindow(d) is { } owner && owner != this);
+        if (takeFocus && Active == to && view.IsVisible && !elsewhere && _extensionPopup is null)
+            view.Focus();
     }
 
     // ---- App windows: the title fades from one page's to the next. ----

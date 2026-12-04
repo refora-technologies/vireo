@@ -415,7 +415,7 @@ public sealed class Library : IDisposable
             {
                 var host = Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : url;
                 // Frecency (how often, weighted by how lately), then what was typed: the start of a site's name counts most.
-                var score = Frecency.Score(visits, when, now) + (bookmark ? 120 : 0);
+                var score = Frecency.Score(visits, when, now) + (bookmark ? 200 : 0); // a bookmark counts like a few more visits
                 if (host.StartsWith(words[0], StringComparison.OrdinalIgnoreCase) || host.StartsWith("www." + words[0], StringComparison.OrdinalIgnoreCase))
                 {
                     score += 150;

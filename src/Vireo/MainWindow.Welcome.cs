@@ -14,7 +14,7 @@ namespace Vireo;
 public partial class MainWindow
 {
     /// <summary>Raised when a new welcome should be shown again to everyone who saw the last one.</summary>
-    internal const int WelcomeVersion = 4; // 3-4: Start with Windows (now on) and what Apps shows, on the last page
+    internal const int WelcomeVersion = 5; // 3-5: Start with Windows (now on) and what Apps shows, on the last page
     internal const string WelcomePath = "/welcome.html";
 
     private bool WelcomeDue => !_private && !SelfTesting && _settings.WelcomeSeen < WelcomeVersion;

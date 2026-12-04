@@ -73,8 +73,8 @@ public partial class MainWindow
                     if (light != App.LightLook) ShowToast("The new look needs a restart", "", null, actions: [("Restart now", RestartForLook)]);
                 })),
             // The colour theme: Vireo's own teal, or Windows' accent colour with Mica and greys (Chethiya's Spectra look).
-            UiKit.Row("Colour theme", Native.CanUseMica ? "Vireo's own colours, or Windows' accent colour with see-through Mica" : "Vireo's own colours, or Windows' accent colour",
-                UiKit.Choice<string>([("Vireo", "vireo"), ("Windows", "windows")], s.ColorTheme == "windows" ? "windows" : "vireo", v =>
+            UiKit.Row("Colour theme", Native.CanUseMica ? "Teal: Vireo's own colours. Grey: neutral greys with frosted glass, and the black-and-white bird" : "Teal: Vireo's own colours. Grey: neutral greys and the black-and-white bird",
+                UiKit.Choice<string>([("Teal", "vireo"), ("Grey", "windows")], s.ColorTheme == "windows" ? "windows" : "vireo", v =>
                 {
                     if (s.ColorTheme == v) return;
                     s.ColorTheme = v; Save();

@@ -61,7 +61,7 @@ public partial class MainWindow
         var playing = EveryWindow.SelectMany(w => w._tabs.Where(t => t.IsPlayingAudio).Select(t => w)).ToList();
         var apps = playing.Where(w => w.IsApp).Select(w => w._app!.Name).ToList();
         var name = AudioNaming.Label(apps, browserPlaying: playing.Any(w => !w.IsApp));
-        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "vireo.ico");
+        var icon = App.IconPath;
         // One app window playing: its own name and icon ("Vireo – YouTube").
         if (name != AudioNaming.Name && playing.FirstOrDefault(w => w.IsApp)?._app is { } app && WebApps.IcoPath(app.Id) is var ico && File.Exists(ico)) icon = ico;
         s_audio.Update(pids, name, icon);

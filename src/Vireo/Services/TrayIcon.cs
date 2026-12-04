@@ -80,9 +80,21 @@ public sealed class TrayIcon : IDisposable
     /// Vireo's own mark (the exe's icon, from Assets/vireo.ico) at exactly the size the notification area draws at this
     /// scaling (16 px at 100%, 20 at 125%, 24 at 150%, 32 at 200%): the frame made for that size, never a shrunk larger one.
     /// </summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadImage(IntPtr hInst, string name, uint type, int cx, int cy, uint load);
+
     private static IntPtr LoadIcon()
     {
         var exe = Environment.ProcessPath ?? "";
+        // The grey colour theme: its black-and-white mark, from its own icon file, at the notification area's size.
+        if (App.WindowsTheme && System.IO.File.Exists(App.IconPath))
+            try
+            {
+                var px = GetSystemMetricsForDpi(49 /* SM_CXSMICON */, GetDpiForSystem());
+                var grey = LoadImage(IntPtr.Zero, App.IconPath, 1 /* IMAGE_ICON */, px, px, 0x10 /* LR_LOADFROMFILE */);
+                if (grey != IntPtr.Zero) return grey;
+            }
+            catch { /* the exe's icon below */ }
         try
         {
             var size = GetSystemMetricsForDpi(49 /* SM_CXSMICON */, GetDpiForSystem());

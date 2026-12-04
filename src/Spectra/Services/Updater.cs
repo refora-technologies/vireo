@@ -40,8 +40,8 @@ public enum UpdateState
 /// </remarks>
 public sealed class Updater
 {
-    public const string Owner = "refora-technologies";
-    public const string Repo = "spectra";
+    public const string Owner = "damsarachethiyaa-dev";
+    public const string Repo = "Spectra";
     public const string ReleasesPage = $"https://github.com/{Owner}/{Repo}/releases";
     private const string InstallerPrefix = "SpectraSetup";
 

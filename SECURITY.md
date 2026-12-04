@@ -6,10 +6,9 @@ is about.
 ## Reporting a problem
 
 If you find a way to misuse Spectra, please tell us **privately**: use
-[Report a vulnerability](https://github.com/refora-technologies/vireo/security/advisories/new) on this repository's
-Security tab. Only you and Refora Technologies can see the report, and we can work on the fix with you there. If you would
-rather not use GitHub, email **reforatech@gmail.com** with "Spectra security" in the subject. Please don't open a public
-issue about it until it is fixed.
+[Report a vulnerability](https://github.com/damsarachethiyaa-dev/Spectra/security/advisories/new) on this repository's
+Security tab. Only you and the maintainer can see the report, and we can work on the fix with you there. Please don't
+open a public issue about it until it is fixed.
 
 It helps to include:
 

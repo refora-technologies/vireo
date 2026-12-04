@@ -5,7 +5,7 @@ sites and computers we don't have, better wording, and ideas.
 
 ## Ways to help
 
-- **Report a bug** as an [issue](https://github.com/refora-technologies/vireo/issues/new/choose), with the form filled in.
+- **Report a bug** as an [issue](https://github.com/damsarachethiyaa-dev/Spectra/issues/new/choose), with the form filled in.
   For a video Spectra does not find, the page's address is the single most useful thing to include.
 - **Suggest an idea** as an issue with the "Idea" form.
 - **Test on your sites and your computer**, especially older or low-memory laptops.

@@ -182,7 +182,7 @@ public class UpdaterTests
     }
 
     private static string Release(string tag, params (string Name, string Url)[] assets) =>
-        $$"""{"tag_name":"{{tag}}","html_url":"https://github.com/refora-technologies/vireo/releases/tag/{{tag}}","body":"notes","assets":[{{string.Join(",", assets.Select(a => $$"""{"name":"{{a.Name}}","browser_download_url":"{{a.Url}}","size":10}"""))}}]}""";
+        $$"""{"tag_name":"{{tag}}","html_url":"https://github.com/damsarachethiyaa-dev/Spectra/releases/tag/{{tag}}","body":"notes","assets":[{{string.Join(",", assets.Select(a => $$"""{"name":"{{a.Name}}","browser_download_url":"{{a.Url}}","size":10}"""))}}]}""";
 
     private static string Hash(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
     private static string TempFolder() { var f = Path.Combine(Path.GetTempPath(), "spectra-upd-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(f); return f; }
@@ -202,7 +202,7 @@ public class UpdaterTests
             _listener.Prefixes.Add(root);
             _listener.Start();
             Feed = root + "latest";
-            var json = Encoding.UTF8.GetBytes($$"""{"tag_name":"{{tag}}","html_url":"https://github.com/refora-technologies/vireo/releases/tag/{{tag}}","body":"","assets":[{"name":"SpectraSetup.exe","browser_download_url":"{{root}}SpectraSetup.exe","size":{{installer.Length}}},{"name":"SpectraSetup.exe.sha256","browser_download_url":"{{root}}SpectraSetup.exe.sha256","size":64}]}""");
+            var json = Encoding.UTF8.GetBytes($$"""{"tag_name":"{{tag}}","html_url":"https://github.com/damsarachethiyaa-dev/Spectra/releases/tag/{{tag}}","body":"","assets":[{"name":"SpectraSetup.exe","browser_download_url":"{{root}}SpectraSetup.exe","size":{{installer.Length}}},{"name":"SpectraSetup.exe.sha256","browser_download_url":"{{root}}SpectraSetup.exe.sha256","size":64}]}""");
             _ = Task.Run(async () =>
             {
                 while (_listener.IsListening)

@@ -15,7 +15,7 @@
          fallback after the comma only gives MonoFont a name of its own (the first face is always found). -->
     <!-- Icons: Material Symbols Sharp (the phone's), built into "Spectra Icons" at the Segoe codes they replace
          (tools/make-icon-font.py); Segoe for anything not drawn there. Window caption buttons keep Windows' own glyphs. -->
-    <FontFamily x:Key="Icons">pack://application:,,,/Fonts/#Vireo Icons, Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <FontFamily x:Key="Icons">pack://application:,,,/Fonts/#Spectra Icons, Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <FontFamily x:Key="CaptionIcons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <FontFamily x:Key="UiFont">pack://application:,,,/Fonts/#Geist</FontFamily>
     <FontFamily x:Key="MonoFont">pack://application:,,,/Fonts/#Geist Mono</FontFamily>

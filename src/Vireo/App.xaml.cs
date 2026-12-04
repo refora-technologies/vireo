@@ -166,9 +166,8 @@ public partial class App : Application
                 if (link == WidgetRequest) { Vireo.Controls.PrismWidget.ShowWidget(); return; }
                 // "Vireo.exe --app=gmail" (a pinned app, its shortcut): that app's window comes forward, or opens.
                 if (link.StartsWith(AppRequest, StringComparison.Ordinal)) { Vireo.MainWindow.OpenAppById(link[AppRequest.Length..]); return; }
-                // Only the downloader is running (the browser was closed with downloads going): the browser comes back.
-                if (Vireo.MainWindow.InBackground) Vireo.MainWindow.OpenBrowserFromBackground(link);
-                else (Vireo.MainWindow.LastActive ?? MainWindow as MainWindow)?.OpenFromOutside(link);
+                // The browser comes forward, or opens again (it was closed while the downloader, an app window or Apps ran).
+                Vireo.MainWindow.OpenBrowserFromOutside(link);
             });
         }
         // A steady 30 frames a second on machines that draw without a graphics card (see Motion).

@@ -357,6 +357,23 @@ public partial class MainWindow
         if (!string.IsNullOrWhiteSpace(link)) window.OpenFromOutside(link);
     }
 
+    /// <summary>
+    /// Vireo started again from outside (Start menu, taskbar, a link from another program): the browser comes forward, or
+    /// opens (with the tabs you had) when it was closed while an app window or Apps kept Vireo running.
+    /// </summary>
+    internal static void OpenBrowserFromOutside(string link)
+    {
+        if (InBackground) { OpenBrowserFromBackground(link); return; }
+        var w = LastActive is { } last && s_windows.Contains(last) ? last : s_windows.LastOrDefault();
+        if (w is null)
+        {
+            w = new MainWindow();
+            if (Application.Current.MainWindow is not MainWindow { IsLoaded: true }) Application.Current.MainWindow = w;
+            w.Show();
+        }
+        w.OpenFromOutside(link);
+    }
+
     /// <summary>Ends the downloader: unfinished downloads are kept, and carry on the next time Vireo opens.</summary>
     internal static void QuitFromBackground()
     {

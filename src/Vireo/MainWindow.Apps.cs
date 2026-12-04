@@ -311,6 +311,7 @@ public partial class MainWindow
                 var dialog = new Controls.InstallAppDialog(this, app.Name, WebApps.Load(File.ReadAllBytes(WebApps.PngPath(app.Id))) ?? WebApps.LetterIcon(app.Name), null);
                 if (dialog.ShowDialog() != true) return;
                 WebApps.Install(app with { Name = dialog.AppName, Desktop = dialog.Desktop }, dialog.AppIcon);
+                Controls.PrismWidget.UserAppsChanged(); // it shows in Apps too
                 ShowToast($"{dialog.AppName} is installed", "In the Start menu" + (dialog.Desktop ? " and on the desktop" : ""), null);
                 return;
             }
@@ -322,6 +323,7 @@ public partial class MainWindow
             if (ask.ShowDialog() != true) return;
             var id = WebApps.NewId(ask.AppName);
             var installedApp = WebApps.Install(new WebApp(id, ask.AppName, tab.Url) { Desktop = ask.Desktop }, ask.AppIcon);
+            Controls.PrismWidget.UserAppsChanged(); // it shows in Apps too
             // Like Chrome: the page moves into the app's new window, as it is.
             await MoveTabToAppAsync(tab, installedApp);
         }
@@ -349,6 +351,7 @@ public partial class MainWindow
         if (answer != MessageBoxResult.OK) return;
         _uninstalled = true;
         WebApps.Uninstall(installed);
+        Controls.PrismWidget.UserAppsChanged();
         await MoveToBrowserAndCloseAsync();
     }
 

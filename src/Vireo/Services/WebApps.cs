@@ -183,7 +183,7 @@ public static class WebApps
 
     // ---- Shortcuts (Start menu, desktop) ----
 
-    private static string StartMenuFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Vireo Apps");
+    private static string StartMenuFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Vireo installed apps");
     private static string ShortcutName(WebApp app) => Regex.Replace(app.Name, @"[\\/:*?""<>|]", "").Trim() + ".lnk";
     public static string StartMenuShortcut(WebApp app) => Path.Combine(StartMenuFolder, ShortcutName(app));
     public static string DesktopShortcut(WebApp app) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), ShortcutName(app));

@@ -370,9 +370,9 @@ public partial class MainWindow
         if (_settings.StartupDecided) return;
         _settings.StartupDecided = true;
         _settings.Commit();
-        if (AutoStart.IsOn(App.ProfileId, AutoStartKey) || !SetStartWithWindows(true)) return;
-        ShowToast("Vireo now starts with Windows", "It opens quietly where you left off.", null,
-            actions: [("Turn off", () => { SetStartWithWindows(false); ShowToast("Vireo will not start with Windows", "Settings, Tabs and memory, turns it back on."); }), ("Settings", ShowSettings)]);
+        // On for everyone once (only the small icon by the clock starts, see App.OnStartup "--startup"); the welcome shows it,
+        // with its switch, and Settings, Tabs and memory, has it too.
+        if (!AutoStart.IsOn(App.ProfileId, AutoStartKey)) SetStartWithWindows(true);
     }
 
     // ---- Memory saver (Prism's memory budget) ----

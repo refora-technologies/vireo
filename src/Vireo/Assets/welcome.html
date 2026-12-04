@@ -197,6 +197,19 @@
     opacity: 0; visibility: hidden; transition: opacity .5s .1s, visibility 0s .6s; }
   .look.done .finish { opacity: 1; visibility: visible; transition: opacity .5s .1s; }
   .finish p { margin: 16px auto 28px; }
+  /* Two quiet choices on the computer, under the words: starting with Windows, and what Apps shows. */
+  .setup { width: min(420px, 100%); margin: -8px auto 26px; border-top: 1px solid var(--line); text-align: left; }
+  .setup[hidden] { display: none; }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
+  .opt b { display: block; font: 500 14px Geist; color: var(--text); }
+  .opt small { display: block; font: 400 12.5px/1.4 Geist; color: var(--muted); margin-top: 2px; }
+  .tog { width: 40px; height: 24px; flex: none; border-radius: 12px; border: 0; padding: 0; background: var(--off); position: relative; cursor: pointer; transition: background .25s; }
+  .tog i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text); transition: transform .3s var(--ease), background .25s; }
+  .tog[aria-checked="true"] { background: var(--sig); }
+  .tog[aria-checked="true"] i { transform: translateX(16px); background: var(--ink); }
+  .segw { display: inline-flex; flex: none; background: var(--s2); border-radius: 16px; padding: 3px; }
+  .segw button { height: 28px; padding: 0 12px; border: 0; border-radius: 13px; background: none; color: var(--muted); font: 500 12.5px Geist; cursor: pointer; transition: background .2s, color .2s; }
+  .segw button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 
   /* The phone, or a narrow window: one column, the site under the words */
   @media (max-width: 759px) {
@@ -293,6 +306,12 @@
     </div>
     <div class="look-hd"><div class="kick">05 · Your look</div><h2>Pick a <em>side.</em></h2><p id="lookText">Click one. Automatic follows Windows. Change it any time in Settings.</p></div>
     <div class="finish"><div class="kick">All set</div><h2>You’re <em>set.</em></h2><p id="doneText">Blocking is on and downloads go through Vireo. Change any of it in Settings.</p>
+      <div class="setup" id="setup" hidden>
+        <div class="opt"><span><b>Start with Windows</b><small>Just a small icon by the clock, about 10 MB</small></span>
+          <button class="tog" id="optStart" role="switch" aria-checked="true" aria-label="Start with Windows"><i></i></button></div>
+        <div class="opt"><span><b>Apps shows</b><small>Alt+G, or Vireo Apps pinned on the taskbar</small></span>
+          <span class="segw" role="group" aria-label="Apps shows"><button data-v="all" aria-pressed="true">All</button><button data-v="favs" aria-pressed="false">Favorites</button></span></div>
+      </div>
       <button class="next primary" id="done">Start browsing <span aria-hidden="true">→</span></button></div>
   </section>
 </main>
@@ -516,7 +535,26 @@
   new MutationObserver(() => { if (cur === 0 || birdT >= 3) drawBird(Math.min(birdT, 3)); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 
   if (wv) {
-    wv.addEventListener('message', ev => { const d = ev.data; if (d && d.t === 'welcome' && typeof d.sysLight === 'boolean') sysLight = d.sysLight; });
+    wv.addEventListener('message', ev => {
+      const d = ev.data;
+      if (!d || d.t !== 'welcome') return;
+      if (typeof d.sysLight === 'boolean') sysLight = d.sysLight;
+      // The computer's two choices, shown as they are now (Start with Windows is on unless it was turned off).
+      if (typeof d.startup === 'boolean') {
+        document.getElementById('setup').hidden = false;
+        document.getElementById('optStart').setAttribute('aria-checked', d.startup ? 'true' : 'false');
+        document.querySelectorAll('.segw button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === (d.appsHome === 'favs' ? 'favs' : 'all') ? 'true' : 'false'));
+      }
+    });
+    document.getElementById('optStart').addEventListener('click', () => {
+      const t = document.getElementById('optStart'), on = t.getAttribute('aria-checked') !== 'true';
+      t.setAttribute('aria-checked', on ? 'true' : 'false');
+      send({ t: 'welcome-startup', on });
+    });
+    document.querySelectorAll('.segw button').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('.segw button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+      send({ t: 'welcome-apps', home: b.dataset.v });
+    }));
     if (!phone) send({ t: 'welcome-hello' });
   }
   if (window.vireoDrawn) window.vireoDrawn();

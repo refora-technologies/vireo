@@ -113,6 +113,10 @@ Type: filesandordirs; Name: "{app}\Assets"
 ; The app windows' taskbar icons (Services/WebApps.cs keeps them outside AppData, where the taskbar can draw them).
 Type: filesandordirs; Name: "{%USERPROFILE}\.vireo\app-icons"
 Type: dirifempty; Name: "{%USERPROFILE}\.vireo"
+; The Start menu entries Vireo makes for itself after setup: Apps on its own ("Vireo Apps", --widget) and the sites
+; installed as apps (their folder).
+Type: files; Name: "{autoprograms}\Vireo Apps.lnk"
+Type: filesandordirs; Name: "{autoprograms}\Vireo installed apps"
 
 [Code]
 const

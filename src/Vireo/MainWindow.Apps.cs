@@ -286,6 +286,61 @@ public partial class MainWindow
         return w;
     }
 
+    // ---- The install offer (address bar) ----
+
+    /// <summary>
+    /// Whether the page is built to work as an app, as other browsers judge it: it links a web app manifest that names the app
+    /// and asks for a window of its own (standalone, minimal-ui, fullscreen). Read from the page once it has loaded; nothing
+    /// is sent anywhere but the site itself (the manifest is the site's own file). Never in private windows or app windows.
+    /// </summary>
+    internal async Task CheckInstallableAsync(BrowserTab tab, Microsoft.Web.WebView2.Core.CoreWebView2 core)
+    {
+        if (_private || IsApp || !Uri.TryCreate(core.Source, UriKind.Absolute, out var u) || !(u.Scheme == "https" || u.IsLoopback)) return;
+        const string probe = """
+            (async () => {
+              const l = document.querySelector('link[rel~="manifest"]');
+              if (!l || !l.href) return false;
+              try {
+                const r = await fetch(l.href, { credentials: 'include' });
+                if (!r.ok) return false;
+                const m = await r.json();
+                return !!(m.name || m.short_name) && ['standalone', 'minimal-ui', 'fullscreen', 'window-controls-overlay'].includes(m.display);
+              } catch { return false; }
+            })()
+            """;
+        try
+        {
+            var args = System.Text.Json.JsonSerializer.Serialize(new { expression = probe, returnByValue = true, userGesture = false, awaitPromise = true, silent = true });
+            using var reply = System.Text.Json.JsonDocument.Parse(await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", args));
+            var yes = reply.RootElement.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.True;
+            if (core.Source != u.AbsoluteUri && !core.Source.StartsWith(u.GetLeftPart(UriPartial.Authority), StringComparison.Ordinal)) return; // moved on meanwhile
+            tab.Installable = yes;
+            if (tab == Active) UpdateInstallOffer();
+        }
+        catch { /* the page went away */ }
+    }
+
+    /// <summary>The offer shows for an installable site that is not installed yet (it fades in; it never jumps in front).</summary>
+    private void UpdateInstallOffer()
+    {
+        var tab = Active;
+        var show = tab is { Installable: true } && !_private && !IsApp && Uri.TryCreate(tab.Url, UriKind.Absolute, out var u)
+            && !WebApps.All().Any(a => a.Installed && Uri.TryCreate(a.Url, UriKind.Absolute, out var au) && au.Host == u.Host);
+        var shown = InstallOfferButton.Visibility == Visibility.Visible;
+        if (show == shown) return;
+        if (show)
+        {
+            var site = Uri.TryCreate(tab!.Url, UriKind.Absolute, out var su) ? su.Host.Replace("www.", "") : "this site";
+            InstallOfferButton.ToolTip = $"Install {site} as an app: its own window, and in Apps (Alt+G)";
+            InstallOfferButton.Visibility = Visibility.Visible;
+            if (!Motion.Reduced) InstallOfferButton.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
+        }
+        else InstallOfferButton.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>For tests: the install offer is in the address bar.</summary>
+    internal bool InstallOfferShowing => InstallOfferButton.Visibility == Visibility.Visible;
+
     // ---- Menu ----
 
     private void FillAppMenu()
@@ -294,8 +349,8 @@ public partial class MainWindow
         var installed = IsApp && WebApps.Find(_app!.Id) is { Installed: true };
         var site = tab is not null && !tab.IsStartPage && Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host != StartHost;
         MenuInstallButton.Visibility = !_private && ((!IsApp && site) || (IsApp && !installed)) ? Visibility.Visible : Visibility.Collapsed;
-        if (MenuInstallButton.Content is DockPanel dp && dp.Children.OfType<TextBlock>().LastOrDefault() is { } label)
-            label.Text = IsApp ? $"Install {_app!.Name}…" : "Install this site as an app…";
+        MenuInstallTitle.Text = IsApp ? $"Install {_app!.Name}" : "Install as an app";
+        MenuInstallSub.Text = IsApp ? "Adds it to Apps (Alt+G) and the Start menu" : "Adds this site to Apps (Alt+G)";
         MenuOpenInBrowserButton.Visibility = IsApp ? Visibility.Visible : Visibility.Collapsed;
         MenuUninstallButton.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
         if (installed) MenuUninstallText.Text = $"Uninstall {_app!.Name}…";
@@ -318,7 +373,7 @@ public partial class MainWindow
                 if (dialog.ShowDialog() != true) return;
                 WebApps.Install(app with { Name = dialog.AppName, Desktop = dialog.Desktop }, dialog.AppIcon);
                 Controls.PrismWidget.UserAppsChanged(); // it shows in Apps too
-                ShowToast($"{dialog.AppName} is installed", "In the Start menu" + (dialog.Desktop ? " and on the desktop" : ""), null);
+                ShowToast($"{dialog.AppName} is installed", "In Apps (Alt+G) and the Start menu" + (dialog.Desktop ? ", and on the desktop" : ""), null);
                 return;
             }
             var core = tab.View?.CoreWebView2;

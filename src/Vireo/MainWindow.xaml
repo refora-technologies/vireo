@@ -187,6 +187,16 @@
                         <TextBlock x:Name="Hint" Grid.Column="1" IsHitTestVisible="False" Text="Search or type an address"
                                    Foreground="{StaticResource Text2}" FontSize="14" VerticalAlignment="Center" Visibility="Collapsed"/>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,4,0" VerticalAlignment="Center">
+                            <!-- The site is built to work as an app (its web app manifest says so): an offer to install it, into Apps. -->
+                            <Button x:Name="InstallOfferButton" Style="{StaticResource IconButton}" Width="Auto" Height="28" Margin="0,0,4,0" Visibility="Collapsed"
+                                    Click="OnMenuInstallApp" AutomationProperties.Name="Install as an app">
+                                <Border CornerRadius="14" Height="26" Padding="8,0,10,0" Background="{StaticResource AccentSoft}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="15" Height="15" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Install app" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </Button>
                             <Button x:Name="ReaderButton" Style="{StaticResource IconButton}" Content="&#xF001;" Width="28" Height="28" FontSize="18" ToolTip="Reader view (F9)" Click="OnReader" Visibility="Collapsed"/>
                             <Button x:Name="BookmarkButton" Style="{StaticResource IconButton}" Content="&#xE734;" Width="28" Height="28" FontSize="18" ToolTip="Bookmark this page (Ctrl+D)" Click="OnBookmark"/>
                         </StackPanel>
@@ -330,8 +340,17 @@
                     <Button x:Name="MenuTopBarButton" Style="{StaticResource MenuItem}" Click="OnMenuToggleTopBar">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE740;"/><TextBlock x:Name="MenuTopBarText" Text="Hide the top bar"/></DockPanel>
                     </Button>
-                    <Button x:Name="MenuInstallButton" Style="{StaticResource MenuItem}" Click="OnMenuInstallApp">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE7B8;"/><TextBlock Text="Install this site as an app…"/></DockPanel>
+                    <!-- Installing a site: it gets its own window and joins Apps (Alt+G). Set apart with a soft accent card and Apps' icon. -->
+                    <Button x:Name="MenuInstallButton" Style="{StaticResource MenuItem}" Click="OnMenuInstallApp" Height="Auto" Padding="0" Margin="0,2">
+                        <Border CornerRadius="8" Background="{StaticResource AccentSoft}" Padding="8,6,8,6" Margin="-6,-3">
+                            <DockPanel>
+                                <Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="18" Height="18" Margin="1,0,13,0" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="MenuInstallTitle" Text="Install as an app" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+                                    <TextBlock x:Name="MenuInstallSub" Text="Adds this site to Apps (Alt+G)" FontSize="11.5" Foreground="{StaticResource Text2}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                     </Button>
                     <Button x:Name="MenuOpenInBrowserButton" Style="{StaticResource MenuItem}" Click="OnMenuOpenInBrowser" Visibility="Collapsed">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8A7;"/><TextBlock Text="Open in Vireo"/></DockPanel>

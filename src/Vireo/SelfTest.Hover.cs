@@ -13,6 +13,18 @@ internal sealed partial class SelfTest
     {
         if (Only is not null && !Only.Contains(name)) return;
         await run();
+        if (Environment.GetEnvironmentVariable("VIREO_MEMLOG") == "1") LogMemory(name);
+    }
+
+    /// <summary>VIREO_MEMLOG=1: the window process's memory after each step (and what a full collection gives back).</summary>
+    private static void LogMemory(string step)
+    {
+        using var me = System.Diagnostics.Process.GetCurrentProcess();
+        var before = me.WorkingSet64;
+        var managed = GC.GetTotalMemory(forceFullCollection: true);
+        GC.WaitForPendingFinalizers();
+        me.Refresh();
+        Console.WriteLine($"MEMLOG  {step,-14} in use {before / 1048576,5} MB  private {me.PrivateMemorySize64 / 1048576,5} MB  .NET objects {managed / 1048576,4} MB  windows {Application.Current.Windows.Count}  browser tabs {Application.Current.Windows.OfType<MainWindow>().Sum(w => w.AllTabs.Count)}");
     }
 
     private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject

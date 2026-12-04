@@ -148,6 +148,8 @@ internal sealed partial class SelfTest
         await Enter();
         await WaitFor(() => browser.AllTabs.Any(t => t.Url.Contains("tidal")), 8000);
         Check("and Enter searches them in the browser", browser.AllTabs.Any(t => t.Url.Contains("tidal")), $"{tabsBefore} -> {browser.AllTabs.Count} tabs");
+        // Tidied away, keeping the browser open (closing its last tab would close the window).
+        if (browser.AllTabs.All(t => t.Url.Contains("tidal"))) await browser.OpenTabAsync(null);
         foreach (var t in browser.AllTabs.Where(t => t.Url.Contains("tidal")).ToList()) await browser.CloseTabAsync(t, remember: false);
 
         // Favourites and what the grid shows.

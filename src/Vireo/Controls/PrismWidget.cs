@@ -310,6 +310,7 @@ internal sealed partial class PrismWidget : Window
         var env = await Vireo.MainWindow.SharedEnvironmentAsync();
         if (_closing) return;
         await _view.EnsureCoreWebView2Async(env);
+        Vireo.MainWindow.NoteEngineProcess(_view.CoreWebView2);
         if (Vireo.MainWindow.ScrollbarsHidden) _ = _view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Vireo.MainWindow.NoScrollbarsScript);
         var core = _view.CoreWebView2;
         core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
@@ -400,6 +401,15 @@ internal sealed partial class PrismWidget : Window
                 if (args.Count > 0 && args[0]?.GetValue<string>() is { } gone && WebApps.Find(gone) is { Installed: true } installed) { WebApps.Uninstall(installed); UserAppsChanged(); return true; }
                 return false;
             case "pinToTaskbar": return await PinToTaskbarAsync();
+            case "addSite":
+                {
+                    // Only an address (words would be a search, not a site): it opens in the browser, which offers to install it.
+                    var typed = args.Count > 0 ? args[0]?.GetValue<string>() ?? "" : "";
+                    if (UrlInput.Resolve(typed, "") is not { Length: > 0 } site || !Uri.TryCreate(site, UriKind.Absolute, out var su) || su.Scheme is not ("http" or "https")) return false;
+                    OpenInBrowser(site);
+                    _ = Vireo.MainWindow.OfferInstallWhenLoadedAsync(site);
+                    return true;
+                }
             case "getOpenApps": return new JsonArray(OpenAppIds().Select(x => (JsonNode)x!).ToArray());
             case "openPrimaryBrowser": OpenInBrowser(args.Count > 0 ? args[0]?.GetValue<string>() ?? "" : ""); return true;
             case "setDefaultBrowser":

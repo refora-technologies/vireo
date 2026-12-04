@@ -368,6 +368,20 @@ document.querySelectorAll('#segHome button').forEach((b) => b.addEventListener('
   applyUi();
   if (!$('#content').dataset.searching || $('#content').dataset.all) render();
 }));
+// Add a site: its address, then Vireo opens it in the browser with the install window ready (name and icon from the site).
+$('#btnAddSite').addEventListener('click', () => {
+  const row = $('#addSiteRow');
+  row.hidden = !row.hidden;
+  if (!row.hidden) requestAnimationFrame(() => $('#addSiteUrl').focus());
+});
+async function addSite() {
+  const v = $('#addSiteUrl').value.trim();
+  if (!v) return;
+  if (await api.addSite?.(v)) { $('#addSiteUrl').value = ''; $('#addSiteRow').hidden = true; togglePrefs(false); toast('Opening it in Vireo: install it from there'); }
+  else toast('Type a site address, like example.com');
+}
+$('#btnAddSiteGo').addEventListener('click', addSite);
+$('#addSiteUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') addSite(); if (e.key === 'Escape') { $('#addSiteRow').hidden = true; } e.stopPropagation(); });
 $('#btnPin').addEventListener('click', async () => {
   togglePrefs(false);
   // Pinned at once; if Windows would not take it, Apps' own button is on the taskbar for a right-click.
@@ -415,7 +429,7 @@ $('#q').addEventListener('keydown', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeMenus();
-  if (e.target === $('#q') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.target === $('#q') || e.target.tagName === 'INPUT' || e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.key.length === 1 && /\S/.test(e.key)) $('#q').focus();
 });
 window.addEventListener('blur', () => { $('#menu').hidden = true; });

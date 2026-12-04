@@ -118,6 +118,7 @@ public partial class MainWindow
         return s_env ??= Create();
         static async Task<CoreWebView2Environment> Create()
         {
+            await s_engineGone; // the last engine has finished closing (a few seconds at most)
             var data = App.ProfileFolder();
             var settings = s_settings ??= Settings.Load(data);
             var lowEnd = SuspensionPolicy.ForMemory(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes) == SuspensionSettings.LowEnd;
@@ -135,7 +136,32 @@ public partial class MainWindow
     internal static void DropEngineIfUnused()
     {
         if (s_windows.Count > 0 || s_apps.Count > 0 || Controls.PrismWidget.IsAlive) return;
+        if (s_env is null) return;
         s_env = null;
+        // Its processes take a moment to end. Until they have, a new start in the same folder would join the old engine as
+        // it closes (and that page would die with it): the next start waits for it (see SharedEnvironmentAsync).
+        var pid = s_enginePid;
+        s_enginePid = 0;
+        s_engineGone = pid == 0 ? Task.CompletedTask : Task.Run(async () =>
+        {
+            try
+            {
+                using var old = System.Diagnostics.Process.GetProcessById(pid);
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await old.WaitForExitAsync(limit.Token);
+            }
+            catch { /* already gone, or it took too long: go on */ }
+        });
+    }
+
+    /// <summary>The page engine's main process (noted when a page starts on it), and the wait for an old one to end.</summary>
+    private static int s_enginePid;
+    private static Task s_engineGone = Task.CompletedTask;
+
+    /// <summary>A page started on the shared engine: its main process is noted (see DropEngineIfUnused).</summary>
+    internal static void NoteEngineProcess(Microsoft.Web.WebView2.Core.CoreWebView2 core)
+    {
+        try { s_enginePid = (int)core.BrowserProcessId; } catch { /* the page went away */ }
     }
 
     /// <summary>A new normal window beside this one (or at <paramref name="at"/>, in screen units), doing <paramref name="fill"/> once ready.</summary>

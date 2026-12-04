@@ -187,6 +187,8 @@ internal sealed partial class SelfTest
         {
             await WaitFor(() => popup.Title is "has-opener" or "no-opener", 6000);
             Check("which stays connected to the page, so sign-in answers can come back", popup.Title == "has-opener", popup.Title);
+            // The switch waits up to 90 ms for a picture of the page being left (the tab glide): the pop-up may load first.
+            await WaitFor(() => w.Active == popup, 2000);
             Check("and comes to the front", w.Active == popup);
             await Shot("30-popup-tab");
             await w.CloseTabAsync(popup);

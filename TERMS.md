@@ -26,6 +26,6 @@ Spectra is provided "as is", without warranty of any kind, as the GNU General Pu
 
 ## Reports and takedown requests
 
-If you believe Spectra, its code or its website infringes your rights, or is being used to, write to **reforatech@gmail.com**
-with "Spectra notice" in the subject, saying what the content is, where it is, and how it infringes. We read every notice and
+If you believe Spectra, its code or its website infringes your rights, or is being used to, open an [issue](https://github.com/damsarachethiyaa-dev/Spectra/issues)
+titled "Spectra notice", saying what the content is, where it is, and how it infringes. We read every notice and
 reply within five working days.

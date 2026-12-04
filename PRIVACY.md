@@ -31,7 +31,7 @@ Apart from the sites you visit, Spectra only connects to these, and only for the
 
 | To | When | What is sent |
 |---|---|---|
-| vireo.reforatech.com (Spectra's website) | A minute after starting, then twice a day | A plain request for the public video-ad rules file and its signature. Nothing about you; the site's host sees your IP address, as with any request. |
+| vireo.reforatech.com (Refora's Vireo site, which publishes the signed video-ad rules) | A minute after starting, then twice a day | A plain request for the public video-ad rules file and its signature. Nothing about you; the site's host sees your IP address, as with any request. |
 | Your search engine (Google, DuckDuckGo, Brave, …) | As you type in the address bar, if search suggestions are on (never in private windows) | What you have typed so far |
 | Microsoft Defender SmartScreen | When you open a page or a download, as Microsoft Edge does | The address, to check it against Microsoft's lists of phishing and malware |
 | The filter-list publishers (EasyList, Peter Lowe, AdGuard) | When the community blocking lists are on, about once a day | A request for the list; nothing about you |
@@ -55,4 +55,4 @@ password store.
 
 ## Questions
 
-Open an [issue](https://github.com/refora-technologies/vireo/issues), or email **reforatech@gmail.com**.
+Open an [issue](https://github.com/damsarachethiyaa-dev/Spectra/issues).

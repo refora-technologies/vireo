@@ -33,5 +33,5 @@ serious and how repeated it is.
 
 ## Telling us about a problem
 
-Email **reforatech@gmail.com**. Every report is read, and kept confidential. Include links to
+Open a private [security advisory](https://github.com/damsarachethiyaa-dev/Spectra/security/advisories/new) on this repository (only the maintainer sees it). Every report is read, and kept confidential. Include links to
 what happened if you can.

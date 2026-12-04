@@ -16,12 +16,16 @@ using Spectra.Services;
 namespace Spectra;
 
 // Zen's "tab mode": the top bar slides up out of the way while you are in the page (which then has the whole window,
-// edge to edge) and slides back down when the pointer touches the window's top edge, when you press Alt, Ctrl+L or F6,
-// while one of its menus is open, and for the first second of a page loading. App windows hide it by default; normal
-// windows can, from Settings or the ⋯ menu.
+// edge to edge) and slides back down when the pointer rests in a small band at the window's top, when you press Alt,
+// Ctrl+L or F6, while one of its menus is open, and for a moment when the window moves to another site. App windows hide
+// it by default; normal windows can, from Settings or the ⋯ menu.
 //
-// The page is a window of its own (WebView2), which WPF cannot draw over or see the mouse through, so the bar folds its
-// rows away (rather than floating over the page) and the pointer is followed by asking Windows where it is.
+// It comes down OVER the page, as Zen's does: the page never moves or changes size. The page is a window of its own
+// (WebView2), which WPF cannot draw over, so while the bar is hidden the page reaches up under the bar's rows (the bar is
+// laid out at its full size and moved up out of the window), and as the bar slides down the page's window is cut away
+// along its top (a window region, see RoundPage) exactly as far as the bar has come: there the main window, with the bar
+// drawn in it, shows. Typing, menus, dragging and snap layouts are then the bar's own, as when it is always shown. The
+// pointer over the page is followed by asking Windows where it is (WPF cannot see the mouse through the page).
 public partial class MainWindow
 {
     private const double BarMs = 260;
@@ -41,7 +45,12 @@ public partial class MainWindow
     private const double HotDwellMs = 90;           // a pointer only passing over the top edge does not bring the bar
     private const double PillDwellMs = 600;         // resting on the floating caption buttons brings the full bar too, after a while
     private const double HideAfterMs = 400;         // the pointer away from the bar this long: it folds away
-    private TranslateTransform? _barShiftTop, _barShiftTool;
+    private readonly TranslateTransform _barSlide = new(); // the bar (and what is behind it) moved up out of the window
+    private bool _barOverPage;                              // laid out to come down over the page (the bar hidden)
+    private double _barCutDip;                              // how far down the window the bar covers the page now
+
+    /// <summary>The bar's full height (its rows as laid out), none in full screen.</summary>
+    private double BarFull => _fullscreen ? 0 : TopRow.Height.Value + ToolbarRow.Height.Value;
 
     /// <summary>Whether this window folds its top bar away (app windows: on unless turned off; normal windows: off unless on).</summary>
     private bool HidesTopBar => !_fullscreen && (IsApp ? _settings.HideTopBarInApps : _settings.HideTopBar);
@@ -53,6 +62,9 @@ public partial class MainWindow
         _barWatch = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
         _barWatch.Tick += (_, _) => WatchPointer();
         Loaded += (_, _) => { ApplyBarMode(animate: false); _barWatch.Start(); };
+        // Moved to a screen with other scaling: the page keeps its size in WPF units (so no SizeChanged), but its cut is in
+        // pixels and is made again for the new scaling (otherwise the old one clips the page and misses the bar).
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, CutActivePage);
         Closed += (_, _) => _barWatch.Stop();
     }
 
@@ -62,8 +74,6 @@ public partial class MainWindow
         if (_fullscreen) return;
         _barTop = TopRow.Height.Value;
         _barTool = ToolbarRow.Height.Value;
-        _barShiftTop ??= new TranslateTransform();
-        _barShiftTool ??= new TranslateTransform();
         // The caption buttons take the row's full height, so their glyphs share the bar's centre line.
         // With tabs on top, a tab is 34 px under a 6 px gap: the glyphs drop by half that gap onto the tabs' centre line.
         var onTabsLine = !IsApp && _settings.TabSide == TabSide.Top;
@@ -72,8 +82,7 @@ public partial class MainWindow
             b.Height = _barTop;
             b.Padding = new Thickness(0, onTabsLine ? 6 : 0, 0, 0);
         }
-        TitleGrid.RenderTransform = _barShiftTop;
-        ToolbarHost.RenderTransform = _barShiftTool;
+        BarBack.RenderTransform = TitleGrid.RenderTransform = ToolbarHost.RenderTransform = _barSlide;
         ApplyReveal(_reveal);
     }
 
@@ -81,8 +90,35 @@ public partial class MainWindow
     internal void ApplyBarMode(bool animate = true)
     {
         if (_barTop < 0) CaptureBarHeights();
-        if (HidesTopBar) { HoldBar(1000); }
-        else AnimateReveal(1, animate);
+        if (HidesTopBar)
+        {
+            ApplyReveal(_reveal); // laid out over the page at once (the page takes the whole window now, never while sliding)
+            HoldBar(1000);
+        }
+        else
+        {
+            // Always shown: the bar is back in its own rows above the page, as it always was (no slide: the page moves once).
+            StopRevealAnimation();
+            _revealTo = 1;
+            ApplyReveal(1);
+        }
+    }
+
+    /// <summary>
+    /// Lays the window out for the bar to come down over the page (the page reaching up to the window's top, under the bar's
+    /// rows, the bar drawn above it), or back to the bar in its own rows above the page.
+    /// </summary>
+    private void SetBarOverPage(bool on)
+    {
+        if (_barOverPage == on) return;
+        _barOverPage = on;
+        Grid.SetRow(Body, on ? 0 : 2);
+        Grid.SetRowSpan(Body, on ? 3 : 1);
+        foreach (var e in new UIElement[] { BarBack, TitleGrid, ToolbarHost }) Panel.SetZIndex(e, on ? 1 : 0);
+        BarBack.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        // The frame's own colour behind the bar (Mica cannot be drawn over the page, a private window keeps its violet).
+        BarBack.Background = _private ? Background : (Brush)FindResource("FrameBrush");
+        if (!on) _barSlide.Y = 0;
     }
 
     internal static void ApplyBarModeEverywhere() { foreach (var w in EveryWindow) w.ApplyBarMode(); }
@@ -120,7 +156,7 @@ public partial class MainWindow
         UpdateCaptionOverlay();
         if (!HidesTopBar)
         {
-            if (_reveal < 1 && !_revealAnimating) AnimateReveal(1, true);
+            if (_barOverPage || _reveal < 1) { StopRevealAnimation(); _revealTo = 1; ApplyReveal(1); }
             return;
         }
         if (!IsVisible || WindowState == WindowState.Minimized || !GetCursorPos(out var c)) return;
@@ -163,7 +199,7 @@ public partial class MainWindow
         _hotSince = DateTime.MaxValue;
         // Shown and not in use: it folds away once the pointer is off the bar, wherever it went (into the page, another
         // screen, another program) and whether or not this window is in front, so it never stays down by itself.
-        var full = _barTop + _barTool;
+        var full = BarFull;
         var onBar = insideX && fromTop > -2 && fromTop <= full + LeaveMargin && c.Y <= bottomRight.Y;
         if (_revealTo > 0 && !onBar && !busy)
         {
@@ -200,27 +236,71 @@ public partial class MainWindow
     private void OnRevealFrame(object? sender, EventArgs e)
     {
         var t = Math.Min(1, (DateTime.UtcNow - _revealStart).TotalMilliseconds / BarMs);
-        var eased = 1 - Math.Pow(1 - t, 3); // cubic ease-out: quick to start, settling softly
-        ApplyReveal(_revealFrom + (_revealTo - _revealFrom) * eased);
-        if (t >= 1) StopRevealAnimation();
+        ApplyReveal(_revealFrom + (_revealTo - _revealFrom) * BarOverlay.Ease(t)); // quick to start, settling softly
+        if (t >= 1)
+        {
+            StopRevealAnimation();
+            if (_revealTo >= 1) ReplaceBarPopups(); // the suggestions or menu opened while it was still coming down
+        }
     }
 
-    /// <summary>Folds the rows to a share of their height; the bar's contents rise and fade with them.</summary>
+    /// <summary>
+    /// Brings the bar down to a share of its height, over the page: the bar moves (a cheap, GPU-only move) and the page is cut
+    /// away along its top just as far. The page itself never moves or changes size. With the bar always shown it simply sits
+    /// in its rows above the page, as it always did.
+    /// </summary>
     private void ApplyReveal(double r)
     {
         _reveal = r;
-        if (_fullscreen || _barTop < 0) return;
-        TopRow.Height = new GridLength(Math.Round(_barTop * r, 2));
-        ToolbarRow.Height = new GridLength(Math.Round(_barTool * r, 2));
-        if (_barShiftTop is not null) _barShiftTop.Y = -(1 - r) * 10;
-        if (_barShiftTool is not null) _barShiftTool.Y = -(1 - r) * 10;
-        TitleGrid.Opacity = ToolbarHost.Opacity = r < 0.02 ? 0 : 0.15 + 0.85 * r;
-        TitleGrid.IsHitTestVisible = ToolbarHost.IsHitTestVisible = r > 0.5;
-        // The caption area (window dragging) folds with the bar.
-        if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome) chrome.CaptionHeight = Math.Max(0, _barTop * r);
+        if (_barTop < 0) return;
+        var full = BarFull;
+        var over = HidesTopBar && full > 0;
+        SetBarOverPage(over);
+        var top = _fullscreen ? 0 : TopRow.Height.Value;
+        _barSlide.Y = over ? BarOverlay.Shift(r, full) : 0;
+        TitleGrid.Opacity = ToolbarHost.Opacity = 1;
+        TitleGrid.IsHitTestVisible = ToolbarHost.IsHitTestVisible = !over || r > 0.5;
+        // The caption area (window dragging) is the part of the top row that has come down.
+        if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome)
+            chrome.CaptionHeight = over ? BarOverlay.CaptionHeight(r, top, full) : top;
+        var cut = over ? BarOverlay.CoveredHeight(r, full) : 0;
+        if (Math.Abs(cut - _barCutDip) > 0.001)
+        {
+            _barCutDip = cut;
+            CutActivePage();
+        }
         // The floating caption buttons give way as the full bar (with its own) comes down, and come back as it folds.
         UpdateCaptionOverlay();
     }
+
+    /// <summary>The page's cut along its top under the bar that has come down over it, in the view's own pixels; 0 for none.</summary>
+    private int BarCutIn(FrameworkElement view)
+    {
+        if (_barCutDip <= 0 || !_barOverPage || _fullscreen) return 0;
+        try
+        {
+            var barBottom = Frame.PointToScreen(new Point(0, _barCutDip)).Y;
+            var pageTop = view.PointToScreen(new Point(0, 0)).Y;
+            var dpi = VisualTreeHelper.GetDpi(view);
+            return BarOverlay.CutPixels(barBottom, pageTop, (int)Math.Ceiling(view.ActualHeight * dpi.DpiScaleY));
+        }
+        catch (InvalidOperationException) { return 0; }
+    }
+
+    /// <summary>Popups opened from the bar while it was moving are placed again where it came to rest.</summary>
+    private void ReplaceBarPopups()
+    {
+        foreach (var p in new[] { _suggest, MenuPopup })
+            if (p is { IsOpen: true })
+            {
+                var x = p.HorizontalOffset;
+                p.HorizontalOffset = x + 0.01;
+                p.HorizontalOffset = x;
+            }
+    }
+
+    /// <summary>For tests and checks: how far the bar has come down (0 to 1), whether it is over the page, and the page's cut.</summary>
+    internal (double Reveal, bool OverPage, double CutDip) BarForTest() => (_reveal, _barOverPage, _barCutDip);
 
     // ---- The grip while the bar is folded away: a drag strip along the top and floating caption buttons (CaptionOverlay) ----
 

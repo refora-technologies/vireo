@@ -1,8 +1,8 @@
 {
-  "name": "spectra-scripts",
+  "name": "vireo-scripts",
   "private": true,
   "type": "module",
-  "description": "Draws Spectra's icon and installer images from the master mark.",
+  "description": "Draws Vireo's icon and installer images from the master mark.",
   "devDependencies": {
     "playwright-core": "^1.49.0"
   }

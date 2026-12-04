@@ -1,0 +1,100 @@
+// Vireo's smooth scrolling, the way Zen's feels: each turn of the mouse wheel glides to where it is going and settles softly,
+// in the page and in any box inside it that scrolls. Vireo sets the style below ("zen", "quick" or "off").
+// It steps aside whenever something else should decide: a site that handles the wheel itself (maps, editors, games call
+// preventDefault, which is checked after the page has seen the event), Ctrl+wheel (zoom), a touchpad (it already scrolls
+// smoothly, pixel by pixel), and "reduce motion" in Windows.
+(() => {
+  if (window.__vireoSmooth) return;
+  const STYLES = {
+    zen:   { tau: 120, step: 1.0 },  // soft: a long, calm glide
+    quick: { tau: 70,  step: 1.0 },  // shorter, still smooth
+  };
+  let style = '__VIREO_SMOOTH__';
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const runs = new Map(); // element → { px, py, tx, ty, sx, sy, last }
+  let frame = 0;
+  let padUntil = 0;       // a touchpad is being used (its small, fast steps): leave it to the browser for a moment
+
+  const se = () => document.scrollingElement || document.documentElement;
+  const isDoc = (el) => el === se() || el === document.body || el === document.documentElement;
+  const maxY = (el) => Math.max(0, el.scrollHeight - el.clientHeight);
+  const maxX = (el) => Math.max(0, el.scrollWidth - el.clientWidth);
+  const scrollsY = (v) => v === 'auto' || v === 'scroll' || v === 'overlay';
+
+  /** The nearest box that can still move this way (else the page), or null when nothing can: the browser decides then. */
+  function target(start, dx, dy) {
+    let el = start && start.nodeType === 1 ? start : start && start.parentElement;
+    while (el && !isDoc(el)) {
+      const cs = getComputedStyle(el);
+      const run = runs.get(el);
+      const y = run ? run.ty : el.scrollTop, x = run ? run.tx : el.scrollLeft;
+      if (dy && scrollsY(cs.overflowY) && maxY(el) > 1 && (dy < 0 ? y > 0.5 : y < maxY(el) - 0.5)) return el;
+      if (dx && scrollsY(cs.overflowX) && maxX(el) > 1 && (dx < 0 ? x > 0.5 : x < maxX(el) - 0.5)) return el;
+      el = el.parentElement || (el.getRootNode && el.getRootNode().host) || null;
+    }
+    const doc = se();
+    const cs = getComputedStyle(document.body || doc);
+    if (cs.overflow === 'hidden' && getComputedStyle(doc).overflow === 'hidden') return null; // the page is locked (a dialog is open)
+    const run = runs.get(doc);
+    const y = run ? run.ty : doc.scrollTop, x = run ? run.tx : doc.scrollLeft;
+    if (dy && (dy < 0 ? y > 0.5 : y < maxY(doc) - 0.5)) return doc;
+    if (dx && (dx < 0 ? x > 0.5 : x < maxX(doc) - 0.5)) return doc;
+    return null;
+  }
+
+  /** A mouse wheel turns in whole notches (wheelDelta in steps of 120); a touchpad streams many small, uneven steps. */
+  function fromWheel(e, now) {
+    if (e.deltaMode === 1 || e.deltaMode === 2) return true;
+    const w = e.wheelDeltaY || e.wheelDeltaX || 0;
+    const notch = w !== 0 && w % 120 === 0;
+    if (!notch || (Math.abs(e.deltaY) < 30 && Math.abs(e.deltaX) < 30)) { padUntil = now + 220; return false; }
+    return now > padUntil;
+  }
+
+  addEventListener('wheel', (e) => {
+    const p = STYLES[style];
+    if (!p || reduce.matches || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+    const now = performance.now();
+    if (!fromWheel(e, now)) return;
+    let dx = e.deltaX, dy = e.deltaY;
+    if (e.deltaMode === 1) { dx *= 40; dy *= 40; }
+    else if (e.deltaMode === 2) { dx *= innerWidth; dy *= innerHeight; }
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    const el = target(e.target, dx, dy);
+    if (!el) return;
+    e.preventDefault();
+    let run = runs.get(el);
+    if (!run) {
+      run = { px: el.scrollLeft, py: el.scrollTop, tx: el.scrollLeft, ty: el.scrollTop, sx: el.scrollLeft, sy: el.scrollTop, last: now };
+      runs.set(el, run);
+    }
+    run.tx = Math.min(maxX(el), Math.max(0, run.tx + dx * p.step));
+    run.ty = Math.min(maxY(el), Math.max(0, run.ty + dy * p.step));
+    if (!frame) frame = requestAnimationFrame(tick);
+  }, { passive: false });
+
+  function tick(now) {
+    frame = 0;
+    const p = STYLES[style];
+    for (const [el, run] of runs) {
+      // Something else moved it meanwhile (the scrollbar dragged, the page jumped to an anchor, a key): that wins.
+      if (!p || !el.isConnected || Math.abs(el.scrollTop - run.sy) > 3 || Math.abs(el.scrollLeft - run.sx) > 3) { runs.delete(el); continue; }
+      const dt = Math.min(64, Math.max(1, now - run.last));
+      run.last = now;
+      const k = 1 - Math.exp(-dt / p.tau);
+      run.px += (run.tx - run.px) * k;
+      run.py += (run.ty - run.py) * k;
+      if (Math.abs(run.tx - run.px) < 0.5) run.px = run.tx;
+      if (Math.abs(run.ty - run.py) < 0.5) run.py = run.ty;
+      el.scrollTo({ left: run.px, top: run.py, behavior: 'instant' });
+      run.sx = el.scrollLeft; run.sy = el.scrollTop;
+      // Stopped short (the page got shorter, or its end): the glide ends where it is.
+      if (Math.abs(run.sy - run.py) > 2) run.ty = run.py = run.sy;
+      if (Math.abs(run.sx - run.px) > 2) run.tx = run.px = run.sx;
+      if (run.px === run.tx && run.py === run.ty) runs.delete(el);
+    }
+    if (runs.size) frame = requestAnimationFrame(tick);
+  }
+
+  window.__vireoSmooth = { set(s) { style = s; if (!STYLES[s]) runs.clear(); } };
+})();

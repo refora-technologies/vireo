@@ -1,0 +1,488 @@
+﻿using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+
+namespace Vireo;
+
+/// <summary>The few Windows calls WPF does not wrap.</summary>
+internal static class Native
+{
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Rect { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll")]
+    private static extern bool FlashWindowEx(ref FlashInfo info);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FlashInfo { public uint Size; public IntPtr Hwnd; public uint Flags; public uint Count; public uint Timeout; }
+
+    [DllImport("user32.dll")]
+    private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+
+    private delegate bool EnumProc(IntPtr hwnd, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumProc callback, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    /// <summary>What Windows takes a point of the window to be (2 = title bar, which drags; 1 = Vireo's own), for the self-test.</summary>
+    public static int HitTest(Window window, Point screenPixels)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        var l = ((int)screenPixels.Y << 16) | ((int)screenPixels.X & 0xFFFF);
+        return (int)SendMessage(hwnd, 0x0084 /* WM_NCHITTEST */, IntPtr.Zero, l);
+    }
+
+    /// <summary>
+    /// A picture of the window's area made only from Vireo's own windows (the window, its menus, notices and boxes, in
+    /// their real order), each asked to draw itself: whatever else is on the screen (another program in front) is never
+    /// read, so a test's pictures show nothing of the person's own screen.
+    /// </summary>
+    public static System.Drawing.Bitmap CaptureOwnWindows(Window main)
+    {
+        var (x, y, width, height) = WindowBounds(main);
+        var picture = new System.Drawing.Bitmap(Math.Max(1, width), Math.Max(1, height), System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using var g = System.Drawing.Graphics.FromImage(picture);
+        g.Clear(System.Drawing.Color.Black);
+        var me = (uint)Environment.ProcessId;
+        var mine = new List<IntPtr>();
+        EnumWindows((hwnd, _) => { if (IsWindowVisible(hwnd) && GetWindowThreadProcessId(hwnd, out var pid) != 0 && pid == me) mine.Add(hwnd); return true; }, IntPtr.Zero);
+        mine.Reverse(); // the list runs front to back: draw the back first
+        foreach (var hwnd in mine)
+        {
+            if (!GetWindowRect(hwnd, out var r)) continue;
+            int w = r.Right - r.Left, h = r.Bottom - r.Top;
+            if (w <= 0 || h <= 0 || r.Right <= x || r.Left >= x + width || r.Bottom <= y || r.Top >= y + height) continue;
+            // A see-through popup (a notice, a card with its shadow) is drawn with its own transparency, as it is on screen;
+            // a plain window is drawn whole.
+            if ((GetWindowLong(hwnd, -20 /* GWL_EXSTYLE */) & 0x80000 /* WS_EX_LAYERED */) != 0 && PrintSeeThrough(hwnd, w, h) is { } layered)
+            {
+                using (layered) g.DrawImage(layered, r.Left - x, r.Top - y);
+                continue;
+            }
+            using var part = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var pg = System.Drawing.Graphics.FromImage(part))
+            {
+                var dc = pg.GetHdc();
+                try { _ = PrintWindow(hwnd, dc, 2); } // 2: the full content, the page engine's too
+                finally { pg.ReleaseHdc(dc); }
+            }
+            g.DrawImage(part, r.Left - x, r.Top - y);
+        }
+        return picture;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+    /// <summary>
+    /// A see-through popup of Vireo's own (a notice, a card with its shadow) drawn by WPF with its transparency, as it is on
+    /// screen (Windows' own copy of such a window comes back black where it is clear). Null when it holds a web page (a
+    /// window of its own, which WPF cannot draw): then it is copied as a plain window.
+    /// </summary>
+    private static System.Drawing.Bitmap? PrintSeeThrough(IntPtr hwnd, int w, int h)
+    {
+        if (GetWindow(hwnd, 5 /* GW_CHILD */) != IntPtr.Zero) return null;
+        if (HwndSource.FromHwnd(hwnd) is not { RootVisual: System.Windows.Media.Visual root }) return null;
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(root);
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
+        rtb.Render(root);
+        var data = new byte[w * h * 4];
+        rtb.CopyPixels(data, w * 4, 0);
+        var picture = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        var locked = picture.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.WriteOnly, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        for (var row = 0; row < h; row++) Marshal.Copy(data, row * w * 4, locked.Scan0 + row * locked.Stride, w * 4);
+        picture.UnlockBits(locked);
+        return picture;
+    }
+
+    /// <summary>Lights the window's taskbar button until the window is brought forward (how Windows apps say "something finished").</summary>
+    public static void FlashTaskbar(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        const uint Tray = 2, UntilForeground = 12;
+        var info = new FlashInfo { Size = (uint)Marshal.SizeOf<FlashInfo>(), Hwnd = hwnd, Flags = Tray | UntilForeground, Count = 3, Timeout = 0 };
+        _ = FlashWindowEx(ref info);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+
+    /// <summary>
+    /// A popup (a separate window WPF draws above the page) is made "always on top" by WPF, so it floats over every program.
+    /// This takes that away and puts it directly above <paramref name="owner"/> in the stack of windows: over Vireo, never
+    /// over anything that is in front of Vireo.
+    /// </summary>
+    public static void KeepJustAbove(System.Windows.Controls.Primitives.Popup popup, Window owner)
+    {
+        if (popup.Child is null || PresentationSource.FromVisual(popup.Child) is not HwndSource source) return;
+        var me = source.Handle;
+        var ownerHandle = new WindowInteropHelper(owner).Handle;
+        if (ownerHandle == IntPtr.Zero) return;
+        const uint NoSize = 0x1, NoMove = 0x2, NoActivate = 0x10;
+        _ = SetWindowPos(me, new IntPtr(-2) /* not topmost */, 0, 0, 0, 0, NoSize | NoMove | NoActivate);
+        // Placed after (below) the window that is just above the owner: that is, right on top of the owner.
+        const uint Above = 3; // GW_HWNDPREV
+        var aboveOwner = GetWindow(ownerHandle, Above);
+        if (aboveOwner == me) return; // already there
+        _ = SetWindowPos(me, aboveOwner == IntPtr.Zero ? IntPtr.Zero /* the top */ : aboveOwner, 0, 0, 0, 0, NoSize | NoMove | NoActivate);
+    }
+
+    /// <summary>Every time <paramref name="popup"/> opens, it is put just above <paramref name="owner"/> (see <see cref="KeepJustAbove"/>).</summary>
+    public static void KeepWithWindow(System.Windows.Controls.Primitives.Popup popup, Window owner) =>
+        popup.Opened += (_, _) => KeepJustAbove(popup, owner);
+
+    private const int UseImmersiveDarkMode = 20;
+    private const int WindowCornerPreference = 33;
+    private const int RoundCorners = 2;
+
+    /// <summary>Round corners (Windows 11) and a dark frame, so the window matches the rest of the browser.</summary>
+    public static void StyleWindow(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        var dark = App.LightLook ? 0 : 1; // the frame follows the look
+        var round = RoundCorners;
+        _ = DwmSetWindowAttribute(hwnd, UseImmersiveDarkMode, ref dark, sizeof(int));
+        _ = DwmSetWindowAttribute(hwnd, WindowCornerPreference, ref round, sizeof(int));
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Margins { public int Left, Right, Top, Bottom; }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
+
+    private const int SystemBackdropType = 38;
+    /// <summary>Far enough in from the sides and bottom to cover any window (pixels).</summary>
+    internal const int GlassReach = 20000;
+
+    /// <summary>Windows 11 22H2 or later: the version that draws Mica behind an app's own window (DWMWA_SYSTEMBACKDROP_TYPE).</summary>
+    public static bool CanUseMica => Environment.OSVersion.Version.Build >= 22621;
+
+    /// <summary>
+    /// Mica, the Windows 11 material: the window's frame is drawn by Windows from the desktop picture, softly, in the look's tone,
+    /// so the browser takes its colour from the person's own wallpaper the way Windows' own apps do. WPF then leaves every part it
+    /// does not paint see-through. False (and nothing changed) where Windows cannot do it.
+    /// </summary>
+    /// <summary>The materials Windows 11 can draw behind a window (DWM_SYSTEMBACKDROP_TYPE).</summary>
+    public enum Backdrop { Mica = 2, Acrylic = 3, MicaAlt = 4 }
+
+    /// <summary>
+    /// <paramref name="ownCaptionButtons"/>: the window draws its own minimize, maximize and close. The material still fills
+    /// the window, but from its sides and bottom rather than its top, which is what keeps Windows from drawing its own caption
+    /// buttons there too (it draws them in a glass top edge).
+    /// </summary>
+    public static bool UseMica(Window window, Backdrop kind = Backdrop.Mica, bool ownCaptionButtons = false)
+    {
+        if (!CanUseMica) return false;
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero || HwndSource.FromHwnd(hwnd) is not { CompositionTarget: { } target }) return false;
+        target.BackgroundColor = System.Windows.Media.Colors.Transparent;
+        var all = ownCaptionButtons ? new Margins { Left = GlassReach, Right = GlassReach, Top = 0, Bottom = GlassReach } : new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+        _ = DwmExtendFrameIntoClientArea(hwnd, ref all);
+        var mica = (int)kind;
+        return DwmSetWindowAttribute(hwnd, SystemBackdropType, ref mica, sizeof(int)) == 0;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    /// <summary>Moves the window with the mouse, as its title bar would (for a window whose "title bar" is drawn by a web page).</summary>
+    public static void DragWindow(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        ReleaseCapture();
+        SendMessage(hwnd, 0x00A1 /* WM_NCLBUTTONDOWN */, new IntPtr(2) /* HTCAPTION */, IntPtr.Zero);
+    }
+
+    [DllImport("user32.dll")]
+    public static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
+
+    [DllImport("user32.dll")]
+    public static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+
+    public static (int X, int Y, int Width, int Height) WindowBounds(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        GetWindowRect(hwnd, out var r);
+        return (r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+    }
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
+
+    /// <summary>
+    /// Rounds the corners of a native child window (a web page), which WPF cannot clip. <paramref name="radius"/> and the size are
+    /// in pixels; a radius of 0 makes it square again. Windows owns the region once it is set.
+    /// </summary>
+    public static void RoundWindow(IntPtr hwnd, int width, int height, int radius, Rect? hole = null, int topCut = 0)
+    {
+        if (hwnd == IntPtr.Zero || width <= 0 || height <= 0) return;
+        var region = radius <= 0 ? IntPtr.Zero : CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
+        // A cut along the top (in the window's own pixels): the hidden top bar has come down over that much of the page. The
+        // page keeps its size and place; only what shows of it is less, and the window underneath (the bar) shows there.
+        if (topCut > 0)
+        {
+            var below = CreateRectRgn(0, Math.Min(topCut, height), width, height);
+            if (region == IntPtr.Zero) region = below;
+            else
+            {
+                _ = CombineRgn(region, region, below, 1 /* RGN_AND */);
+                _ = DeleteObject(below);
+            }
+        }
+        // A hole (in the window's own pixels): that spot belongs to the window underneath (the floating caption pill's maximize
+        // button, for snap layouts).
+        if (hole is { } h && h.Right > 0 && h.Bottom > 0 && h.Left < width && h.Top < height)
+        {
+            if (region == IntPtr.Zero) region = CreateRectRgn(0, 0, width, height);
+            var cut = CreateRectRgn(h.Left, h.Top, h.Right, h.Bottom);
+            _ = CombineRgn(region, region, cut, 4 /* RGN_DIFF */);
+            _ = DeleteObject(cut);
+        }
+        _ = SetWindowRgn(hwnd, region, true);
+    }
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+    [DllImport("gdi32.dll")]
+    private static extern int CombineRgn(IntPtr dest, IntPtr a, IntPtr b, int mode);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr obj);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr minSize, IntPtr maxSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, int processId);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("psapi.dll", SetLastError = true)]
+    private static extern bool GetProcessMemoryInfo(IntPtr process, out ProcessMemoryCounters counters, int size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessMemoryCounters
+    {
+        public int Size;
+        public int PageFaultCount;
+        public IntPtr PeakWorkingSetSize, WorkingSetSize, QuotaPeakPagedPoolUsage, QuotaPagedPoolUsage,
+            QuotaPeakNonPagedPoolUsage, QuotaNonPagedPoolUsage, PagefileUsage, PeakPagefileUsage;
+    }
+
+    /// <summary>
+    /// The memory a process has in use (its working set), read directly. (System.Diagnostics.Process takes a snapshot of every
+    /// process on the computer to answer this for one; for twenty engine processes that made the menu wait.) Null if it ended.
+    /// </summary>
+    public static long? WorkingSetOf(int processId)
+    {
+        const uint QueryLimitedInformation = 0x1000;
+        var handle = OpenProcess(QueryLimitedInformation, false, processId);
+        if (handle == IntPtr.Zero) return null;
+        try
+        {
+            var c = new ProcessMemoryCounters { Size = Marshal.SizeOf<ProcessMemoryCounters>() };
+            return GetProcessMemoryInfo(handle, out c, c.Size) ? (long)c.WorkingSetSize : null;
+        }
+        finally { CloseHandle(handle); }
+    }
+
+    /// <summary>Hints the OS to reclaim free pages from our working set, ideal after discarding tabs.</summary>
+    public static void TrimWorkingSet()
+    {
+        try { SetProcessWorkingSetSize(System.Diagnostics.Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1)); }
+        catch { /* best effort */ }
+    }
+
+    // ---- Screens and window places (session memory) ----
+
+    private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, ref Rect rect, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfoEx
+    {
+        public int Size;
+        public Rect Monitor, Work;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfoEx info);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
+
+    private static Services.ScreenInfo? Describe(IntPtr monitor)
+    {
+        var info = new MonitorInfoEx { Size = Marshal.SizeOf<MonitorInfoEx>() };
+        if (!GetMonitorInfo(monitor, ref info)) return null;
+        var dpi = GetDpiForMonitor(monitor, 0 /* effective */, out var dx, out _) == 0 ? (int)dx : 96;
+        static Services.PixelRect R(Rect r) => new(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+        return new Services.ScreenInfo(info.Device ?? "", R(info.Monitor), R(info.Work), dpi, (info.Flags & 1) != 0);
+    }
+
+    /// <summary>Every screen connected now.</summary>
+    public static List<Services.ScreenInfo> Screens()
+    {
+        var list = new List<Services.ScreenInfo>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr m, IntPtr _, ref Rect _, IntPtr _) => { if (Describe(m) is { } s) list.Add(s); return true; }, IntPtr.Zero);
+        return list;
+    }
+
+    /// <summary>The screen most of the window is on.</summary>
+    public static Services.ScreenInfo? ScreenOf(IntPtr hwnd) => hwnd == IntPtr.Zero ? null : Describe(MonitorFromWindow(hwnd, 2 /* nearest */));
+
+    [DllImport("user32.dll")]
+    private static extern bool IsZoomed(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hwnd);
+
+    /// <summary>Windows' own word on it (WPF learns of a maximize only after the window has already changed size).</summary>
+    public static bool IsNormalShown(IntPtr hwnd) => hwnd != IntPtr.Zero && IsWindowVisible(hwnd) && !IsZoomed(hwnd) && !IsIconic(hwnd);
+
+    /// <summary>The window's rectangle in screen pixels.</summary>
+    public static Services.PixelRect PixelBounds(IntPtr hwnd)
+    {
+        GetWindowRect(hwnd, out var r);
+        return new Services.PixelRect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+    }
+
+    /// <summary>Moves and sizes a window in screen pixels, without bringing it forward.</summary>
+    public static void MoveWindow(IntPtr hwnd, Services.PixelRect r)
+    {
+        const uint NoZOrder = 0x4, NoActivate = 0x10;
+        if (hwnd != IntPtr.Zero) _ = SetWindowPos(hwnd, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, NoZOrder | NoActivate);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int size);
+
+    /// <summary>
+    /// Starting with Windows: the window goes just behind the program the person is using, never in front of it. With nothing
+    /// of theirs in front (the desktop, the taskbar), it is left where Windows put it.
+    /// </summary>
+    public static void TuckBehindForeground(Window window)
+    {
+        var me = new WindowInteropHelper(window).Handle;
+        var front = GetForegroundWindow();
+        if (me == IntPtr.Zero || front == IntPtr.Zero || front == me) return;
+        if (GetWindowThreadProcessId(front, out var pid) != 0 && pid == (uint)Environment.ProcessId) return;
+        var cls = new System.Text.StringBuilder(64);
+        _ = GetClassName(front, cls, cls.Capacity);
+        if (cls.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return;
+        const uint NoSize = 0x1, NoMove = 0x2, NoActivate = 0x10;
+        _ = SetWindowPos(me, front, 0, 0, 0, 0, NoSize | NoMove | NoActivate);
+    }
+
+    /// <summary>A picture of one window as it is now, page included (for the mini-mode move); null if it cannot be drawn.</summary>
+    public static System.Windows.Media.Imaging.BitmapSource? Picture(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var r)) return null;
+        int w = r.Right - r.Left, h = r.Bottom - r.Top;
+        if (w <= 0 || h <= 0) return null;
+        try
+        {
+            using var bmp = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var g = System.Drawing.Graphics.FromImage(bmp))
+            {
+                var dc = g.GetHdc();
+                try { if (!PrintWindow(hwnd, dc, 2)) return null; }
+                finally { g.ReleaseHdc(dc); }
+            }
+            var data = bmp.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            try
+            {
+                // The frame's corners and the Mica edge come through without alpha: the picture is drawn opaque.
+                var source = System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, data.Scan0, data.Stride * h, data.Stride);
+                source.Freeze();
+                return source;
+            }
+            finally { bmp.UnlockBits(data); }
+        }
+        catch { return null; }
+    }
+
+    // ---- Windows Restart Manager ----
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegisterApplicationRestart(string? commandLine, int flags);
+
+    /// <summary>
+    /// Asks Windows to start Vireo again with <paramref name="arguments"/> after it restarts the computer for an update (and
+    /// when it signs back in with "restart apps" on). Not after a crash or a hang: the next start restores the tabs itself.
+    /// </summary>
+    public static void RegisterRestart(string arguments)
+    {
+        const int NoCrash = 1, NoHang = 2;
+        try { _ = RegisterApplicationRestart(arguments, NoCrash | NoHang); } catch { /* older Windows */ }
+    }
+    /// <summary>
+    /// Keeps a shown window out of sight (DWM "cloak") or lets it be seen: it keeps its place, size and focus meanwhile, so
+    /// it can draw its first real frame before anyone sees it.
+    /// </summary>
+    public static void Cloak(Window window, bool on)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        var value = on ? 1 : 0;
+        try { _ = DwmSetWindowAttribute(hwnd, 13 /* DWMWA_CLOAK */, ref value, sizeof(int)); } catch { /* no DWM: shown as it is */ }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    /// <summary>
+    /// How far a maximized window with a custom frame hangs off the screen on each side: Windows' resize border plus its
+    /// padding, at the window's own scaling (8 px at 100%, more at 125-150%), in WPF units.
+    /// </summary>
+    public static Thickness MaximizedOverhang(Window window)
+    {
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(window);
+        var d = (uint)Math.Round(dpi.PixelsPerInchX);
+        try
+        {
+            var pad = GetSystemMetricsForDpi(92 /* SM_CXPADDEDBORDER */, d);
+            var x = GetSystemMetricsForDpi(32 /* SM_CXSIZEFRAME */, d) + pad;
+            var y = GetSystemMetricsForDpi(33 /* SM_CYSIZEFRAME */, d) + pad;
+            if (x <= 0 || y <= 0) throw new InvalidOperationException();
+            return new Thickness(x / dpi.DpiScaleX, y / dpi.DpiScaleY, x / dpi.DpiScaleX, y / dpi.DpiScaleY);
+        }
+        catch { return new Thickness(8 / dpi.DpiScaleX); }
+    }
+}

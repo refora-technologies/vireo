@@ -1,5 +1,5 @@
 # Run from anywhere: python tools/make-icon-font.py
-# Builds src/Spectra/Fonts/SpectraIcons.ttf: the Material Symbols Sharp icons (Apache-2.0, Google, weight 400) that the
+# Builds src/Vireo/Fonts/VireoIcons.ttf: the Material Symbols Sharp icons (Apache-2.0, Google, weight 400) that the
 # desktop uses, each at the code of the Segoe Fluent Icons glyph it replaces. The desktop's buttons keep their codes; the
 # font they are drawn with changes (Theme.xaml "Icons"). Window caption buttons keep Windows' own Segoe glyphs.
 import os, urllib.request, re
@@ -20,7 +20,7 @@ MAP = {
     0xE81C: 'history', 0xE838: 'folder_open', 0xE896: 'download', 0xE8A5: 'description', 0xE8A7: 'open_in_new',
     0xE8A9: 'grid_view', 0xE8B3: 'select_all', 0xE8B5: 'move_to_inbox', 0xE8B7: 'folder', 0xE8BB: 'close', 0xE8D6: 'music_note',
     0xE8E5: 'file_open', 0xE943: 'code', 0xEA18: 'shield', 0xEA86: 'extension', 0xEA90: 'picture_as_pdf', 0xEB9F: 'image',
-    # Spectra's own (new screens): private, reader, translate, tune, visibility, cookie, sleep.
+    # Vireo's own (new screens): private, reader, translate, tune, visibility, cookie, sleep.
     0xF000: 'domino_mask', 0xF001: 'chrome_reader_mode', 0xF002: 'translate', 0xF003: 'tune', 0xF004: 'visibility',
     0xF005: 'cookie', 0xF006: 'bedtime', 0xF007: 'download_done', 0xF008: 'undo', 0xF009: 'content_copy',
     # The menu and the page card (Classic layout): share, what a site may use, a row that opens more, the sleeping tabs.
@@ -59,12 +59,12 @@ fb.setupCharacterMap(cmap)
 fb.setupGlyf(glyphs)
 fb.setupHorizontalMetrics({g: (960, glyphs[g].xMin if hasattr(glyphs[g], 'xMin') and glyphs[g].numberOfContours else 0) for g in order})
 fb.setupHorizontalHeader(ascent=960, descent=0)
-# The family name Theme.xaml asks for ("#Spectra Icons"): a different name makes WPF fall back to Segoe and drop the new icons.
-fb.setupNameTable({'familyName': 'Spectra Icons', 'styleName': 'Regular', 'uniqueFontIdentifier': 'Spectra Icons 1', 'fullName': 'Spectra Icons',
-                   'version': 'Version 1.0', 'psName': 'SpectraIcons-Regular',
+# The family name Theme.xaml asks for ("#Vireo Icons"): a different name makes WPF fall back to Segoe and drop the new icons.
+fb.setupNameTable({'familyName': 'Vireo Icons', 'styleName': 'Regular', 'uniqueFontIdentifier': 'Vireo Icons 1', 'fullName': 'Vireo Icons',
+                   'version': 'Version 1.0', 'psName': 'VireoIcons-Regular',
                    'licenseDescription': 'Material Symbols by Google, Apache License 2.0'})
 fb.setupOS2(sTypoAscender=960, sTypoDescender=0, sTypoLineGap=0, usWinAscent=960, usWinDescent=0, fsType=0)
 fb.setupPost()
-out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'Spectra', 'Fonts', 'SpectraIcons.ttf')
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'Vireo', 'Fonts', 'VireoIcons.ttf')
 fb.save(out)
 print('wrote', out, len(MAP), 'icons')

@@ -1,8 +1,8 @@
 # Code of conduct
 
-Spectra is for anyone who wants a clean, quick, private web, from people opening their first
+Vireo is for anyone who wants a clean, quick, private web, from people opening their first
 browser settings to people who read filter lists for fun, and its community should be welcoming,
-patient and kind. This applies everywhere Spectra is discussed: issues, pull requests, and anywhere
+patient and kind. This applies everywhere Vireo is discussed: issues, pull requests, and anywhere
 else people speak for the project.
 
 ## What we expect
@@ -33,5 +33,5 @@ serious and how repeated it is.
 
 ## Telling us about a problem
 
-Open a private [security advisory](https://github.com/damsarachethiyaa-dev/Spectra/security/advisories/new) on this repository (only the maintainer sees it). Every report is read, and kept confidential. Include links to
+Email **reforatech@gmail.com**. Every report is read, and kept confidential. Include links to
 what happened if you can.

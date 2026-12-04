@@ -212,6 +212,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("pagetools", RunPageToolStepsAsync);
         await Step("features", RunFeatureStepsAsync);
         await Step("installoffer", RunInstallOfferStepsAsync);
+        await Step("appwindows", RunAppWindowStepsAsync);
         await Step("updates", RunUpdateStepsAsync);
         await Step("shred", RunShredStepsAsync);
         await Step("keys", RunKeyStepsAsync);

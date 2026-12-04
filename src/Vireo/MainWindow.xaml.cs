@@ -309,6 +309,21 @@ public partial class MainWindow : Window
     private void OnNewWindowRequested(BrowserTab tab, CoreWebView2 core, CoreWebView2NewWindowRequestedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(e.Uri)) { e.Handled = true; return; }
+        // The page's own picture-in-picture window (Meet's call while you present): a small window on top, as in other
+        // browsers, never a tab (in an app window it went to the browser as a blank tab).
+        if (e.Uri == "about:blank" && tab.PipAsked is { } asked && DateTime.UtcNow - asked.At < TimeSpan.FromSeconds(3) && _env is { } env)
+        {
+            tab.PipAsked = null;
+            var site = Uri.TryCreate(core.Source, UriKind.Absolute, out var su) ? SiteName(su) : "Picture in picture";
+            var pipDeferral = e.GetDeferral();
+            _ = Dispatcher.InvokeAsync(async () =>
+            {
+                try { await Controls.PagePipWindow.OpenAsync(env, _private, e, this, tab.View!, core, site, Icon, !App.LightLook, new Size(asked.Width, asked.Height)); }
+                catch { e.Handled = true; }
+                finally { pipDeferral.Complete(); }
+            });
+            return;
+        }
         var frame = e.OriginalSourceFrameInfo;
         var fromFrame = frame?.ParentFrameInfo is not null;
         var frameSource = frame?.Source;
@@ -465,6 +480,7 @@ public partial class MainWindow : Window
         tab.YouTubeAdsText = null; // a new engine for this tab starts without the script
         tab.YouTubeAdsScript = null;
         Pages.Children.Remove(view);
+        Controls.PagePipWindow.CloseFor(view); // the page's own picture in picture goes with it
         view.Dispose();
     }
 

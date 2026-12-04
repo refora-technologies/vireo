@@ -360,6 +360,12 @@ public partial class MainWindow
             if (type == "bg-link") { OnBackgroundClickMessage(root); return; }
             if (type == "mem") { if (frame is null) OnMemMessage(tab, root); return; }
             if (type == "cap") { OnCaptureMessage(tab, frame, root); return; }
+            if (type == "docpip" && frame is null)
+            {
+                static double N(JsonElement r, string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+                tab.PipAsked = (DateTime.UtcNow, N(root, "w"), N(root, "h"));
+                return;
+            }
             if (type == "readerable" && frame is null) { OnReaderable(tab, root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True); return; }
             if (type == "guard-hello")
             {

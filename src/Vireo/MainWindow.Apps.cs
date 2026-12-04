@@ -367,14 +367,16 @@ public partial class MainWindow
 
     // ---- Menu ----
 
+    /// <summary>For tests: whether the menu offers "Install as an app" for the page shown.</summary>
+    internal bool MenuOffersInstallForTest() { FillAppMenu(); return MenuInstallButton.Visibility == Visibility.Visible; }
+
     private void FillAppMenu()
     {
         var tab = Active;
         var installed = IsApp && WebApps.Find(_app!.Id) is { Installed: true };
         var site = tab is not null && !tab.IsStartPage && Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host != StartHost;
-        MenuInstallButton.Visibility = !_private && ((!IsApp && site) || (IsApp && !installed)) ? Visibility.Visible : Visibility.Collapsed;
-        MenuInstallTitle.Text = IsApp ? $"Install {_app!.Name}" : "Install as an app";
-        MenuInstallSub.Text = IsApp ? "Adds it to Apps (Alt+G) and the Start menu" : "Adds this site to Apps (Alt+G)";
+        // Only in the browser: an app window is already an app (in Apps, or installed), so it is never offered there.
+        MenuInstallButton.Visibility = !_private && !IsApp && site ? Visibility.Visible : Visibility.Collapsed;
         MenuOpenInBrowserButton.Visibility = IsApp ? Visibility.Visible : Visibility.Collapsed;
         MenuUninstallButton.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
         if (installed) MenuUninstallText.Text = $"Uninstall {_app!.Name}…";

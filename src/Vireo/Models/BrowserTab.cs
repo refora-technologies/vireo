@@ -175,6 +175,8 @@ public sealed class BrowserTab : INotifyPropertyChanged
     public bool Readable { get; set; }
     /// <summary>The page is built to work as an app (a web app manifest that asks for its own window): Vireo offers to install it.</summary>
     public bool Installable { get; set; }
+    /// <summary>The page just asked for its own picture-in-picture window, and the size it asked for (capture.js).</summary>
+    internal (DateTime At, double Width, double Height)? PipAsked { get; set; }
     public string? ReaderArticle { get; set; }
     public ImageSource? Favicon { get => _favicon; set => Set(ref _favicon, value); }
     public bool IsLoading { get => _isLoading; set => Set(ref _isLoading, value); }

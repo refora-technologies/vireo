@@ -359,6 +359,20 @@ internal static class Native
     /// </summary>
     internal static Services.PixelRect? TestScreenWork;
 
+    [DllImport("user32.dll")]
+    private static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
+
+    /// <summary>How much wider and taller the window is than its inside (its frame and title bar), in screen pixels.</summary>
+    internal static (int Width, int Height) FrameExtra(IntPtr hwnd)
+    {
+        if (!GetWindowRect(hwnd, out var w) || !GetClientRect(hwnd, out var c)) return (0, 0);
+        return (w.Right - w.Left - (c.Right - c.Left), w.Bottom - w.Top - (c.Bottom - c.Top));
+    }
+
+    /// <summary>Puts a window at a place and size in screen pixels, without activating it.</summary>
+    internal static void PlaceWindow(IntPtr hwnd, int x, int y, int width, int height) =>
+        SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height, 0x0004 /* NOZORDER */ | 0x0010 /* NOACTIVATE */);
+
     /// <summary>Self-tests only: a window that opened off the test's screen is moved onto it (its size kept).</summary>
     internal static void KeepOnTestScreen(System.Windows.Window window)
     {

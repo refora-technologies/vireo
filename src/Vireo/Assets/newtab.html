@@ -15,10 +15,14 @@
   @font-face { font-family: "Geist Mono"; src: url(fonts/GeistMono-Medium.woff2) format("woff2"); font-weight: 500; font-display: block; }
   /* Signal (the phone's look): near-black with a faint green, one teal for live work. The look comes after the # (light,
      private); dark otherwise. */
-  :root { color-scheme: dark; --bg: #202020; --surface: #2B2B2B; --surface2: #323232; --pressed: #3A3A3A; --outline: #6E6E6E; --text: #FFFFFF; --muted: #C5C5C5;
+  :root { color-scheme: dark; --bg: #0A0D0C; --surface: #151918; --surface2: #1E2321; --pressed: #283029; --outline: #6B7572; --text: #EEF3F1; --muted: #9FAAA6;
+          --sig: #3DDBB9; --sigtext: #3DDBB9; --ink: #04241D; --danger: #FF5C7A; --chartoff: #2E3533; --line: rgba(238,243,241,.08); --scrim: rgba(0,0,0,.48);
+  :root.win { color-scheme: dark; --bg: #202020; --surface: #2B2B2B; --surface2: #323232; --pressed: #3A3A3A; --outline: #6E6E6E; --text: #FFFFFF; --muted: #C5C5C5;
           --sig: #60CDFF; --sigtext: #60CDFF; --ink: #003354; --danger: #FF5C7A; --chartoff: #3A3A3A; --line: rgba(255,255,255,.08); --scrim: rgba(0,0,0,.48);
           --ease: cubic-bezier(.22,.9,.3,1); }
-  :root.light { color-scheme: light; --bg: #F3F3F3; --surface: #FFFFFF; --surface2: #EBEBEB; --pressed: #E0E0E0; --outline: #8A8A8A; --text: #1A1A1A; --muted: #5C5C5C;
+  :root.light { color-scheme: light; --bg: #F1F4F2; --surface: #FFFFFF; --surface2: #E4EAE7; --pressed: #D6DEDA; --outline: #84908B; --text: #101614; --muted: #56625D;
+          --sigtext: #08705C; --danger: #C21A3A; --chartoff: #C6CFCB; --line: rgba(16,22,20,.1); --scrim: rgba(0,0,0,.32); }
+  :root.win.light { color-scheme: light; --bg: #F3F3F3; --surface: #FFFFFF; --surface2: #EBEBEB; --pressed: #E0E0E0; --outline: #8A8A8A; --text: #1A1A1A; --muted: #5C5C5C;
           --sigtext: #005FB8; --danger: #C21A3A; --chartoff: #D1D1D1; --line: rgba(26,26,26,.1); --scrim: rgba(0,0,0,.32); }
   :root.private { --bg: #0B0F1A; --surface: #141B2B; --surface2: #1C2538; --pressed: #26304A; --text: #EEF2FA; --muted: #A3A9B8; --chartoff: #2A3550; }
   [hidden] { display: none !important; }

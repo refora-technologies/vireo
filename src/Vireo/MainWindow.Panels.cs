@@ -72,6 +72,14 @@ public partial class MainWindow
                     var light = v == "light" || (v == "system" && App.WindowsAppsUseLight());
                     if (light != App.LightLook) ShowToast("The new look needs a restart", "", null, actions: [("Restart now", RestartForLook)]);
                 })),
+            // The colour theme: Vireo's own teal, or Windows' accent colour with Mica and greys (Chethiya's Spectra look).
+            UiKit.Row("Colour theme", Native.CanUseMica ? "Vireo's own colours, or Windows' accent colour with see-through Mica" : "Vireo's own colours, or Windows' accent colour",
+                UiKit.Choice<string>([("Vireo", "vireo"), ("Windows", "windows")], s.ColorTheme == "windows" ? "windows" : "vireo", v =>
+                {
+                    if (s.ColorTheme == v) return;
+                    s.ColorTheme = v; Save();
+                    if ((v == "windows") != App.WindowsTheme) ShowToast("The new colours need a restart", "", null, actions: [("Restart now", RestartForLook)]);
+                })),
             UiKit.Row("Dark pages", "Sites that have a dark look show it", UiKit.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })),
             UiKit.Row("Hide the top bar", "It slides away while you are in the page and slides down over it when you rest the pointer near the top, or with Alt, Ctrl+L or F6. The page never moves.", UiKit.Switch(s.HideTopBar, on => { s.HideTopBar = on; Save(); ApplyBarModeEverywhere(); })),
             UiKit.Row("Hide the top bar in app windows", "Installed apps and Google apps opened from the widget get the whole window.", UiKit.Switch(s.HideTopBarInApps, on => { s.HideTopBarInApps = on; Save(); ApplyBarModeEverywhere(); })),

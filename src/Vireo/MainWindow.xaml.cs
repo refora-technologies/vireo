@@ -34,15 +34,19 @@ public partial class MainWindow : Window
     internal UiWatchdog? Watchdog { get; private set; }
 
     /// <summary>
-    /// Vireo's own pages (start page, settings, welcome, reader) take Windows' accent colour too: their colour names are set
-    /// on the page, only on Vireo's own host. Null when Windows gives no accent (the pages keep their built-in blue).
+    /// The "Windows" colour theme on Vireo's own pages (start page, settings, welcome, reader, Page Grabber): their root gets
+    /// class "win" (Spectra's greys, see each page's :root.win) and Windows' accent colour, only on Vireo's own host. Null with
+    /// Vireo's own colour theme (the pages keep their teal).
     /// </summary>
-    private static string? WindowsAccentScript => App.WindowsAccent is not { } a ? null :
+    private static string? WindowsAccentScript => !App.WindowsTheme ? null :
         // Runs at document creation, before <html> exists: it waits for the root element (a MutationObserver, so the colours
         // still land before the first paint) instead of reading document.documentElement too early.
         "(() => { if (location.host !== '" + StartHost + "') return;" +
-        $"const fill = '{Hex(a.Fill)}', hover = '{Hex(a.Hover)}', ink = '{Hex(a.Ink)}', text = '{Hex(((System.Windows.Media.SolidColorBrush)UiKit.Brush("Accent")).Color)}';" +
-        "const apply = () => { const r = document.documentElement.style; for (const [k, v] of [['--sig', fill], ['--sigtext', text], ['--ink', ink], ['--charttoday', fill], ['--accent', fill], ['--accent-strong', hover]]) r.setProperty(k, v); };" +
+        (App.WindowsAccent is { } a
+            ? $"const fill = '{Hex(a.Fill)}', hover = '{Hex(a.Hover)}', ink = '{Hex(a.Ink)}', text = '{Hex(((System.Windows.Media.SolidColorBrush)UiKit.Brush("Accent")).Color)}';" +
+              "const accent = (r) => { for (const [k, v] of [['--sig', fill], ['--sigtext', text], ['--ink', ink], ['--charttoday', fill], ['--accent', fill], ['--accent-strong', hover]]) r.setProperty(k, v); };"
+            : "const accent = () => {};") +
+        "const apply = () => { document.documentElement.classList.add('win'); accent(document.documentElement.style); };" +
         "if (document.documentElement) apply(); else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); apply(); } }).observe(document, { childList: true }); })();";
 
     private static string Hex(System.Windows.Media.Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
@@ -66,7 +70,7 @@ public partial class MainWindow : Window
 
         // Windows 11: the frame is Mica (see Native.UseMica). The glass frame covers the whole window so Windows can draw it
         // behind everything Vireo leaves see-through. A private window keeps its own solid colour, so it is never mistaken.
-        var wantMica = !_private && Native.CanUseMica && Environment.GetEnvironmentVariable("VIREO_NOMICA") != "1";
+        var wantMica = !_private && App.WindowsTheme && Native.CanUseMica && Environment.GetEnvironmentVariable("VIREO_NOMICA") != "1";
         // Every window draws its own caption buttons, the bar's full height (see HookCaptionButtons): the glass then reaches
         // in from the sides and bottom only, so Windows does not draw its own a second time over them.
         if (wantMica && System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome)

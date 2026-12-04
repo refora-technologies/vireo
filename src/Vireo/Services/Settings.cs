@@ -91,6 +91,8 @@ public sealed class Settings
     public bool DarkPages { get; set; }
     /// <summary>The phone app's own look: "system" (follow the phone), "light" or "dark".</summary>
     public string Look { get; set; } = "system";
+    /// <summary>The colour theme: "vireo" (teal, the default) or "windows" (Windows' accent colour, Mica and greys; from Spectra).</summary>
+    public string ColorTheme { get; set; } = "vireo";
     /// <summary>What the phone app shows when it opens: "last" (the tab you were on) or "new" (a new tab in front, the others kept).</summary>
     public string OpenWith { get; set; } = "last";
     /// <summary>Android: text size of pages, in percent.</summary>

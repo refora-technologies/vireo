@@ -62,7 +62,16 @@ public partial class TabHeader : UserControl
     /// <summary>The tab being shown (its pill is drawn by the tab strip, which glides it from tab to tab).</summary>
     public bool IsActive => _active;
     public CornerRadius PillCorners => Root.CornerRadius;
-    public Color PillColor => Floating ? (Color)(TryFindResource("TabActiveColor") ?? Color("Surface1Color")) : Color("Surface1Color");
+    /// <summary>
+    /// The shown tab's colour. In the top row it is the toolbar's (File Explorer's tabs: the shown tab and the bar under it are
+    /// one piece); elsewhere a soft pill (Mica) or the toolbar's grey.
+    /// </summary>
+    public Color PillColor => InTopRow ? Color("TabLayerColor")
+        : Floating ? (Color)(TryFindResource("TabActiveColor") ?? Color("Surface1Color")) : Color("Surface1Color");
+    /// <summary>In the tab row above the toolbar: joined to it, with curved feet, and a thin line between the other tabs.</summary>
+    public bool InTopRow => _side == TabSide.Top;
+    /// <summary>Under the mouse (the tab strip leaves out the lines beside it).</summary>
+    public bool IsHovered => _hover;
     private bool _dragging;
 
     public TabHeader(BrowserTab tab)
@@ -70,6 +79,7 @@ public partial class TabHeader : UserControl
         InitializeComponent();
         Tab = tab;
         Root.Background = new SolidColorBrush(Colors.Transparent);
+        HoverFill.Background = new SolidColorBrush(Colors.Transparent);
         Root.RenderTransform = _lift;
         Tab.PropertyChanged += OnTabChanged;
         Refresh();
@@ -90,7 +100,6 @@ public partial class TabHeader : UserControl
         {
             // Pills floating on the frame, in a row or in a list.
             // Signal: the shown tab joins the toolbar (square where they meet).
-            TabSide.Top when Floating => (32.0, new Thickness(0, 6, 4, 2), new CornerRadius(8)),
             TabSide.Bottom when Floating => (32.0, new Thickness(0, 2, 4, 6), new CornerRadius(8)),
             TabSide.Top => (34.0, new Thickness(0, 6, 0, 0), new CornerRadius(8, 8, 0, 0)),
             TabSide.Bottom => (34.0, new Thickness(0, 0, 0, 6), new CornerRadius(0, 0, 8, 8)),
@@ -225,17 +234,19 @@ public partial class TabHeader : UserControl
         // The shown tab is a lifted pill of light on the frame; others only glow faintly under the mouse.
         // The shown tab is the toolbar's colour (they read as one piece); others only take a soft tone under the mouse.
         // In a tab strip the shown tab's pill is the strip's (it glides between tabs); elsewhere the tab draws its own.
-        var back = _active ? (Parent is TabStrip ? Colors.Transparent : PillColor) : _hover ? Color("HoverColor") : Colors.Transparent;
+        var back = _active ? (Parent is TabStrip ? Colors.Transparent : PillColor) : _hover && !InTopRow ? Color("HoverColor") : Colors.Transparent;
         Animate(Root.Background, SolidColorBrush.ColorProperty, back);
-        // Under the mouse a tab lifts a little, as if floating up through water.
-        var lift = _hover && !_active && !Motion.Reduced ? -1.0 : 0.0;
+        Animate(HoverFill.Background, SolidColorBrush.ColorProperty, _hover && !_active && InTopRow ? Color("HoverColor") : Colors.Transparent);
+        // Under the mouse a tab lifts a little, as if floating up through water (not in the top row, where it sits on the bar).
+        var lift = _hover && !_active && !InTopRow && !Motion.Reduced ? -1.0 : 0.0;
         _lift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(lift, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         Title.Foreground = _active ? (Brush)FindResource("Text") : (Brush)FindResource("Text2");
         Title.FontWeight = _active ? FontWeights.Medium : FontWeights.Normal;
         Title.Opacity = asleep && !_active ? 0.55 : 1;
         Favicon.Opacity = asleep && !_active ? 0.55 : 1;
         Animate(AccentBar, OpacityProperty, _active ? 1.0 : 0.0);
-        Animate(Close, OpacityProperty, (_active || _hover) && Close.Visibility == Visibility.Visible ? 1.0 : 0.0);
+        // In the top row every tab has its cross (as in File Explorer); elsewhere the shown one and the one under the mouse.
+        Animate(Close, OpacityProperty, (_active || _hover || InTopRow) && Close.Visibility == Visibility.Visible ? 1.0 : 0.0);
     }
 
     private Color Color(string key) => (Color)(TryFindResource(key) ?? UiKit.Find(key));
@@ -253,8 +264,8 @@ public partial class TabHeader : UserControl
         target.BeginAnimation(property, anim);
     }
 
-    private void OnEnter(object sender, MouseEventArgs e) { _hover = true; UpdateVisibilityForWidth(ActualWidth); ApplyLook(); }
-    private void OnLeave(object sender, MouseEventArgs e) { _hover = false; UpdateVisibilityForWidth(ActualWidth); ApplyLook(); }
+    private void OnEnter(object sender, MouseEventArgs e) { _hover = true; UpdateVisibilityForWidth(ActualWidth); ApplyLook(); (Parent as UIElement)?.InvalidateVisual(); }
+    private void OnLeave(object sender, MouseEventArgs e) { _hover = false; UpdateVisibilityForWidth(ActualWidth); ApplyLook(); (Parent as UIElement)?.InvalidateVisual(); }
     private void OnDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;

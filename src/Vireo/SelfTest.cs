@@ -226,5 +226,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
 
         // 11. Last of all: it closes the test's window (the browser goes, only the downloader stays, then the browser comes back).
         await Step("background", RunBackgroundStepsAsync);
+        // Then the Apps popup with the browser closed for real (after the background steps, which close the test's window).
+        await Step("appspopup", RunAppsPopupStepsAsync);
     }
 }

@@ -195,6 +195,17 @@ internal sealed partial class PrismWidget : Window
     /// <summary>"When you close Apps": keep it ready (it opens at once) instead of freeing its memory (the default).</summary>
     internal static bool KeepReady => Vireo.MainWindow.SettingsNow.AppsCloseAction == "ready";
 
+    /// <summary>
+    /// It was on screen a moment ago and hid only because the click went to the browser (its close button, say). Closing the
+    /// browser then must not take Apps with it: it comes back.
+    /// </summary>
+    internal static bool HiddenByClickJustNow => s_one is not null && !IsShowing && DateTime.UtcNow - s_hiddenByFocus < TimeSpan.FromSeconds(3);
+
+    /// <summary>For tests: the popup window and its page.</summary>
+    internal static Window? WindowForTest => s_one;
+    internal static Microsoft.Web.WebView2.Core.CoreWebView2? PageForTest => s_one?._view.CoreWebView2;
+    internal static bool PageReadyForTest => s_one?._pageReady.Task.IsCompleted == true;
+
     /// <summary>The popup exists (open or hidden): it holds the page engine.</summary>
     internal static bool IsAlive => s_one is not null;
 

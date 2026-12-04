@@ -53,6 +53,8 @@ public sealed class BrowserTab : INotifyPropertyChanged
     // Videos and audio found on the current page.
     /// <summary>The tab was opened by a page (a pop-up or a link opening a new tab), so it loads by itself and the page, not the address bar, gets the keyboard.</summary>
     public bool OpenedByPage { get; set; }
+    /// <summary>The tab whose page opened this one (a link to a new tab, a pop-up, Ctrl or middle click): it sits beside it.</summary>
+    public BrowserTab? OpenedFrom { get; set; }
     /// <summary>When this tab's page process last crashed (a second crash soon after is not reloaded automatically).</summary>
     public DateTime LastCrash { get; set; } = DateTime.MinValue;
     // What the page was stopped from doing (shown on the shield, counted by the self-test)

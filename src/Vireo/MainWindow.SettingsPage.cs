@@ -151,7 +151,7 @@ public partial class MainWindow
         foreach (var (name, glyph, _) in sections)
         {
             var b = new Button { Style = (Style)FindResource("MenuItem"), Height = 40 };
-            b.Content = new DockPanel { Children = { new TextBlock { Style = (Style)FindResource("MenuGlyph"), Text = glyph }, new TextBlock { Text = name, FontSize = 14 } } };
+            b.Content = new DockPanel { Children = { new TextBlock { Style = (Style)FindResource("MenuGlyph"), Text = glyph }, new TextBlock { Text = name, FontSize = 14, VerticalAlignment = VerticalAlignment.Center } } };
             var n = name;
             b.Click += (_, _) =>
             {

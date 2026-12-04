@@ -41,6 +41,7 @@
     close: () => call('close'),
     quit: () => call('quit'),
     getLiveAccent: () => call('getLiveAccent'),
+    getAccentInk: () => call('getAccentInk'),
     zenAvailable: () => Promise.resolve(false),
     openInZen: (url) => call('openPrimaryBrowser', url || ''),
     onProfileUpdated: on('profile'),

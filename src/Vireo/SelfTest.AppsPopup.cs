@@ -63,10 +63,10 @@ internal sealed partial class SelfTest
             await WaitFor(() => PrismWidget.IsShowing && PrismWidget.PageReadyForTest, 20000);
             await Task.Delay(600);
 
-            // The click goes to the browser (its close button, say): Apps steps aside, as a flyout does.
+            // Apps is a window of its own: using the browser (its close button, say) leaves it open.
             browser.Activate();
-            await WaitFor(() => !PrismWidget.IsShowing, 3000);
-            Check("a click on the browser puts Apps away for the moment", !PrismWidget.IsShowing);
+            await Task.Delay(1200);
+            Check("Apps stays open while you use the browser", PrismWidget.IsShowing);
 
             // The browser closes: Apps stays (it comes back), Vireo stays by the clock, the engine keeps running for Apps.
             browser.Close();

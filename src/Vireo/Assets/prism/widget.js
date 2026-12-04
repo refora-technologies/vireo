@@ -446,6 +446,8 @@ document.addEventListener('visibilitychange', async () => {
   await refreshInstalled();
   const accent = await api.getLiveAccent?.().catch(() => null);
   if (accent) document.body.style.setProperty('--accent', accent);
+  const ink = await api.getAccentInk?.().catch(() => null); // what reads on the accent (dark on Vireo's teal)
+  if (ink) document.body.style.setProperty('--accent-ink', ink);
   applyUi();
   showProfile(prefs.userProfile);
   render();

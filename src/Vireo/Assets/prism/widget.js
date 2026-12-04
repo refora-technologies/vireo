@@ -295,6 +295,8 @@ function showProfile(p) {
   if (acc) { acc.innerHTML = ''; acc.append(iconImg(APP_MAP.account)); }
 }
 function openSignIn() {
+  // Signing in from Apps is the person's yes to Apps showing their Google name and picture (never read before that).
+  api.savePrefs({ profileOptIn: true });
   launch(APP_MAP.account, { url: 'https://accounts.google.com/AddSession?continue=https%3A%2F%2Fmyaccount.google.com%2F' });
 }
 
@@ -403,7 +405,8 @@ $('#q').addEventListener('keydown', (e) => {
     const hit = document.querySelector('#content .app:not(.gone):not(.more)');
     if (hit && q) hit.click();
     else if (q) {
-      const url = /^https?:\/\//i.test(q) ? q : 'https://www.google.com/search?q=' + encodeURIComponent(q);
+      // An address opens as it is; words are searched with the search engine chosen in Vireo (the browser decides).
+      const url = q;
       if (ui().openInZen && zenOk) api.openInZen(url); else api.openPrimaryBrowser(url);
       $('#q').value = ''; render();
     }

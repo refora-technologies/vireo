@@ -142,6 +142,9 @@ public partial class MainWindow
     /// Picture in picture: the video playing (else the biggest one) floats in a small window of its own; again, it comes back.
     /// Asked through DevTools as a user action, which the page's own rule for picture in picture needs.
     /// </summary>
+    /// <summary>Until then, a window a page asks to open is not counted as asked for by the person (see TogglePictureInPictureAsync).</summary>
+    private DateTime _pipClickUntil;
+
     internal async Task<bool> TogglePictureInPictureAsync()
     {
         if (Active?.View?.CoreWebView2 is not { } core) return false;
@@ -155,6 +158,9 @@ public partial class MainWindow
             """;
         try
         {
+            // The engine needs a click for picture in picture, so the call is made as one. For a moment after, the page may not
+            // use that click to open windows (OnNewWindowRequested treats them as not asked for).
+            _pipClickUntil = DateTime.UtcNow.AddSeconds(2);
             var answer = await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", JsonSerializer.Serialize(new { expression = js, userGesture = true, awaitPromise = true, returnByValue = true }));
             using var doc = JsonDocument.Parse(answer);
             var value = doc.RootElement.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v) ? v.GetString() : null;

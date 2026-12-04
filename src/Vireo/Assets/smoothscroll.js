@@ -21,11 +21,21 @@
   const maxX = (el) => Math.max(0, el.scrollWidth - el.clientWidth);
   const scrollsY = (v) => v === 'auto' || v === 'scroll' || v === 'overlay';
 
+  // Computed styles, kept for the length of one wheel gesture (a style read can force the page to lay itself out).
+  let styles = new WeakMap(), stylesAt = 0;
+  const styleOf = (el) => {
+    const now = performance.now();
+    if (now - stylesAt > 400) { styles = new WeakMap(); }
+    stylesAt = now;
+    let cs = styles.get(el);
+    if (!cs) { const c = getComputedStyle(el); cs = { overflowX: c.overflowX, overflowY: c.overflowY, overflow: c.overflow }; styles.set(el, cs); }
+    return cs;
+  };
   /** The nearest box that can still move this way (else the page), or null when nothing can: the browser decides then. */
   function target(start, dx, dy) {
     let el = start && start.nodeType === 1 ? start : start && start.parentElement;
     while (el && !isDoc(el)) {
-      const cs = getComputedStyle(el);
+      const cs = styleOf(el);
       const run = runs.get(el);
       const y = run ? run.ty : el.scrollTop, x = run ? run.tx : el.scrollLeft;
       if (dy && scrollsY(cs.overflowY) && maxY(el) > 1 && (dy < 0 ? y > 0.5 : y < maxY(el) - 0.5)) return el;

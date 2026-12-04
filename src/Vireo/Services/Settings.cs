@@ -21,7 +21,7 @@ public sealed class Settings
     /// <summary>The same for app windows, where it is on unless turned off.</summary>
     public bool HideTopBarInApps { get; set; } = true;
     /// <summary>Off: no scrollbars in pages or in Vireo (the wheel and touch still scroll).</summary>
-    public bool ShowScrollbars { get; set; }
+    public bool ShowScrollbars { get; set; } = true;
 
     // Memory
     public bool SleepHiddenTabs { get; set; } = true;

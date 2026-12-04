@@ -310,7 +310,9 @@ public partial class MainWindow : Window
         var listed = _settings.BlockAds && !IsAllowedSite(core.Source)
             && (_filters.Check(e.Uri, core.Source, Blocking.ResourceType.Popup).Block || _filters.Check(e.Uri, core.Source, Blocking.ResourceType.Other).Block);
 
-        var verdict = _popups.Decide(new PopupRequest(e.IsUserInitiated, fromFrame, otherSite, listed), BlockPopupsOn(core.Source), _settings.BlockAds);
+        // Right after picture in picture (a click Vireo made for the engine), a window the page asks for is not the person's.
+        var userInitiated = e.IsUserInitiated && DateTime.UtcNow >= _pipClickUntil;
+        var verdict = _popups.Decide(new PopupRequest(userInitiated, fromFrame, otherSite, listed), BlockPopupsOn(core.Source), _settings.BlockAds);
         if (verdict != PopupVerdict.Open)
         {
             e.Handled = true;

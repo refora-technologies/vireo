@@ -36,7 +36,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
     radial-gradient(38% 26% at 28% 38%, rgba(255,255,255,.07), transparent 70%),
     radial-gradient(30% 22% at 72% 58%, rgba(255,255,255,.05), transparent 70%),
     radial-gradient(26% 34% at 52% 22%, rgba(255,255,255,.04), transparent 70%);
-  animation: caustic 13s ease-in-out infinite alternate;
+  animation: caustic 13s ease-in-out 4 alternate both;
 }
 @keyframes caustic {
   0%   { transform: translate(-3%, -2%) rotate(0deg) scale(1);    opacity: .55; }

@@ -225,7 +225,7 @@
                         </Border>
                     </Button>
                     <!-- Prism: your Google apps and profile in a small widget (Alt+G anywhere in Windows). -->
-                    <Button x:Name="PrismButton" Style="{StaticResource IconButton}" ToolTip="Google apps (Alt+G)" Click="OnPrism" AutomationProperties.Name="Google apps">
+                    <Button x:Name="PrismButton" Style="{StaticResource IconButton}" ToolTip="Apps (Alt+G)" Click="OnPrism" AutomationProperties.Name="Apps">
                         <Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="18" Height="18" RenderOptions.BitmapScalingMode="HighQuality"/>
                     </Button>
                     <Button x:Name="DownloadsButton" Style="{StaticResource IconButton}" ToolTip="Downloads (Ctrl+J)" Click="OnDownloads">
@@ -312,7 +312,7 @@
                     <Border Style="{StaticResource MenuRule}"/>
 
                     <Button Style="{StaticResource MenuItem}" Click="OnPrism">
-                        <DockPanel><Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="18" Height="18" Margin="1,0,13,0" DockPanel.Dock="Left"/><TextBlock Style="{StaticResource MenuKey}" Text="Alt+G"/><TextBlock Text="Google apps"/></DockPanel>
+                        <DockPanel><Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="18" Height="18" Margin="1,0,13,0" DockPanel.Dock="Left"/><TextBlock Style="{StaticResource MenuKey}" Text="Alt+G"/><TextBlock Text="Apps"/></DockPanel>
                     </Button>
                     <Button x:Name="MenuMiniButton" Style="{StaticResource MenuItem}" Click="OnMenuMini" ToolTip="Puts the browser away behind the widget, exactly as it is (Alt+M brings it back)">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8A7;"/><TextBlock Style="{StaticResource MenuKey}" Text="Alt+M"/><TextBlock Text="Mini mode"/></DockPanel>
@@ -410,7 +410,7 @@
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuSettings">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE713;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+,"/><TextBlock Text="Settings"/></DockPanel>
                     </Button>
-                    <Button Style="{StaticResource MenuItem}" Click="OnMenuQuit" ToolTip="Closes the browser and the Google apps widget">
+                    <Button Style="{StaticResource MenuItem}" Click="OnMenuQuit" ToolTip="Closes the browser and Apps">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE7E8;"/><TextBlock Text="Quit Vireo"/></DockPanel>
                     </Button>
                 </StackPanel>

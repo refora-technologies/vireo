@@ -284,8 +284,9 @@ function showProfile(p) {
     $('#acctBtn').textContent = 'Switch';
     $('#acctBtn').classList.add('ghost');
   } else {
-    $('#pName').textContent = 'Sign in to Google';
-    $('#pMail').textContent = 'One sign-in for every app';
+    // Short enough for the header beside its five buttons (nothing cut off with "...").
+    $('#pName').textContent = 'Sign in';
+    $('#pMail').textContent = 'for all your apps';
     img.src = ICONS + 'search.png';
     $('#acctState').textContent = 'Not signed in';
     $('#acctBtn').textContent = 'Sign in';

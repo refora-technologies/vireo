@@ -64,10 +64,13 @@ public partial class MainWindow
         s_library = null;
         // "Free memory" (the default) or "Keep running": Vireo stays by the clock, the Apps popup (if open) and downloads carry
         // on, and the page engine goes unless the popup uses it. "Quit" ends everything, the popup too.
-        var quitting = s_quitting || s_leaving || EndingSession || SelfTesting;
-        if (!quitting && (StaysInTray || s_keepDownloading || Controls.PrismWidget.IsShowing))
+        var quitting = s_quitting || s_leaving || EndingSession || (SelfTesting && !SelfTestClosesForReal);
+        // Apps was open when the browser's close button was pressed (that click alone hid it): it stays, and comes back.
+        var appsStay = Controls.PrismWidget.IsShowing || Controls.PrismWidget.HiddenByClickJustNow;
+        if (!quitting && (StaysInTray || s_keepDownloading || appsStay))
         {
-            EnterBackground(SharedDownloads(App.ProfileFolder(), SettingsNow));
+            EnterBackground(SharedDownloads(App.ProfileFolder(), SettingsNow), announce: !appsStay);
+            if (Controls.PrismWidget.HiddenByClickJustNow) Controls.PrismWidget.ShowWidget();
             return;
         }
         if (s_keepDownloading && s_downloads is { } engine) { EnterBackground(engine); return; } // the downloads go on
@@ -77,6 +80,12 @@ public partial class MainWindow
         s_downloads?.Dispose();
         s_downloads = null;
     }
+
+    /// <summary>For the self-test's Apps steps: closing the last window behaves as for a person (Vireo stays by the clock).</summary>
+    internal static bool SelfTestClosesForReal;
+
+    /// <summary>For tests: whether the page engine is running.</summary>
+    internal static bool EngineRunning => s_env is not null;
 
     /// <summary>Vireo's settings as last saved (read once, shared by every window and the popup).</summary>
     internal static Settings SettingsNow => s_settings ??= Settings.Load(App.ProfileFolder());

@@ -55,7 +55,7 @@ public partial class MainWindow
         if (_private || IsApp || EndingSession || s_quitting || s_windows.Count > 1 || s_apps.Count > 0 || s_keepDownloading) return true;
         // The last browser window is closing and Vireo stays by the clock ("Free memory" or "Keep running"): the program must
         // not end with the window (WPF would, by default, as its last window closes).
-        if (StaysInTray && !SelfTesting) Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown; // with an app window open, downloads go on there
+        if ((StaysInTray || Controls.PrismWidget.IsShowing || Controls.PrismWidget.HiddenByClickJustNow) && (!SelfTesting || SelfTestClosesForReal)) Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown; // with an app window open, downloads go on there
         // A download manager stays, downloads or not: no question.
         if (Resident) { KeepDownloaderAfterClosing(); return true; }
         var running = Downloads.Items.Count(i => i.State is DownloadState.Downloading or DownloadState.Queued);
@@ -139,6 +139,8 @@ public partial class MainWindow
     {
         s_keepDownloading = false;
         s_background = true;
+        // By the clock, Vireo lives on with no window at all: closing Apps (the last window, maybe) must not end it.
+        Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         // The page engine goes with the windows (unless the Apps popup still uses it); a browser opened again starts a new one.
         DropEngineIfUnused();
         s_idleSince = null;

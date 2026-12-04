@@ -213,7 +213,7 @@ public partial class MainWindow : Window
     /// <paramref name="lazy"/> makes a sleeping tab that shows <paramref name="title"/> and loads when clicked (used to bring back a
     /// session without starting a page process for every tab).
     /// </summary>
-    public async Task<BrowserTab> OpenTabAsync(string? url, bool activate = true, CoreWebView2NewWindowRequestedEventArgs? popup = null, bool lazy = false, string? title = null, bool pinned = false, Action<BrowserTab>? prepare = null)
+    public async Task<BrowserTab> OpenTabAsync(string? url, bool activate = true, CoreWebView2NewWindowRequestedEventArgs? popup = null, bool lazy = false, string? title = null, bool pinned = false, Action<BrowserTab>? prepare = null, BrowserTab? from = null)
     {
         // An app window keeps its one tab: anything more (links to new windows, Ctrl+T, pop-ups) goes to the browser.
         if (IsApp && _tabs.Count > 0) return await (await BrowserForAppsAsync()).OpenTabAsync(url, activate, popup, lazy, title, pinned, prepare);
@@ -229,6 +229,7 @@ public partial class MainWindow : Window
         prepare?.Invoke(tab); // a restored tab knows where it was before its page loads
         _tabs.Add(tab);
         AttachHeader(tab);
+        PlaceBeside(tab, from);
 
         if (lazy)
         {
@@ -326,7 +327,7 @@ public partial class MainWindow : Window
         var deferral = e.GetDeferral();
         _ = Dispatcher.InvokeAsync(async () =>
         {
-            try { await OpenTabAsync(null, activate: inFront, popup: e); }
+            try { await OpenTabAsync(null, activate: inFront, popup: e, from: tab); }
             catch { e.Handled = true; }
             finally { deferral.Complete(); }
         });
@@ -412,6 +413,7 @@ public partial class MainWindow : Window
         if (remember && !tab.IsStartPage && !string.IsNullOrEmpty(tab.Url)) RememberClosed(tab);
 
         _tabs.Remove(tab);
+        foreach (var t in _tabs) if (t.OpenedFrom == tab) t.OpenedFrom = null; // nothing holds on to a closed tab
         if (Active == tab)
         {
             Active = null;
@@ -1219,6 +1221,20 @@ public partial class MainWindow : Window
         SaveSession();
     }
 
+    /// <summary>
+    /// A tab a page opened goes right after that page's tab (not at the end of the row), as in other browsers; several opened
+    /// from the same page line up after it in the order they were opened.
+    /// </summary>
+    private void PlaceBeside(BrowserTab tab, BrowserTab? from)
+    {
+        if (from is null || from == tab || !_tabs.Contains(from)) return;
+        tab.OpenedFrom = from;
+        var index = _tabs.IndexOf(from) + 1;
+        while (index < _tabs.Count && _tabs[index] != tab && _tabs[index].OpenedFrom == from) index++;
+        index = Math.Max(index, _tabs.Count(t => t.IsPinned)); // never among the pinned tabs
+        if (index < _tabs.IndexOf(tab)) MoveTab(tab, index);
+    }
+
     private void MoveTab(BrowserTab tab, int index)
     {
         var from = _tabs.IndexOf(tab);
@@ -1379,7 +1395,7 @@ public partial class MainWindow : Window
             var engineWindow = items.FirstOrDefault(i => i.Name == "openLinkInNewWindow" || i.Label.Contains("new window", StringComparison.OrdinalIgnoreCase));
             var at = engineWindow is not null ? items.IndexOf(engineWindow) : -1;
             if (engineWindow is not null) items.Remove(engineWindow);
-            var own = new List<CoreWebView2ContextMenuItem> { Command("Open link in new tab", () => _ = OpenTabAsync(link, activate: false)) };
+            var own = new List<CoreWebView2ContextMenuItem> { Command("Open link in new tab", () => _ = OpenTabAsync(link, activate: false, from: Active)) };
             if (!_private && !IsApp) own.Add(Command("Open link in new window", () => OpenWindow(w => w.OpenTabAsync(link))));
             if (at < 0) { at = 0; added += own.Count; }
             for (var i = own.Count - 1; i >= 0; i--) items.Insert(at, own[i]);

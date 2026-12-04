@@ -362,7 +362,7 @@ public partial class MainWindow
         // Each app window hidden in the tray can be opened from here too ("Open YouTube").
         items.InsertRange(0, s_hiddenApps.Select(w => ((string, Action)?)($"Open {w._app?.Name ?? w.Title}", w.ShowFromTray)));
         // As GoogleAP's tray had: the Google apps widget and the everyday apps, one click away (not ones already listed above).
-        var quick = new List<(string Text, Action Do)?> { ("Google apps (Alt+G)", PrismWidget.ShowWidget) };
+        var quick = new List<(string Text, Action Do)?> { ("Apps (Alt+G)", PrismWidget.ShowWidget) };
         foreach (var id in TrayQuickApps)
             if (ResolveApp(id) is { } app && !s_hiddenApps.Any(w => w._app?.Id == id))
                 quick.Add(($"Open {app.Name}", () => _ = OpenAppAsync(app)));

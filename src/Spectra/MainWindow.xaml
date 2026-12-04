@@ -46,6 +46,10 @@
             <RowDefinition x:Name="BottomRow" Height="0"/>    <!-- tabs when they are at the bottom -->
         </Grid.RowDefinitions>
 
+        <!-- Behind the bar while it comes down over the page (the top bar hidden): the frame's own colour, with a hairline below. -->
+        <Border x:Name="BarBack" Grid.Row="0" Grid.RowSpan="2" Visibility="Collapsed" IsHitTestVisible="False"
+                Background="{StaticResource FrameBrush}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1"/>
+
         <!-- Row 0 -->
         <Grid x:Name="TitleGrid" Grid.Row="0" Background="Transparent">
             <Grid.ColumnDefinitions>

@@ -373,9 +373,10 @@ public partial class MainWindow
         var size = one?.Choices.Where(c => !c.AudioOnly).OrderByDescending(c => QualityOf(c.Label)).FirstOrDefault()?.SizeBytes ?? one?.Choices.FirstOrDefault()?.SizeBytes;
         MediaQualityText.Text = string.Join(" · ", new[] { quality, size is > 0 ? Format.Bytes(size.Value) : "" }.Where(x => x.Length > 0));
         MediaQuality.Visibility = MediaQualityText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        MediaButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // The owner asked for the "Save video" pill to go from the top bar: videos are still saved from the Download button on
+        // the video itself and from the media list (Downloads).
+        MediaButton.Visibility = Visibility.Collapsed;
         MediaButton.ToolTip = count > 0 ? $"{count} video or audio found on this page" : "Videos and audio on this page";
-        if (count > _mediaShown) PopIn(MediaPill);
         _mediaShown = count;
     }
 

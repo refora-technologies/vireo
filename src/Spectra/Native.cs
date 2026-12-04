@@ -237,10 +237,22 @@ internal static class Native
     /// Rounds the corners of a native child window (a web page), which WPF cannot clip. <paramref name="radius"/> and the size are
     /// in pixels; a radius of 0 makes it square again. Windows owns the region once it is set.
     /// </summary>
-    public static void RoundWindow(IntPtr hwnd, int width, int height, int radius, Rect? hole = null)
+    public static void RoundWindow(IntPtr hwnd, int width, int height, int radius, Rect? hole = null, int topCut = 0)
     {
         if (hwnd == IntPtr.Zero || width <= 0 || height <= 0) return;
         var region = radius <= 0 ? IntPtr.Zero : CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
+        // A cut along the top (in the window's own pixels): the hidden top bar has come down over that much of the page. The
+        // page keeps its size and place; only what shows of it is less, and the window underneath (the bar) shows there.
+        if (topCut > 0)
+        {
+            var below = CreateRectRgn(0, Math.Min(topCut, height), width, height);
+            if (region == IntPtr.Zero) region = below;
+            else
+            {
+                _ = CombineRgn(region, region, below, 1 /* RGN_AND */);
+                _ = DeleteObject(below);
+            }
+        }
         // A hole (in the window's own pixels): that spot belongs to the window underneath (the floating caption pill's maximize
         // button, for snap layouts).
         if (hole is { } h && h.Right > 0 && h.Bottom > 0 && h.Left < width && h.Top < height)

@@ -454,7 +454,8 @@ public partial class MainWindow : Window
         var dpi = VisualTreeHelper.GetDpi(view);
         Native.RoundWindow(view.Handle, (int)Math.Ceiling(view.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(view.ActualHeight * dpi.DpiScaleY),
             0, // edge to edge: the window's own rounded corners clip the page
-            PageHoleIn(view)); // cut under the lit caption pill's maximize button (snap layouts), see OnCaptionPillHot
+            PageHoleIn(view), // cut under the lit caption pill's maximize button (snap layouts), see OnCaptionPillHot
+            BarCutIn(view)); // the hidden top bar come down over the page's top, see ApplyReveal
     }
 
     private async Task EnsureViewAsync(BrowserTab tab)
@@ -1048,6 +1049,7 @@ public partial class MainWindow : Window
             Frame.RowDefinitions[0].Height = new GridLength(0);
             Frame.RowDefinitions[1].Height = new GridLength(0);
             Frame.RowDefinitions[3].Height = new GridLength(0);
+            ApplyReveal(_reveal); // no bar over the page in full screen
             Body.Margin = new Thickness(0);
             PageCard.Visibility = Visibility.Collapsed;
             Pages.Margin = new Thickness(0);

@@ -43,13 +43,19 @@ public partial class MainWindow
     /// <summary>The person uses Vireo as their download manager: the downloader stays in the notification area.</summary>
     private static bool Resident => s_settings is { DownloadManager: true };
 
+    /// <summary>Vireo stays in the notification area when nothing else is open: a download manager, or "When you close the browser" is not "Quit".</summary>
+    private static bool StaysInTray => Resident || CloseRules.ToTray(SettingsNow.CloseAction);
+
     /// <summary>
     /// The last window is closing while downloads run: keep them going in the background, stop them, or stay open.
     /// False means "do not close".
     /// </summary>
     private bool DecideClosingWithDownloads()
     {
-        if (_private || IsApp || EndingSession || s_quitting || s_windows.Count > 1 || s_apps.Count > 0 || s_keepDownloading) return true; // with an app window open, downloads go on there
+        if (_private || IsApp || EndingSession || s_quitting || s_windows.Count > 1 || s_apps.Count > 0 || s_keepDownloading) return true;
+        // The last browser window is closing and Vireo stays by the clock ("Free memory" or "Keep running"): the program must
+        // not end with the window (WPF would, by default, as its last window closes).
+        if (StaysInTray && !SelfTesting) Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown; // with an app window open, downloads go on there
         // A download manager stays, downloads or not: no question.
         if (Resident) { KeepDownloaderAfterClosing(); return true; }
         var running = Downloads.Items.Count(i => i.State is DownloadState.Downloading or DownloadState.Queued);
@@ -133,8 +139,8 @@ public partial class MainWindow
     {
         s_keepDownloading = false;
         s_background = true;
-        // The page engine goes with the windows; a browser opened again starts a new one.
-        s_env = null;
+        // The page engine goes with the windows (unless the Apps popup still uses it); a browser opened again starts a new one.
+        DropEngineIfUnused();
         s_idleSince = null;
         EnsureTray(engine);
         UpdateTray(engine);
@@ -162,8 +168,11 @@ public partial class MainWindow
     {
         if (s_tray is null)
         {
-            s_tray = new TrayIcon("Vireo Downloads");
-            s_tray.Clicked += ShowTrayWindow;
+            s_tray = new TrayIcon("Vireo");
+            // A click brings back what was put away (mini mode, the tray), else the downloads; a right-click opens the menu.
+            // (After the click's message is handled: the menu runs a loop of its own.)
+            s_tray.Clicked += () => Application.Current.Dispatcher.BeginInvoke(OnTrayClicked);
+            s_tray.RightClicked += () => Application.Current.Dispatcher.BeginInvoke(ShowTrayMenu);
             s_trayStates.Clear();
             foreach (var i in engine.Items) s_trayStates[i] = i.State;
             s_trayTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1.5) };
@@ -234,10 +243,10 @@ public partial class MainWindow
             return;
         }
         if (paused > 0) { s_tray.Tip = $"Vireo: {paused} paused"; s_idleSince = null; return; }
-        if (Resident || !s_background)
+        if (StaysInTray || !s_background)
         {
             // A download manager waits for the next download; with the browser open its windows say what finished.
-            s_tray.Tip = "Vireo Downloads";
+            UpdateTrayTip();
             s_idleSince = null;
             return;
         }
@@ -271,6 +280,23 @@ public partial class MainWindow
             else if (item.State == DownloadState.Failed)
                 s_tray.Balloon("Download failed", $"{(item.FileName.Length > 0 ? item.FileName : item.Url)}: {item.Error}", ShowTrayWindow);
         }
+    }
+
+    /// <summary>The tray icon's click: the browser (or Apps) put away comes back; otherwise the downloads.</summary>
+    private static void OnTrayClicked()
+    {
+        if (Parked || s_hiddenApps.Count > 0) { RestoreFromTray(); return; }
+        ShowTrayWindow();
+    }
+
+    /// <summary>The tooltip when nothing is downloading: "Vireo", and what is playing.</summary>
+    private static void UpdateTrayTip()
+    {
+        if (s_tray is null) return;
+        var now = NowPlaying();
+        s_tray.Tip = CloseRules.Tip(now is { Playing: true } p ? p.Tab.DisplayTitle : null, now?.Tab.IsMuted == true);
+        // Checked often only while something changes by the second (downloads, something playing); calmly otherwise.
+        if (s_trayTimer is { } t) t.Interval = TimeSpan.FromSeconds(now is not null || (s_downloads?.Items.Any(i => i.IsActive) ?? false) ? 1.5 : 6);
     }
 
     private static void ShowTrayWindow()

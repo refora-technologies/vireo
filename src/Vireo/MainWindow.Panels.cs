@@ -110,15 +110,23 @@ public partial class MainWindow
             UiKit.Row("Order by use", "The widget's apps and the start page's sites by how often and how lately you use them, worked out on this computer. Off: your own order.",
                 UiKit.Switch(s.OrderByUse, on => { s.OrderByUse = on; Save(); _homeTopKey = ""; })));
 
-        // Start with Windows: one switch for the whole of Vireo (the widget's own switch is the same one).
+        // Starting and closing: what stays running, and how much memory it keeps (one place for all of it).
         var startup = UiKit.Card(
-            UiKit.Row("Start Vireo with Windows", "At sign-in Vireo opens quietly where you left off, behind what you are doing. The widget comes up only if it was showing. Windows' Startup apps list shows it as Vireo.",
+            UiKit.Row("Start Vireo with Windows", "At sign-in only Vireo's small icon by the clock starts (about 10 MB). The browser and Apps open from it, or from the taskbar, when you want them. Windows' Startup apps list shows it as Vireo.",
                 UiKit.Switch(AutoStart.IsOn(App.ProfileId, AutoStartKey), on => SetStartWithWindows(on))),
-            UiKit.Row("Start minimized", "Starting with Windows, your windows wait on the taskbar instead of opening.",
-                UiKit.Switch(s.StartMinimized, on => { s.StartMinimized = on; Save(); })),
-            // Closing never swaps the browser for the widget: it hides Vireo in the tray, or quits (see CloseRules).
-            UiKit.Row("When you close Vireo", "In the tray, music, videos and downloads carry on and the icon brings Vireo back. Right-click the icon to quit. App and private windows always close.",
-                UiKit.Choice<string>([("Keep running in the tray", CloseRules.Tray), ("Quit", CloseRules.Quit)], CloseRules.ToTray(s.CloseAction) ? CloseRules.Tray : CloseRules.Quit, v => { s.CloseAction = v; Save(); })));
+            UiKit.Row("Keep Apps ready at sign-in", "Apps opens at once after sign-in, for the memory of the page engine (about 100 MB) from the start.",
+                UiKit.Switch(s.KeepAppsReadyAtSignIn, on => { s.KeepAppsReadyAtSignIn = on; Save(); })),
+            // Closing never swaps the browser for Apps (see CloseRules).
+            UiKit.Row("When you close the browser", "Free memory: the windows close and give their memory back, your tabs come back next time, and Vireo stays by the clock for Apps and downloads. Keep running: nothing closes, music carries on, it opens again at once. App and private windows always close.",
+                UiKit.Choice<string>([("Free memory, stay by the clock", CloseRules.Free), ("Keep running", CloseRules.Tray), ("Quit Vireo", CloseRules.Quit)],
+                    s.CloseAction is CloseRules.Tray or CloseRules.Quit ? s.CloseAction : CloseRules.Free, v => { s.CloseAction = v; Save(); })),
+            UiKit.Row("When something is playing", "As the browser closes with Free memory.",
+                UiKit.Choice<string>([("Ask", "ask"), ("Keep it playing", "keep"), ("Close it", "close")], s.PlayingWhenClosing is "keep" or "close" ? s.PlayingWhenClosing : "ask",
+                    v => { s.PlayingWhenClosing = v; Save(); })),
+            UiKit.Row("When you close Apps", "Free memory: it closes for real and opens again in about a second. Keep ready: it opens at once.",
+                UiKit.Choice<string>([("Free memory", "free"), ("Keep ready", "ready")], s.AppsCloseAction == "ready" ? "ready" : "free", v => { s.AppsCloseAction = v; Save(); })),
+            UiKit.Row("Alt+G and Alt+M", "Apps (Alt+G) and mini mode (Alt+M) from anywhere in Windows. Off: other programs keep those keys.",
+                UiKit.Switch(s.GlobalShortcuts, on => { s.GlobalShortcuts = on; Save(); Controls.PrismWidget.RegisterHotkeys(); })));
 
         var memory = UiKit.Card(
             UiKit.Row("Put hidden tabs to sleep", "A sleeping tab uses no processor time and wakes at once.", UiKit.Switch(s.SleepHiddenTabs, on => { s.SleepHiddenTabs = on; Save(); })),

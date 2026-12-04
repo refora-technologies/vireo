@@ -63,9 +63,18 @@ public sealed class Settings
     public string PrivateDownloadFolder { get; set; } = "";
     /// <summary>Closing Vireo while downloads run: "ask", "background" (keep downloading, browser closed) or "stop".</summary>
     public string CloseWithDownloads { get; set; } = "ask";
-    /// <summary>Closing the last browser window: "tray" (it hides, Vireo keeps running in the notification area: music and
-    /// downloads carry on) or "quit". See CloseRules.</summary>
-    public string CloseAction { get; set; } = "tray";
+    /// <summary>Closing the last browser window: "free" (the windows close and give their memory back; Vireo stays in the
+    /// notification area, the Apps popup and downloads carry on), "tray" (nothing closes: Vireo hides in the notification area
+    /// and music carries on) or "quit". See CloseRules.</summary>
+    public string CloseAction { get; set; } = "free";
+    /// <summary>Something is playing as the browser closes (with "free"): "ask", "keep" (it keeps playing, the window hides) or "close".</summary>
+    public string PlayingWhenClosing { get; set; } = "ask";
+    /// <summary>Closing the Apps popup: "free" (its memory goes back) or "ready" (it stays ready and opens at once).</summary>
+    public string AppsCloseAction { get; set; } = "free";
+    /// <summary>At sign-in (Start with Windows) the Apps popup is made ready in the background, so it opens at once.</summary>
+    public bool KeepAppsReadyAtSignIn { get; set; }
+    /// <summary>Alt+G (Apps) and Alt+M (mini mode) anywhere in Windows.</summary>
+    public bool GlobalShortcuts { get; set; } = true;
     /// <summary>The "Vireo is still running in the tray" note has been shown once.</summary>
     public bool CloseToTrayHintShown { get; set; }
     /// <summary>Download new versions in the background and install them when Vireo closes.</summary>

@@ -59,32 +59,74 @@ public partial class MainWindow
     private static void ReleaseSharedIfLast()
     {
         if (s_windows.Count > 0 || s_apps.Count > 0) return;
-        Controls.PrismWidget.CloseForGood(); // it runs on this window's engine
         s_parked = null;
-        HideParkTray();
         s_library?.Dispose();
         s_library = null;
+        // "Free memory" (the default) or "Keep running": Vireo stays by the clock, the Apps popup (if open) and downloads carry
+        // on, and the page engine goes unless the popup uses it. "Quit" ends everything, the popup too.
+        var quitting = s_quitting || EndingSession || SelfTesting;
+        if (!quitting && (StaysInTray || s_keepDownloading || Controls.PrismWidget.IsShowing))
+        {
+            EnterBackground(SharedDownloads(App.ProfileFolder(), SettingsNow));
+            return;
+        }
         if (s_keepDownloading && s_downloads is { } engine) { EnterBackground(engine); return; } // the downloads go on
+        Controls.PrismWidget.CloseForGood();
+        HideParkTray();
         LeaveTray();
         s_downloads?.Dispose();
         s_downloads = null;
+    }
+
+    /// <summary>Vireo's settings as last saved (read once, shared by every window and the popup).</summary>
+    internal static Settings SettingsNow => s_settings ??= Settings.Load(App.ProfileFolder());
+
+    /// <summary>
+    /// The Apps popup closed for real (its memory went back). With no browser or app window, Vireo stays by the clock (and
+    /// the page engine goes), or ends when "When you close the browser" is "Quit Vireo".
+    /// </summary>
+    internal static void AppsPopupFreed()
+    {
+        DropEngineIfUnused();
+        if (s_windows.Count > 0 || s_apps.Count > 0 || InBackground) return;
+        if (StaysInTray) EnterBackground(SharedDownloads(App.ProfileFolder(), SettingsNow), announce: false);
+        else Application.Current.Shutdown();
     }
 
     /// <summary>Every open browser and app window (for things that refresh them all).</summary>
     internal static IEnumerable<MainWindow> EveryWindow => s_windows.Concat(s_apps).ToList();
 
     /// <summary>One environment for every window of this profile (the engine allows only one set of options per folder).</summary>
-    private Task<CoreWebView2Environment> EnvironmentFor(string data, bool lowEnd)
+    private Task<CoreWebView2Environment> EnvironmentFor(string data, bool lowEnd) => SharedEnvironmentAsync();
+
+    /// <summary>
+    /// The page engine every browser window, app window and the Apps popup share (one per profile). Started by whichever
+    /// needs it first, so the popup works with no browser window open; dropped when none of them is left (see
+    /// <see cref="DropEngineIfUnused"/>), and started again when one opens.
+    /// </summary>
+    internal static Task<CoreWebView2Environment> SharedEnvironmentAsync()
     {
-        var arguments = BrowserArguments(lowEnd);
         return s_env ??= Create();
-        async Task<CoreWebView2Environment> Create()
+        static async Task<CoreWebView2Environment> Create()
         {
-            var options = new CoreWebView2EnvironmentOptions(arguments) { AreBrowserExtensionsEnabled = true };
+            var data = App.ProfileFolder();
+            var settings = s_settings ??= Settings.Load(data);
+            var lowEnd = SuspensionPolicy.ForMemory(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes) == SuspensionSettings.LowEnd;
+            var options = new CoreWebView2EnvironmentOptions(BrowserArguments(lowEnd, settings)) { AreBrowserExtensionsEnabled = true };
             var env = await CoreWebView2Environment.CreateAsync(null, data, options);
             WatchAudio(env); // its sound is called "Vireo" in Windows' volume mixer
             return env;
         }
+    }
+
+    /// <summary>
+    /// Nothing uses the page engine any more (no browser or app window, the Apps popup closed): it is let go, so its
+    /// processes end and their memory goes back to Windows. The next window or the popup starts it again.
+    /// </summary>
+    internal static void DropEngineIfUnused()
+    {
+        if (s_windows.Count > 0 || s_apps.Count > 0 || Controls.PrismWidget.IsAlive) return;
+        s_env = null;
     }
 
     /// <summary>A new normal window beside this one (or at <paramref name="at"/>, in screen units), doing <paramref name="fill"/> once ready.</summary>

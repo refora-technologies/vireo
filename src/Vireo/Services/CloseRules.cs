@@ -7,28 +7,37 @@ public enum CloseOutcome { Close, HideToTray }
 public enum TrayRestore { Browser, Widget, BrowserAndWidget }
 
 /// <summary>The facts about a browser window being closed.</summary>
-/// <param name="CloseAction">Settings.CloseAction: "tray" (keep running in the tray) or "quit".</param>
+/// <param name="CloseAction">Settings.CloseAction: "free" (close and give the memory back, stay in the tray), "tray" (hide,
+/// keep running) or "quit".</param>
 /// <param name="LastNormalWindow">It is the only normal browser window left.</param>
 /// <param name="VisitEnded">Its last tab was closed (the visit ended: there is nothing left to keep running).</param>
 /// <param name="Quitting">Quit Vireo was chosen (tray menu, ⋯ menu, the widget).</param>
 public readonly record struct CloseFacts(string? CloseAction, bool IsPrivate, bool IsApp, bool EndingSession, bool Quitting,
-    bool LastNormalWindow, bool VisitEnded, bool SelfTesting);
+    bool LastNormalWindow, bool VisitEnded, bool SelfTesting, bool KeepPlaying = false);
 
 /// <summary>
-/// Closing Vireo (the X, Alt+F4, the taskbar's "Close window") never swaps between the browser and the widget: with "Keep
-/// running in the tray" (the default) the last browser window hides and Vireo stays in the notification area, with every
-/// tab, video and download carrying on. App windows and private windows close as they always did; Windows signing out or
+/// Closing Vireo (the X, Alt+F4, the taskbar's "Close window") never swaps between the browser and the widget. With "free"
+/// (the default) the windows close and give their memory back, and Vireo stays in the notification area (the Apps popup and
+/// downloads carry on); with "tray" nothing closes (Vireo hides, music carries on); "quit" ends it. App windows and private windows close as they always did; Windows signing out or
 /// shutting down, and Quit Vireo, really end it.
 /// </summary>
 public static class CloseRules
 {
-    public const string Tray = "tray", Quit = "quit";
+    public const string Free = "free", Tray = "tray", Quit = "quit";
 
-    /// <summary>"Keep running in the tray" is chosen (anything but "quit", so an unknown value keeps the default).</summary>
+    /// <summary>Vireo stays in the notification area after the browser closes ("free" or "tray"; anything but "quit").</summary>
     public static bool ToTray(string? closeAction) => closeAction != Quit;
 
+    /// <summary>Closing hides the windows instead of closing them (nothing is freed): "tray" only.</summary>
+    public static bool Hides(string? closeAction) => closeAction == Tray;
+
+    /// <summary>
+    /// "tray" hides the last browser window; with "free" it closes (its memory goes back) unless something is playing and the
+    /// person chose to keep it playing (<see cref="CloseFacts.KeepPlaying"/>). "quit" always closes.
+    /// </summary>
     public static CloseOutcome ForBrowserWindow(CloseFacts f) =>
-        ToTray(f.CloseAction) && !f.IsPrivate && !f.IsApp && !f.EndingSession && !f.Quitting && f.LastNormalWindow && !f.VisitEnded && !f.SelfTesting
+        (Hides(f.CloseAction) || (f.KeepPlaying && ToTray(f.CloseAction))) && !f.IsPrivate && !f.IsApp && !f.EndingSession && !f.Quitting
+        && f.LastNormalWindow && !f.VisitEnded && !f.SelfTesting
             ? CloseOutcome.HideToTray : CloseOutcome.Close;
 
     /// <summary>

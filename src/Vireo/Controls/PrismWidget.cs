@@ -64,6 +64,7 @@ internal sealed partial class PrismWidget : Window
     public static void ShowWidget(bool quiet)
     {
         s_one ??= new PrismWidget();
+        s_one._freeTimer?.Stop();
         // Appearing (or brought back while fading out): it fades in as its page settles. Already showing: it just comes forward.
         var appearing = !s_one.IsVisible || s_one._hiding;
         if (quiet)
@@ -138,6 +139,7 @@ internal sealed partial class PrismWidget : Window
             if (OwnedWindows.Cast<Window>().Any(o => o.IsActive)) return; // a dialog of its own
             s_hiddenByFocus = DateTime.UtcNow;
             SoftHide();
+            if (!KeepReady) FreeSoon(TimeSpan.FromMinutes(1));
         });
         // Closing only hides it (it comes back with Alt+G); it really closes with the last browser window. It never brings the
         // browser back: in mini mode Vireo goes to the tray.
@@ -187,6 +189,30 @@ internal sealed partial class PrismWidget : Window
     {
         if (Vireo.MainWindow.Parked) { Vireo.MainWindow.WidgetClosedInMini(); return; }
         SoftHide();
+        if (!KeepReady) FreeSoon(TimeSpan.FromMilliseconds(400)); // gone from the screen first, then its memory
+    }
+
+    /// <summary>"When you close Apps": keep it ready (it opens at once) instead of freeing its memory (the default).</summary>
+    internal static bool KeepReady => Vireo.MainWindow.SettingsNow.AppsCloseAction == "ready";
+
+    /// <summary>The popup exists (open or hidden): it holds the page engine.</summary>
+    internal static bool IsAlive => s_one is not null;
+
+    private DispatcherTimer? _freeTimer;
+
+    /// <summary>Out of sight for <paramref name="after"/> (and not shown again meanwhile): its window and page go, and the engine with them if nothing else uses it.</summary>
+    private void FreeSoon(TimeSpan after)
+    {
+        _freeTimer?.Stop();
+        _freeTimer = new DispatcherTimer { Interval = after };
+        _freeTimer.Tick += (_, _) =>
+        {
+            _freeTimer?.Stop();
+            if (s_one != this || IsShowing || KeepBoth || Vireo.MainWindow.Parked) return;
+            CloseForGood();
+            Vireo.MainWindow.AppsPopupFreed();
+        };
+        _freeTimer.Start();
     }
 
     /// <summary>The last browser window closed: the widget goes too (it runs on that window's engine), so Vireo can end.</summary>
@@ -249,10 +275,9 @@ internal sealed partial class PrismWidget : Window
 
     private async Task StartAsync()
     {
-        var owner = Vireo.MainWindow.LastActive ?? Vireo.MainWindow.NormalWindows.FirstOrDefault() ?? Vireo.MainWindow.AppWindows.FirstOrDefault();
-        if (owner is null) return;
-        await owner.Ready;
-        if (owner.Env is not { } env) return;
+        // The engine the browser shares, started now if nothing else has (the popup works with no browser window open).
+        var env = await Vireo.MainWindow.SharedEnvironmentAsync();
+        if (_closing) return;
         await _view.EnsureCoreWebView2Async(env);
         if (Vireo.MainWindow.ScrollbarsHidden) _ = _view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Vireo.MainWindow.NoScrollbarsScript);
         var core = _view.CoreWebView2;
@@ -510,9 +535,7 @@ internal sealed partial class PrismWidget : Window
         var p = _prefs["userProfile"] as JsonObject;
         var updated = p?["updatedAt"]?.GetValue<long>() ?? 0;
         if (!force && p is not null && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - updated < 12 * 3600 * 1000) return;
-        if (Browser is not { } owner) return;
-        await owner.Ready;
-        if (owner.Env is not { } env) return;
+        var env = await Vireo.MainWindow.SharedEnvironmentAsync();
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
         _syncing = true;
@@ -619,24 +642,36 @@ internal sealed partial class PrismWidget : Window
 
     private static HwndSource? s_hotkeyHost;
 
-    /// <summary>Registers Alt+G for the widget (once). Quietly does nothing if another program already has Alt+G.</summary>
-    public static void RegisterHotkey(Window owner)
+    /// <summary>
+    /// Registers Alt+G (Apps) and Alt+M (mini mode) anywhere in Windows, on a small window of their own that lives as long as
+    /// Vireo does (they used to belong to the first browser window and stopped with it). Quietly does nothing for a key
+    /// another program already has. Off in Settings ("Alt+G and Alt+M"): nothing is registered.
+    /// </summary>
+    public static void RegisterHotkeys()
     {
+        if (!Vireo.MainWindow.SettingsNow.GlobalShortcuts) { UnregisterHotkeys(); return; }
         if (s_hotkeyHost is not null) return;
-        var hwnd = new WindowInteropHelper(owner).Handle;
-        if (hwnd == IntPtr.Zero || HwndSource.FromHwnd(hwnd) is not { } source) return;
-        var g = Native.RegisterHotKey(hwnd, HotkeyId, 0x0001 /* Alt */ | 0x4000 /* no repeat */, 0x47 /* G */);
-        // Alt+M: mini mode and back, from anywhere (as in Prism).
-        var m = Native.RegisterHotKey(hwnd, MiniHotkeyId, 0x0001 /* Alt */ | 0x4000 /* no repeat */, 0x4D /* M */);
-        if (!g && !m) return;
-        s_hotkeyHost = source;
-        source.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
+        var host = new HwndSource(new HwndSourceParameters("Vireo shortcuts") { Width = 0, Height = 0, WindowStyle = 0, ParentWindow = new IntPtr(-3) /* message-only */ });
+        var g = Native.RegisterHotKey(host.Handle, HotkeyId, 0x0001 /* Alt */ | 0x4000 /* no repeat */, 0x47 /* G */);
+        var m = Native.RegisterHotKey(host.Handle, MiniHotkeyId, 0x0001 /* Alt */ | 0x4000 /* no repeat */, 0x4D /* M */);
+        if (!g && !m) { host.Dispose(); return; }
+        s_hotkeyHost = host;
+        host.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
         {
             if (msg == 0x0312 /* WM_HOTKEY */ && w.ToInt32() == HotkeyId) { Toggle(); handled = true; }
             else if (msg == 0x0312 && w.ToInt32() == MiniHotkeyId) { Vireo.MainWindow.ToggleMini(); handled = true; }
             return IntPtr.Zero;
         });
-        owner.Closed += (_, _) => { Native.UnregisterHotKey(hwnd, HotkeyId); Native.UnregisterHotKey(hwnd, MiniHotkeyId); s_hotkeyHost = null; };
+    }
+
+    /// <summary>Lets go of Alt+G and Alt+M (turned off in Settings, or Vireo ending).</summary>
+    public static void UnregisterHotkeys()
+    {
+        if (s_hotkeyHost is not { } host) return;
+        Native.UnregisterHotKey(host.Handle, HotkeyId);
+        Native.UnregisterHotKey(host.Handle, MiniHotkeyId);
+        host.Dispose();
+        s_hotkeyHost = null;
     }
 
     private const int HotkeyId = 0x5350;

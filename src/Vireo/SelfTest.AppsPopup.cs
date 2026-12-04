@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.IO;
 using System.Windows;
 using Vireo.Controls;
@@ -57,6 +58,11 @@ internal sealed partial class SelfTest
             await AppsEval("document.getElementById('btnPrefs').click()");
             await Task.Delay(500);
 
+            await RunAppsPopupUseAsync(browser);
+            PrismWidget.ShowWidget();
+            await WaitFor(() => PrismWidget.IsShowing && PrismWidget.PageReadyForTest, 20000);
+            await Task.Delay(600);
+
             // The click goes to the browser (its close button, say): Apps steps aside, as a flyout does.
             browser.Activate();
             await WaitFor(() => !PrismWidget.IsShowing, 3000);
@@ -84,10 +90,168 @@ internal sealed partial class SelfTest
             await WaitFor(() => PrismWidget.IsShowing && PrismWidget.PageReadyForTest, 20000);
             Check("Apps opens again with only the icon by the clock, without the browser",
                 PrismWidget.IsShowing && !Application.Current.Windows.OfType<MainWindow>().Any());
+
+            // From Apps, "Open the full browser": the browser comes back.
+            await AppsEval("document.getElementById('btnPrefs').click()");
+            await Task.Delay(400);
+            await AppsEval("document.getElementById('btnBrowser').click()");
+            await WaitFor(() => Application.Current.Windows.OfType<MainWindow>().Any(x => x.IsLoaded) && !MainWindow.InBackground, 15000);
+            Check("Open the full browser (in Apps' options) brings the browser back", Application.Current.Windows.OfType<MainWindow>().Any(x => x.IsLoaded) && !MainWindow.InBackground);
             PrismWidget.WindowForTest?.Close();
             await WaitFor(() => !PrismWidget.IsAlive, 5000);
         }
         finally { MainWindow.SelfTestClosesForReal = false; }
+    }
+
+    /// <summary>
+    /// Everything on the popup a person uses while the browser is open: search, opening an app (and its running dot), the
+    /// right-click menu, favourites, what the grid shows, icon size and names, pinning it beside the browser, minimizing,
+    /// Alt+G, mini mode, and "keep Apps ready". (Installing, pinning to the taskbar and the default browser change Windows
+    /// itself, so they are not pressed here.)
+    /// </summary>
+    private async Task RunAppsPopupUseAsync(MainWindow browser)
+    {
+        const string visible = "document.querySelectorAll('#content .app:not(.gone):not(.more)').length";
+        async Task<int> Count() => int.TryParse(await AppsEval(visible), out var n) ? n : -1;
+        async Task Type(string text) { await AppsEval($"(() => {{ const q = document.getElementById('q'); q.value = {JsonSerializer.Serialize(text)}; q.dispatchEvent(new Event('input')); }})()"); await Task.Delay(500); }
+        async Task Enter() { await AppsEval("document.getElementById('q').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))"); }
+
+        // Search finds an app by its name.
+        var all = await Count();
+        await Type("calen");
+        var found = await AppsEval("[...document.querySelectorAll('#content .app:not(.gone):not(.more)')].map(e => e.dataset.id).join(',')");
+        Check("searching Apps finds the app by its name", found.Contains("calendar") && await Count() < all, $"{all} -> {found}");
+
+        // Enter opens the app it found, in its own window; its tile gets the "running" dot.
+        await Enter();
+        await WaitFor(() => MainWindow.AppWindowFor("calendar") is not null, 10000);
+        Check("Enter opens that app in its own window", MainWindow.AppWindowFor("calendar") is not null);
+        if (!PrismWidget.IsShowing) { PrismWidget.ShowWidget(); await WaitFor(() => PrismWidget.IsShowing, 3000); }
+        await Type("");
+        for (var i = 0; i < 20 && await AppsEval("!!document.querySelector('#content .app.running[data-id=\"calendar\"]')") != "true"; i++) await Task.Delay(250);
+        Check("and its tile shows it is open (the running dot)", await AppsEval("!!document.querySelector('#content .app.running[data-id=\"calendar\"]')") == "true");
+
+        // Right-click on it: its menu, with Close app now that it runs; Close app closes its window.
+        await AppsEval("(() => { const t = document.querySelector('#content .app[data-id=\"calendar\"]'); const r = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 10, clientY: r.top + 10 })); })()");
+        await Task.Delay(500);
+        var menu = await AppsEval("[...document.querySelectorAll('#menu button')].map(b => b.textContent.trim()).join(' | ')");
+        Check("right-click on an app shows its menu (open, new window, close, favorite)", menu.Contains("Open") && menu.Contains("new window") && menu.Contains("Close app") && menu.Contains("Favorite"), menu);
+        await AppsEval("[...document.querySelectorAll('#menu button')].find(b => b.textContent.includes('Close app'))?.click()");
+        await WaitFor(() => MainWindow.AppWindowFor("calendar") is null, 6000);
+        Check("and Close app closes that app's window", MainWindow.AppWindowFor("calendar") is null);
+
+        // Words that are not an app: Enter searches the web in the browser, with Vireo's chosen search engine.
+        if (!PrismWidget.IsShowing) { PrismWidget.ShowWidget(); await WaitFor(() => PrismWidget.IsShowing, 3000); }
+        var tabsBefore = browser.AllTabs.Count;
+        await Type("tidal pools zqx");
+        Check("words that are no app say Enter searches the web", (await AppsEval("document.querySelector('#content .empty')?.textContent || ''")).Contains("Enter"));
+        await Enter();
+        await WaitFor(() => browser.AllTabs.Any(t => t.Url.Contains("tidal")), 8000);
+        Check("and Enter searches them in the browser", browser.AllTabs.Any(t => t.Url.Contains("tidal")), $"{tabsBefore} -> {browser.AllTabs.Count} tabs");
+        foreach (var t in browser.AllTabs.Where(t => t.Url.Contains("tidal")).ToList()) await browser.CloseTabAsync(t, remember: false);
+
+        // Favourites and what the grid shows.
+        PrismWidget.ShowWidget();
+        await WaitFor(() => PrismWidget.IsShowing, 3000);
+        await Task.Delay(400);
+        await AppsEval("(() => { const p = document.getElementById('prefs'); if (p.hidden) document.getElementById('btnPrefs').click(); })()");
+        await Task.Delay(500);
+        await AppsEval("document.querySelector('#segHome button[data-v=\"favs\"]').click()");
+        await Task.Delay(700);
+        var favCount = await Count();
+        var favIds = await AppsEval("[...document.querySelectorAll('#content .app:not(.more)')].map(e => e.dataset.id).join(',')");
+        await AppsEval("document.querySelector('#segHome button[data-v=\"all\"]').click()");
+        await Task.Delay(700);
+        var allCount = await Count();
+        Check("Show: Favorites shows fewer apps than All", favCount > 0 && favCount < allCount, $"favorites {favCount}, all {allCount}");
+        Check("and the choice is kept", PrismWidget.Home == "all");
+
+        // A favourite added from the right-click menu shows under Favorites.
+        await AppsEval("document.getElementById('btnPrefs').click()");
+        await Task.Delay(400);
+        var pick = favIds.Split(',').Contains("earth") ? "keep" : "earth";
+        await AppsEval($"(() => {{ const t = document.querySelector('#content .app[data-id=\"{pick}\"]'); const r = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, clientX: r.left + 10, clientY: r.top + 10 }})); }})()");
+        await Task.Delay(400);
+        await AppsEval("[...document.querySelectorAll('#menu button')].find(b => b.textContent.trim() === 'Favorite')?.click()");
+        await Task.Delay(400);
+        PrismWidget.SetHome("favs");
+        await Task.Delay(700);
+        var nowFavs = await AppsEval("[...document.querySelectorAll('#content .app:not(.more)')].map(e => e.dataset.id).join(',')");
+        Check("a favourite added from the right-click menu shows under Favorites", nowFavs.Contains(pick), $"{pick} in {nowFavs}");
+        PrismWidget.SetHome("all");
+        await Task.Delay(500);
+
+        // Icon size and names.
+        await AppsEval("(() => { const p = document.getElementById('prefs'); if (p.hidden) document.getElementById('btnPrefs').click(); })()");
+        await Task.Delay(400);
+        await AppsEval("document.querySelector('#segSize button[data-v=\"l\"]').click()");
+        await Task.Delay(300);
+        Check("icon size L makes the icons large", await AppsEval("document.body.dataset.size") == "\"l\"");
+        await AppsEval("document.querySelector('#segSize button[data-v=\"m\"]').click()");
+        await AppsEval("document.getElementById('swNames').click()");
+        await Task.Delay(300);
+        Check("Show names off hides the names", await AppsEval("document.body.classList.contains('no-names')") == "true");
+        await AppsEval("document.getElementById('swNames').click()");
+        await Task.Delay(300);
+        Check("and on shows them again", await AppsEval("document.body.classList.contains('no-names')") == "false");
+        await AppsEval("document.getElementById('btnPrefs').click()");
+        await Task.Delay(300);
+
+        // Pinned (the pin in its header): it stays open while you use the browser. Unpinned again afterwards.
+        PrismWidget.ShowWidget();
+        await WaitFor(() => PrismWidget.IsShowing, 3000);
+        var shownBefore = PrismWidget.IsShowing;
+        await AppsEval("document.getElementById('btnKeepBoth').click()");
+        await WaitFor(() => PrismWidget.KeepBoth, 2000);
+        var shownPinned = PrismWidget.IsShowing;
+        browser.Activate();
+        await Task.Delay(800);
+        Check("pinned, Apps stays open while you use the browser", PrismWidget.KeepBoth && PrismWidget.IsShowing,
+            $"shown before {shownBefore}, after pinning {shownPinned}; pinned {PrismWidget.KeepBoth}, showing {PrismWidget.IsShowing}, hiding {PrismWidget.HidingForTest}, browser active {browser.IsActive}");
+        await AppsEval("document.getElementById('btnKeepBoth').click()");
+        await WaitFor(() => !PrismWidget.KeepBoth, 2000);
+
+        // Minimize and Alt+G.
+        PrismWidget.ShowWidget();
+        await WaitFor(() => PrismWidget.IsShowing, 3000);
+        await AppsEval("document.getElementById('btnMin').click()");
+        await WaitFor(() => !PrismWidget.IsShowing, 3000);
+        Check("its minimize button puts it away", !PrismWidget.IsShowing);
+        PrismWidget.Toggle();
+        await WaitFor(() => PrismWidget.IsShowing, 3000);
+        Check("Alt+G brings it back", PrismWidget.IsShowing, $"showing {PrismWidget.IsShowing}, hiding {PrismWidget.HidingForTest}");
+        await Task.Delay(500);
+        PrismWidget.Toggle();
+        await WaitFor(() => !PrismWidget.IsShowing, 3000);
+        Check("and Alt+G again puts it away", !PrismWidget.IsShowing, $"showing {PrismWidget.IsShowing}, active {PrismWidget.WindowForTest?.IsActive}");
+
+        // Mini mode: the browser is put away and Apps is what is left; the same button brings the browser back.
+        PrismWidget.ShowWidget();
+        await WaitFor(() => PrismWidget.IsShowing, 3000);
+        await AppsEval("document.getElementById('btnBrowserMode').click()");
+        await WaitFor(() => MainWindow.Parked && PrismWidget.IsShowing, 5000);
+        // The browser is put away the way Spectra does it: minimized to the tray, or hidden.
+        Check("mini mode puts the browser away and keeps Apps", MainWindow.Parked && PrismWidget.IsShowing && (!browser.IsVisible || browser.WindowState == WindowState.Minimized),
+            $"parked {MainWindow.Parked}, apps {PrismWidget.IsShowing}, browser visible {browser.IsVisible}, state {browser.WindowState}");
+        await AppsEval("document.getElementById('btnBrowserMode').click()");
+        await WaitFor(() => !MainWindow.Parked && browser.IsVisible, 5000);
+        Check("and the browser comes back from it", !MainWindow.Parked && browser.IsVisible);
+
+        // "When you close Apps: keep it ready": closing only hides it (it opens at once); the default frees it.
+        var settings = MainWindow.SettingsNow;
+        settings.AppsCloseAction = "ready";
+        PrismWidget.ShowWidget();
+        await WaitFor(() => PrismWidget.IsShowing, 3000);
+        PrismWidget.WindowForTest?.Close();
+        await Task.Delay(1500);
+        Check("kept ready, closing Apps only hides it", PrismWidget.IsAlive && !PrismWidget.IsShowing);
+        settings.AppsCloseAction = "free";
+        PrismWidget.ShowWidget();
+        await WaitFor(() => PrismWidget.IsShowing, 3000);
+        PrismWidget.WindowForTest?.Close();
+        await WaitFor(() => !PrismWidget.IsAlive, 5000);
+        Check("freeing it (the default), closing Apps lets it go", !PrismWidget.IsAlive);
+        browser.Activate();
     }
 
     private static async Task<string> AppsEval(string js) =>

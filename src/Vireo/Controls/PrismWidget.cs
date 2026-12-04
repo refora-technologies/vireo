@@ -46,7 +46,7 @@ internal sealed partial class PrismWidget : Window
         // The widget hid itself a moment ago because this very click (the toolbar button) took the focus from it: that click
         // meant "close it", not "open it again".
         if (DateTime.UtcNow - s_hiddenByFocus < TimeSpan.FromMilliseconds(400)) return;
-        if (s_one is { IsVisible: true } w && w.IsActive)
+        if (s_one is { IsVisible: true, _hiding: false } w && w.IsActive) // one fading out counts as gone: Alt+G brings it back
         {
             if (Vireo.MainWindow.Parked) Vireo.MainWindow.WidgetClosedInMini(); // mini mode: Vireo goes to the tray
             else w.SoftHide();

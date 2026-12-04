@@ -387,7 +387,8 @@ public partial class MainWindow
     {
         if (Parked) { Unpark(fromWidget: false); return; }
         if (InBackground) { OpenBrowserFromBackground(null); return; }
-        LastActive?.BringForward();
+        if (LastActive is { } w && s_windows.Contains(w)) w.BringForward();
+        else OpenBrowserFromOutside("");
     }
 
     /// <summary>For tests: the tray icon is there, its tooltip, the menu last shown, and its click.</summary>

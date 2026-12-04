@@ -33,7 +33,7 @@ public partial class MainWindow
     // ---- Opening ----
 
     /// <summary>The app's window comes forward, or opens (with <paramref name="adopt"/>'s page, alive, when given).</summary>
-    internal static async Task<MainWindow> OpenAppAsync(WebApp app, bool forceNew = false, Point? at = null, BrowserTab? adopt = null, MainWindow? from = null, bool learn = true)
+    internal static async Task<MainWindow> OpenAppAsync(WebApp app, bool forceNew = false, Point? at = null, BrowserTab? adopt = null, MainWindow? from = null, bool learn = true, bool behind = false)
     {
         if (learn) NoteAppUse(app.Id); // one more use, for "Order by use" (not when Vireo reopens the apps that were open)
         if (!forceNew && adopt is null && AppWindowFor(app.Id) is { } open) { open.OpenFromOutside(""); return open; }
@@ -49,8 +49,9 @@ public partial class MainWindow
         };
         // Dragged out: it goes where it was dropped, not where the app was last.
         if (at is { } p) { win._place = null; win.WindowState = WindowState.Normal; win.Left = p.X - 60; win.Top = p.Y - 18; }
+        if (behind) win.ShowActivated = false;
         win.Show();
-        if (!win.IsActive) win.Activate();
+        if (!behind && !win.IsActive) win.Activate();
         await done.Task;
         return win;
     }
@@ -65,10 +66,13 @@ public partial class MainWindow
     }
 
     /// <summary>The apps that were open when Vireo last closed come back (the browser's first window calls this once ready).</summary>
-    private static void ReopenApps()
+    private void ReopenApps()
     {
-        foreach (var app in WebApps.All().Where(a => a.WasOpen && AppWindowFor(a.Id) is null))
-            _ = OpenAppAsync(app, learn: false);
+        var apps = WebApps.All().Where(a => a.WasOpen && AppWindowFor(a.Id) is null).ToList();
+        if (apps.Count == 0) return;
+        foreach (var app in apps) _ = OpenAppAsync(app, learn: false, behind: true);
+        // The browser is what was opened: the apps come back behind it, not over it.
+        _ = Dispatcher.BeginInvoke(() => { if (IsVisible && WindowState != WindowState.Minimized) Activate(); }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     private void JoinApps()

@@ -196,8 +196,6 @@ body.no-names .app .dot { bottom: 4px; }
 .sw.on i { transform: translateX(16px); background: var(--accent-ink, #04241D); }
 .out { width: 100%; margin-top: 6px; padding: 9px; border-radius: 12px; color: #f28b82; transition: background .2s var(--flow); }
 .out:hover { background: rgba(234,67,53,.14); }
-.credit { margin-top: 8px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,.07); text-align: center; font-size: 11px; color: var(--muted); }
-.credit b { font-weight: 600; background: linear-gradient(90deg, #4285F4, #EA4335, #FBBC04, #34A853); -webkit-background-clip: text; color: transparent; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }

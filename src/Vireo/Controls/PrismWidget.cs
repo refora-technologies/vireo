@@ -125,6 +125,7 @@ internal sealed partial class PrismWidget : Window
         LocationChanged += (_, _) => { _prefs["widgetPos"] = new JsonArray(Left, Top); SavePrefsSoon(); };
         IsVisibleChanged += (_, _) =>
         {
+            if (IsVisible && Vireo.MainWindow.SelfTesting) Native.KeepOnTestScreen(this); // a test run stays on its own screen
             if (IsVisible) { _appsTimer.Start(); PushOpenApps(); PushNowPlaying(); } else _appsTimer.Stop();
             // Remembered: the widget comes back at the next start only if it was showing (never noted while Vireo closes).
             if (!_closing && !Vireo.MainWindow.EndingSession && !Vireo.MainWindow.Leaving && _prefs["wasVisible"]?.GetValue<bool>() != IsVisible)

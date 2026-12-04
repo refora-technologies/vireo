@@ -35,6 +35,15 @@ public partial class MainWindow
 
     internal static bool SelfTesting;
 
+    /// <summary>
+    /// YouTube's Ambient mode (the glow of the video around the player), stronger: its own glow layer is made brighter and
+    /// more colourful. Only on YouTube; turning Ambient mode off in YouTube still turns it off.
+    /// </summary>
+    private const string YouTubeAmbientScript =
+        "(()=>{if(!/(^|\\.)youtube\\.com$/.test(location.hostname))return;const add=()=>{if(document.getElementById('vireo-ambient'))return;" +
+        "const s=document.createElement('style');s.id='vireo-ambient';s.textContent='#cinematics{filter:brightness(1.6) saturate(1.5)}';" +
+        "(document.head||document.documentElement).appendChild(s)};if(document.documentElement)add();else document.addEventListener('DOMContentLoaded',add,{once:true});})();";
+
     private static string? s_playOnScript;
     private static string PlayOnScript => s_playOnScript ??= ReadAsset("playon.js").Replace("/*TEST*/false", SelfTesting ? "true" : "false");
 
@@ -44,6 +53,7 @@ public partial class MainWindow
         if (_overlayScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(_overlayScript);
         // Keeps playing in a hidden tab or a minimized window (Assets/playon.js; acts on YouTube only).
         if (PlayOnScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(PlayOnScript);
+        _ = core.AddScriptToExecuteOnDocumentCreatedAsync(YouTubeAmbientScript);
         MainWindow O() => tab.Owner ?? this;
         core.WebResourceResponseReceived += (_, e) => O().OnMediaResponse(tab, core, e);
         WatchWorkers(tab, core);
@@ -486,7 +496,7 @@ public partial class MainWindow
     private void SendConfigToTab(BrowserTab tab, CoreWebView2 core, CoreWebView2Frame? targetFrame = null)
     {
         var host = Uri.TryCreate(core.Source, UriKind.Absolute, out var u) ? u.Host : "";
-        var off = !_settings.ShowDownloadButtons || _settings.NoButtonSites.Contains(host, StringComparer.OrdinalIgnoreCase);
+        var off = !_settings.PageDownloadButtons || _settings.NoButtonSites.Contains(host, StringComparer.OrdinalIgnoreCase);
         var json = JsonSerializer.Serialize(new { t = "dl-config", mode = off ? "off" : _settings.DownloadButtonMode });
         if (targetFrame is not null)
         {

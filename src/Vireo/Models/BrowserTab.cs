@@ -173,6 +173,8 @@ public sealed class BrowserTab : INotifyPropertyChanged
 
     /// <summary>The page is an article (the reader button shows), and the article the reader was opened with.</summary>
     public bool Readable { get; set; }
+    /// <summary>The page is built to work as an app (a web app manifest that asks for its own window): Vireo offers to install it.</summary>
+    public bool Installable { get; set; }
     public string? ReaderArticle { get; set; }
     public ImageSource? Favicon { get => _favicon; set => Set(ref _favicon, value); }
     public bool IsLoading { get => _isLoading; set => Set(ref _isLoading, value); }

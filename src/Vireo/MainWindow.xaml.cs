@@ -533,6 +533,8 @@ public partial class MainWindow : Window
         AttachSound(tab, core);
         core.NavigationStarting += (_, e) => O().OnPrivacyNavigation(tab, core, e);
         core.NavigationCompleted += (_, e) => O().OnPrivacyNavigated(tab, core, e);
+        core.NavigationStarting += (_, _) => { if (tab.Installable) { tab.Installable = false; if (tab == O().Active) O().UpdateInstallOffer(); } };
+        core.NavigationCompleted += (_, e) => { if (e.IsSuccess) _ = O().CheckInstallableAsync(tab, core); };
         ApplyEngineSettings();
         core.ContextMenuRequested += (_, e) => O().OnContextMenuRequested(tab, core, e);
         core.ProcessFailed += (_, e) => O().OnProcessFailed(tab, core, e);
@@ -731,6 +733,7 @@ public partial class MainWindow : Window
         var web = (tab.Url.StartsWith("http://", StringComparison.Ordinal) || tab.Url.StartsWith("https://", StringComparison.Ordinal)) && !IsSettingsUrl(tab.Url) && !IsReaderUrl(tab.Url);
         if (IsReaderUrl(tab.Url)) OmniIcon.Text = "\uF001";
         UpdateReaderButton();
+        UpdateInstallOffer();
         if (IsSettingsUrl(tab.Url)) OmniIcon.Text = "";
         ShieldButton.Visibility = web && !tab.IsStartPage ? Visibility.Visible : Visibility.Collapsed;
         OmniIcon.Visibility = ShieldButton.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;

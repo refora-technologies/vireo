@@ -660,8 +660,9 @@ public partial class MainWindow
         _glideLayer.Children.Clear();
         // Now on screen, the page takes the focus it was given while hidden (keys, scrolling and the mouse's back button
         // work at once), unless something to type in or a menu has it (the address bar, find, a menu just opened).
-        var elsewhere = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or System.Windows.Controls.MenuItem or System.Windows.Controls.ContextMenu
-            || (Keyboard.FocusedElement is DependencyObject d && Window.GetWindow(d) is { } owner && owner != this);
+        var focused = Keyboard.FocusedElement;
+        var elsewhere = focused is System.Windows.Controls.Primitives.TextBoxBase or System.Windows.Controls.MenuItem or System.Windows.Controls.ContextMenu
+            || (focused is DependencyObject d && Window.GetWindow(d) is { } owner && owner != this);
         if (takeFocus && Active == to && view.IsVisible && !elsewhere && _extensionPopup is null)
             view.Focus();
     }

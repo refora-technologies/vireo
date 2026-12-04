@@ -25,6 +25,7 @@ internal sealed partial class SelfTest
         w.PickInPanel("Google");
         Check("and back to Google", w.TypedTarget("blue whales")?.StartsWith("https://www.google.com/search?q=") == true);
         await w.CloseSettingsAsync();
+        await Task.Delay(400); // the tab glide back from Settings is over before a person could type
 
         // Ideas while typing: a word with no history still gets the engine's suggestions (this used to cancel its own request)
         w.SuggestSource = (q, _) => Task.FromResult(new List<string> { q + " begins", q + " movies", q + " arkham" });
@@ -51,13 +52,18 @@ internal sealed partial class SelfTest
         }
 
         // The page that opens in a new tab asks the browser, so it follows the choice too.
-        w.PickInPanel("Bing");
-        w.CloseDrawer();
+        // (Settings is a page of its own since 1.2.0: Bing is picked there, as a person would.)
+        await w.ShowSettingsAsync();
+        await WaitFor(() => w.SettingsShowing, 5000);
+        Check("Bing is picked for the start page's check", w.PickInPanel("Bing"));
+        await w.CloseSettingsAsync();
+        await Task.Delay(400);
         var tab = await w.OpenTabAsync(null);
         for (var i = 0; i < 40 && await w.EvalAsync(tab, "!!document.getElementById('search')") != "true"; i++) await Task.Delay(200); // wait for the page itself
         await w.EvalAsync(tab, "(() => { const f = document.getElementById('search'); f.q.value = 'tidal pools'; f.requestSubmit(); })()");
         await WaitFor(() => tab.Url.Contains("bing.com"), 8000);
         Check("the start page's search box follows the choice", tab.Url.Contains("bing.com") && tab.Url.Contains("tidal"), tab.Url);
+        await w.CloseTabAsync(tab, remember: false); // a search site's page is not left open for the steps after
         w.Settings.SearchTemplate = UrlInput.DefaultSearch;
         w.Settings.Commit();
     }

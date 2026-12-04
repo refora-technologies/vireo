@@ -29,5 +29,8 @@ internal sealed partial class SelfTest
         await Task.Delay(1500);
         Check("an ordinary page does not", !w.InstallOfferShowing);
         await w.CloseTabAsync(app, remember: false);
+
+        // A site Apps already lists (YouTube here): no offer, whatever its manifest says.
+        Check("a site Apps already lists is not offered", Controls.PrismWidget.CatalogAppForHost("www.youtube.com") is not null);
     }
 }

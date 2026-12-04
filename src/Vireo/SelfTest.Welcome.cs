@@ -30,6 +30,25 @@ internal sealed partial class SelfTest
         Check("the welcome page opens", title.Contains("Vireo"), title);
         Check("and is then marked as seen (shown once)", !w.WelcomeIsDue, $"seen {w.Settings.WelcomeSeen}");
         await Shot("70-welcome");
+        Check("the welcome starts in Vireo's teal", (await w.EvalAsync(tab, "getComputedStyle(document.documentElement).getPropertyValue('--sig').trim()")).Contains("3DDBB9", StringComparison.OrdinalIgnoreCase));
+
+        // Get started asks the colours first; Grey recolours the page at once and is saved; Teal goes back.
+        var colors = w.Settings.ColorTheme;
+        await w.EvalAsync(tab, "document.getElementById('show').click()");
+        await Task.Delay(700);
+        Check("Get started asks the colours first", await w.EvalAsync(tab, "!document.getElementById('pick').hidden && document.getElementById('show').hidden") == "true");
+        await Shot("70b-welcome-colours");
+        await w.EvalAsync(tab, "document.querySelector('#pick [data-c=\"windows\"]').click()");
+        await WaitFor(() => w.Settings.ColorTheme == "windows", 4000);
+        Check("choosing Grey saves it and greys the page at once", w.Settings.ColorTheme == "windows"
+            && await w.EvalAsync(tab, "document.documentElement.classList.contains('grey')") == "true");
+        await Task.Delay(1200);
+        await Shot("70c-welcome-grey");
+        await w.EvalAsync(tab, "document.querySelector('#pick [data-c=\"vireo\"]').click()");
+        await WaitFor(() => w.Settings.ColorTheme == "vireo", 4000);
+        Check("and Teal goes back to Vireo's colours", w.Settings.ColorTheme == "vireo" && await w.EvalAsync(tab, "document.documentElement.classList.contains('grey')") == "false");
+        w.Settings.ColorTheme = colors;
+        w.Settings.Commit();
 
         async Task Section(int i, int wait)
         {

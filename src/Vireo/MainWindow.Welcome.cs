@@ -50,6 +50,10 @@ public partial class MainWindow
             case "welcome-startup":
                 SetStartWithWindows(root.TryGetProperty("on", out var st) && st.ValueKind == JsonValueKind.True);
                 break;
+            case "welcome-color":
+                var theme = root.TryGetProperty("theme", out var th) && th.GetString() == "windows" ? "windows" : "vireo";
+                if (_settings.ColorTheme != theme) { _settings.ColorTheme = theme; _settings.Commit(); }
+                break;
             case "welcome-apps":
                 Controls.PrismWidget.SetHome(root.TryGetProperty("home", out var h) && h.GetString() == "favs" ? "favs" : "all");
                 break;
@@ -73,7 +77,8 @@ public partial class MainWindow
 
     /// <summary>Whether the look saved differs from the one this window opened in.</summary>
     internal bool LookNeedsRestart =>
-        (_settings.Look == "light" || (_settings.Look == "system" && App.WindowsAppsUseLight())) != App.LightLook;
+        (_settings.Look == "light" || (_settings.Look == "system" && App.WindowsAppsUseLight())) != App.LightLook
+        || (_settings.ColorTheme == "windows") != App.WindowsTheme;
 
     /// <summary>For tests: whether the welcome is due for this window's profile.</summary>
     internal bool WelcomeIsDue => _settings.WelcomeSeen < WelcomeVersion;

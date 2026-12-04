@@ -133,14 +133,8 @@ internal sealed partial class PrismWidget : Window
         _appsTimer.Tick += (_, _) => { PushOpenApps(); PushNowPlaying(); };
         // Browser mode: the widget is a quick panel over the browser and goes when you go back to the browser (or open an app),
         // unless it is pinned ("Keep with the browser": both stay open). In mini mode it is all there is, so it always stays.
-        Deactivated += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-        {
-            if (_closing || !IsVisible || KeepBoth || Vireo.MainWindow.Parked || Vireo.MainWindow.Moving) return;
-            if (OwnedWindows.Cast<Window>().Any(o => o.IsActive)) return; // a dialog of its own
-            s_hiddenByFocus = DateTime.UtcNow;
-            SoftHide();
-            if (!KeepReady) FreeSoon(TimeSpan.FromMinutes(1));
-        });
+        // Apps is a window of its own: it stays open while you use the browser or anything else, and when the browser closes.
+        // It goes only when you close it (its X, Alt+G or the toolbar button). (Spectra hid it on every click elsewhere.)
         // Closing only hides it (it comes back with Alt+G); it really closes with the last browser window. It never brings the
         // browser back: in mini mode Vireo goes to the tray.
         Closing += (_, e) => { if (_closing || Vireo.MainWindow.EndingSession) return; e.Cancel = true; PutAway(); };
@@ -430,6 +424,7 @@ internal sealed partial class PrismWidget : Window
             case "close": PutAway(); return true;
             case "quit": Vireo.MainWindow.QuitAll(); return true;
             case "getLiveAccent": return AccentHex();
+            case "getAccentInk": return AccentInkHex();
             default: return null;
         }
     }
@@ -439,7 +434,11 @@ internal sealed partial class PrismWidget : Window
         try { _view.CoreWebView2?.PostWebMessageAsJson(message.ToJsonString()); } catch { /* the page is reloading */ }
     }
 
-    private static string AccentHex() => App.WindowsAccent is { } a ? $"#{a.Fill.R:X2}{a.Fill.G:X2}{a.Fill.B:X2}" : "#8AB4F8";
+    /// <summary>The popup's accent: Vireo's teal, or Windows' accent colour with the "Windows" colour theme.</summary>
+    private static string AccentHex() => App.WindowsTheme && App.WindowsAccent is { } a ? $"#{a.Fill.R:X2}{a.Fill.G:X2}{a.Fill.B:X2}" : "#3DDBB9";
+
+    /// <summary>Text and marks drawn on the accent (dark on teal; what Windows pairs with its accent otherwise).</summary>
+    private static string AccentInkHex() => App.WindowsTheme && App.WindowsAccent is { } a ? $"#{a.Ink.R:X2}{a.Ink.G:X2}{a.Ink.B:X2}" : "#04241D";
 
     // ---- Apps: opening, closing, which are open ----
 

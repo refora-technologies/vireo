@@ -210,25 +210,14 @@ public partial class MainWindow
     {
         _reveal = r;
         if (_fullscreen || _barTop < 0) return;
-        // Light motion: the rows (and so the page under them) change size once, not every frame. Coming down they open at
-        // the start and the bar slides in from above; going up the bar slides away first and the rows close at the end.
-        // In between only the bar's transform and opacity move, which costs the page nothing.
-        var open = r > 0.001 || _revealTo > 0.5;
-        var top = new GridLength(open ? _barTop : 0);
-        var tool = new GridLength(open ? _barTool : 0);
-        if (TopRow.Height != top) TopRow.Height = top;
-        if (ToolbarRow.Height != tool) ToolbarRow.Height = tool;
-        var lift = -(1 - r) * (_barTop + _barTool);
-        if (_barShiftTop is not null) _barShiftTop.Y = lift;
-        if (_barShiftTool is not null) _barShiftTool.Y = lift;
+        TopRow.Height = new GridLength(Math.Round(_barTop * r, 2));
+        ToolbarRow.Height = new GridLength(Math.Round(_barTool * r, 2));
+        if (_barShiftTop is not null) _barShiftTop.Y = -(1 - r) * 10;
+        if (_barShiftTool is not null) _barShiftTool.Y = -(1 - r) * 10;
         TitleGrid.Opacity = ToolbarHost.Opacity = r < 0.02 ? 0 : 0.15 + 0.85 * r;
         TitleGrid.IsHitTestVisible = ToolbarHost.IsHitTestVisible = r > 0.5;
-        // The caption area (window dragging) is there while the bar is (set only when it changes: it is a window message).
-        if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome)
-        {
-            var caption = r > 0.5 ? _barTop : 0;
-            if (Math.Abs(chrome.CaptionHeight - caption) > 0.1) chrome.CaptionHeight = caption;
-        }
+        // The caption area (window dragging) folds with the bar.
+        if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome) chrome.CaptionHeight = Math.Max(0, _barTop * r);
         // The floating caption buttons give way as the full bar (with its own) comes down, and come back as it folds.
         UpdateCaptionOverlay();
     }

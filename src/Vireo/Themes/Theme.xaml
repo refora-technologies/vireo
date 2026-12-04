@@ -245,7 +245,7 @@
     <Geometry x:Key="BirdWing">M22,37 C27,29.5 36,27.5 43,29.5 C40,38 32,43 22,37 Z M44,18.9 A2.1,2.1 0 1 0 44,23.1 A2.1,2.1 0 1 0 44,18.9 Z</Geometry>
 
     <!-- Vireo's mark, the same drawing as Assets\vireo-mark.svg and the app icon: a rounded tile with the bird centred in it. -->
-    <DrawingImage x:Key="AppMark">
+    <DrawingImage x:Key="AppMarkTeal">
         <DrawingImage.Drawing>
             <DrawingGroup>
                 <!-- Same drawing as Assets/vireo-mark.svg: a round teal badge with the bird in Vireo's dark ink. -->
@@ -268,6 +268,36 @@
                     </DrawingGroup.Transform>
                     <GeometryDrawing Geometry="{StaticResource BirdBody}" Brush="#04241D"/>
                     <GeometryDrawing Geometry="{StaticResource BirdWing}" Brush="#3DDBB9"/>
+                </DrawingGroup>
+                <!-- keeps the drawing's frame 64×64, so it lines up exactly with the icon files -->
+                <GeometryDrawing Geometry="M0,0 M64,64" Brush="Transparent"/>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <DrawingImage x:Key="AppMarkGrey">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <!-- Same drawing as Assets/vireo-mark.svg: the grey theme's mark (as Spectra had it): a white-to-grey badge, near-black bird. -->
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry><EllipseGeometry Center="32,32" RadiusX="30.5" RadiusY="30.5"/></GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#FFFFFF" Offset="0"/>
+                            <GradientStop Color="#B8B8B8" Offset="1"/>
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+                <DrawingGroup>
+                    <DrawingGroup.Transform>
+                        <TransformGroup>
+                            <TranslateTransform X="-30.25" Y="-30"/>
+                            <ScaleTransform ScaleX="0.84" ScaleY="0.84"/>
+                            <TranslateTransform X="32" Y="32"/>
+                        </TransformGroup>
+                    </DrawingGroup.Transform>
+                    <GeometryDrawing Geometry="{StaticResource BirdBody}" Brush="#141414"/>
+                    <GeometryDrawing Geometry="{StaticResource BirdWing}" Brush="#E8E8E8"/>
                 </DrawingGroup>
                 <!-- keeps the drawing's frame 64×64, so it lines up exactly with the icon files -->
                 <GeometryDrawing Geometry="M0,0 M64,64" Brush="Transparent"/>

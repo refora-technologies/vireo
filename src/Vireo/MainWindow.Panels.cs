@@ -82,9 +82,9 @@ public partial class MainWindow
                 })),
             UiKit.Row("Dark pages", "Sites that have a dark look show it", UiKit.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })),
             UiKit.Row("Hide the top bar", "It slides away while you are in the page and slides down over it when you rest the pointer near the top, or with Alt, Ctrl+L or F6. The page never moves.", UiKit.Switch(s.HideTopBar, on => { s.HideTopBar = on; Save(); ApplyBarModeEverywhere(); })),
-            UiKit.Row("Hide the top bar in app windows", "Installed apps and Google apps opened from the widget get the whole window.", UiKit.Switch(s.HideTopBarInApps, on => { s.HideTopBarInApps = on; Save(); ApplyBarModeEverywhere(); })),
+            UiKit.Row("Hide the top bar in app windows", "Installed sites and apps opened from Apps get the whole window.", UiKit.Switch(s.HideTopBarInApps, on => { s.HideTopBarInApps = on; Save(); ApplyBarModeEverywhere(); })),
             UiKit.Row("Smooth scrolling", "The mouse wheel glides and settles softly, in every tab and every box that scrolls (a touchpad keeps its own)",
-                UiKit.Choice<string>([("Soft, like Zen", "zen"), ("Quick", "quick"), ("Off", "off")], s.SmoothScroll is "quick" or "off" ? s.SmoothScroll : "zen",
+                UiKit.Choice<string>([("Soft", "zen"), ("Quick", "quick"), ("Off", "off")], s.SmoothScroll is "quick" or "off" ? s.SmoothScroll : "zen",
                     v => { s.SmoothScroll = v; Save(); ApplySmoothScrollEverywhere(); })),
             UiKit.Row("Show scrollbars", "Off: pages and Vireo show none; the wheel, touchpad and touch still scroll.", UiKit.Switch(s.ShowScrollbars, on => { s.ShowScrollbars = on; Save(); ApplyScrollbarsEverywhere(); })),
             UiKit.Row("Bookmarks bar", "Under the toolbar, with your folders",
@@ -107,7 +107,7 @@ public partial class MainWindow
                     Controls.ShredMotion.Kinds.Contains(s.ShredMotion) ? s.ShredMotion : "bubble", v => { s.ShredMotion = v; Save(); })),
             UiKit.Row("Remember where you were in pages", "Tabs come back scrolled where you left them, and a video you reopen carries on from where you stopped. Kept on this computer only, never for private windows.",
                 UiKit.Switch(s.RememberPlaces, on => { s.RememberPlaces = on; Save(); if (!on) s_places?.Clear(); })),
-            UiKit.Row("Order by use", "The widget's apps and the start page's sites by how often and how lately you use them, worked out on this computer. Off: your own order.",
+            UiKit.Row("Order by use", "Apps' tiles and the start page's sites by how often and how lately you use them, worked out on this computer. Off: your own order.",
                 UiKit.Switch(s.OrderByUse, on => { s.OrderByUse = on; Save(); _homeTopKey = ""; })));
 
         // Starting and closing: what stays running, and how much memory it keeps (one place for all of it).
@@ -239,7 +239,7 @@ public partial class MainWindow
         var manager = UiKit.Card(
             UiKit.Row("Use Vireo as your download manager", "The downloader keeps its icon in the notification area, by the clock, also when the browser is closed (it uses about 35 MB), and tells you when each download is finished.",
                 UiKit.Switch(s.DownloadManager, on => { s.DownloadManager = on; Save(); ApplyDownloadManagerChoices(); })),
-            UiKit.Row("Start Vireo with Windows", "The same switch as in Tabs and memory: Vireo starts quietly at sign-in, with the downloader's icon when you use it as your download manager.",
+            UiKit.Row("Start Vireo with Windows", "The same switch as in Tabs and memory: at sign-in only the small icon by the clock starts (about 10 MB), ready for downloads.",
                 UiKit.Switch(AutoStart.IsOn(App.ProfileId, AutoStartKey), on => SetAutoStart(on))),
             UiKit.Row("Offer links you copy", "A link to a file copied in another program brings a \"Download this?\" notice by the clock. What you copy is looked at on this computer only and never kept.",
                 UiKit.Switch(s.WatchClipboard, on => { s.WatchClipboard = on; Save(); ApplyDownloadManagerChoices(); })),

@@ -182,7 +182,7 @@ function fitWindow() {
     const rows = Math.ceil(content.querySelectorAll('.app:not(.gone)').length / COLS) || 1;
     const first = content.querySelector('.app:not(.gone)');
     const rowH = first ? first.offsetHeight + 4 : cell; // offsetHeight ignores the entrance animation's scale
-    const searching = !!content.dataset.searching;
+    const searching = !!content.dataset.searching || homeAll();
     let height = Math.round(top + Math.min(rows, searching ? 5 : 99) * rowH + 30);
     // Options open: tall enough for the whole panel (with a short grid its last rows fell below the window).
     const prefs = $('#prefs');

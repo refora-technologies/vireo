@@ -217,7 +217,18 @@ public static class WebApps
     // ---- Shortcuts (Start menu, desktop) ----
 
     private static string StartMenuFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Vireo installed apps");
-    private static string ShortcutName(WebApp app) => Regex.Replace(app.Name, @"[\\/:*?""<>|]", "").Trim() + ".lnk";
+    /// <summary>
+    /// A file name from the name a site gives itself: no path or control characters, no names Windows keeps for devices
+    /// (CON, NUL, COM1...), no trailing dots, and short enough for any folder.
+    /// </summary>
+    internal static string ShortcutName(WebApp app)
+    {
+        var name = Regex.Replace(app.Name ?? "", @"[\\/:*?""<>|\p{C}]", "").Trim().TrimEnd('.', ' ');
+        if (name.Length > 60) name = name[..60].TrimEnd('.', ' ');
+        if (name.Length == 0) name = "Web app";
+        if (Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\..*)?$", RegexOptions.IgnoreCase)) name = "App " + name;
+        return name + ".lnk";
+    }
     public static string StartMenuShortcut(WebApp app) => Path.Combine(StartMenuFolder, ShortcutName(app));
     public static string DesktopShortcut(WebApp app) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), ShortcutName(app));
 

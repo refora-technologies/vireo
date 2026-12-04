@@ -245,8 +245,10 @@ public partial class MainWindow
         if (paused > 0) { s_tray.Tip = $"Vireo: {paused} paused"; s_idleSince = null; return; }
         if (StaysInTray || !s_background)
         {
-            // A download manager waits for the next download; with the browser open its windows say what finished.
-            UpdateTrayTip();
+            // A download manager waits for the next download; with the browser open its windows say what finished. With
+            // only the icon left, the icon itself says so.
+            if (s_background && items.Any(i => i.State is DownloadState.Completed or DownloadState.Failed)) s_tray.Tip = "Vireo: downloads finished";
+            else UpdateTrayTip();
             s_idleSince = null;
             return;
         }

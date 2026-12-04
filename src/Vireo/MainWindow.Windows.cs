@@ -64,7 +64,7 @@ public partial class MainWindow
         s_library = null;
         // "Free memory" (the default) or "Keep running": Vireo stays by the clock, the Apps popup (if open) and downloads carry
         // on, and the page engine goes unless the popup uses it. "Quit" ends everything, the popup too.
-        var quitting = s_quitting || EndingSession || SelfTesting;
+        var quitting = s_quitting || s_leaving || EndingSession || SelfTesting;
         if (!quitting && (StaysInTray || s_keepDownloading || Controls.PrismWidget.IsShowing))
         {
             EnterBackground(SharedDownloads(App.ProfileFolder(), SettingsNow));

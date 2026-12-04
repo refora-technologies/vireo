@@ -31,4 +31,18 @@ public class WebAppIconSafetyTests
         Assert.False(WebApps.IsPicture(Head((byte)'M', (byte)'Z')));          // a program
         Assert.False(WebApps.IsPicture([0x89, 0x50]));                        // too short
     }
+
+    [Theory]
+    [InlineData("Mail", "Mail.lnk")]
+    [InlineData(@"..\..\Startup\evil", "....Startupevil.lnk")]
+    [InlineData("CON", "App CON.lnk")]
+    [InlineData("nul.txt", "App nul.txt.lnk")]
+    [InlineData("  ...  ", "Web app.lnk")]
+    [InlineData("Tab\tName\u0007", "TabName.lnk")]
+    public void Shortcut_names_from_sites_stay_plain_file_names(string siteName, string expected) =>
+        Assert.Equal(expected, WebApps.ShortcutName(new WebApp("x", siteName, "https://example.com/")));
+
+    [Fact]
+    public void A_very_long_site_name_is_cut_short() =>
+        Assert.True(WebApps.ShortcutName(new WebApp("x", new string('a', 500), "https://example.com/")).Length <= 64);
 }

@@ -15,6 +15,8 @@ internal sealed partial class SelfTest
         w.NavigateActive(site.Base + "/two.html");
         await WaitFor(() => !tab.IsLoading && tab.Title == "Two");
 
+        // The tab's glide (about 0.2 s, the page waits under its picture) is over before a person could press anything.
+        await Task.Delay(400);
         // The mouse's back button (button 4) pressed over the page, as a person would.
         var core = tab.View!.CoreWebView2;
         foreach (var type in new[] { "mousePressed", "mouseReleased" })

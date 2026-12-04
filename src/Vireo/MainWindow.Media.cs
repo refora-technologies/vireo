@@ -18,9 +18,18 @@ public partial class MainWindow
     private string _overlayScript = "";
     private int _mediaShown;
 
+    /// <summary>
+    /// The video button and menu drawn over pages: Vireo's teal, or Spectra's greys with the "Windows" colour theme (the
+    /// colours are set here, so pages are told nothing about which theme is on).
+    /// </summary>
+    internal static string OverlayColours(string script) => !App.WindowsTheme ? script : script
+        .Replace("rgba(15,23,22,.92)", "rgba(20,20,20,.92)").Replace("#EAF2F0", "#F0F0F0").Replace("rgba(61,219,185,.8)", "rgba(255,255,255,.34)")
+        .Replace("#3DDBB9", "#F0F0F0").Replace("#04241D", "#1C1C1C").Replace("#1F2928", "#272727").Replace("#2D3A38", "#2F2F2F")
+        .Replace("#A9BAB6", "#B5B5B5").Replace("#829591", "#9E9E9E");
+
     private void StartMedia()
     {
-        try { _overlayScript = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "overlay.js")); } catch { _overlayScript = ""; }
+        try { _overlayScript = OverlayColours(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "overlay.js"))); } catch { _overlayScript = ""; }
         _settings.Changed += () => Dispatcher.BeginInvoke(() => PostOverlayConfig());
     }
 

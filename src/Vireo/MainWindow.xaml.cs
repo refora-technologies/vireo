@@ -332,15 +332,20 @@ public partial class MainWindow : Window
         });
     }
 
+    private int _activateRun;
+
     public async Task ActivateAsync(BrowserTab tab)
     {
         using var _crumb = Breadcrumbs.Scope("switching tab");
         CloseExtensionPopup();
         if (Active == tab || !_tabs.Contains(tab)) return;
         var previous = Active;
+        var run = ++_activateRun;
         // Zen Glide: a picture of the page being left, to fade from (none with reduced motion, or if it is slow to take).
         var outgoing = await BeginGlideAsync(previous);
-        if (Active != previous || !_tabs.Contains(tab)) return; // something else switched meanwhile
+        // The newest switch wins (an older one asked for while this picture was taken gives way), and is never dropped.
+        if (run != _activateRun || !_tabs.Contains(tab) || Active == tab) return;
+        if (Active != previous) { previous = Active; outgoing = null; } // the page shown changed meanwhile: no fade from the old picture
         if (previous is not null)
         {
             if (previous.View is { } pv)
@@ -385,7 +390,8 @@ public partial class MainWindow : Window
         UpdateMediaButton();
         if (IsSettingsUrl(tab.Url)) _settingsPage?.Focus();
         else if ((tab.IsStartPage || string.IsNullOrEmpty(tab.Url)) && !tab.OpenedByPage) Address.Focus();
-        else tab.View?.Focus();
+        // During the tab glide the page waits hidden under its picture and cannot take the focus yet: it takes it as it shows.
+        else if (tab.View is { } shown) { if (shown.Visibility == Visibility.Visible) shown.Focus(); else _focusAfterGlide = shown; }
     }
 
     public async Task CloseTabAsync(BrowserTab tab, bool remember = true)

@@ -433,6 +433,8 @@ internal sealed partial class PrismWidget : Window
 
     private static void OpenInBrowser(string url)
     {
+        // Words typed in Apps: Vireo's own address-or-search rule, with the person's search engine.
+        if (url.Length > 0 && !Uri.TryCreate(url, UriKind.Absolute, out _)) url = SearchEngines.Resolve(url, Vireo.MainWindow.SettingsNow) ?? url;
         if (Browser is { } w) { w.OpenFromOutside(url); return; }
         // Only app windows are open: the browser opens for it.
         var fresh = new Vireo.MainWindow();
@@ -600,6 +602,8 @@ internal sealed partial class PrismWidget : Window
     private async Task RefreshProfileAsync(bool force)
     {
         if (_syncing) return;
+        // Only for someone who signed in from Apps (or had a profile shown before): Vireo never visits Google on its own.
+        if (_prefs["profileOptIn"]?.GetValue<bool>() != true && _prefs["userProfile"] is null) return;
         var p = _prefs["userProfile"] as JsonObject;
         var updated = p?["updatedAt"]?.GetValue<long>() ?? 0;
         if (!force && p is not null && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - updated < 12 * 3600 * 1000) return;

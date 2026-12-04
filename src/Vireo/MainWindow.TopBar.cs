@@ -61,7 +61,10 @@ public partial class MainWindow
         MenuPopup.Opened += (_, _) => RevealBar();
         _barWatch = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
         _barWatch.Tick += (_, _) => WatchPointer();
-        Loaded += (_, _) => { ApplyBarMode(animate: false); _barWatch.Start(); };
+        Loaded += (_, _) => { ApplyBarMode(animate: false); UpdateBarWatch(); };
+        // Watched (20 times a second) only while it can matter: the bar is folded away and the window is on screen.
+        IsVisibleChanged += (_, _) => UpdateBarWatch();
+        StateChanged += (_, _) => UpdateBarWatch();
         // Moved to a screen with other scaling: the page keeps its size in WPF units (so no SizeChanged), but its cut is in
         // pixels and is made again for the new scaling (otherwise the old one clips the page and misses the bar).
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, CutActivePage);
@@ -87,8 +90,17 @@ public partial class MainWindow
     }
 
     /// <summary>The setting changed (or the window opened): fold away or come back for good.</summary>
+    private void UpdateBarWatch()
+    {
+        if (_barWatch is null) return;
+        var want = HidesTopBar && IsVisible && WindowState != WindowState.Minimized;
+        if (want && !_barWatch.IsEnabled) _barWatch.Start();
+        else if (!want && _barWatch.IsEnabled) _barWatch.Stop();
+    }
+
     internal void ApplyBarMode(bool animate = true)
     {
+        UpdateBarWatch();
         if (_barTop < 0) CaptureBarHeights();
         if (HidesTopBar)
         {
@@ -559,6 +571,7 @@ public partial class MainWindow
     // over where they show, and the real page takes over once it ends.
 
     private readonly ConditionalWeakTable<BrowserTab, BitmapSource> _lastShot = new();
+    private readonly List<BrowserTab> _shotOrder = [];
     private Grid? _glideLayer;
     private int _glideRun;
 
@@ -595,7 +608,14 @@ public partial class MainWindow
     {
         if (from is null || Motion.Reduced || OverviewShowing || from.View?.Visibility != Visibility.Visible) return null;
         var shot = await ShotOfAsync(from);
-        if (shot is not null) _lastShot.AddOrUpdate(from, shot);
+        if (shot is not null)
+        {
+            _lastShot.AddOrUpdate(from, shot);
+            // Only the last two pages keep their picture (coming back to them glides); older ones let theirs go.
+            _shotOrder.Remove(from);
+            _shotOrder.Add(from);
+            while (_shotOrder.Count > 2) { _lastShot.Remove(_shotOrder[0]); _shotOrder.RemoveAt(0); }
+        }
         return shot;
     }
 

@@ -38,7 +38,11 @@
     last = key;
     post(m);
   };
-  setInterval(() => { if (document.visibilityState === 'visible' || mainVideo()) report(false); }, 2000);
+  // A video's place is noted as it plays (at most every 5 seconds), and when it pauses, seeks or ends. Media events do not
+  // bubble, so they are heard on the way down (capture). No timer runs in pages that do nothing.
+  let lastTick = 0;
+  document.addEventListener('timeupdate', () => { const t = Date.now(); if (t - lastTick > 5000) { lastTick = t; report(false); } }, true);
+  for (const ev of ['pause', 'seeked', 'ended', 'play']) document.addEventListener(ev, () => report(false), true);
   // A scroll is noted once it settles (also in a tab you scroll and leave at once).
   let settle = 0;
   addEventListener('scroll', () => { clearTimeout(settle); settle = setTimeout(() => report(false), 1200); }, { passive: true });

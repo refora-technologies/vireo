@@ -35,7 +35,40 @@ public sealed record WebApp(string Id, string Name, string Url)
 public static class WebApps
 {
     private static readonly object s_lock = new();
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
+    /// <summary>
+    /// Icons a site offers are fetched only from public addresses: every connection (redirects too) is checked as it is made,
+    /// so a page cannot make Vireo reach this computer or the home network (a router's page, say).
+    /// </summary>
+    private static readonly HttpClient Http = new(new System.Net.Http.SocketsHttpHandler
+    {
+        ConnectCallback = async (context, token) =>
+        {
+            var addresses = await System.Net.Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, token);
+            var target = addresses.FirstOrDefault(a => !IsPrivate(a)) ?? throw new HttpRequestException("Not a public address");
+            var socket = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp) { NoDelay = true };
+            try { await socket.ConnectAsync(target, context.DnsEndPoint.Port, token); return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true); }
+            catch { socket.Dispose(); throw; }
+        },
+        MaxAutomaticRedirections = 3,
+    }) { Timeout = TimeSpan.FromSeconds(8) };
+
+    /// <summary>This computer, the local network, link-local and other non-public addresses.</summary>
+    internal static bool IsPrivate(System.Net.IPAddress a)
+    {
+        if (System.Net.IPAddress.IsLoopback(a)) return true;
+        if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
+        if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var b = a.GetAddressBytes();
+            return b[0] is 0 or 10 or 127 || (b[0] == 169 && b[1] == 254) || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168)
+                || (b[0] == 100 && b[1] is >= 64 and <= 127) || b[0] >= 224;
+        }
+        return a.IsIPv6LinkLocal || a.IsIPv6SiteLocal || a.IsIPv6Multicast || a.Equals(System.Net.IPAddress.IPv6None)
+            || (a.GetAddressBytes()[0] & 0xFE) == 0xFC; // unique local fc00::/7
+    }
+
+    /// <summary>The most an icon may weigh.</summary>
+    private const int MaxIconBytes = 1_000_000;
 
     private static string Folder => Path.Combine(App.ProfileFolder(), "apps");
     private static string ListPath => Path.Combine(Folder, "apps.json");
@@ -227,12 +260,21 @@ public static class WebApps
     /// </summary>
     public static async Task<BitmapSource?> BestIconAsync(IEnumerable<string> candidates)
     {
-        foreach (var url in candidates)
+        foreach (var url in candidates.Take(12))
         {
+            // Secure web addresses only (the page's own icons are https on any site worth installing).
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) continue;
             try
             {
-                var bytes = await Http.GetByteArrayAsync(url);
-                if (Load(bytes) is { } pic && pic.PixelWidth >= 32) return pic;
+                using var reply = await Http.GetAsync(u, HttpCompletionOption.ResponseHeadersRead);
+                if (!reply.IsSuccessStatusCode || reply.Content.Headers.ContentLength > MaxIconBytes) continue;
+                await using var stream = await reply.Content.ReadAsStreamAsync();
+                var bytes = new byte[MaxIconBytes + 1];
+                var read = 0;
+                for (int n; read < bytes.Length && (n = await stream.ReadAsync(bytes.AsMemory(read))) > 0;) read += n;
+                if (read == 0 || read > MaxIconBytes) continue;
+                Array.Resize(ref bytes, read);
+                if (IsPicture(bytes) && Load(bytes) is { } pic && pic.PixelWidth >= 32) return pic;
             }
             catch { /* the next one */ }
         }
@@ -261,6 +303,12 @@ public static class WebApps
         """;
 
     /// <summary>A picture from PNG/ICO/JPEG/GIF/BMP/WebP bytes (the largest frame of an ICO), or null.</summary>
+    /// <summary>PNG, ICO, JPEG, GIF, BMP or WebP by their first bytes: nothing else reaches the picture decoders.</summary>
+    internal static bool IsPicture(byte[] b) =>
+        b.Length > 12 && ((b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) || (b[0] == 0 && b[1] == 0 && b[2] == 1 && b[3] == 0)
+            || (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) || (b[0] == 'G' && b[1] == 'I' && b[2] == 'F') || (b[0] == 'B' && b[1] == 'M')
+            || (b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P'));
+
     public static BitmapSource? Load(byte[] bytes)
     {
         try

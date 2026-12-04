@@ -1,4 +1,4 @@
-# Keeps the packages Vireo is built with, and the workflows' actions, up to date with weekly pull requests.
+# Keeps the packages Spectra is built with, and the workflows' actions, up to date with weekly pull requests.
 version: 2
 updates:
   - package-ecosystem: nuget

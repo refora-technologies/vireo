@@ -1,14 +1,14 @@
-# Vireo in detail
+# Spectra in detail
 
-Everything Vireo does, and how. For a quick overview, see the [README](../README.md).
+Everything Spectra does, and how. For a quick overview, see the [README](../README.md).
 
-## What Vireo does
+## What Spectra does
 
 **Tabs where you want them.** Top, bottom, left or right. Left and right make a list that can fold
 down to icons. The choice is remembered.
 
-**Keeps itself up to date.** Vireo checks for a new version a minute after it starts and then once a day, downloads it in
-the background, checks it against the SHA-256 published with the release, and installs it when you close Vireo, or at once
+**Keeps itself up to date.** Spectra checks for a new version a minute after it starts and then once a day, downloads it in
+the background, checks it against the SHA-256 published with the release, and installs it when you close Spectra, or at once
 with "Restart to update" in the menu, which brings your tabs back. It installs for you alone, so updating never asks for
 administrator rights. Settings → About shows the version and can check now.
 
@@ -18,8 +18,8 @@ Tabs playing sound, still loading or pinned are never touched. On computers with
 timers shorten (10 s / 2 min) and Chromium's low-end mode is switched on. The menu shows total memory,
 "See all tabs" (Ctrl+Shift+A) lists every tab with its state, and "Free memory now" does it at once.
 
-**A real download manager.** Downloads started by pages are taken over by Vireo's own engine
-(`src/Vireo/Downloads`): the file is split over several connections (automatic by default: it starts with three and
+**A real download manager.** Downloads started by pages are taken over by Spectra's own engine
+(`src/Spectra/Downloads`): the file is split over several connections (automatic by default: it starts with three and
 adds more, up to 16, only while that makes the download faster, and stops adding the moment a server says "too many";
 or a fixed number chosen in Settings), fast connections
 take over the tail of slow ones, everything is written into a pre-sized file, and progress is saved so a
@@ -30,22 +30,22 @@ opened again from where it stopped; a connection that keeps failing hands its pa
 download; a host that answers "too many requests" gets fewer connections; tries that bring new bytes never count against
 the download; and while the computer is offline it waits (up to 30 minutes) for the internet to come back.
 
-**Downloads that outlive the browser.** Closing Vireo while downloads run asks what to do: keep downloading in the
+**Downloads that outlive the browser.** Closing Spectra while downloads run asks what to do: keep downloading in the
 background, or stop them (they carry on from where they stopped next time). In the background the browser and its page
 engine close completely and only the downloader stays, with an icon in the notification area: about 40 MB of memory.
 Its tooltip shows the progress; a click opens a small window with every download (pause, resume, cancel, paste a new link)
-and "Open Vireo", which brings the browser back in the same process without interrupting anything. When everything is done
+and "Open Spectra", which brings the browser back in the same process without interrupting anything. When everything is done
 it shows a notice and exits a minute later. Settings, Downloads, sets the answer for every time.
 
-**A download manager of its own.** Someone who chooses Vireo as their download manager (on the welcome page, or Settings,
+**A download manager of its own.** Someone who chooses Spectra as their download manager (on the welcome page, or Settings,
 Download manager) gets what other download managers offer, without a second program:
 - The downloader keeps its icon in the notification area, also while the browser is open, and stays when the browser
-  closes. "Vireo Downloads" in the Start menu (`Vireo.exe --downloads`) opens only the downloader, with no browser and no
+  closes. "Spectra Downloads" in the Start menu (`Spectra.exe --downloads`) opens only the downloader, with no browser and no
   page engine: about 10 MB of memory once it has settled. It can start with Windows, quietly (one value in the current
-  user's Run key, listed as "Vireo Downloads" in Windows' Startup apps; uninstalling removes it).
+  user's Run key, listed as "Spectra Downloads" in Windows' Startup apps; uninstalling removes it).
 - A link to a file copied in another program brings a "Download this?" notification by the clock; one click downloads it.
   Only a single web address to a file (by its extension; not pictures) or a file host's page is offered, each once.
-  What was copied is looked at on the computer only and never kept; copies made in Vireo, links with a password in them,
+  What was copied is looked at on the computer only and never kept; copies made in Spectra, links with a password in them,
   and anything a password manager marks as private are not read.
 - Each finished download is announced with a click to show it in its folder (in the browser: Open and Show in folder).
 - **Same link, same download:** adding the address of a download that is unfinished (paused, failed, or still running)
@@ -53,7 +53,7 @@ Download manager) gets what other download managers offer, without a second prog
 - **Sorted into folders:** optionally, downloads go into Video, Music, Pictures, Documents, Programs and Compressed folders
   inside the download folder. A folder chosen for one download is left as it is.
 - **Start at a time:** the Downloads panel's "Schedule…" starts every paused download (and those a file host's limit
-  stopped) in an hour, tonight at 1:00 or tomorrow at 8:00. It is kept across a restart; a time that passed while Vireo was
+  stopped) in an hour, tonight at 1:00 or tomorrow at 8:00. It is kept across a restart; a time that passed while Spectra was
   closed still counts within 12 hours, older ones are dropped rather than starting downloads out of the blue.
 - **When done:** the same menu can put the computer to sleep or shut it down once everything has
   finished. It lasts for that one time only (never saved), waits for at least one download to end, and always shows a
@@ -66,18 +66,18 @@ Download manager) gets what other download managers offer, without a second prog
   copied is downloaded from its direct address. Other hosts' "bandwidth limit exceeded" (509) and "too many requests"
   (429) are said plainly too.
 
-**A welcome, once.** The first start opens a welcome page: what Vireo does, then three things to set up, each doing the
-real thing: bring bookmarks and history (it names the browsers it found), make Vireo the default browser (Windows' own page
-opens to confirm), and whether to use Vireo for downloads. People updating see it once too, as what is new. Only Vireo's
+**A welcome, once.** The first start opens a welcome page: what Spectra does, then three things to set up, each doing the
+real thing: bring bookmarks and history (it names the browsers it found), make Spectra the default browser (Windows' own page
+opens to confirm), and whether to use Spectra for downloads. People updating see it once too, as what is new. Only Spectra's
 own welcome document can press its buttons; a web page's message is ignored.
 
-**Saves video and audio from pages, natively.** Vireo watches what a page plays (`src/Vireo/Media`) and
+**Saves video and audio from pages, natively.** Spectra watches what a page plays (`src/Spectra/Media`) and
 puts a **Download** button right on each video or audio player, with a menu of qualities. The toolbar
 button counts what a page offers and opens a Media panel with the same choices. It understands plain
 files, HLS streams (encrypted AES-128 ones too, and live streams that are recorded until you stop them)
 DASH streams (.mpd) and videos whose picture and sound come separately; those are fetched together and
-joined into one MP4 by Vireo's own joiner, with no outside tools. Streams made of MPEG-TS pieces (the most
-common kind) are converted to MP4 by Vireo's own converter too (H.264 video, AAC sound). YouTube works the same way: the video is found from
+joined into one MP4 by Spectra's own joiner, with no outside tools. Streams made of MPEG-TS pieces (the most
+common kind) are converted to MP4 by Spectra's own converter too (H.264 video, AAC sound). YouTube works the same way: the video is found from
 the page address, every quality up to 4K is listed, and "Audio only" saves an .m4a. The button can be
 set to Hover / Always / Off, and switched off per site, in Settings. Protected (DRM) streams are
 recognised and never downloaded.
@@ -110,19 +110,19 @@ exists (it plays on every computer), AV1 or HEVC only for sizes that have nothin
 
 **Ad and tracker blocking, built in.** Reads the standard filter-list format: EasyList, EasyPrivacy, Peter Lowe's ad
 servers and the AdGuard DNS filter (ad, tracker and device-telemetry hosts) are downloaded and refreshed in the background;
-a small list of Vireo's own works with no download. Whole-host rules are kept as compact hashes (190,000 hosts in about
+a small list of Spectra's own works with no download. Whole-host rules are kept as compact hashes (190,000 hosts in about
 5 MB). Every request is checked before it leaves and a refused one fails like a dead connection (so pages and ad scripts
 cannot tell it "got an answer"); leftover ad boxes are hidden by the names the page uses, and the shield shows what was
 stopped, counting each address once (a script retrying the same blocked address counts once, not thousands of times). Ad
 code that retries a refused address in a loop (one news site asked for the same ad configuration about 300 times a second)
 is refused more and more slowly after three tries, up to five seconds each, so the loop cannot load the page engine or
-make the window stop answering. On adblock.turtlecute.org Vireo blocks 115 of 130. The two it lets through are the "ads.js" / "pagead.js"
+make the window stop answering. On adblock.turtlecute.org Spectra blocks 115 of 130. The two it lets through are the "ads.js" / "pagead.js"
 script checks: those names are the bait sites use to detect blockers, and refusing them everywhere starts "turn off your
 ad blocker" walls. Video files and stream playlists are never refused, so players are not broken. Per-site and global
 switches; switch the community lists off for a much smaller footprint.
 
-**YouTube's own ads.** YouTube serves its ads from its own servers, so blocking addresses cannot stop them. Vireo does what
-Brave and uBlock Origin do (`src/Vireo/Assets/youtube.js`): the player's data loses its ad instructions before the player
+**YouTube's own ads.** YouTube serves its ads from its own servers, so blocking addresses cannot stop them. Spectra does what
+Brave and uBlock Origin do (`src/Spectra/Assets/youtube.js`): the player's data loses its ad instructions before the player
 reads them (the data written into the page, and every answer fetched later), so there is nothing to play; ad boxes in the
 feed, banners and beside the video are hidden; and the "ad blockers are not allowed" box is removed. If an ad gets through
 anyway (YouTube changes often), it is skipped when it can be, or played muted at 16x speed, never by jumping to its end
@@ -144,26 +144,26 @@ change it. A private download's file carries the "from the internet" mark withou
 start page follows it). Search ideas appear as you type, always from the engine you picked and never in private
 windows (one switch turns them off). Bookmarks (the star, Ctrl+D), history, find in page with match counts (Ctrl+F),
 zoom that is remembered per site, print, developer tools, pinned tabs, and a tab right-click menu (reload, duplicate,
-pin, mute, close others). The page right-click menu adds "Download link / image / video with Vireo" and "Search for
+pin, mute, close others). The page right-click menu adds "Download link / image / video with Spectra" and "Search for
 the selection".
 
 **Page Grabber** (Ctrl+Shift+G, or right-click a page): lists every picture, document, archive and sound on the
-page, sorted by kind and filterable, and downloads the ones you tick. Streams Vireo found on the page come first.
+page, sorted by kind and filterable, and downloads the ones you tick. Streams Spectra found on the page come first.
 
 **Pop-ups and pushy pages.** A window you clicked for opens as a tab (in front) and stays connected to the page that
 opened it, so "sign in with ..." pop-ups work. Blocked and counted on the shield: windows nobody clicked for, ones aimed
 at ad networks, a second window an embedded ad opens for one click, a window a script opens on the back of a link click,
 links made and clicked by scripts, invisible layers laid over the page to catch clicks, and redirects to listed ad
 addresses. A page that keeps showing message boxes is cut off after two, and notification requests are refused.
-Message boxes ("alert", "confirm", "leave this page?") are drawn by Vireo.
+Message boxes ("alert", "confirm", "leave this page?") are drawn by Spectra.
 
 **Keeps going.** Tabs are brought back on the next start (only the tab you were on loads; the others load when
-clicked). A crashed page is reloaded once; if the whole browser engine dies, Vireo starts a new one and the tab you
+clicked). A crashed page is reloaded once; if the whole browser engine dies, Spectra starts a new one and the tab you
 were on comes back. A dropped download connection is retried with back-off before a download is called failed.
 A watchdog times how quickly the window answers; if it ever stops answering for more than two seconds, what it was
-doing is written to `%LOCALAPPDATA%\Vireo\crash.log` (so are errors, instead of the app closing).
+doing is written to `%LOCALAPPDATA%\Spectra\crash.log` (so are errors, instead of the app closing).
 
-**Your browser.** Vireo can be made the default browser (Settings, or `Vireo.exe --register` once, then confirm in
+**Your browser.** Spectra can be made the default browser (Settings, or `Spectra.exe --register` once, then confirm in
 Windows Settings), and a link opened from another program goes to the running window instead of a second copy.
 Bookmarks (with their folders) and history come over from Chrome, Edge, Brave, Vivaldi, Opera and Firefox, or from an
 exported bookmarks.html; the other browser's bookmarks bar becomes the top level, its other folders keep their names.
@@ -171,11 +171,11 @@ Bookmarks can be put in folders, renamed, moved and exported as a bookmarks.html
 be cleared for the last hour, today, the last 7 days, the last 4 weeks or everything, or for one site. Search engines of
 your own can be added (an address with %s where the words go); each engine has a keyword, so "w fjord" searches
 Wikipedia and "d cats" DuckDuckGo straight from the address bar. Passwords and form data are saved by the browser engine's own password manager (the one Microsoft
-Edge uses), never in private windows; Vireo itself never reads or stores passwords, and never opens another browser's
+Edge uses), never in private windows; Spectra itself never reads or stores passwords, and never opens another browser's
 password store. "Clear browsing data" removes history, cookies, cache or passwords by hand.
 
 **Extensions.** Load an unpacked extension folder, or a .zip / .crx file (Settings, or Ctrl+Shift+E). Content scripts
-and background workers run as usual; Vireo draws each extension's button next to the address bar and opens its popup
+and background workers run as usual; Spectra draws each extension's button next to the address bar and opens its popup
 under it, sized to fit. Extensions from the web stores have to be downloaded as a file first.
 
 **Start page.** Your sites, only the ones you put there with "Add site" (up to ten; hover a tile to edit or remove it;
@@ -200,13 +200,13 @@ filter set, and the next start brings every window back. Drag a tab away from th
 "Move to new window") and it gets a window of its own with its page alive: what was typed, where it was scrolled, and its
 back and forward history. While it is dragged, a small picture of the page follows the mouse; let go over another
 window's tabs and it joins that window at that spot (a window left with no tabs closes). Profiles (the round badge next to the menu) are separate browsers for work and personal: each
-runs as its own Vireo with its own folder, so sign-ins, cookies, history, bookmarks, settings and extensions never mix;
+runs as its own Spectra with its own folder, so sign-ins, cookies, history, bookmarks, settings and extensions never mix;
 each can have a desktop shortcut. Profiles are local: nothing in them is sent anywhere or synced between computers.
-(Vireo 1.1 had folder sync between computers; it was taken out. Vireo deletes its key from the profile folder; files it
+(Spectra 1.1 had folder sync between computers; it was taken out. Spectra deletes its key from the profile folder; files it
 wrote into your cloud folder are yours to delete.)
 
-**Quiet notices.** "Download finished" and similar notices appear in the corner of the page only while Vireo is the window
-in use. If another program is in front, nothing pops up over it: Vireo's taskbar button lights up and the notice is shown
+**Quiet notices.** "Download finished" and similar notices appear in the corner of the page only while Spectra is the window
+in use. If another program is in front, nothing pops up over it: Spectra's taskbar button lights up and the notice is shown
 when you come back.
 
 **Safer downloads.** Every saved file carries the "from the internet" mark Windows reads (Mark of the Web), so SmartScreen
@@ -217,7 +217,7 @@ in a minute until you allow it.
 **Hands.** The first click in the address bar selects it all (a quick double-click too); Alt+Enter opens what you typed in
 a new tab, Ctrl+Enter turns "example" into www.example.com, Shift+Delete forgets the highlighted history suggestion, and
 right-click offers "Paste and go". Tabs can be dragged to reorder (pinned ones stay in front). The mouse's back and forward
-buttons work over the page and over Vireo's own bars. The menu shows only the memory total; "See all tabs" (Ctrl+Shift+A)
+buttons work over the page and over Spectra's own bars. The menu shows only the memory total; "See all tabs" (Ctrl+Shift+A)
 opens a Tabs panel to search every open tab, see which are awake or asleep, switch to one, put it to sleep or close it. An invisible advert sheet laid over a player is made click-through,
 so the click reaches the player instead of being swallowed.
 
@@ -245,7 +245,7 @@ so the click reaches the player instead of being swallowed.
 ## Known limits
 
 - DASH streams cut into several periods are read as their longest period (ads between are skipped); live DASH with numbered pieces is recorded from the last 90 seconds
-- TS streams with other codecs (HEVC, MP3, AC-3) are saved as .ts unless ffmpeg is next to Vireo
+- TS streams with other codecs (HEVC, MP3, AC-3) are saved as .ts unless ffmpeg is next to Spectra
 - The in-page Download button now also works inside embedded players (frames); this has only been checked by hand
 - A joined video+audio download keeps both files' progress across a restart, but this is only tested by pausing
 - Passwords cannot be brought over from another browser: the engine offers to save each one at your next sign-in

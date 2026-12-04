@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <link rel="icon" href="data:,"><!-- no favicon.ico request (it is not there) -->
+  <title>Spectra apps</title>
+  <link rel="stylesheet" href="widget.css">
+</head>
+<body>
+  <div class="glow"><i id="g1"></i><i></i><i></i></div>
+
+  <header class="head">
+    <button class="profile" id="profile">
+      <span class="avatar"><img id="avatarImg" alt=""></span>
+      <span class="who">
+        <span class="name" id="pName">Spectra</span>
+        <span class="mail" id="pMail">Google All In One Place</span>
+      </span>
+    </button>
+    <div class="drag" title="Drag to move"></div>
+    <div class="ctl">
+      <button class="c" id="btnPrefs" title="Options"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+      <button class="c" id="btnMin" title="Minimize"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+      <button class="c x" id="btnClose" title="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+    </div>
+  </header>
+
+  <label class="search">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg>
+    <input id="q" placeholder="Search apps or the web" autocomplete="off" spellcheck="false">
+  </label>
+
+  <main class="grid-wrap" id="wrap"><div id="content"></div></main>
+
+  <div class="prefs" id="prefs" hidden>
+    <div class="acct">
+      <div class="acct-t">Google account</div>
+      <div class="acct-row"><span class="acct-s" id="acctState">Not signed in</span><button class="pill" id="acctBtn">Sign in</button></div>
+    </div>
+    <div class="acct">
+      <div class="acct-t">Browser</div>
+      <div class="acct-row"><span class="acct-s">Open the full browser</span><button class="pill ghost" id="btnBrowser">Open</button></div>
+      <div class="acct-row" style="margin-top:8px"><span class="acct-s">Default browser</span><button class="pill" id="btnDefault">Make default</button></div>
+      <div class="acct-row" style="margin-top:8px"><span class="acct-s">Close everything</span><button class="pill ghost" id="btnQuit">Quit Spectra</button></div>
+    </div>
+    <div class="row" id="rowZen" hidden><span>Open apps in Zen</span><button class="sw" id="swZen"><i></i></button></div>
+    <div class="row"><span>Icon size</span>
+      <div class="seg" id="segSize"><i class="thumb"></i><button data-v="s">S</button><button data-v="m">M</button><button data-v="l">L</button></div>
+    </div>
+    <div class="row"><span>Show names</span><button class="sw" id="swNames"><i></i></button></div>
+    <div class="row" title="Your apps by how often and how lately you use them (worked out on this computer). Off: your own order."><span>Order by use</span><button class="sw" id="swOrder"><i></i></button></div>
+    <div class="row" title="Closing Spectra hides it in the tray: music and downloads carry on. Off: closing quits."><span>Keep running in tray</span><button class="sw" id="swTray"><i></i></button></div>
+    <div class="row"><span>Start with Windows</span><button class="sw" id="swStartup"><i></i></button></div>
+    <div class="row"><span>Keep on top</span><button class="sw" id="swTop"><i></i></button></div>
+    <div class="row"><span>Background glow</span><button class="sw" id="swGlow"><i></i></button></div>
+    <div class="hint">Search to find any Google app. Right-click an app to add or remove it from favorites, or open a second window.</div>
+    <div class="credit">Prism apps in Spectra · crafted by <b>Luma</b></div>
+  </div>
+
+  <div class="menu" id="menu" hidden></div>
+  <div class="toast" id="toast"></div>
+
+  <script src="bridge.js"></script>
+  <script src="ripple.js" data-ripple=".app, .c, .pill, .menu button, .seg button, .sw, .avatar, .out" data-droplet=".sw"></script>
+  <script type="module" src="widget.js"></script>
+</body>
+</html>

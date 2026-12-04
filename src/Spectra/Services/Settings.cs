@@ -1,0 +1,271 @@
+﻿using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Spectra.Services;
+
+public enum TabSide { Top, Bottom, Left, Right }
+
+public enum TrackingLevel { Off, Basic, Balanced, Strict }
+
+/// <summary>Everything the person can change. Saved to settings.json in the profile folder.</summary>
+public sealed record PinnedSite(string Title, string Url);
+
+public sealed class Settings
+{
+    // Tabs
+    public TabSide TabSide { get; set; } = TabSide.Top;
+    public bool VerticalCollapsed { get; set; }
+    /// <summary>The top bar folds away while you are in the page and comes back at the window's top edge (Zen's tab mode).</summary>
+    public bool HideTopBar { get; set; }
+    /// <summary>The same for app windows, where it is on unless turned off.</summary>
+    public bool HideTopBarInApps { get; set; } = true;
+    /// <summary>Off: no scrollbars in pages or in Spectra (the wheel and touch still scroll).</summary>
+    public bool ShowScrollbars { get; set; }
+
+    // Memory
+    public bool SleepHiddenTabs { get; set; } = true;
+    /// <summary>Phone: videos and music keep playing when their tab is left, the tab screen is open or Spectra is in the
+    /// background (with a notification to pause or stop). Off: they pause as soon as you leave them.</summary>
+    public bool BackgroundPlay { get; set; } = true;
+    /// <summary>Zero means automatic: faster on computers with little memory.</summary>
+    public int SleepAfterSeconds { get; set; }
+    public int FreeAfterMinutes { get; set; }
+
+    // Blocking and privacy
+    /// <summary>Translate page has been explained once (it sends the address to Google Translate).</summary>
+    public bool TranslateAsked { get; set; }
+    /// <summary>The bookmarks bar: "off", "always", or "start" (only on the start page).</summary>
+    public string BookmarksBar { get; set; } = "start";
+    public bool BlockAds { get; set; } = true;
+    public bool BlockPopups { get; set; } = true;
+    /// <summary>Also load EasyList and EasyPrivacy (downloaded and refreshed in the background).</summary>
+    public bool UseCommunityLists { get; set; } = true;
+    public DateTime? ListsUpdatedAt { get; set; }
+    public List<string> AdAllowSites { get; set; } = [];
+    public TrackingLevel Tracking { get; set; } = TrackingLevel.Balanced;
+    public bool HttpsOnly { get; set; }
+    public bool StripTrackingParams { get; set; } = true;
+    public bool BlockWebRtcLeak { get; set; }
+    public bool ClearDataOnExit { get; set; }
+
+    // Downloads
+    /// <summary>Connections per download; 0 is automatic (see AutoConnectionsUpTo).</summary>
+    public int DownloadConnections { get; set; }
+    /// <summary>The most an automatic download uses, when a server rewards more connections.</summary>
+    public const int AutoConnectionsUpTo = 16;
+    public int MaxActiveDownloads { get; set; } = 3;
+    /// <summary>Kilobytes per second shared by all downloads; 0 means no limit.</summary>
+    public int SpeedLimitKBps { get; set; }
+    public string DownloadFolder { get; set; } = "";
+    /// <summary>Where a private window's downloads go: "" until asked (at the first private download), "same" for
+    /// <see cref="DownloadFolder"/>, or a folder of its own. Only the place is kept, never what was saved there.</summary>
+    public string PrivateDownloadFolder { get; set; } = "";
+    /// <summary>Closing Spectra while downloads run: "ask", "background" (keep downloading, browser closed) or "stop".</summary>
+    public string CloseWithDownloads { get; set; } = "ask";
+    /// <summary>Closing the last browser window: "tray" (it hides, Spectra keeps running in the notification area: music and
+    /// downloads carry on) or "quit". See CloseRules.</summary>
+    public string CloseAction { get; set; } = "tray";
+    /// <summary>The "Spectra is still running in the tray" note has been shown once.</summary>
+    public bool CloseToTrayHintShown { get; set; }
+    /// <summary>Download new versions in the background and install them when Spectra closes.</summary>
+    public bool AutoUpdate { get; set; } = true;
+
+    // Download manager
+    /// <summary>
+    /// The person uses Spectra as their download manager: the downloader keeps its icon in the notification area, stays when
+    /// the browser closes, and says when downloads finish. (Starting with Windows is Windows' own Run entry, see AutoStart.)
+    /// </summary>
+    public bool DownloadManager { get; set; }
+    /// <summary>Offer to download a link to a file copied in another program. Read on this computer only, never kept.</summary>
+    public bool WatchClipboard { get; set; }
+    /// <summary>Put downloads in Video, Music, Documents, ... folders inside the download folder.</summary>
+    public bool SortByType { get; set; }
+    /// <summary>Android: downloads wait while the phone is on mobile data, and carry on on Wi-Fi.</summary>
+    public bool WifiOnly { get; set; }
+    /// <summary>Android: cookie notices ("accept all?") hidden by the EasyList Cookie list.</summary>
+    public bool HideCookieNotices { get; set; } = true;
+    /// <summary>Android: other nags hidden too (app banners, newsletter pop-ups, chat bubbles: Fanboy's Annoyance list).</summary>
+    public bool HideAnnoyances { get; set; }
+    /// <summary>Android: pages without a dark look of their own are darkened.</summary>
+    public bool DarkPages { get; set; }
+    /// <summary>The phone app's own look: "system" (follow the phone), "light" or "dark".</summary>
+    public string Look { get; set; } = "system";
+    /// <summary>What the phone app shows when it opens: "last" (the tab you were on) or "new" (a new tab in front, the others kept).</summary>
+    public string OpenWith { get; set; } = "last";
+    /// <summary>Android: text size of pages, in percent.</summary>
+    public int TextZoom { get; set; } = 100;
+    /// <summary>When paused downloads start by themselves (see Schedule); null when nothing is scheduled.</summary>
+    public DateTime? ScheduledStart { get; set; }
+    /// <summary>The "Spectra Downloads stays here" message has been shown once.</summary>
+    public bool TrayHintShown { get; set; }
+    /// <summary>Desktop: the "Press Ctrl+K" note has been shown once.</summary>
+    public bool PaletteHintShown { get; set; }
+    /// <summary>Phone: Shred (every site's cookies, storage and cache) each time Spectra closes.</summary>
+    public bool ShredOnExit { get; set; }
+    /// <summary>Phone: how the tabs go when shredded: bubble, ribbons, button, slash or crosscut.</summary>
+    public string ShredMotion { get; set; } = "bubble";
+    /// <summary>The version whose "What's new" has been shown (or was installed fresh, with nothing to tell).</summary>
+    public string WhatsNewSeen { get; set; } = "";
+
+    // Welcome
+    /// <summary>The welcome this person has seen (0: none yet); a new welcome for an update raises the number.</summary>
+    public int WelcomeSeen { get; set; }
+    /// <summary>Phone only: which one-time changes of the phone's defaults have been made (1: player download buttons off).</summary>
+    public int PhoneDefaults { get; set; }
+    /// <summary>Phone: how many times the "pull the bar up" note was shown (99 once the gesture was used or the note dismissed).</summary>
+    public int GestureHint { get; set; }
+    /// <summary>No settings file existed: this is a first start (not someone updating).</summary>
+    [JsonIgnore] public bool IsNew { get; private set; }
+
+    // Buttons drawn on videos and audio in pages
+    public bool ShowDownloadButtons { get; set; } = true;
+    /// <summary>"hover" shows the button when you move over a video; "always" keeps it visible.</summary>
+    public string DownloadButtonMode { get; set; } = "hover";
+    public List<string> NoButtonSites { get; set; } = [];
+    /// <summary>Sites allowed to start several downloads in a row by themselves.</summary>
+    public List<string> AutoDownloadSites { get; set; } = [];
+
+    // Start page
+    /// <summary>Sites the person put on the start page themselves; they come first, in this order.</summary>
+    public List<PinnedSite> PinnedSites { get; set; } = [];
+    /// <summary>Often-visited sites the person took off the start page.</summary>
+    public List<string> HiddenSites { get; set; } = [];
+
+    // Search
+    /// <summary>Which version of the file this is; lets an older default be replaced once.</summary>
+    public int Version { get; set; }
+    public string SearchTemplate { get; set; } = UrlInput.DefaultSearch;
+    /// <summary>Ask the search engine for ideas while typing. This sends what you type in the address bar to that engine.</summary>
+    public bool SearchSuggestions { get; set; } = true;
+    /// <summary>Engines the person added (searched by keyword, or picked as the default).</summary>
+    public List<SearchEngine> CustomEngines { get; set; } = [];
+
+    // Starting and remembering
+    /// <summary>Open the tabs of the last visit when Spectra starts.</summary>
+    public bool RestoreTabs { get; set; } = true;
+    /// <summary>"Start Spectra with Windows" was decided (turned on once for everyone, as the owner asked; the person can turn it off).
+    /// The switch itself is Windows' Run entry (see AutoStart).</summary>
+    public bool StartupDecided { get; set; }
+    /// <summary>Starting with Windows, the windows come back minimized to the taskbar (otherwise where they were, behind what you are doing).</summary>
+    public bool StartMinimized { get; set; }
+    /// <summary>Pages come back where you were: scroll position, and the time a video had reached (also when you reopen it later).</summary>
+    public bool RememberPlaces { get; set; } = true;
+    /// <summary>Memory saver: above this much memory for pages, the tabs you have not looked at longest are freed first. 0: off.</summary>
+    public int MemoryBudgetMB { get; set; }
+    /// <summary>"Save memory in mini mode": while the browser is put away (mini mode or the tray) its background tabs sleep. On by default, as GoogleAP did.</summary>
+    public bool SaveRamInMini { get; set; } = true;
+    /// <summary>Smooth scrolling with the mouse wheel, as Zen has it: "zen" (soft glide), "quick", or "off" (the engine's own).</summary>
+    public string SmoothScroll { get; set; } = "zen";
+    /// <summary>The widget's apps and the start page's sites in order of real use (how often and how lately), not your own order.</summary>
+    public bool OrderByUse { get; set; }
+    /// <summary>The section of Settings last looked at.</summary>
+    public string SettingsSection { get; set; } = "";
+    /// <summary>The find bar's last search (the find bar opens with it, as in other browsers).</summary>
+    public string FindText { get; set; } = "";
+
+    /// <summary>Let the engine's password manager offer to save passwords and fill them in.</summary>
+    public bool SavePasswords { get; set; } = true;
+    /// <summary>Fill in names, addresses and similar form fields.</summary>
+    public bool FillForms { get; set; } = true;
+
+    // Pages
+    /// <summary>Zoom chosen for a site (1.0 is not stored). Remembered like other browsers do, per site.</summary>
+    public Dictionary<string, double> SiteZoom { get; set; } = [];
+    /// <summary>What the person chose for each site: permissions, pop-ups, text size, desktop site (see <see cref="SiteSettings"/>).</summary>
+    public Dictionary<string, SitePrefs> Sites { get; set; } = [];
+    public const int MaxSiteZooms = 300;
+
+    [JsonIgnore] public string? Path { get; private set; }
+
+    /// <summary>Stop saving to disk. A private window uses the settings but leaves no trace.</summary>
+    public void Detach() => Path = null;
+
+    public event Action? Changed;
+
+    public static Settings Load(string folder)
+    {
+        WaitForWrites(); // a save still on its way is read, not the file before it
+        var path = System.IO.Path.Combine(folder, "settings.json");
+        Settings s;
+        var existed = File.Exists(path);
+        try { s = existed ? JsonSerializer.Deserialize(File.ReadAllText(path), SettingsJson.Default.Settings) ?? new() : new(); }
+        catch { s = new(); } // a damaged file must never stop the browser from starting
+        s.IsNew = !existed;
+        s.Path = path;
+        if (s.Version < 2)
+        {
+            // Before version 2 the saved engine was only ever the old default (the setting did nothing), so move to the new default.
+            s.SearchTemplate = UrlInput.DefaultSearch;
+            s.Version = 2;
+        }
+        if (s.Version < 3)
+        {
+            // Automatic connections arrived: 8 was the old default, so whoever still has it gets the new default.
+            if (s.DownloadConnections == 8) s.DownloadConnections = 0;
+            s.Version = 3;
+        }
+        if (s.Version < 4)
+        {
+            // GoogleAP's system arrived: going to mini mode puts the background tabs to sleep (the switch stays in Settings).
+            s.SaveRamInMini = true;
+            s.Version = 4;
+        }
+        if (!s.SearchTemplate.Contains("{0}")) s.SearchTemplate = UrlInput.DefaultSearch;
+        s.CustomEngines.RemoveAll(e => e is null || !e.Template.Contains("{0}") || !e.Template.StartsWith("http", StringComparison.OrdinalIgnoreCase));
+        s.Sites = s.Sites.Where(kv => kv.Value is not null && kv.Key.Length is > 0 and < 254).ToDictionary(kv => kv.Key, kv => kv.Value);
+        if (string.IsNullOrWhiteSpace(s.DownloadFolder))
+            s.DownloadFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        s.DownloadConnections = Math.Clamp(s.DownloadConnections, 0, 32);
+        s.MaxActiveDownloads = Math.Clamp(s.MaxActiveDownloads, 1, 10);
+        return s;
+    }
+
+    private static readonly object s_writes = new();
+    private static Task s_lastWrite = Task.CompletedTask;
+    private long _version;
+
+    /// <summary>
+    /// Tells everything that listens, and saves: the settings are put into words here (a snapshot), and written to disk on
+    /// a background thread, in order, the newest winning (a burst of changes, like zooming, writes once or twice).
+    /// </summary>
+    public void Commit()
+    {
+        Changed?.Invoke();
+        if (Path is null) return;
+        string json;
+        try { json = JsonSerializer.Serialize(this, SettingsJson.Default.Settings); }
+        catch { return; /* settings are a convenience; never crash over them */ }
+        var path = Path;
+        var version = Interlocked.Increment(ref _version);
+        lock (s_writes)
+            s_lastWrite = s_lastWrite.ContinueWith(_ =>
+            {
+                if (Interlocked.Read(ref _version) != version) return; // a newer one is queued after this
+                try
+                {
+                    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+                    File.WriteAllText(path + ".tmp", json);
+                    File.Move(path + ".tmp", path, overwrite: true);
+                }
+                catch { /* the next change tries again */ }
+            }, TaskScheduler.Default);
+    }
+
+    /// <summary>Waits for settings still being written (before reading them, and when Spectra closes).</summary>
+    public static void WaitForWrites()
+    {
+        Task last;
+        lock (s_writes) last = s_lastWrite;
+        try { last.Wait(TimeSpan.FromSeconds(3)); } catch { /* written or not, go on */ }
+    }
+
+}
+
+/// <summary>
+/// Reads and writes settings.json with code made when Spectra is built, not worked out by reflection each start (that took
+/// about a second when the phone app opened). Same file as before: indented, enums as words.
+/// </summary>
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(Settings))]
+internal sealed partial class SettingsJson : JsonSerializerContext;

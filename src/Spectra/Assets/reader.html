@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src * data: blob:; media-src *; frame-src 'self' about:">
+<link rel="icon" href="data:,"><!-- no favicon.ico request (it is not there) -->
+<title>Reader</title>
+<style>
+  /* No scrollbar to be seen: the wheel and the keyboard scroll. */
+  * { scrollbar-width: none; } *::-webkit-scrollbar { display: none; }
+  @font-face { font-family: "Geist"; src: url(fonts/Geist-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Geist"; src: url(fonts/Geist-SemiBold.woff2) format("woff2"); font-weight: 600 700; font-display: swap; }
+  /* Three looks for reading; the bar and its menu follow the one picked. */
+  :root, [data-look="dark"] { --bg: #202020; --text: #FFFFFF; --muted: #C5C5C5; --line: rgba(255,255,255,.08); --card: #2B2B2B; --accent: #60CDFF; --link: #6FE3CA; }
+  [data-look="light"] { --bg: #F3F3F3; --text: #1A1A1A; --muted: #5C5C5C; --line: rgba(0,0,0,.08); --card: #FFFFFF; --accent: #0E8C72; --link: #0B7A63; }
+  [data-look="sepia"] { --bg: #F4ECD8; --text: #3B3022; --muted: #7A6A55; --line: rgba(60,40,10,.12); --card: #FBF4E4; --accent: #8A5A1C; --link: #7A4B12; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent; }
+  body { font: 15px/1.5 "Geist", system-ui, sans-serif; transition: background .2s, color .2s; }
+  .bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 10px 14px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .bar .site { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button { font: inherit; color: var(--text); background: none; border: 0; border-radius: 12px; min-width: 44px; height: 44px; padding: 0 12px; cursor: pointer; }
+  button:hover, button:focus-visible { background: var(--card); outline: none; }
+  /* Liquid: hover fills ease in; a press gives a little (and prism/ripple.js sends a ripple from the point pressed). */
+  button { transition: background-color 160ms cubic-bezier(.2,.8,.2,1), border-color 160ms, color 160ms, box-shadow 200ms, transform 300ms cubic-bezier(.2,.8,.2,1); }
+  button:active { transform: scale(.97); transition-duration: 120ms; }
+  button svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+  .look { position: absolute; right: 12px; top: 58px; width: min(300px, calc(100vw - 24px)); background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; box-shadow: 0 18px 40px -18px rgba(0,0,0,.5); display: none; }
+  .look.open { display: block; }
+  /* Surface tension (motion.js "m-pop"): it opens out of the A A button's corner and settles, and closes quicker. */
+  .look.m-pop { display: block; transform-origin: 92% 0; }
+  @media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } }
+  .row { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; }
+  .row:last-child { margin-bottom: 2px; }
+  .row .k { flex: 1; font-size: 13px; color: var(--muted); }
+  .size b { min-width: 48px; text-align: center; font-weight: 600; }
+  .seg { display: flex; gap: 6px; }
+  .seg button { border: 1px solid var(--line); min-width: 0; padding: 0 12px; }
+  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .swatch { width: 44px; padding: 0; border: 1px solid var(--line); font-weight: 700; }
+  .swatch[data-v="light"] { background: #FBFAF7; color: #1F2422; } .swatch[data-v="sepia"] { background: #F4ECD8; color: #3B3022; } .swatch[data-v="dark"] { background: #121B19; color: #E3E3E3; }
+  .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+  main { max-width: 720px; margin: 0 auto; padding: 28px 20px 80px; }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+  h1.title { font-size: 1.9em; line-height: 1.2; margin: 0 0 10px; font-weight: 700; }
+  .byline { color: var(--muted); font-size: 14px; margin-bottom: 22px; }
+  iframe { display: block; width: 100%; border: 0; min-height: 60vh; background: transparent; }
+  .none { text-align: center; color: var(--muted); padding: 80px 20px; }
+  .none button { margin-top: 18px; background: var(--accent); color: var(--bg); font-weight: 700; padding: 0 20px; }
+</style>
+</head><body data-look="dark">
+<div class="bar">
+  <button id="close" title="Back to the page" aria-label="Back to the page"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
+  <div class="site" id="site"></div>
+  <button id="lookBtn" title="Text and colours" aria-label="Text and colours" aria-expanded="false"><b style="font-size:13px">A</b><b style="font-size:18px">A</b></button>
+</div>
+<div class="look" id="look" role="dialog" aria-label="Text and colours">
+  <div class="row size"><span class="k">Text size</span><button id="smaller" aria-label="Smaller text">A-</button><b id="sizeText">100%</b><button id="bigger" aria-label="Bigger text">A+</button></div>
+  <div class="row"><span class="k">Font</span><div class="seg" id="fonts"><button data-v="serif" style="font-family:Georgia,serif">Serif</button><button data-v="sans">Sans</button></div></div>
+  <div class="row"><span class="k">Colours</span><div class="seg" id="looks"><button class="swatch" data-v="light" aria-label="Light">A</button><button class="swatch" data-v="sepia" aria-label="Sepia">A</button><button class="swatch" data-v="dark" aria-label="Dark">A</button></div></div>
+</div>
+<main id="main"><div class="none" id="wait">Getting the article ready...</div></main>
+<script src="motion.js"></script>
+<script src="prism/ripple.js" data-ripple="button"></script>
+<script>
+  // Spectra's reader. The article is shown in a frame where nothing can run (no scripts, no forms); links in it open in the
+  // browser. What the person picks here (size, font, colours) is remembered on this device.
+  const wv = window.chrome && window.chrome.webview;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let prefs = { size: 100, font: 'serif', look: 'dark' };
+  try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem('reader') || '{}')); } catch (e) { }
+  // Until you pick colours here, the reader follows Spectra's look (light or dark).
+  if (!prefs.lookChosen) prefs.look = location.hash === '#light' ? 'light' : 'dark';
+  let article = null, frame = null;
+
+  function save() { try { localStorage.setItem('reader', JSON.stringify(prefs)); } catch (e) { } }
+
+  // Only what reading needs: no scripts, styles, forms, embeds or event handlers, and only web links.
+  function clean(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('script,style,link,meta,base,iframe,frame,object,embed,form,input,button,select,textarea,noscript,template,svg foreignObject').forEach(n => n.remove());
+    for (const el of doc.body.querySelectorAll('*')) {
+      for (const a of [...el.attributes]) {
+        const n = a.name.toLowerCase(), v = a.value.trim().toLowerCase();
+        if (n.startsWith('on') || n === 'style' || n === 'srcdoc' || n === 'formaction') el.removeAttribute(a.name);
+        else if ((n === 'href' || n === 'src' || n === 'xlink:href' || n === 'action' || n === 'poster') && !/^(https?:|data:image\/|#|mailto:)/.test(v)) el.removeAttribute(a.name);
+      }
+      if (el.tagName === 'A') { el.setAttribute('target', '_top'); el.setAttribute('rel', 'noopener noreferrer'); }
+      if (el.tagName === 'IMG') { el.setAttribute('loading', 'lazy'); el.removeAttribute('srcset'); el.removeAttribute('sizes'); }
+    }
+    return doc.body.innerHTML;
+  }
+
+  function look() {
+    document.body.dataset.look = prefs.look;
+    $('sizeText').textContent = prefs.size + '%';
+    for (const b of $('fonts').children) b.setAttribute('aria-pressed', String(b.dataset.v === prefs.font));
+    for (const b of $('looks').children) b.setAttribute('aria-pressed', String(b.dataset.v === prefs.look));
+    document.documentElement.style.fontSize = (prefs.size * 0.17) + 'px';
+    if (!frame || !frame.contentDocument) return;
+    const cs = getComputedStyle(document.body);
+    const css = `html,body{margin:0;background:transparent;color:${cs.getPropertyValue('--text')};}
+      body{font:${prefs.size * 0.185}px/1.65 ${prefs.font === 'serif' ? 'Georgia,"Times New Roman",serif' : '"Geist",system-ui,sans-serif'};overflow-wrap:break-word;}
+      a{color:${cs.getPropertyValue('--link')};} img,video,figure{max-width:100%;height:auto;} figure{margin:1.2em 0;} figcaption{font-size:.85em;color:${cs.getPropertyValue('--muted')};}
+      pre,code{font-family:Consolas,"Courier New",monospace;font-size:.88em;} pre{overflow:auto;padding:12px;border-radius:10px;background:${cs.getPropertyValue('--card')};}
+      blockquote{margin:1em 0;padding-left:1em;border-left:3px solid ${cs.getPropertyValue('--line')};color:${cs.getPropertyValue('--muted')};}
+      table{border-collapse:collapse;max-width:100%;display:block;overflow:auto;} td,th{border:1px solid ${cs.getPropertyValue('--line')};padding:6px 8px;}
+      h1,h2,h3{line-height:1.25;} hr{border:0;border-top:1px solid ${cs.getPropertyValue('--line')};}`;
+    let style = frame.contentDocument.getElementById('look');
+    if (!style) { style = frame.contentDocument.createElement('style'); style.id = 'look'; frame.contentDocument.head.appendChild(style); }
+    style.textContent = css;
+    fit();
+  }
+
+  function fit() { if (frame && frame.contentDocument && frame.contentDocument.body) frame.style.height = (frame.contentDocument.documentElement.scrollHeight + 24) + 'px'; }
+
+  function show(a) {
+    article = a;
+    $('site').textContent = a.site || '';
+    document.title = a.title || 'Reader';
+    const main = $('main');
+    if (!a.html) {
+      main.innerHTML = `<div class="none">This page has no article to read.<br><button id="back2">Back to the page</button></div>`;
+      $('back2').onclick = close;
+      return;
+    }
+    main.innerHTML = `<div class="meta">${esc(a.site)}${a.minutes ? ' &middot; ' + a.minutes + ' min read' : ''}</div>
+      <h1 class="title" ${a.dir ? `dir="${esc(a.dir)}"` : ''}>${esc(a.title)}</h1>${a.byline ? `<div class="byline">${esc(a.byline)}</div>` : ''}`;
+    frame = document.createElement('iframe');
+    // Same origin so the look can be applied and the height measured, but no scripts: nothing in the article can run.
+    frame.setAttribute('sandbox', 'allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation');
+    frame.setAttribute('title', a.title || 'Article');
+    frame.srcdoc = `<!doctype html><html${a.lang ? ` lang="${esc(a.lang)}"` : ''}${a.dir ? ` dir="${esc(a.dir)}"` : ''}><head><meta charset="utf-8"><base href="${esc(a.url)}" target="_top"></head><body>${clean(a.html)}</body></html>`;
+    frame.onload = () => {
+      look();
+      // Flow: the article settles in after its heading (the frame rises 8 px and fades in).
+      if (window.SpectraMotion) SpectraMotion.flow([frame], { drift: 8, duration: 420 });
+      for (const img of frame.contentDocument.images) img.addEventListener('load', fit);
+      new ResizeObserver(fit).observe(frame.contentDocument.documentElement);
+    };
+    main.appendChild(frame);
+    // Flow: where it is from, the title and the byline come in one after another.
+    if (window.SpectraMotion) SpectraMotion.flow(main.querySelectorAll('.meta, .title, .byline'), { step: 40, drift: 6 });
+  }
+
+  function close() { if (wv) wv.postMessage({ t: 'reader-close', url: article && article.url }); else history.back(); }
+
+  $('close').onclick = close;
+  $('lookBtn').onclick = () => { const p = $('look'); p.classList.toggle('open'); $('lookBtn').setAttribute('aria-expanded', String(p.classList.contains('open'))); };
+  document.addEventListener('click', e => { if (!e.target.closest('#look,#lookBtn')) { $('look').classList.remove('open'); $('lookBtn').setAttribute('aria-expanded', 'false'); } });
+  $('smaller').onclick = () => { prefs.size = Math.max(70, prefs.size - 10); save(); look(); };
+  $('bigger').onclick = () => { prefs.size = Math.min(200, prefs.size + 10); save(); look(); };
+  $('fonts').onclick = e => { const b = e.target.closest('button'); if (b) { prefs.font = b.dataset.v; save(); look(); } };
+  $('looks').onclick = e => { const b = e.target.closest('button'); if (b) { prefs.look = b.dataset.v; prefs.lookChosen = true; save(); look(); } };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  if (window.SpectraMotion) $('look').classList.add('m-pop');
+  look();
+  if (wv) {
+    wv.addEventListener('message', e => { if (e.data && e.data.t === 'reader') show(e.data); });
+    wv.postMessage({ t: 'reader-hello' });
+  }
+</script>
+</body></html>

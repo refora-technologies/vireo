@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spectra's colours from the first frame on, so starting shows no flash (light look; values-night: dark). -->
+    <style name="SpectraTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/spectra_bg</item>
+        <item name="android:statusBarColor">@color/spectra_bg</item>
+        <item name="android:navigationBarColor">@color/spectra_bar</item>
+        <item name="android:colorAccent">@color/spectra_accent</item>
+        <item name="android:colorPrimary">@color/spectra_bg</item>
+        <item name="android:colorBackground">@color/spectra_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

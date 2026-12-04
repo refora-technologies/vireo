@@ -27,7 +27,7 @@ public partial class MainWindow
         if (isPrivate)
         {
             // Navy, whatever the look: the theme is loaded again on the private colours (its StaticResources find them here).
-            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Palette.Private.xaml") });
+            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(App.WindowsTheme ? "Windows" : "")}Private.xaml") });
             Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
             UiKit.Scope = this;
             Activated += (_, _) => UiKit.Scope = this;

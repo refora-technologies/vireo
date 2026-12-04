@@ -47,6 +47,9 @@ public partial class App : Application
     /// <summary>The look in use: the light one (Settings "Look": light, or system with Windows' apps light), else dark.</summary>
     internal static bool LightLook { get; private set; }
 
+    /// <summary>The "Windows" colour theme is in use (else Vireo's own). Read once at start, like the look.</summary>
+    internal static bool WindowsTheme { get; private set; }
+
     /// <summary>
     /// The chosen look's colours, then the theme on them (its StaticResources find that look's colours). Read once at start:
     /// changing the look in Settings offers a restart, which brings the tabs back.
@@ -54,10 +57,13 @@ public partial class App : Application
     private void LoadLook()
     {
         var look = "system";
-        try { look = Settings.Load(ProfileFolder()).Look; } catch { /* the default */ }
+        var theme = "vireo";
+        try { var s = Settings.Load(ProfileFolder()); look = s.Look; theme = s.ColorTheme; } catch { /* the defaults */ }
         LightLook = look == "light" || (look == "system" && WindowsAppsUseLight());
-        var palette = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(LightLook ? "Light" : "Dark")}.xaml") };
-        ApplyWindowsAccent(palette, LightLook);
+        // The colour theme: Vireo's own (teal) or Windows' (its accent colour, Mica and greys, from Chethiya's Spectra).
+        WindowsTheme = theme == "windows";
+        var palette = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(WindowsTheme ? "Windows" : "")}{(LightLook ? "Light" : "Dark")}.xaml") };
+        if (WindowsTheme) ApplyWindowsAccent(palette, LightLook);
         Resources.MergedDictionaries.Add(palette);
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
     }

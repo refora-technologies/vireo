@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Spectra</string>
+    <string name="shortcut_downloads">Spectra Downloads</string>
+    <string name="shortcut_private">Private tab</string>
+</resources>

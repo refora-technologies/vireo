@@ -19,10 +19,10 @@ AppName=Spectra
 AppVersion={#AppVersion}
 AppVerName=Spectra {#AppVersion}
 AppPublisher=Refora Technologies
-AppPublisherURL=https://github.com/refora-technologies/vireo
-AppSupportURL=https://github.com/refora-technologies/vireo/issues
-AppUpdatesURL=https://github.com/refora-technologies/vireo/releases
-AppContact=reforatech@gmail.com
+AppPublisherURL=https://github.com/damsarachethiyaa-dev/Spectra
+AppSupportURL=https://github.com/damsarachethiyaa-dev/Spectra/issues
+AppUpdatesURL=https://github.com/damsarachethiyaa-dev/Spectra/releases
+AppContact=https://github.com/damsarachethiyaa-dev/Spectra/issues
 AppCopyright=Copyright (C) 2026 Refora Technologies
 
 ; For this user only: %LOCALAPPDATA%\Programs\Spectra. No administrator rights, now or for updates.

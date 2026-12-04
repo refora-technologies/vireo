@@ -59,8 +59,8 @@ fb.setupCharacterMap(cmap)
 fb.setupGlyf(glyphs)
 fb.setupHorizontalMetrics({g: (960, glyphs[g].xMin if hasattr(glyphs[g], 'xMin') and glyphs[g].numberOfContours else 0) for g in order})
 fb.setupHorizontalHeader(ascent=960, descent=0)
-# The family name Theme.xaml asks for ("#Vireo Icons"): a different name makes WPF fall back to Segoe and drop the new icons.
-fb.setupNameTable({'familyName': 'Vireo Icons', 'styleName': 'Regular', 'uniqueFontIdentifier': 'Spectra Icons 1', 'fullName': 'Spectra Icons',
+# The family name Theme.xaml asks for ("#Spectra Icons"): a different name makes WPF fall back to Segoe and drop the new icons.
+fb.setupNameTable({'familyName': 'Spectra Icons', 'styleName': 'Regular', 'uniqueFontIdentifier': 'Spectra Icons 1', 'fullName': 'Spectra Icons',
                    'version': 'Version 1.0', 'psName': 'SpectraIcons-Regular',
                    'licenseDescription': 'Material Symbols by Google, Apache License 2.0'})
 fb.setupOS2(sTypoAscender=960, sTypoDescender=0, sTypoLineGap=0, usWinAscent=960, usWinDescent=0, fsType=0)

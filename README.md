@@ -4,14 +4,14 @@
   <p><b>A fast, private browser for Windows, with no ads, no pop-ups, and one-click saving of the videos and files you watch.</b></p>
   <p>
     <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2CC7A6?style=flat-square" alt="Windows 10 and 11" />
-    <img src="https://img.shields.io/github/license/refora-technologies/vireo?style=flat-square&color=2CC7A6" alt="License" />
-    <img src="https://img.shields.io/github/v/release/refora-technologies/vireo?style=flat-square&color=2CC7A6" alt="Release" />
+    <img src="https://img.shields.io/github/license/damsarachethiyaa-dev/Spectra?style=flat-square&color=2CC7A6" alt="License" />
+    <img src="https://img.shields.io/github/v/release/damsarachethiyaa-dev/Spectra?style=flat-square&color=2CC7A6" alt="Release" />
   </p>
   <p>
-    <a href="https://github.com/refora-technologies/vireo/releases/latest">Download</a> &nbsp;·&nbsp;
+    <a href="https://github.com/damsarachethiyaa-dev/Spectra/releases/latest">Download</a> &nbsp;·&nbsp;
     <a href="docs/FEATURES.md">Features in detail</a> &nbsp;·&nbsp;
     <a href="PRIVACY.md">Privacy</a> &nbsp;·&nbsp;
-    <a href="https://github.com/refora-technologies/vireo/issues">Report a problem</a>
+    <a href="https://github.com/damsarachethiyaa-dev/Spectra/issues">Report a problem</a>
   </p>
 </div>
 
@@ -19,7 +19,7 @@
 
 ## Overview
 
-**Spectra** by Refora Technologies is a browser for people who want the web clean, quick and private. Ads, trackers and
+**Spectra** (built on [Vireo](https://github.com/refora-technologies/vireo) by Refora Technologies, GPL-3.0) is a browser for people who want the web clean, quick and private. Ads, trackers and
 pop-ups are stopped before they load. The video or song a page is playing gets a **Download** button with every quality the
 site offers. Hidden tabs fall asleep so even a laptop with 4 GB of memory stays responsive. There is nothing to add: the
 things other browsers leave to extensions are built in.
@@ -80,7 +80,7 @@ Everything, in detail: [docs/FEATURES.md](docs/FEATURES.md).
 
 **Requirements:** 64-bit Windows 10 (version 1809 or later) or Windows 11.
 
-1. Download `SpectraSetup.exe` from the [latest release](https://github.com/refora-technologies/vireo/releases/latest).
+1. Download `SpectraSetup.exe` from the [latest release](https://github.com/damsarachethiyaa-dev/Spectra/releases/latest).
 2. Run it. Spectra installs for your account only and needs no administrator rights. If your computer does not have
    Microsoft's WebView2 engine yet, setup fetches it for you.
 3. Spectra opens when setup finishes. To make it your default browser, open Windows Settings → Apps → Default apps.

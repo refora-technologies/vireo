@@ -75,7 +75,7 @@ run; without them it is skipped.
 
 ### Updates
 
-The updater reads `https://api.github.com/repos/refora-technologies/vireo/releases/latest`. Set `SPECTRA_UPDATE_FEED` to the
+The updater reads `https://api.github.com/repos/damsarachethiyaa-dev/Spectra/releases/latest`. Set `SPECTRA_UPDATE_FEED` to the
 address of a JSON file shaped like GitHub's answer (a local test server) to try an update end to end without publishing.
 
 ## The installer

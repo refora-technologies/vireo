@@ -53,6 +53,8 @@
     mediaToggle: () => call('mediaToggle'),
     mediaMute: () => call('mediaMute'),
     onNowPlaying: on('nowPlaying'),
+    onUserApps: on('userApps'),
+    pinToTaskbar: () => call('pinToTaskbar'),
   };
 
   // The widget opening and going (PrismWidget.Motion.cs fades the window): the page settles from a hair smaller and lower

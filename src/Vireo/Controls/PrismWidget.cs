@@ -226,6 +226,26 @@ internal sealed partial class PrismWidget : Window
         w.Close();
     }
 
+    /// <summary>What the grid shows: "all" (every app, the default) or "favs" (favourites and installed sites).</summary>
+    internal static string Home => ((s_one?._prefs ?? LoadPrefs())["lumaWidget"] as JsonObject)?["home"]?.GetValue<string>() == "favs" ? "favs" : "all";
+
+    /// <summary>Chosen in the welcome (or elsewhere outside the popup): saved, and an open popup follows at once.</summary>
+    internal static void SetHome(string home)
+    {
+        var prefs = s_one?._prefs ?? LoadPrefs();
+        var ui = prefs["lumaWidget"] as JsonObject ?? new JsonObject();
+        ui["home"] = home == "favs" ? "favs" : "all";
+        prefs["lumaWidget"] = ui;
+        if (s_one is { } w) { w.SavePrefs(); w.Post(new JsonObject { ["event"] = "prefs", ["data"] = new JsonObject { ["lumaWidget"] = ui.DeepClone() } }); }
+        else SaveTo(prefs);
+    }
+
+    private static void SaveTo(JsonObject prefs)
+    {
+        try { File.WriteAllText(PrefsPath, prefs.ToJsonString(new JsonSerializerOptions { WriteIndented = true })); }
+        catch (Exception ex) { App.Log("Apps prefs", ex); }
+    }
+
     /// <summary>The widget was showing when Vireo last closed (it comes back at the next start).</summary>
     public static bool WasVisible => (s_one?._prefs ?? LoadPrefs())["wasVisible"]?.GetValue<bool>() == true;
 
@@ -336,6 +356,7 @@ internal sealed partial class PrismWidget : Window
                     var use = new JsonObject();
                     foreach (var (appId, score) in Vireo.MainWindow.AppUse(CatalogApps())) use[appId] = score;
                     answer["appUse"] = use;
+                    answer["userApps"] = UserAppsJson();
                     return answer;
                 }
             case "toggleMini": Vireo.MainWindow.ToggleMini(); return true;
@@ -365,8 +386,9 @@ internal sealed partial class PrismWidget : Window
             case "getInstalledApps": return new JsonArray(WebApps.All().Where(a => a.Installed).Select(a => (JsonNode)a.Id!).ToArray());
             case "installApp": return InstallApp(args.Count > 0 ? args[0]?.GetValue<string>() : null);
             case "uninstallApp":
-                if (args.Count > 0 && args[0]?.GetValue<string>() is { } gone && WebApps.Find(gone) is { Installed: true } installed) { WebApps.Uninstall(installed); return true; }
+                if (args.Count > 0 && args[0]?.GetValue<string>() is { } gone && WebApps.Find(gone) is { Installed: true } installed) { WebApps.Uninstall(installed); UserAppsChanged(); return true; }
                 return false;
+            case "pinToTaskbar": return PinToTaskbar();
             case "getOpenApps": return new JsonArray(OpenAppIds().Select(x => (JsonNode)x!).ToArray());
             case "openPrimaryBrowser": OpenInBrowser(args.Count > 0 ? args[0]?.GetValue<string>() ?? "" : ""); return true;
             case "setDefaultBrowser":
@@ -526,6 +548,52 @@ internal sealed partial class PrismWidget : Window
 
     [GeneratedRegex(@"id:\s*'([^']+)',\s*name:\s*'([^']*)',\s*url:\s*'([^']+)'")]
     private static partial Regex AppEntry();
+
+    // ---- Sites installed as apps in Vireo, shown in the popup with their own icons ----
+
+    /// <summary>The sites installed in Vireo ("Install this site as an app"), not the catalogue's own apps: id, name, address and icon.</summary>
+    private static JsonArray UserAppsJson()
+    {
+        var list = new JsonArray();
+        foreach (var a in WebApps.All().Where(a => a.Installed && CatalogApp(a.Id) is null).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var icon = "";
+            try { var png = WebApps.PngPath(a.Id); if (File.Exists(png) && new FileInfo(png).Length < 400_000) icon = "data:image/png;base64," + Convert.ToBase64String(File.ReadAllBytes(png)); }
+            catch { /* the letter tile the page draws */ }
+            list.Add(new JsonObject { ["id"] = a.Id, ["name"] = a.Name, ["url"] = a.Url, ["icon"] = icon });
+        }
+        return list;
+    }
+
+    /// <summary>A site was installed or removed in Vireo: the open popup shows the new list.</summary>
+    internal static void UserAppsChanged() => s_one?.Post(new JsonObject { ["event"] = "userApps", ["data"] = UserAppsJson() });
+
+    /// <summary>The popup's own taskbar identity (also its Start menu shortcut's), per profile.</summary>
+    private static string AppsUserModelId => "Vireo.Apps" + (App.ProfileId.Length > 0 ? "." + App.ProfileId : "");
+
+    /// <summary>Its Start menu shortcut: "Vireo Apps", opening only the popup (no browser).</summary>
+    internal static string StartMenuShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+        App.ProfileId.Length > 0 ? $"Vireo Apps ({App.ProfileId}).lnk" : "Vireo Apps.lnk");
+
+    /// <summary>
+    /// "Apps on the taskbar": a Start menu shortcut that opens only the popup, shown selected in Explorer, where a right-click
+    /// pins it (Windows lets only the person pin a program, never the program itself). The pinned button then opens Apps
+    /// directly, with or without the browser.
+    /// </summary>
+    private bool PinToTaskbar()
+    {
+        if (Environment.ProcessPath is not { } exe) return false;
+        try
+        {
+            var args = (App.ProfileId.Length > 0 ? $"--profile {App.ProfileId} " : "") + "--widget";
+            Shell.CreateShortcut(StartMenuShortcut, exe, args, exe, AppsUserModelId, "Vireo Apps: your apps, without the browser");
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero) Shell.SetWindowIdentity(hwnd, AppsUserModelId, $"\"{exe}\" {args}", "Vireo Apps", exe);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{StartMenuShortcut}\"") { UseShellExecute = false });
+            return true;
+        }
+        catch (Exception e) { App.Log("Pinning Apps", e); return false; }
+    }
 
     // ---- Your Google profile, from the browser's own sign-in (as Prism read it) ----
 

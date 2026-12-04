@@ -14,6 +14,16 @@ let openIds = new Set();
 
 const ui = () => prefs.lumaWidget || {};
 const favs = () => (ui().favs || DEFAULT_FAVS).filter((id) => APP_MAP[id]);
+// Sites installed as apps in Vireo ("Install this site as an app"): they show here too, with their own icons.
+let userApps = [];
+function useUserApps(list) {
+  for (const a of userApps) if (APP_MAP[a.id] === a) delete APP_MAP[a.id];
+  userApps = (list || []).map((a) => ({ ...a, category: 'Installed', user: true }));
+  for (const a of userApps) if (!APP_MAP[a.id]) APP_MAP[a.id] = a;
+}
+// What the grid shows: every app (the default) or only your favourites and the sites you installed.
+const homeAll = () => ui().home !== 'favs';
+const allApps = () => [...userApps, ...GOOGLE_APPS];
 // "Order by use" (Vireo's own setting): the favourites by real use (launches and visits, worked out by Vireo on this
 // computer), the most used first; apps never used keep your order after them. Off: your own order, untouched.
 const shownFavs = () => {
@@ -32,7 +42,9 @@ function iconImg(a) {
   const img = new Image();
   img.alt = '';
   img.draggable = false;
-  if (a.id === 'account' && profile?.avatarDataUrl) {
+  if (a.user && a.icon) {
+    img.src = a.icon;
+  } else if (a.id === 'account' && profile?.avatarDataUrl) {
     img.src = profile.avatarDataUrl;
     img.className = 'round';
   } else {
@@ -122,7 +134,15 @@ function render() {
   box.innerHTML = '';
   const grid = document.createElement('div');
   grid.className = 'grid';
-  shownFavs().map((id) => APP_MAP[id]).forEach((a, i) => grid.append(tile(a, i)));
+  if (homeAll()) {
+    allApps().forEach((a, i) => grid.append(tile(a, i)));
+    box.append(grid);
+    filter(true);
+    fitWindow();
+    return;
+  }
+  const shown = shownFavs();
+  [...shown, ...userApps.map((a) => a.id).filter((id) => !shown.includes(id))].map((id) => APP_MAP[id]).forEach((a, i) => grid.append(tile(a, i)));
   const more = document.createElement('button');
   more.className = 'app more enter';
   more.title = 'Find more Google apps';
@@ -142,7 +162,7 @@ function showAll() {
   box.innerHTML = '';
   const grid = document.createElement('div');
   grid.className = 'grid';
-  GOOGLE_APPS.forEach((a, i) => grid.append(tile(a, i)));
+  allApps().forEach((a, i) => grid.append(tile(a, i)));
   box.append(grid);
   filter(true);
   fitWindow();
@@ -180,7 +200,7 @@ function filter(instant) {
     box.innerHTML = '';
     const grid = document.createElement('div');
     grid.className = 'grid';
-    GOOGLE_APPS.forEach((a, i) => grid.append(tile(a, i)));
+    allApps().forEach((a, i) => grid.append(tile(a, i)));
     box.append(grid);
   } else if (!q && box.dataset.searching && !box.dataset.all) {
     return render();
@@ -291,6 +311,7 @@ function applyUi() {
   document.body.classList.toggle('no-names', ui().names === false);
   document.body.classList.toggle('no-glow', ui().glow === false);
   document.querySelectorAll('#segSize button').forEach((b) => b.classList.toggle('on', b.dataset.v === (ui().size || 'm')));
+  document.querySelectorAll('#segHome button').forEach((b) => b.classList.toggle('on', b.dataset.v === (homeAll() ? 'all' : 'favs')));
   $('#swNames').classList.toggle('on', ui().names !== false);
   $('#swGlow').classList.toggle('on', ui().glow !== false);
   $('#swOrder').classList.toggle('on', !!prefs.orderByUse);
@@ -299,7 +320,7 @@ function applyUi() {
   $('#swTop').classList.toggle('on', !!prefs.widgetAlwaysOnTop);
   $('#swZen').classList.toggle('on', !!ui().openInZen);
   $('#rowZen').hidden = !zenOk;
-  if (!$('#prefs').hidden) placeThumb($('#segSize'));
+  if (!$('#prefs').hidden) { placeThumb($('#segSize')); placeThumb($('#segHome')); }
 }
 function setUi(k, v) {
   const before = new Map([...document.querySelectorAll('.app:not(.gone)')].map((el) => [el, el.getBoundingClientRect()]));
@@ -317,7 +338,7 @@ function togglePrefs(force) {
   const open = force ?? p.hidden;
   if (open) {
     p.classList.remove('closing'); p.hidden = false; $('#btnPrefs').classList.add('on');
-    requestAnimationFrame(() => placeThumb($('#segSize')));
+    requestAnimationFrame(() => { placeThumb($('#segSize')); placeThumb($('#segHome')); });
     fitWindow();
     return;
   }
@@ -341,6 +362,15 @@ $('#acctBtn').addEventListener('click', () => { togglePrefs(false); openSignIn()
 $('#btnBrowser').addEventListener('click', () => { togglePrefs(false); api.openPrimaryBrowser(''); });
 $('#btnDefault').addEventListener('click', async () => { togglePrefs(false); await api.setDefaultBrowser(); toast('In Windows Settings, choose Vireo for links (HTTP/HTTPS)'); });
 document.querySelectorAll('#segSize button').forEach((b) => b.addEventListener('click', () => setUi('size', b.dataset.v)));
+document.querySelectorAll('#segHome button').forEach((b) => b.addEventListener('click', () => {
+  saveUi({ home: b.dataset.v });
+  applyUi();
+  if (!$('#content').dataset.searching || $('#content').dataset.all) render();
+}));
+$('#btnPin').addEventListener('click', async () => {
+  togglePrefs(false);
+  if (await api.pinToTaskbar?.()) toast('Right-click Vireo Apps there, then Pin to taskbar');
+});
 $('#swNames').addEventListener('click', () => setUi('names', ui().names === false));
 $('#swGlow').addEventListener('click', () => setUi('glow', ui().glow === false));
 $('#swOrder').addEventListener('click', async () => {
@@ -394,6 +424,8 @@ api.onOpenAppsChanged?.((ids) => {
 });
 api.onLiveAccent?.((hex) => { if (hex) document.body.style.setProperty('--accent', hex); });
 api.onPrefsUpdated?.((p) => { if (p) { prefs = { ...prefs, ...p }; applyUi(); } });
+// A site installed or removed in Vireo: the grid follows.
+api.onUserApps?.((list) => { useUserApps(list); refreshInstalled().then(() => { if (!$('#content').dataset.searching) render(); }); });
 // "Order by use": the order is brought up to date when the widget comes back, never while you look at it.
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || $('#content').dataset.searching) return;
@@ -406,6 +438,7 @@ document.addEventListener('visibilitychange', async () => {
 
 (async () => {
   prefs = (await api.getPrefs()) || {};
+  useUserApps(prefs.userApps);
   zenOk = !!(await api.zenAvailable?.().catch(() => false));
   openIds = new Set((await api.getOpenApps().catch(() => [])) || []);
   await refreshInstalled();

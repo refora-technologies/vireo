@@ -42,7 +42,14 @@ public partial class MainWindow
                 // Seen: it is not shown again, even if the tab is simply closed.
                 if (_settings.WelcomeSeen < WelcomeVersion) { _settings.WelcomeSeen = WelcomeVersion; _settings.Commit(); }
                 // Automatic follows Windows: the page shows the side it will be.
-                try { core.PostWebMessageAsJson(JsonSerializer.Serialize(new { t = "welcome", sysLight = App.WindowsAppsUseLight() })); } catch { /* the page went away */ }
+                // Start with Windows is shown as it is (on by default, see DecideStartWithWindows), and what Apps shows.
+                try { core.PostWebMessageAsJson(JsonSerializer.Serialize(new { t = "welcome", sysLight = App.WindowsAppsUseLight(), startup = AutoStart.IsOn(App.ProfileId, AutoStartKey), appsHome = Controls.PrismWidget.Home })); } catch { /* the page went away */ }
+                break;
+            case "welcome-startup":
+                SetStartWithWindows(root.TryGetProperty("on", out var st) && st.ValueKind == JsonValueKind.True);
+                break;
+            case "welcome-apps":
+                Controls.PrismWidget.SetHome(root.TryGetProperty("home", out var h) && h.GetString() == "favs" ? "favs" : "all");
                 break;
             case "welcome-look":
                 var look = root.TryGetProperty("look", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;

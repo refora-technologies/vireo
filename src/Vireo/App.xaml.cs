@@ -132,6 +132,8 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // "Vireo.exe --pin-apps <shortcut>": pins Vireo Apps to the taskbar, then ends (see Services/TaskbarPin).
+        if (e.Args.Length >= 2 && e.Args[0] == "--pin-apps") { Shutdown(Services.TaskbarPin.Pin(e.Args[1]) ? 0 : 1); return; }
         LoadLook();
         Accessibility.NameButtonsEverywhere();
         // "Vireo.exe --register" lists Vireo among the browsers Windows can use, then quits.

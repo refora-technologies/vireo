@@ -1,5 +1,5 @@
-// Draws Spectra's images from the one master mark (src/Spectra/Assets/spectra-mark.svg):
-//   src/Spectra/Assets/spectra.ico          the app icon, at every size Windows asks for
+// Draws Vireo's images from the one master mark (src/Vireo/Assets/vireo-mark.svg):
+//   src/Vireo/Assets/vireo.ico          the app icon, at every size Windows asks for
 //   installer/images/wizard-*.png       the installer's side picture, at every size Inno Setup's modern wizard uses
 //   installer/images/small-*.png        the installer's corner mark
 // Uses the Microsoft Edge that Windows already has (through playwright-core), so nothing else is downloaded.
@@ -8,9 +8,9 @@ import { chromium } from 'playwright-core';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url);
-const svg = await readFile(new URL('src/Spectra/Assets/spectra-mark.svg', root), 'utf8');
-const font = (await readFile(new URL('src/Spectra/Fonts/PlusJakartaSans-Bold.ttf', root))).toString('base64');
-const fontMedium = (await readFile(new URL('src/Spectra/Fonts/PlusJakartaSans-Medium.ttf', root))).toString('base64');
+const svg = await readFile(new URL('src/Vireo/Assets/vireo-mark.svg', root), 'utf8');
+const font = (await readFile(new URL('src/Vireo/Fonts/PlusJakartaSans-Bold.ttf', root))).toString('base64');
+const fontMedium = (await readFile(new URL('src/Vireo/Fonts/PlusJakartaSans-Medium.ttf', root))).toString('base64');
 const fonts = `@font-face{font-family:J;font-weight:700;src:url(data:font/ttf;base64,${font})}
 @font-face{font-family:J;font-weight:500;src:url(data:font/ttf;base64,${fontMedium})}`;
 const sized = (size) => svg.replace(/width="\d+" height="\d+"/, '').replace('<svg ', `<svg width="${size}" height="${size}" `);
@@ -42,10 +42,10 @@ const entries = iconSizes.map((size, i) => {
   offset += pngs[i].length;
   return e;
 });
-await writeFile(new URL('src/Spectra/Assets/spectra.ico', root), Buffer.concat([header, ...entries, ...pngs]));
+await writeFile(new URL('src/Vireo/Assets/vireo.ico', root), Buffer.concat([header, ...entries, ...pngs]));
 await page.setViewportSize({ width: 256, height: 256 });
 await page.setContent(`<html><body style="margin:0;background:transparent">${sized(256)}</body></html>`);
-await writeFile(new URL('src/Spectra/Assets/spectra-256.png', root), await page.locator('svg').screenshot({ omitBackground: true }));
+await writeFile(new URL('src/Vireo/Assets/vireo-256.png', root), await page.locator('svg').screenshot({ omitBackground: true }));
 
 // ---- The installer's pictures (dark, like the browser's own frame) ----
 await mkdir(new URL('installer/images/', root), { recursive: true });
@@ -61,7 +61,7 @@ for (const [w, h] of wizard) {
     .line{position:relative;font-weight:500;font-size:${Math.round(w * 0.06)}px;color:#8FA5A0;margin-top:${Math.round(h * 0.012)}px}
     .by{position:absolute;bottom:${Math.round(h * 0.05)}px;font-weight:500;font-size:${Math.round(w * 0.05)}px;color:#5E7570}
   </style></head><body><div class="glow"></div><div class="mark">${sized(Math.round(w * 0.42))}</div>
-    <div class="name">Spectra</div><div class="line">Fast, private, ad-free</div><div class="by">Refora Technologies</div></body></html>`);
+    <div class="name">Vireo</div><div class="line">Fast, private, ad-free</div><div class="by">Refora Technologies</div></body></html>`);
   await page.evaluate(() => document.fonts.ready);
   await writeFile(new URL(`installer/images/wizard-${w}x${h}.png`, root), await page.screenshot());
 }
@@ -74,4 +74,4 @@ for (const s of [58, 77, 97, 124, 159]) {
   await writeFile(new URL(`installer/images/small-${s}.png`, root), await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: s, height: s } }));
 }
 await browser.close();
-console.log('Drew spectra.ico, spectra-256.png and the installer images.');
+console.log('Drew vireo.ico, vireo-256.png and the installer images.');

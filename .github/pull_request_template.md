@@ -1,6 +1,6 @@
 ## What this changes
 
-<!-- In a sentence or two: what is different for the people using Spectra. -->
+<!-- In a sentence or two: what is different for the people using Vireo. -->
 
 ## Why
 
@@ -8,7 +8,7 @@
 
 ## How it was checked
 
-- [ ] `dotnet test tests/Spectra.Tests` passes
+- [ ] `dotnet test tests/Vireo.Tests` passes
 - [ ] For anything you can see or click: the self-test steps it touches pass, and a screenshot is below
 
 ## Screenshots

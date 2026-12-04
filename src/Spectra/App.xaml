@@ -1,9 +1,0 @@
-<Application x:Class="Spectra.App"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Application.Resources>
-        <!-- The look (Palette.*) and then Themes/Theme.xaml are merged in code at start (App.LoadLook): the theme's
-             colours are the chosen look's. -->
-        <ResourceDictionary/>
-    </Application.Resources>
-</Application>

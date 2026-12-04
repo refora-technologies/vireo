@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 and later: no logo screen: the launch screen is only the app's own background, so it opens straight into the browser (dark look). -->
+    <style name="VireoTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/vireo_bg</item>
+        <item name="android:statusBarColor">@color/vireo_bg</item>
+        <item name="android:navigationBarColor">@color/vireo_bar</item>
+        <item name="android:colorAccent">@color/vireo_accent</item>
+        <item name="android:colorPrimary">@color/vireo_bg</item>
+        <item name="android:colorBackground">@color/vireo_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/vireo_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_none</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+</resources>

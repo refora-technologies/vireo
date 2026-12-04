@@ -1,4 +1,4 @@
-# Builds Spectra and runs its unit tests on every pull request and every change to main.
+# Builds Vireo and runs its unit tests on every pull request and every change to main.
 #
 # The browser self-test (a real window driving itself) needs a desktop session and runs on a developer's machine before a
 # release; see docs/RELEASING.md.
@@ -29,13 +29,13 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Build
-        run: dotnet build src/Spectra -c Release --nologo
+        run: dotnet build src/Vireo -c Release --nologo
 
       - name: Unit tests
-        run: dotnet test tests/Spectra.Tests -c Release --nologo --logger "console;verbosity=normal"
+        run: dotnet test tests/Vireo.Tests -c Release --nologo --logger "console;verbosity=normal"
 
       - name: The version, the installer and the release notes agree
         shell: pwsh
         run: |
-          $version = ([xml](Get-Content src/Spectra/Spectra.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          if (-not (Test-Path "release-notes/$version.md")) { throw "Spectra.csproj says $version, but there are no release notes at release-notes/$version.md." }
+          $version = ([xml](Get-Content src/Vireo/Vireo.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if (-not (Test-Path "release-notes/$version.md")) { throw "Vireo.csproj says $version, but there are no release notes at release-notes/$version.md." }

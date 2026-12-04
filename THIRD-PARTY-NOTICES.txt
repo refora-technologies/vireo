@@ -1,11 +1,11 @@
-Spectra — third-party notices
+Vireo — third-party notices
 ==========================
 
-Spectra is free software by Refora Technologies, under the GNU General Public License, version 3 (see LICENSE).
+Vireo is free software by Refora Technologies, under the GNU General Public License, version 3 (see LICENSE).
 It is built with, ships, or downloads the following work by others, each under its own licence.
 
 
-Shipped with Spectra
+Shipped with Vireo
 ------------------
 
 .NET runtime and Windows Desktop (WPF)
@@ -13,14 +13,14 @@ Shipped with Spectra
   https://github.com/dotnet/runtime  ·  https://github.com/dotnet/wpf
 
 Bouncy Castle Cryptography for .NET (BouncyCastle.Cryptography)
-  The Legion of the Bouncy Castle Inc. MIT License. Checks the signature on Spectra's rules files.
+  The Legion of the Bouncy Castle Inc. MIT License. Checks the signature on Vireo's rules files.
   https://github.com/bcgit/bc-csharp
 
 Microsoft Edge WebView2 SDK (Microsoft.Web.WebView2)
   Microsoft Corporation. Licensed under the WebView2 SDK license (BSD-style).
   https://www.nuget.org/packages/Microsoft.Web.WebView2/
-  The browser engine itself is Microsoft's Evergreen WebView2 Runtime, which Windows provides and updates; Spectra does not
-  ship it. If it is missing, Spectra's installer runs Microsoft's own WebView2 installer.
+  The browser engine itself is Microsoft's Evergreen WebView2 Runtime, which Windows provides and updates; Vireo does not
+  ship it. If it is missing, Vireo's installer runs Microsoft's own WebView2 installer.
 
 Microsoft.Data.Sqlite
   Microsoft Corporation and contributors. MIT License.
@@ -32,30 +32,30 @@ SQLitePCLRaw (bundle_winsqlite3)
   Uses winsqlite3, the SQLite that is part of Windows (SQLite is in the public domain).
 
 Plus Jakarta Sans (typeface)
-  Copyright 2020 The Plus Jakarta Sans Project Authors. SIL Open Font License 1.1 (src/Spectra/Fonts/OFL.txt).
+  Copyright 2020 The Plus Jakarta Sans Project Authors. SIL Open Font License 1.1 (src/Vireo/Fonts/OFL.txt).
   https://github.com/tokotype/PlusJakartaSans
 
 PDF.js 4.10.38 (pdfjs-dist, the Android app's PDF reader)
-  Mozilla Foundation and contributors. Apache License 2.0 (src/Spectra.Android/Assets/web/pdf/LICENSE.txt).
+  Mozilla Foundation and contributors. Apache License 2.0 (src/Vireo.Android/Assets/web/pdf/LICENSE.txt).
   https://github.com/mozilla/pdf.js
 
 Geist and Geist Mono (typefaces, the Android app)
   Copyright (c) 2023 Vercel, in collaboration with basement.studio. SIL Open Font License 1.1
-  (src/Spectra.Android/Assets/fonts/Geist-OFL.txt). https://github.com/vercel/geist-font
+  (src/Vireo.Android/Assets/fonts/Geist-OFL.txt). https://github.com/vercel/geist-font
 
 Material Symbols Sharp (icons, the Android app)
-  Copyright Google LLC. Apache License 2.0. Used as path data (src/Spectra.Android/SignalIcons.cs).
+  Copyright Google LLC. Apache License 2.0. Used as path data (src/Vireo.Android/SignalIcons.cs).
   https://github.com/google/material-design-icons
 
 Readability (@mozilla/readability 0.6.0, the reader view)
-  Copyright (c) 2010 Arc90 Inc. Apache License 2.0 (src/Spectra/Assets/reader/Readability-LICENSE.md).
+  Copyright (c) 2010 Arc90 Inc. Apache License 2.0 (src/Vireo/Assets/reader/Readability-LICENSE.md).
   https://github.com/mozilla/readability
 
 
-Downloaded by Spectra while it runs (not shipped)
+Downloaded by Vireo while it runs (not shipped)
 ------------------------------------------------
 
-When ad and tracker blocking uses the community lists, Spectra downloads them from their publishers and keeps them up to date.
+When ad and tracker blocking uses the community lists, Vireo downloads them from their publishers and keeps them up to date.
 
 EasyList and EasyPrivacy
   The EasyList authors. Dual licensed: GNU General Public License v3 and Creative Commons Attribution-ShareAlike 3.0.
@@ -74,7 +74,7 @@ EasyList Cookie List (hiding cookie notices) and Fanboy's Annoyance List (hiding
   https://easylist.to/
 
 
-Used to build Spectra (not shipped)
+Used to build Vireo (not shipped)
 ---------------------------------
 
 Inno Setup — Jordan Russell and Martijn Laan. Inno Setup License.  https://jrsoftware.org/isinfo.php

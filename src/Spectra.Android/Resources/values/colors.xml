@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Signal, light look (the phone in light mode). values-night has the dark look. -->
-    <color name="spectra_bg">#F1F4F2</color>
-    <color name="spectra_bar">#FFFFFF</color>
-    <color name="spectra_accent">#08705C</color>
-</resources>

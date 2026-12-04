@@ -1,6 +1,6 @@
 # Run from anywhere: python tools/fetch-icons.py
-# Fetches the Material Symbols Sharp icons Spectra's Android look uses (Apache-2.0) and writes them as path data:
-# SignalIcons.cs for the app's own screens and web/icons.js for Spectra's pages. Run once; the output is checked in.
+# Fetches the Material Symbols Sharp icons Vireo's Android look uses (Apache-2.0) and writes them as path data:
+# SignalIcons.cs for the app's own screens and web/icons.js for Vireo's pages. Run once; the output is checked in.
 import re, urllib.request, os, sys
 V = '0.40.2'
 NAMES = {
@@ -24,10 +24,10 @@ for key, name in NAMES.items():
     assert len(paths) == 1 and 'viewBox="0 -960 960 960"' in svg, (name, svg[:200])
     out[key] = paths[0]
     print(key, len(paths[0]))
-repo = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'Spectra.Android')
+repo = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'Vireo.Android')
 cs = ['// Material Symbols Sharp (Apache License 2.0, Google), weight 400, as path data on their 960 box (y from -960 to 0).',
       '// Made by tools/fetch-icons.py from @material-symbols/svg-400 ' + V + '. Drawn by Sym (Ui.cs).',
-      'namespace Spectra.Mobile;', '', 'public static class Icons', '{']
+      'namespace Vireo.Mobile;', '', 'public static class Icons', '{']
 for k, d in out.items(): cs.append(f'    public const string {k} = "{d}";')
 cs.append('}')
 open(os.path.join(repo, 'SignalIcons.cs'), 'w', encoding='utf-8', newline='\n').write('\n'.join(cs) + '\n')

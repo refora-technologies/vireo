@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Signal, light look (the phone in light mode). values-night has the dark look. -->
+    <color name="vireo_bg">#F1F4F2</color>
+    <color name="vireo_bar">#FFFFFF</color>
+    <color name="vireo_accent">#08705C</color>
+</resources>

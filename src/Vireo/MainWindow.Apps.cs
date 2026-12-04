@@ -324,7 +324,10 @@ public partial class MainWindow
     private void UpdateInstallOffer()
     {
         var tab = Active;
+        // Not for a site Apps already has: the apps listed there (Gmail, YouTube, Drive...) and the sites you installed.
         var show = tab is { Installable: true } && !_private && !IsApp && Uri.TryCreate(tab.Url, UriKind.Absolute, out var u)
+            && Controls.PrismWidget.CatalogAppForHost(u.Host) is null
+            && Controls.PrismWidget.CatalogAppForHost(u.Host.StartsWith("www.") ? u.Host[4..] : "www." + u.Host) is null
             && !WebApps.All().Any(a => a.Installed && Uri.TryCreate(a.Url, UriKind.Absolute, out var au) && au.Host == u.Host);
         var shown = InstallOfferButton.Visibility == Visibility.Visible;
         if (show == shown) return;

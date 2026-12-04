@@ -193,9 +193,9 @@
                                 <Border CornerRadius="14" Height="26" Padding="8,0,10,0" Background="{StaticResource AccentSoft}">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="15" Height="15" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                        <!-- Lifted 2 px: the font sits its letters low in their line; this centres them on the icon and the star. -->
+                                        <!-- Lifted: the font sits its letters low in their line; this puts the lowercase letters on the icon's centre line. -->
                                         <TextBlock Text="Install app" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" VerticalAlignment="Center">
-                                            <TextBlock.RenderTransform><TranslateTransform Y="-1.5"/></TextBlock.RenderTransform>
+                                            <TextBlock.RenderTransform><TranslateTransform Y="-3.5"/></TextBlock.RenderTransform>
                                         </TextBlock>
                                     </StackPanel>
                                 </Border>

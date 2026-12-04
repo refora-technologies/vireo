@@ -87,7 +87,7 @@ public sealed class TrayIcon : IDisposable
     {
         var exe = Environment.ProcessPath ?? "";
         // The grey colour theme: its black-and-white mark, from its own icon file, at the notification area's size.
-        if (App.WindowsTheme && System.IO.File.Exists(App.IconPath))
+        if (App.GreyMark && System.IO.File.Exists(App.IconPath))
             try
             {
                 var px = GetSystemMetricsForDpi(49 /* SM_CXSMICON */, GetDpiForSystem());
@@ -151,6 +151,14 @@ public sealed class TrayIcon : IDisposable
         data.InfoTitle = Short(title, 63);
         data.Info = Short(text, 255);
         data.InfoFlags = 0x4 | 0x20; // the app's own icon, large
+        Shell_NotifyIcon(NimModify, ref data);
+    }
+
+    /// <summary>The bird changed (teal or black-and-white): the icon by the clock follows at once.</summary>
+    public void RefreshIcon()
+    {
+        _icon = LoadIcon();
+        var data = Data(NifIcon);
         Shell_NotifyIcon(NimModify, ref data);
     }
 

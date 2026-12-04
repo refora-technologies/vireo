@@ -183,6 +183,10 @@
   .pick .sw8 { display: flex; gap: 6px; margin-bottom: 12px; }
   .pick .sw8 i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(127,127,127,.25); }
   .pick-q { margin: -14px auto 16px; font: 500 15px Geist; color: var(--text); }
+  .pick button[aria-pressed="true"] { border-color: var(--sig); box-shadow: 0 0 0 1px var(--sig); }
+  .pick-note { margin: 14px auto 0; font: 400 12.5px Geist; color: var(--muted); }
+  #pickGo { margin-top: 18px; }
+  .pick-note[hidden], #pickGo[hidden] { display: none; }
   .pick-q[hidden] { display: none; }
   .hello.in h1 { transition-delay: 1.6s; } .hello.in p { transition-delay: 1.8s; } .hello.in .next { transition-delay: 2s; }
 
@@ -269,6 +273,8 @@
       <button data-c="vireo"><span class="sw8"><i style="background:#0A0D0C"></i><i style="background:#3DDBB9"></i><i style="background:#EEF3F1"></i></span>Teal<small>Vireo's own colours</small></button>
       <button data-c="windows"><span class="sw8"><i style="background:#1C1C1C"></i><i style="background:#8A8A8A"></i><i style="background:#F0F0F0"></i></span>Grey<small>Neutral greys, frosted glass</small></button>
     </div>
+    <p class="pick-note" id="pickNote" hidden>Pick one to see it, everywhere. Nothing is kept until you continue.</p>
+    <button class="next primary" id="pickGo" hidden><span class="t">Continue</span> <span aria-hidden="true">→</span></button>
   </section>
 
   <section class="sec" data-i="1" aria-label="Blocking">
@@ -552,18 +558,35 @@
   const go = i => S(i).scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
   // The welcome always starts in Vireo's teal (whatever colour theme is set). On the computer, Get started asks the colours
   // first; the choice recolours the page at once and the tour goes on in it (the window follows on Start browsing).
+  const startedGrey = root.classList.contains('win'); // the colours this window opened in
   root.classList.remove('win');
   for (const k of ['--sig', '--sigtext', '--ink', '--charttoday', '--accent', '--accent-strong']) root.style.removeProperty(k);
   $('#show').addEventListener('click', () => {
     if (phone) { go(1); return; }
     $('#show').hidden = true; $('#pickQ').hidden = false; $('#pick').hidden = false;
-    requestAnimationFrame(() => $('#pick button').focus({ preventScroll: true }));
   });
+  // A pick shows the colours and the bird at once (the page here, and Vireo's own bird everywhere); Continue keeps it.
+  let picked = null;
+  $('#pickNote').hidden = false;
   $$('#pick button').forEach(b => b.addEventListener('click', () => {
-    root.classList.toggle('grey', b.dataset.c === 'windows');
-    send({ t: 'welcome-color', theme: b.dataset.c });
-    sc.after(still ? 0 : 450, () => go(1));
+    picked = b.dataset.c;
+    $$('#pick button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    const swap = () => { root.classList.toggle('grey', picked === 'windows'); drawBird(3); };
+    if (still) swap();
+    else cv.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).onfinish = () => {
+      swap(); cv.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, fill: 'forwards' });
+    };
+    send({ t: 'welcome-color-preview', theme: picked });
+    const go1 = $('#pickGo');
+    $('.t', go1).textContent = picked === 'windows' ? 'Continue with Grey' : 'Continue with Teal';
+    go1.hidden = false;
   }));
+  $('#pickGo').addEventListener('click', () => {
+    if (!picked) return;
+    send({ t: 'welcome-color', theme: picked });
+    if (!phone && (picked === 'windows') !== startedGrey) $('#doneText').textContent = 'Blocking is on and downloads go through Vireo. Vireo opens again once, in its new look.';
+    go(1);
+  });
   $$('.sec .go .next').forEach(b => b.addEventListener('click', () => go(+b.closest('.sec').dataset.i + 1)));
   addEventListener('resize', () => { if (cur === 0) drawBird(Math.min(birdT, 3)); });
   // The phone's app sets the look itself (also for Automatic); the bird follows it.

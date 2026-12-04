@@ -67,11 +67,15 @@ public partial class App : Application
         Resources.MergedDictionaries.Add(palette);
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
         // Vireo's mark in the theme's colours: the teal bird, or the grey theme's black-and-white one (as Spectra had it).
+        GreyMark = WindowsTheme;
         Resources["AppMark"] = Resources[WindowsTheme ? "AppMarkGrey" : "AppMarkTeal"];
     }
 
+    /// <summary>The black-and-white bird is worn (the grey theme, or the welcome showing it before it is chosen).</summary>
+    internal static bool GreyMark { get; set; }
+
     /// <summary>Vireo's icon file for the colour theme (taskbar, notification area, volume mixer).</summary>
-    internal static string IconPath => System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", WindowsTheme ? "vireo-grey.ico" : "vireo.ico");
+    internal static string IconPath => System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", GreyMark ? "vireo-grey.ico" : "vireo.ico");
 
     /// <summary>Windows' accent colour in use (as the look shows it), for the built-in pages; null when Windows gives none.</summary>
     internal static (System.Windows.Media.Color Fill, System.Windows.Media.Color Hover, System.Windows.Media.Color Ink)? WindowsAccent { get; private set; }

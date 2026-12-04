@@ -138,7 +138,7 @@
 
                 <!-- The mark: only shown when the toolbar shares the title row, where it doubles as a drag handle. -->
                 <Border x:Name="Brand" Grid.Column="0" Width="26" Height="26" Margin="6,0,6,0" Visibility="Collapsed" VerticalAlignment="Center" Background="Transparent">
-                    <Image Source="{StaticResource AppMark}" Width="24" Height="24"/>
+                    <Image x:Name="BrandMark" Source="{StaticResource AppMark}" Width="24" Height="24"/>
                 </Border>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">

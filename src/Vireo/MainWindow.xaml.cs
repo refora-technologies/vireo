@@ -180,7 +180,9 @@ public partial class MainWindow : Window
         }
         else
         {
-            var first = selfTest ? null : args.Skip(1).FirstOrDefault(a => !a.StartsWith("--") && !App.IsOptionValue(a));
+            // The link Vireo was started with is opened once: a browser opened again later (from the tray) does not open it again.
+            var first = selfTest || s_startLinkUsed ? null : args.Skip(1).FirstOrDefault(a => !a.StartsWith("--") && !App.IsOptionValue(a));
+            s_startLinkUsed = true;
             // The first pages wait (briefly) for the ad and tracker lists, so none of them loads before blocking is complete.
             await FiltersReady(TimeSpan.FromSeconds(3));
             if (!selfTest) { s_places ??= new PlaceMemory(Path.Combine(data, "places.json")); crashed = CheckCrashMarker(); }
@@ -190,8 +192,10 @@ public partial class MainWindow : Window
             if (first is not null) await OpenTabAsync(UrlInput.Resolve(first, _settings.SearchTemplate));
             // "When Vireo opens: a new tab (tabs kept)": your tabs wait asleep, with a new one in front (as on the phone).
             else if (!restored || (_settings.OpenWith == "new" && Active is not { IsStartPage: true })) await OpenTabAsync(null);
-            // Once: the welcome (a first start, or the update that brings something new). Not when a link was being opened.
-            if (first is null && WelcomeDue && !QuietStart) await OpenWelcomeAsync();
+            // Once, always: the welcome (a first start, or the update that brings something new), as a tab beside the restored
+            // ones. In front, unless a link was being opened or Windows started Vireo quietly: then it waits as the next tab
+            // (it comes back with the session until it is closed).
+            if (WelcomeDue) await OpenWelcomeAsync(inFront: first is null && !QuietStart);
             if (crashed && restored) ShowToast("Vireo closed unexpectedly", "Your tabs are back.");
         }
         if (IsFirstWindow) { StartSession(); StartUpdates(); ForgetOldSync(); }
@@ -335,6 +339,7 @@ public partial class MainWindow : Window
     }
 
     private static bool s_selfTestStarted;
+    private static bool s_startLinkUsed;
 
     private int _activateRun;
 

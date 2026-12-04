@@ -619,8 +619,16 @@ internal sealed partial class PrismWidget : Window
     private async Task RefreshProfileAsync(bool force)
     {
         if (_syncing) return;
-        // Only for someone who signed in from Apps (or had a profile shown before): Vireo never visits Google on its own.
-        if (_prefs["profileOptIn"]?.GetValue<bool>() != true && _prefs["userProfile"] is null) return;
+        // One sign-in for the browser and Apps (the same page engine and profile). Whether you are signed in to Google is
+        // read from the engine's own cookies on this computer (no page, no network); only then are your name and picture
+        // fetched, at most every 12 hours. Signed out (in the browser or here), the header says "Sign in" again.
+        await Task.WhenAny(_pageReady.Task, Task.Delay(15000)); // its engine first (it starts with the popup)
+        if (_closing || _view.CoreWebView2 is null) return;
+        if (!await SignedInToGoogleAsync())
+        {
+            if (_prefs["userProfile"] is not null) { _prefs.Remove("userProfile"); SavePrefs(); Post(new JsonObject { ["event"] = "profile", ["data"] = null }); }
+            return;
+        }
         var p = _prefs["userProfile"] as JsonObject;
         var updated = p?["updatedAt"]?.GetValue<long>() ?? 0;
         if (!force && p is not null && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - updated < 12 * 3600 * 1000) return;
@@ -673,6 +681,18 @@ internal sealed partial class PrismWidget : Window
             hidden?.Close();
             _syncing = false;
         }
+    }
+
+    /// <summary>A Google sign-in in this profile (the browser's or Apps'): its session cookie, read locally from the shared engine.</summary>
+    private async Task<bool> SignedInToGoogleAsync()
+    {
+        try
+        {
+            if (_view.CoreWebView2?.CookieManager is not { } jar) return false;
+            var cookies = await jar.GetCookiesAsync("https://accounts.google.com/");
+            return cookies.Any(c => c.Name is "SID" or "__Secure-1PSID" or "SAPISID");
+        }
+        catch { return false; }
     }
 
     /// <summary>Prism's own reading of the Google bar: the account button's name, address and picture.</summary>

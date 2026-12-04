@@ -12,7 +12,7 @@ namespace Vireo;
 public partial class MainWindow
 {
     /// <summary>Raised when a new welcome should be shown again to everyone who saw the last one.</summary>
-    internal const int WelcomeVersion = 3; // 3: Start with Windows (now on) and what Apps shows, on the last page
+    internal const int WelcomeVersion = 4; // 3-4: Start with Windows (now on) and what Apps shows, on the last page
     internal const string WelcomePath = "/welcome.html";
 
     private bool WelcomeDue => !_private && !SelfTesting && _settings.WelcomeSeen < WelcomeVersion;
@@ -21,10 +21,12 @@ public partial class MainWindow
     private string WelcomeUrl => $"https://{StartHost}{WelcomePath}" + (App.LightLook ? "#light" : "");
 
     /// <summary>The welcome as the tab in front, after the restored tabs (or instead of an empty start page).</summary>
-    private async Task OpenWelcomeAsync()
+    private async Task OpenWelcomeAsync(bool inFront = true)
     {
-        if (_tabs.Count == 1 && _tabs[0].IsStartPage && _tabs[0].View?.CoreWebView2 is { } core) { core.Navigate(WelcomeUrl); return; }
-        await OpenTabAsync(WelcomeUrl);
+        if (inFront && _tabs.Count == 1 && _tabs[0].IsStartPage && _tabs[0].View?.CoreWebView2 is { } core) { core.Navigate(WelcomeUrl); return; }
+        if (_tabs.Any(t => IsWelcomeAddress(t.Url))) return; // already among the restored tabs
+        var tab = await OpenTabAsync(WelcomeUrl, activate: inFront);
+        if (!inFront && Active is { } shown) PlaceBeside(tab, shown); // the next tab after the one in front
     }
 
     internal static bool IsWelcome(CoreWebView2 core) => IsWelcomeAddress(core.Source);

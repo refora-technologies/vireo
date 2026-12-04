@@ -296,8 +296,6 @@ function showProfile(p) {
   if (acc) { acc.innerHTML = ''; acc.append(iconImg(APP_MAP.account)); }
 }
 function openSignIn() {
-  // Signing in from Apps is the person's yes to Apps showing their Google name and picture (never read before that).
-  api.savePrefs({ profileOptIn: true });
   launch(APP_MAP.account, { url: 'https://accounts.google.com/AddSession?continue=https%3A%2F%2Fmyaccount.google.com%2F' });
 }
 

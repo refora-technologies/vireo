@@ -35,7 +35,7 @@ public partial class MainWindow
         }
         else Activated += (_, _) => UiKit.Scope = null;
         // The grey colour theme wears its black-and-white mark on the taskbar too (the exe's own icon is the teal one).
-        if (App.WindowsTheme && System.IO.File.Exists(App.IconPath))
+        if (App.GreyMark && System.IO.File.Exists(App.IconPath))
             try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(App.IconPath)); } catch { /* the exe's icon */ }
         try
         {

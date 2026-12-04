@@ -39,14 +39,25 @@ internal sealed partial class SelfTest
         Check("Get started asks the colours first", await w.EvalAsync(tab, "!document.getElementById('pick').hidden && document.getElementById('show').hidden") == "true");
         await Shot("70b-welcome-colours");
         await w.EvalAsync(tab, "document.querySelector('#pick [data-c=\"windows\"]').click()");
-        await WaitFor(() => w.Settings.ColorTheme == "windows", 4000);
-        Check("choosing Grey saves it and greys the page at once", w.Settings.ColorTheme == "windows"
+        await WaitFor(() => App.GreyMark, 4000);
+        await Task.Delay(700);
+        Check("picking Grey shows it at once: the page and Vireo's bird everywhere", App.GreyMark
             && await w.EvalAsync(tab, "document.documentElement.classList.contains('grey')") == "true");
-        await Task.Delay(1200);
-        await Shot("70c-welcome-grey");
+        Check("but keeps nothing until Continue", w.Settings.ColorTheme == colors, w.Settings.ColorTheme);
+        Check("and Continue with Grey is offered", (await w.EvalAsync(tab, "document.getElementById('pickGo').hidden ? '' : document.getElementById('pickGo').textContent")).Contains("Grey"));
+        await Shot("70c-welcome-grey-picked");
         await w.EvalAsync(tab, "document.querySelector('#pick [data-c=\"vireo\"]').click()");
-        await WaitFor(() => w.Settings.ColorTheme == "vireo", 4000);
-        Check("and Teal goes back to Vireo's colours", w.Settings.ColorTheme == "vireo" && await w.EvalAsync(tab, "document.documentElement.classList.contains('grey')") == "false");
+        await WaitFor(() => !App.GreyMark, 4000);
+        await Task.Delay(700); // the page changes after its short fade
+        Check("picking Teal again brings Vireo's colours and bird back", !App.GreyMark && await w.EvalAsync(tab, "document.documentElement.classList.contains('grey')") == "false");
+        await w.EvalAsync(tab, "document.querySelector('#pick [data-c=\"windows\"]').click()");
+        await Task.Delay(500);
+        await w.EvalAsync(tab, "document.getElementById('pickGo').click()");
+        await WaitFor(() => w.Settings.ColorTheme == "windows", 4000);
+        Check("Continue keeps the one picked", w.Settings.ColorTheme == "windows", w.Settings.ColorTheme);
+        await Task.Delay(1200);
+        await Shot("70d-welcome-grey");
+        MainWindow.WearMark(false);
         w.Settings.ColorTheme = colors;
         w.Settings.Commit();
 
@@ -55,7 +66,9 @@ internal sealed partial class SelfTest
             await w.EvalAsync(tab, $"document.querySelector('.sec[data-i=\"{i}\"]').scrollIntoView({{ behavior: 'auto' }})");
             await Task.Delay(wait);
         }
-        await Section(1, 2600);
+        // Continue went on to the blocking demo by itself: its ads come back with the switch off.
+        await Section(1, 0);
+        for (var i = 0; i < 40 && await w.EvalAsync(tab, "document.querySelector('.site.news').classList.contains('ads')") != "true"; i++) await Task.Delay(150);
         Check("the blocking demo puts the ads back with the switch off", await w.EvalAsync(tab, "document.querySelector('.site.news').classList.contains('ads')") == "true");
         await Shot("71-welcome-blocking");
 

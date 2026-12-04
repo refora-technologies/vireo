@@ -1,3 +1,5 @@
+using System.Windows;
+using System.Windows.Media;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Vireo.Models;
@@ -50,8 +52,13 @@ public partial class MainWindow
             case "welcome-startup":
                 SetStartWithWindows(root.TryGetProperty("on", out var st) && st.ValueKind == JsonValueKind.True);
                 break;
+            case "welcome-color-preview":
+                // Shown, not chosen: the bird changes everywhere; nothing is saved until Continue.
+                WearMark(root.TryGetProperty("theme", out var pv) && pv.GetString() == "windows");
+                break;
             case "welcome-color":
                 var theme = root.TryGetProperty("theme", out var th) && th.GetString() == "windows" ? "windows" : "vireo";
+                WearMark(theme == "windows");
                 if (_settings.ColorTheme != theme) { _settings.ColorTheme = theme; _settings.Commit(); }
                 break;
             case "welcome-apps":
@@ -73,6 +80,41 @@ public partial class MainWindow
                 break;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Vireo's bird, teal or black-and-white, on everything at once (the window's corner, its tabs, the taskbar button, the
+    /// icon by the clock), each fading softly into the new one. The welcome uses it to show the grey theme before it is chosen.
+    /// </summary>
+    internal static void WearMark(bool grey)
+    {
+        if (App.GreyMark == grey) return;
+        var app = Application.Current;
+        var old = app.Resources["AppMark"] as ImageSource;
+        App.GreyMark = grey;
+        var mark = (ImageSource)app.Resources[grey ? "AppMarkGrey" : "AppMarkTeal"];
+        app.Resources["AppMark"] = mark;
+        ImageSource? icon = null;
+        try { icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(App.IconPath)); } catch { /* the exe's own */ }
+        foreach (var w in EveryWindow)
+        {
+            foreach (var image in new[] { w.TabRowMark, w.BrandMark }) Swap(image, mark);
+            foreach (var tab in w._tabs.Where(t => ReferenceEquals(t.Favicon, old))) tab.Favicon = mark;
+            if (!w.IsApp && icon is not null) w.Icon = icon;
+        }
+        s_tray?.RefreshIcon();
+
+        static void Swap(System.Windows.Controls.Image image, ImageSource mark)
+        {
+            if (Motion.Reduced) { image.Source = mark; return; }
+            var fadeOut = new System.Windows.Media.Animation.DoubleAnimation(0.0, TimeSpan.FromMilliseconds(140));
+            fadeOut.Completed += (_, _) =>
+            {
+                image.Source = mark;
+                image.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(260)));
+            };
+            image.BeginAnimation(OpacityProperty, fadeOut);
+        }
     }
 
     /// <summary>Whether the look saved differs from the one this window opened in.</summary>

@@ -309,16 +309,40 @@ public partial class MainWindow : Window
     private void OnNewWindowRequested(BrowserTab tab, CoreWebView2 core, CoreWebView2NewWindowRequestedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(e.Uri)) { e.Handled = true; return; }
-        // The page's own picture-in-picture window (Meet's call while you present): a small window on top, as in other
-        // browsers, never a tab (in an app window it went to the browser as a blank tab).
-        if (e.Uri == "about:blank" && tab.PipAsked is { } asked && DateTime.UtcNow - asked.At < TimeSpan.FromSeconds(3) && _env is { } env)
+        // A blank window may be the page's own picture in picture (Meet's call while you present). The page's word on it
+        // (capture.js) can arrive just after the request when the page is busy, so it is waited for briefly before deciding.
+        if (e.Uri == "about:blank" && !PipJustAsked(tab) && _env is not null)
+        {
+            var held = e.GetDeferral();
+            _ = Dispatcher.InvokeAsync(async () =>
+            {
+                for (var i = 0; i < 24 && !PipJustAsked(tab); i++) await Task.Delay(25);
+                try { DecideNewWindow(tab, core, e, held); }
+                catch { e.Handled = true; held.Complete(); }
+            });
+            return;
+        }
+        DecideNewWindow(tab, core, e, null);
+    }
+
+    private static bool PipJustAsked(BrowserTab tab) => tab.PipAsked is { } a && DateTime.UtcNow - a.At < TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Opens, or blocks, what the page asked for. <paramref name="held"/>: the request is already waiting (its deferral), and
+    /// is let go here once decided.
+    /// </summary>
+    private void DecideNewWindow(BrowserTab tab, CoreWebView2 core, CoreWebView2NewWindowRequestedEventArgs e, CoreWebView2Deferral? held)
+    {
+        // The page's own picture-in-picture window: a small window on top, as in other browsers, never a tab (in an app window
+        // it went to the browser as a blank tab, in front of everything, and into the screen being shared).
+        if (e.Uri == "about:blank" && PipJustAsked(tab) && tab.PipAsked is { } asked && _env is { } env && tab.View is { } view)
         {
             tab.PipAsked = null;
             var site = Uri.TryCreate(core.Source, UriKind.Absolute, out var su) ? SiteName(su) : "Picture in picture";
-            var pipDeferral = e.GetDeferral();
+            var pipDeferral = held ?? e.GetDeferral();
             _ = Dispatcher.InvokeAsync(async () =>
             {
-                try { await Controls.PagePipWindow.OpenAsync(env, _private, e, this, tab.View!, core, site, Icon, !App.LightLook, new Size(asked.Width, asked.Height)); }
+                try { await Controls.PagePipWindow.OpenAsync(env, _private, e, this, view, core, site, Icon, !App.LightLook, new Size(asked.Width, asked.Height)); }
                 catch { e.Handled = true; }
                 finally { pipDeferral.Complete(); }
             });
@@ -338,6 +362,7 @@ public partial class MainWindow : Window
         if (verdict != PopupVerdict.Open)
         {
             e.Handled = true;
+            held?.Complete();
             RecordPopupBlocked(tab, e.Uri);
             return;
         }
@@ -345,7 +370,7 @@ public partial class MainWindow : Window
         // Open it as a tab, in front when the person clicked for it, and keep the link to the page that asked.
         // Ctrl+click and middle click: behind, as every browser does.
         var inFront = e.IsUserInitiated && !OpensInBackground(e.IsUserInitiated);
-        var deferral = e.GetDeferral();
+        var deferral = held ?? e.GetDeferral();
         _ = Dispatcher.InvokeAsync(async () =>
         {
             try { await OpenTabAsync(null, activate: inFront, popup: e, from: tab); }
@@ -473,6 +498,20 @@ public partial class MainWindow : Window
         if (_recentlyClosed.Count > 0) await ReopenAsync(_recentlyClosed[0]);
     }
 
+    /// <summary>Takes the WPF WebView2 control's own "the page closed itself: close my window" handler off the page.</summary>
+    internal static void DetachControlCloseHandler(WebView2 view, CoreWebView2 core)
+    {
+        try
+        {
+            // The control's handler is found in the page's own list of handlers (its name is the control's, not public).
+            var field = typeof(CoreWebView2).GetField("privateWindowCloseRequested", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (field?.GetValue(core) is not Delegate list) { App.Log("The page view's close handler was not found", null); return; }
+            foreach (var d in list.GetInvocationList())
+                if (d.Method.Name == "CoreWebView2_WindowCloseRequested" && d is EventHandler<object> handler) core.WindowCloseRequested -= handler;
+        }
+        catch (Exception e) { App.Log("Taking the page view's close handler off", e); }
+    }
+
     private void DisposeView(BrowserTab tab)
     {
         if (tab.View is not { } view) return;
@@ -562,6 +601,10 @@ public partial class MainWindow : Window
         core.DownloadStarting += (_, e) => O().OnDownloadStarting(tab, core, e);
         core.NewWindowRequested += (_, e) => O().OnNewWindowRequested(tab, core, e);
         core.WindowCloseRequested += (_, _) => Dispatcher.InvokeAsync(() => O().CloseTabAsync(tab));
+        // A page closing itself (window.close(): a sign-in pop-up when it is done, a call's own window when you stop
+        // presenting) closes its tab, above. The engine's WPF control would also close the whole window the tab is in, and
+        // every other tab with it, so its own handler is taken off.
+        DetachControlCloseHandler(view, core);
         core.DocumentTitleChanged += (_, _) => { tab.Title = core.DocumentTitle; if (tab == Active) UpdateAppChrome(); if (!_private && !tab.IsStartPage) _library.UpdateTitle(core.Source, core.DocumentTitle); };
         core.SourceChanged += (_, _) => O().OnSource(tab, core.Source);
         core.NavigationStarting += (_, _) => { tab.IsLoading = true; tab.InCall = false; if (tab == O().Active) O().RefreshToolbar(); };
@@ -588,6 +631,12 @@ public partial class MainWindow : Window
                 if (O().HandleShortcut(key, Keyboard.Modifiers)) e.Handled = true;
             };
         }
+
+        // The page scripts above are added without waiting. A page loaded at once (an app window loads its site straight
+        // away) could start before they are in place, and a site that never reloads (a call, a mail app) would go on without
+        // them all along: no picture-in-picture window, no microphone and camera indicator. The engine takes them in order,
+        // so once this last one is in, all are.
+        try { await core.AddScriptToExecuteOnDocumentCreatedAsync("void 0"); } catch { /* the view went away */ }
     }
 
     /// <summary>The WPF control keeps its controller internal; read it so keys pressed inside a page still reach us.</summary>

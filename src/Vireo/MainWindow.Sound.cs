@@ -74,6 +74,13 @@ public partial class MainWindow
     {
         MainWindow O() => tab.Owner ?? this;
         s_captureScript ??= ReadAsset("capture.js");
+        // The second way the top page tells Vireo what it records and when it asks for its own picture in picture (the engine
+        // does not pass on the usual messages from some sites, Google Meet's among them): a hook added through the engine. It
+        // does not carry over to the next site's page, so it is added again as each page loads.
+        void AddHook() { try { _ = core.CallDevToolsProtocolMethodAsync("Runtime.addBinding", "{\"name\":\"__vireoTell\"}"); } catch { /* gone */ } }
+        AddHook();
+        core.ContentLoading += (_, _) => AddHook();
+        core.GetDevToolsProtocolEventReceiver("Runtime.bindingCalled").DevToolsProtocolEventReceived += (_, e) => OnHookMessage(tab, e.ParameterObjectAsJson);
         if (s_captureScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(s_captureScript);
         // A tab muted before it slept stays muted when it wakes.
         if (tab.IsMuted) { try { core.IsMuted = true; } catch { } }
@@ -136,6 +143,24 @@ public partial class MainWindow
     internal bool IsSiteMuted(BrowserTab tab) => SiteSettings.KeyOf(tab.Url).Length > 0 && SiteSettings.For(_settings, tab.Url).Muted;
 
     // ---- Microphone, camera, screen ----
+
+    /// <summary>capture.js, through the hook (__vireoTell): only what it is for, from the top page.</summary>
+    private static void OnHookMessage(BrowserTab tab, string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.GetProperty("name").GetString() != "__vireoTell") return;
+            using var message = JsonDocument.Parse(doc.RootElement.GetProperty("payload").GetString() ?? "{}");
+            var root = message.RootElement;
+            var type = root.TryGetProperty("t", out var t) ? t.GetString() : null;
+            static double N(JsonElement r, string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+            static bool B(JsonElement r, string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.True;
+            if (type == "docpip") tab.PipAsked = (DateTime.UtcNow, N(root, "w"), N(root, "h"));
+            else if (type == "cap") tab.SetCapture(null, SoundRules.FromReport(B(root, "a"), B(root, "v"), B(root, "s")));
+        }
+        catch { /* not one of ours */ }
+    }
 
     /// <summary>capture.js: what this page (or one of its frames) records now.</summary>
     private void OnCaptureMessage(BrowserTab tab, CoreWebView2Frame? frame, JsonElement root)

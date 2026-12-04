@@ -137,10 +137,12 @@ public partial class MainWindow
     /// <summary>The last window has closed and the downloads go on: only the downloader stays, in the notification area.</summary>
     private static void EnterBackground(DownloadEngine engine, bool announce = true)
     {
+        // By the clock, Vireo lives on with no window at all: closing Apps (the last window, maybe) must not end it. Unless
+        // Vireo is already ending (Windows shutting down, Quit): then there is nothing to stay for.
+        try { Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown; }
+        catch (InvalidOperationException) { return; }
         s_keepDownloading = false;
         s_background = true;
-        // By the clock, Vireo lives on with no window at all: closing Apps (the last window, maybe) must not end it.
-        Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         // The page engine goes with the windows (unless the Apps popup still uses it); a browser opened again starts a new one.
         DropEngineIfUnused();
         s_idleSince = null;

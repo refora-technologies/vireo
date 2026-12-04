@@ -50,7 +50,7 @@ public partial class MainWindow
         Loaded += (_, _) => { if (QuietStart && !IsApp) Native.TuckBehindForeground(this); };
     }
 
-    /// <summary>The last session as it was when Vireo started (read once).</summary>
+    /// <summary>The last session: read once when Vireo starts, then the one saved last (a browser opened again gets its tabs back).</summary>
     private static SessionState? LastSession()
     {
         if (s_startSessionRead) return s_startSession;

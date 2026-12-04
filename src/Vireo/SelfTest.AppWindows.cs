@@ -23,6 +23,9 @@ internal sealed partial class SelfTest
         await WaitFor(() => !tab.IsLoading && tab.Title == "Call");
         var browserTabs = w.AllTabs.Count;
         var appWindows = MainWindow.AppWindows.Count;
+        // The app window's very first page has Vireo's page scripts (it loads at once; a call page never reloads).
+        var scripts = await GestureEval(tab, "window.__vireoCapture === true");
+        Check("an app window's first page has Vireo's page scripts", scripts.Contains("\"value\":true"), scripts);
 
         const string open = "documentPictureInPicture.requestWindow({width:320,height:240}).then(p=>{window.__pip=p;p.document.body.innerHTML='<div style=\"font:600 15px Segoe UI;color:#fff;background:#202124;height:100vh;display:grid;place-items:center\">the call</div>';p.document.body.style.margin=0;return 'opened '+p.innerWidth}).catch(e=>'error '+e)";
         var got = await GestureEval(tab, open, awaitPromise: true);
@@ -54,6 +57,15 @@ internal sealed partial class SelfTest
         win.NavigateActive(site.Base + "/app/");
         await WaitFor(() => !tab.IsLoading && tab.Title == "Call");
 
+        // A page that stops its messages from reaching Vireo (Google Meet does): it still opens as a small window, not a tab.
+        await GestureEval(tab, "chrome.webview.postMessage = function () { }; 1");
+        got = await GestureEval(tab, open, awaitPromise: true);
+        Check("a page that blocks its messages (as Meet does) still gets the small window", await WaitFor(() => PagePipWindow.Open.Count == 1, 3000) && w.AllTabs.Count == browserTabs, got);
+        await GestureEval(tab, "window.__pip.close()");
+        await WaitFor(() => PagePipWindow.Open.Count == 0, 3000);
+        win.NavigateActive(site.Base + "/app/");
+        await WaitFor(() => !tab.IsLoading && tab.Title == "Call");
+
         // The same in a browser tab.
         var bt = await w.OpenTabAsync(site.Base + "/app/");
         await WaitFor(() => !bt.IsLoading && bt.Title == "Call");
@@ -67,6 +79,17 @@ internal sealed partial class SelfTest
         await GestureEval(tab, "window.open('" + site.Base + "/other.html','_blank');1");
         Check("an ordinary link out of an app opens in the browser", await WaitFor(() => w.AllTabs.Any(t => t.Url.EndsWith("/other.html")), 5000));
         foreach (var t in w.AllTabs.Where(t => t.Url.EndsWith("/other.html")).ToList()) await w.CloseTabAsync(t, remember: false);
+
+        // A window the page opened (here in the browser) that the page closes again: only its tab goes, never the whole
+        // browser with every other tab (the engine's control closed the window: Meet's call window, sign-in pop-ups).
+        var before = w.AllTabs.Count;
+        await GestureEval(tab, "window.__w = window.open('about:blank', '_blank'); 1");
+        await WaitFor(() => w.AllTabs.Count == before + 1, 5000);
+        await Task.Delay(500);
+        await GestureEval(tab, "window.__w.close(); 1");
+        await Task.Delay(1500);
+        Check("a page closing a window it opened closes that tab only, not the browser", w.IsVisible && w.AllTabs.Count == before && System.Windows.Application.Current.Windows.OfType<MainWindow>().Contains(w),
+            $"visible {w.IsVisible}, tabs {before} -> {w.AllTabs.Count}");
 
         // The menu: an app window is already an app.
         Check("an app window's menu does not offer Install as an app", !win.MenuOffersInstallForTest());

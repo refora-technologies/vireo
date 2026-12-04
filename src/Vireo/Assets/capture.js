@@ -5,13 +5,20 @@
   if (window.__vireoCapture) return;
   window.__vireoCapture = true;
   const wv = window.chrome && window.chrome.webview;
+  // The engine does not pass on the top page's messages for some sites (Google Meet's), so the top page also tells Vireo
+  // through a second way: a hook Vireo adds through the engine (__vireoTell), there once the page is loading.
+  const top = window === window.top;
+  const tell = (m) => {
+    try { if (wv) wv.postMessage(m); } catch (e) { }
+    try { if (top && typeof window.__vireoTell === 'function') window.__vireoTell(JSON.stringify(m)); } catch (e) { }
+  };
   // A page's own picture-in-picture window (Document Picture-in-Picture: Meet's call while you present) reaches Vireo as a
   // blank new window; this says it is that one, and the size asked for, so it opens as a small window on top, not a tab.
   const pip = window.DocumentPictureInPicture && window.DocumentPictureInPicture.prototype;
-  if (wv && window === window.top && pip && typeof pip.requestWindow === 'function') {
+  if (top && pip && typeof pip.requestWindow === 'function') {
     const request = pip.requestWindow;
     pip.requestWindow = function (o) {
-      try { wv.postMessage({ t: 'docpip', w: (o && +o.width) || 0, h: (o && +o.height) || 0 }); } catch (e) { }
+      tell({ t: 'docpip', w: (o && +o.width) || 0, h: (o && +o.height) || 0 });
       return request.apply(this, arguments);
     };
   }
@@ -27,7 +34,7 @@
     const key = a + '|' + v + '|' + s;
     if (key === last) return;
     last = key;
-    try { wv.postMessage({ t: 'cap', a, v, s }); } catch (e) { }
+    tell({ t: 'cap', a, v, s });
   };
   const follow = (stream, screen) => {
     try {

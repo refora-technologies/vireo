@@ -58,6 +58,10 @@ public partial class MainWindow
         };
         // "Start fresh", or the last tab closed (the visit ended): no tabs come back, but the window's place and the rest do.
         if (!_settings.RestoreTabs || _visitEnded) state = state with { Tabs = [], Active = 0, More = null, Mini = false };
+        // The browser opened again while Vireo keeps running (closed to the clock, with Apps, a call or downloads) brings back
+        // these tabs, not the ones Vireo started with.
+        s_startSession = state;
+        s_startSessionRead = true;
         var json = SessionStore.ToJson(state);
         if (json == _lastSession) return;
         _lastSession = json;

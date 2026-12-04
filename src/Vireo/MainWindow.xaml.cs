@@ -156,7 +156,6 @@ public partial class MainWindow : Window
             WindowState = WindowState.Maximized;
         if (!_private) SiteIcons.Use(data); // (was skipped on the welcome's start, so that session kept no site icons)
         ApplyTabSide(_settings.TabSide, animate: false);
-        if (!_private) Controls.PrismWidget.RegisterHotkey(this); // Alt+G: the Prism widget, from anywhere in Windows
         StartLibrary(data);
         StartDownloads();
         if (!_private) ApplyDownloadManagerChoices(); // the downloader's icon, for someone who uses Vireo as their download manager

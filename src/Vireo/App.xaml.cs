@@ -151,9 +151,10 @@ public partial class App : Application
             instance.Received += link => Dispatcher.BeginInvoke(() =>
             {
                 if (link == DownloadsRequest) { Vireo.MainWindow.ShowDownloadsFromOutside(); return; }
-                if (link == WidgetRequest && !Vireo.MainWindow.InBackground) { Vireo.Controls.PrismWidget.ShowWidget(); return; }
+                // "Vireo.exe --widget" (Apps pinned on the taskbar, Alt+G from a shortcut): Apps comes up, with or without the browser.
+                if (link == WidgetRequest) { Vireo.Controls.PrismWidget.ShowWidget(); return; }
                 // "Vireo.exe --app=gmail" (a pinned app, its shortcut): that app's window comes forward, or opens.
-                if (link.StartsWith(AppRequest, StringComparison.Ordinal) && !Vireo.MainWindow.InBackground) { Vireo.MainWindow.OpenAppById(link[AppRequest.Length..]); return; }
+                if (link.StartsWith(AppRequest, StringComparison.Ordinal)) { Vireo.MainWindow.OpenAppById(link[AppRequest.Length..]); return; }
                 // Only the downloader is running (the browser was closed with downloads going): the browser comes back.
                 if (Vireo.MainWindow.InBackground) Vireo.MainWindow.OpenBrowserFromBackground(link);
                 else (Vireo.MainWindow.LastActive ?? MainWindow as MainWindow)?.OpenFromOutside(link);
@@ -170,8 +171,23 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) => Log("Unhandled (fatal)", args.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, args) => { Log("Background task", args.Exception); args.SetObserved(); };
 
+        // Alt+G (Apps) and Alt+M (mini mode) from anywhere, for as long as Vireo runs (unless turned off in Settings).
+        if (!e.Args.Contains("--selftest")) Vireo.Controls.PrismWidget.RegisterHotkeys();
         // "Vireo.exe --downloads": only the downloader, in the notification area; no browser window and no page engine.
         if (e.Args.Contains("--downloads") && !e.Args.Contains("--selftest")) Vireo.MainWindow.StartDownloaderOnly(quiet: e.Args.Contains("--quiet"));
+        // At sign-in (Start Vireo with Windows): only the small icon by the clock, no browser and no page engine; the browser
+        // and Apps open from it when wanted. "Keep Apps ready at sign-in" starts the page engine too, so Apps opens at once.
+        else if (e.Args.Contains("--startup") && !e.Args.Contains("--selftest"))
+        {
+            Vireo.MainWindow.StartDownloaderOnly(quiet: true);
+            if (Vireo.MainWindow.SettingsNow.KeepAppsReadyAtSignIn) _ = Vireo.MainWindow.SharedEnvironmentAsync();
+        }
+        // "Vireo.exe --widget" (Apps pinned on the taskbar): Apps alone, over the small icon by the clock; no browser window.
+        else if (e.Args.Contains("--widget") && !e.Args.Contains("--selftest"))
+        {
+            Vireo.MainWindow.StartDownloaderOnly(quiet: true);
+            Vireo.Controls.PrismWidget.ShowWidget();
+        }
         // "Vireo.exe --app=<id>": only that app's window (the browser opens when a link from it needs one).
         else if (AppArg(e.Args) is { } startApp && Vireo.MainWindow.ResolveApp(startApp) is { } app) _ = Vireo.MainWindow.OpenAppAsync(app);
         else
@@ -184,8 +200,6 @@ public partial class App : Application
                 try { Vireo.MainWindow.StartMinimizedNow = Settings.Load(ProfileFolder()).StartMinimized; } catch { /* the default */ }
             var browser = new Vireo.MainWindow();
             if (quiet) browser.ShowActivated = false;
-            // "Vireo.exe --widget" (Start with Windows, from the widget's options): the Prism widget, with the browser waiting minimized.
-            if (e.Args.Contains("--widget")) { browser.WindowState = WindowState.Minimized; browser.Loaded += async (_, _) => { await browser.Ready; browser.Park(); }; }
             browser.Show();
         }
     }

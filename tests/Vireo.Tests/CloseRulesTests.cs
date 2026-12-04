@@ -6,16 +6,33 @@ namespace Vireo.Tests;
 
 public class CloseRulesTests
 {
-    private static CloseFacts Last(string? action = "tray") => new(action, IsPrivate: false, IsApp: false, EndingSession: false, Quitting: false,
+    private static CloseFacts Last(string? action = "free") => new(action, IsPrivate: false, IsApp: false, EndingSession: false, Quitting: false,
         LastNormalWindow: true, VisitEnded: false, SelfTesting: false);
 
     [Fact]
-    public void Closing_the_last_browser_window_hides_it_in_the_tray_by_default()
+    public void Closing_the_last_browser_window_frees_its_memory_and_stays_in_the_tray_by_default()
     {
-        Assert.Equal(CloseOutcome.HideToTray, CloseRules.ForBrowserWindow(Last()));
-        Assert.Equal(CloseOutcome.HideToTray, CloseRules.ForBrowserWindow(Last(null)));   // never chosen: the default
-        Assert.Equal(CloseOutcome.HideToTray, CloseRules.ForBrowserWindow(Last("odd")));  // unknown: the default
+        // "free" (the default, also for a value never chosen or unknown): the window really closes, Vireo stays by the clock.
+        Assert.Equal(CloseOutcome.Close, CloseRules.ForBrowserWindow(Last()));
+        Assert.Equal(CloseOutcome.Close, CloseRules.ForBrowserWindow(Last(null)));
+        Assert.Equal(CloseOutcome.Close, CloseRules.ForBrowserWindow(Last("odd")));
+        Assert.Equal(CloseRules.Free, new Settings().CloseAction);
         Assert.True(CloseRules.ToTray(new Settings().CloseAction));
+    }
+
+    [Fact]
+    public void Keep_running_hides_the_last_window_and_frees_nothing()
+    {
+        Assert.Equal(CloseOutcome.HideToTray, CloseRules.ForBrowserWindow(Last("tray")));
+        Assert.True(CloseRules.Hides("tray"));
+        Assert.False(CloseRules.Hides("free"));
+    }
+
+    [Fact]
+    public void Something_kept_playing_hides_the_window_with_free_memory_but_never_with_quit()
+    {
+        Assert.Equal(CloseOutcome.HideToTray, CloseRules.ForBrowserWindow(Last("free") with { KeepPlaying = true }));
+        Assert.Equal(CloseOutcome.Close, CloseRules.ForBrowserWindow(Last("quit") with { KeepPlaying = true }));
     }
 
     [Fact]

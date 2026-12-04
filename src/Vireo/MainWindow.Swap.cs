@@ -21,14 +21,12 @@ public partial class MainWindow
     /// <summary>Every browser window put away with it (all of them go to mini mode together, and come back together).</summary>
     private static readonly List<MainWindow> s_parkedAll = [];
     private static bool s_moving;
-    private static TrayIcon? s_parkTray;
     /// <summary>Quitting for real: no putting away, every window closes.</summary>
     private static bool s_leaving;
     /// <summary>Quit while in mini mode: the next start is in mini mode too.</summary>
     private static bool s_quitFromMini;
     /// <summary>What the tray icon brings back while Vireo is hidden in the tray.</summary>
     private static TrayRestore s_trayRestore = TrayRestore.Browser;
-    private static System.Windows.Threading.DispatcherTimer? s_trayTipTimer;
 
     /// <summary>The browser is put away behind the widget.</summary>
     internal static bool Parked => s_parked is not null;
@@ -48,11 +46,33 @@ public partial class MainWindow
     /// <summary>The last browser window is closing: with "Keep running in the tray" it hides instead (true = do not close).</summary>
     private bool HideInsteadOfClosing()
     {
-        var facts = new CloseFacts(_settings.CloseAction, _private, IsApp, EndingSession, s_quitting || s_leaving,
-            s_windows.Count == 1 && s_windows[0] == this, _visitEnded, SelfTesting);
+        var last = s_windows.Count == 1 && s_windows[0] == this;
+        var keep = last && !_private && !s_quitting && !s_leaving && !EndingSession && !_visitEnded && _settings.CloseAction == CloseRules.Free && KeepPlayingOnClose();
+        var facts = new CloseFacts(_settings.CloseAction, _private, IsApp, EndingSession, s_quitting || s_leaving, last, _visitEnded, SelfTesting, keep);
         if (CloseRules.ForBrowserWindow(facts) != CloseOutcome.HideToTray) return false;
         HideToTray(CloseRules.Restore(fromMini: false, widgetPinnedAndShowing: PrismWidget.KeepBoth && PrismWidget.IsShowing));
         return true;
+    }
+
+    /// <summary>
+    /// Something is playing as the browser closes with "free": it keeps playing (the window hides in the notification area,
+    /// nothing is freed) or it closes with the rest. Asked once, the answer is kept (Settings, Tabs and memory, changes it).
+    /// </summary>
+    private bool KeepPlayingOnClose()
+    {
+        if (!EveryWindow.SelectMany(w => w._tabs).Any(t => t.IsPlayingAudio)) return false;
+        switch (_settings.PlayingWhenClosing)
+        {
+            case "keep": return true;
+            case "close": return false;
+        }
+        if (SelfTesting) return false;
+        var keep = Controls.AskDialog.Ask(this, "Keep it playing?",
+            "Something is playing. Vireo can keep it playing from the notification area, or close it with the browser. Vireo remembers this; Settings, Tabs and memory, changes it.",
+            "Keep playing", "Close");
+        _settings.PlayingWhenClosing = keep ? "keep" : "close";
+        _settings.Commit();
+        return keep;
     }
 
     /// <summary>App windows hidden in the tray while they play (they come back from the tray icon, the menu, or opening the app).</summary>
@@ -66,7 +86,8 @@ public partial class MainWindow
     private bool HideAppInsteadOfClosing()
     {
         if (!IsApp || _private || EndingSession || s_quitting || s_leaving || SelfTesting || _visitEnded) return false;
-        if (!CloseRules.ToTray(_settings.CloseAction) || Active?.IsPlayingAudio != true) return false;
+        if (Active?.IsPlayingAudio != true) return false;
+        if (!CloseRules.Hides(_settings.CloseAction) && !(CloseRules.ToTray(_settings.CloseAction) && KeepPlayingOnClose())) return false;
         if (!_trayWatched)
         {
             _trayWatched = true;
@@ -126,10 +147,10 @@ public partial class MainWindow
     /// <summary>The first time Vireo hides in the tray, one calm note says where it went (only ever once).</summary>
     private static void FirstTimeTrayHint()
     {
-        if (s_parkTray is null || s_settings is not { CloseToTrayHintShown: false } s || SelfTesting) return;
+        if (s_tray is null || s_settings is not { CloseToTrayHintShown: false } s || SelfTesting) return;
         s.CloseToTrayHintShown = true;
         s.Commit();
-        s_parkTray.Balloon("Vireo is still running in the tray", "Right-click the icon to quit.");
+        s_tray.Balloon("Vireo is still running in the tray", "Right-click the icon to quit.");
     }
 
     /// <summary>"When you close Vireo": keep running in the tray (true, the default) or quit. One setting for Settings and the widget.</summary>
@@ -138,8 +159,10 @@ public partial class MainWindow
         get => CloseRules.ToTray((s_settings ??= Settings.Load(App.ProfileFolder())).CloseAction);
         set
         {
+            // The popup's "Keep running in tray": on keeps Vireo in the notification area (the chosen way, "free" unless "tray"
+            // was picked in Settings); off quits.
             var s = s_settings ??= Settings.Load(App.ProfileFolder());
-            var action = value ? CloseRules.Tray : CloseRules.Quit;
+            var action = value ? (CloseRules.ToTray(s.CloseAction) ? s.CloseAction : CloseRules.Free) : CloseRules.Quit;
             if (s.CloseAction == action) return;
             s.CloseAction = action;
             s.Commit();
@@ -313,14 +336,9 @@ public partial class MainWindow
     /// </summary>
     private static void ShowParkTray()
     {
-        if (s_parkTray is not null) return;
-        s_parkTray = new TrayIcon(CloseRules.Tip(PlayingTitle()));
-        // (After the click's message is handled: the menu runs a loop of its own.)
-        s_parkTray.Clicked += () => Application.Current.Dispatcher.BeginInvoke(RestoreFromTray);
-        s_parkTray.RightClicked += () => Application.Current.Dispatcher.BeginInvoke(ShowTrayMenu);
-        s_trayTipTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
-        s_trayTipTimer.Tick += (_, _) => { if (s_parkTray is { } t) t.Tip = CloseRules.Tip(PlayingTitle(), NowPlaying()?.Tab.IsMuted == true); };
-        s_trayTipTimer.Start();
+        // One icon for all of Vireo: the downloader's (see MainWindow.Background), which also brings back what was put away.
+        EnsureTray(SharedDownloads(App.ProfileFolder(), SettingsNow));
+        UpdateTrayTip();
     }
 
     /// <summary>The title of the tab playing sound now, if one is.</summary>
@@ -329,13 +347,13 @@ public partial class MainWindow
     /// <summary>Open browser · Mini mode · Pause/Play "title" (with something playing) · Quit Vireo.</summary>
     private static void ShowTrayMenu()
     {
-        if (s_parkTray is not { } tray) return;
+        if (s_tray is not { } tray) return;
         var now = NowPlaying();
         var labels = CloseRules.Menu(now?.Tab.DisplayTitle, now?.Playing == true, now?.Tab.IsMuted == true);
         var items = labels.Select(label => label switch
         {
             null => ((string, Action)?)null,
-            "Open browser" => (label, () => Unpark(fromWidget: false)),
+            "Open browser" => (label, OpenBrowserFromTray),
             "Mini mode" => (label, () => { if (Parked) ShowMini(); else ToggleMini(); }),
             "Quit Vireo" => (label, QuitAll),
             CloseRules.Unmute => (label, ToggleNowPlayingMute),
@@ -349,6 +367,8 @@ public partial class MainWindow
             if (ResolveApp(id) is { } app && !s_hiddenApps.Any(w => w._app?.Id == id))
                 quick.Add(($"Open {app.Name}", () => _ = OpenAppAsync(app)));
         quick.Add(null);
+        quick.Add(("Downloads", ShowTrayWindow));
+        quick.Add(null);
         items.InsertRange(Math.Max(0, items.Count - 1), quick); // just above "Quit Vireo"
         tray.ShowMenu(items);
     }
@@ -356,17 +376,23 @@ public partial class MainWindow
     /// <summary>The apps GoogleAP's tray offered: YouTube, Gmail, Drive and Gemini.</summary>
     private static readonly string[] TrayQuickApps = ["youtube", "gmail", "drive", "gemini"];
 
+    /// <summary>Nothing is put away any more: the icon goes, unless Vireo is only in the notification area or is the download manager.</summary>
     private static void HideParkTray()
     {
-        s_trayTipTimer?.Stop();
-        s_trayTipTimer = null;
-        s_parkTray?.Dispose();
-        s_parkTray = null;
+        if (!InBackground && !Resident && SettingsNow is not { WatchClipboard: true }) LeaveTray();
+    }
+
+    /// <summary>"Open browser" from the tray: what was put away comes back; with no browser running, one opens.</summary>
+    private static void OpenBrowserFromTray()
+    {
+        if (Parked) { Unpark(fromWidget: false); return; }
+        if (InBackground) { OpenBrowserFromBackground(null); return; }
+        LastActive?.BringForward();
     }
 
     /// <summary>For tests: the tray icon is there, its tooltip, the menu last shown, and its click.</summary>
-    internal static bool ParkTrayShown => s_parkTray is not null;
-    internal static string? ParkTrayTip => s_parkTray?.Tip;
+    internal static bool ParkTrayShown => s_tray is not null;
+    internal static string? ParkTrayTip => s_tray?.Tip;
     internal static IReadOnlyList<string?> ParkTrayMenu => CloseRules.Menu(NowPlaying()?.Tab.DisplayTitle, NowPlaying()?.Playing == true, NowPlaying()?.Tab.IsMuted == true);
     internal static void ClickParkTrayForTest() => RestoreFromTray();
 

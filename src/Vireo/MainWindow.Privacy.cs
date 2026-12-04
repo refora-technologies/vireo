@@ -159,7 +159,7 @@ public partial class MainWindow
         }
     }
 
-    private string BrowserArguments(bool lowEnd)
+    private static string BrowserArguments(bool lowEnd, Settings settings)
     {
         // Fewer helper processes and a smaller disk cache keep memory down. Tabs of one site sharing a process only on small
         // computers, where the saving matters more than a crash in one tab taking its neighbours of the same site along.
@@ -170,7 +170,7 @@ public partial class MainWindow
             "--disable-features=Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider"
         };
         if (lowEnd) { args.Add("--enable-low-end-device-mode"); args.Add("--process-per-site"); }
-        if (_settings.BlockWebRtcLeak) args.Add("--force-webrtc-ip-handling-policy=default_public_interface_only");
+        if (settings.BlockWebRtcLeak) args.Add("--force-webrtc-ip-handling-policy=default_public_interface_only");
         return string.Join(' ', args);
     }
 

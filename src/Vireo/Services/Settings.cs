@@ -130,7 +130,11 @@ public sealed class Settings
     [JsonIgnore] public bool IsNew { get; private set; }
 
     // Buttons drawn on videos and audio in pages
-    public bool ShowDownloadButtons { get; set; } = true;
+    /// <summary>
+    /// The Download button over videos and audio on pages: off unless turned on (Settings, Downloads; or the media panel).
+    /// A new name in 1.3.0, so the button starts off for everyone once (1.2.0 saved it as on for everybody).
+    /// </summary>
+    public bool PageDownloadButtons { get; set; }
     /// <summary>"hover" shows the button when you move over a video; "always" keeps it visible.</summary>
     public string DownloadButtonMode { get; set; } = "hover";
     public List<string> NoButtonSites { get; set; } = [];

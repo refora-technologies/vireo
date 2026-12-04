@@ -1,4 +1,4 @@
-// Prism Mini View widget (new UI by Luma), now part of Vireo: your favourites, search, profile and options.
+// Apps (from Chethiya's Prism app), part of Vireo: your favourites, search, profile and options.
 // Uses the existing Prism engine through window.prism (see src/main/preload.js).
 import { GOOGLE_APPS, APP_MAP } from './apps.js';
 

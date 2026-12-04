@@ -97,6 +97,7 @@ public partial class MainWindow : Window
         IsVisibleChanged += (_, _) => UpdateCaptionOverlay(); // hidden to the tray or mini mode: the floating caption buttons go too
         SizeChanged += (_, _) => UpdateCaptionOverlay();
         SourceInitialized += (_, _) => HookCaptionButtons();
+        Loaded += (_, _) => { if (SelfTesting) Native.KeepOnTestScreen(this); }; // a test run stays on its own screen
         PreviewKeyDown += (_, e) => { if (HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true; };
         Loaded += async (_, _) => await StartAsync();
         Closed += (_, _) => _sweep.Stop();

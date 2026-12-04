@@ -353,6 +353,24 @@ internal static class Native
         return new Services.ScreenInfo(info.Device ?? "", R(info.Monitor), R(info.Work), dpi, (info.Flags & 1) != 0);
     }
 
+    /// <summary>
+    /// Self-tests only: the work area of the screen the test's windows stay on (a second monitor, when one is connected, so a
+    /// test run never covers what the person is doing on the main one). Null: wherever they open.
+    /// </summary>
+    internal static Services.PixelRect? TestScreenWork;
+
+    /// <summary>Self-tests only: a window that opened off the test's screen is moved onto it (its size kept).</summary>
+    internal static void KeepOnTestScreen(System.Windows.Window window)
+    {
+        if (TestScreenWork is not { } area) return;
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var r)) return;
+        var cx = (r.Left + r.Right) / 2;
+        var cy = (r.Top + r.Bottom) / 2;
+        if (cx >= area.X && cx < area.Right && cy >= area.Y && cy < area.Y + area.Height) return;
+        SetWindowPos(hwnd, IntPtr.Zero, area.X + 40, area.Y + 40, 0, 0, 0x0001 /* NOSIZE */ | 0x0004 /* NOZORDER */ | 0x0010 /* NOACTIVATE */);
+    }
+
     /// <summary>Every screen connected now.</summary>
     public static List<Services.ScreenInfo> Screens()
     {

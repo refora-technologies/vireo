@@ -225,7 +225,7 @@ public partial class MainWindow
         privateWhere.Children.Add(privateChange);
 
         var downloads = UiKit.Card(
-            UiKit.Row("Download buttons on videos and audio", "A button appears on the video or song a page is playing, with its qualities.", UiKit.Switch(s.ShowDownloadButtons, on => { s.ShowDownloadButtons = on; Save(); })),
+            UiKit.Row("Download buttons on videos and audio", "A button appears on the video or song a page is playing, with its qualities.", UiKit.Switch(s.PageDownloadButtons, on => { s.PageDownloadButtons = on; Save(); })),
             UiKit.Row("When to show them", null, UiKit.Choice<string>([("On hover", "hover"), ("Always", "always")], s.DownloadButtonMode, v => { s.DownloadButtonMode = v; Save(); })),
             UiKit.Row("Connections per download", "Automatic starts with a few and adds more only while that makes the download faster (up to 16), and never pushes a server that allows fewer.",
                 UiKit.Stepper(s.DownloadConnections, 0, 16, 1, v => v == 0 ? "Automatic" : v.ToString(), v => { s.DownloadConnections = v; Save(); })),

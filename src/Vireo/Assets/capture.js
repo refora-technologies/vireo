@@ -5,6 +5,16 @@
   if (window.__vireoCapture) return;
   window.__vireoCapture = true;
   const wv = window.chrome && window.chrome.webview;
+  // A page's own picture-in-picture window (Document Picture-in-Picture: Meet's call while you present) reaches Vireo as a
+  // blank new window; this says it is that one, and the size asked for, so it opens as a small window on top, not a tab.
+  const pip = window.DocumentPictureInPicture && window.DocumentPictureInPicture.prototype;
+  if (wv && window === window.top && pip && typeof pip.requestWindow === 'function') {
+    const request = pip.requestWindow;
+    pip.requestWindow = function (o) {
+      try { wv.postMessage({ t: 'docpip', w: (o && +o.width) || 0, h: (o && +o.height) || 0 }); } catch (e) { }
+      return request.apply(this, arguments);
+    };
+  }
   if (!wv || !window.MediaStreamTrack || !navigator.mediaDevices) return;
   const live = new Map(); // track -> 'a' | 'v' | 's'
   let last = 'false|false|false';

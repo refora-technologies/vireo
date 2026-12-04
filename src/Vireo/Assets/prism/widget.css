@@ -256,6 +256,13 @@ body:not(.full) #btnView .i-mini { display: none; }
 .acct { margin: 2px 2px 8px; padding: 10px 10px; border-radius: 14px; background: rgba(255,255,255,.05); }
 .acct-t { font-size: 11px; color: var(--muted); margin-bottom: 6px; letter-spacing: .02em; }
 .acct-row { display: flex; align-items: center; gap: 10px; }
+/* Add a site: its address, typed in place. */
+.acct-row.addsite { margin-top: 8px; }
+.acct-row.addsite[hidden] { display: none; }
+.addsite input { flex: 1; min-width: 0; height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.06); color: var(--text); font: 12.5px "Segoe UI Variable Text", "Segoe UI", sans-serif; outline: none;
+  transition: border-color .2s var(--flow); }
+.addsite input:focus { border-color: var(--accent); }
 .acct-s { flex: 1; min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill { flex: none; height: 28px; padding: 0 14px; border-radius: 14px; background: var(--accent); color: var(--accent-ink, #04241D); font-weight: 600; font-size: 12px; transition: background .2s var(--flow), color .2s var(--flow), transform .3s var(--spring); }
 .pill:hover { background: #a8c7fa; }

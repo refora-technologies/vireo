@@ -341,6 +341,27 @@ public partial class MainWindow
         else InstallOfferButton.Visibility = Visibility.Collapsed;
     }
 
+    /// <summary>
+    /// "Add a site" in Apps: once the site has loaded in the browser, the install window comes up for it (its name and icon
+    /// read from the page), as if "Install as an app" had been chosen there.
+    /// </summary>
+    internal static async Task OfferInstallWhenLoadedAsync(string address)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var want)) return;
+        static string Bare(string host) => host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host;
+        for (var i = 0; i < 100; i++)
+        {
+            await Task.Delay(200);
+            if (LastActive is { } w && w.Active is { IsLoading: false } tab && Uri.TryCreate(tab.Url, UriKind.Absolute, out var u)
+                && Bare(u.Host).Equals(Bare(want.Host), StringComparison.OrdinalIgnoreCase))
+            {
+                w.BringForward();
+                w.OnMenuInstallApp(w, new RoutedEventArgs());
+                return;
+            }
+        }
+    }
+
     /// <summary>For tests: the install offer is in the address bar.</summary>
     internal bool InstallOfferShowing => InstallOfferButton.Visibility == Visibility.Visible;
 

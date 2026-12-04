@@ -56,6 +56,7 @@
     onNowPlaying: on('nowPlaying'),
     onUserApps: on('userApps'),
     pinToTaskbar: () => call('pinToTaskbar'),
+    addSite: (address) => call('addSite', address || ''),
   };
 
   // The widget opening and going (PrismWidget.Motion.cs fades the window): the page settles from a hair smaller and lower

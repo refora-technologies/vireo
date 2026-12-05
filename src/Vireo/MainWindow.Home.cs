@@ -20,7 +20,7 @@ public partial class MainWindow
     private static readonly Dictionary<string, string> s_appIconUris = [];
 
     /// <summary>The start page's address; the look rides along after the #, so the page is drawn in it from the first frame.</summary>
-    internal string StartPageUrl => $"https://{StartHost}/newtab.html" + (_private ? "#private" : App.LightLook ? "#light" : "");
+    internal string StartPageUrl => $"https://{StartHost}/newtab.html" + (_private ? "#private" : App.LightLook ? "#light" : App.BlackLook ? "#black" : "");
 
     /// <summary>A picture of a page once it has loaded (320 px wide, a JPEG), for "Jump back in". Never in a private window.</summary>
     internal async Task KeepPictureAsync(BrowserTab tab, CoreWebView2 core, bool settle = true)

@@ -7,6 +7,7 @@
 <script>
   // The look before anything draws: the phone sets data-theme itself; the computer puts it after the # (light).
   if (!window.vireoHost && location.hash.indexOf('light') >= 0) document.documentElement.dataset.theme = 'light';
+  if (!window.vireoHost && location.hash.indexOf('black') >= 0) document.documentElement.classList.add('black');
 </script>
 <style>
   /* The welcome tour, the same file on the computer and the phone. One section a screen: a line folds into the bird,
@@ -34,6 +35,9 @@
     --muted: #A8A8A8; --sig: #E6E6E6; --sigtext: #E6E6E6; --ink: #141414; }
   :root.grey[data-theme="light"] { --bg: #F3F3F3; --s1: #FFFFFF; --s2: #EBEBEB; --line: #DADADA; --off: #CFCFCF; --outline: #8A8A8A;
     --text: #1A1A1A; --muted: #5C5C5C; --sig: #1A1A1A; --sigtext: #1A1A1A; --ink: #FFFFFF; }
+  /* Black (Settings, Look): pure black behind everything, the surfaces only just lifted. */
+  :root.black:not([data-theme="light"]) { --bg: #000000; --s1: #0D100F; --s2: #161A19; --line: #1F2422; --off: #272E2C; }
+  :root.grey.black:not([data-theme="light"]) { --bg: #000000; --s1: #121212; --s2: #1A1A1A; --line: #242424; --off: #2E2E2E; }
   body { transition: background-color .45s var(--ease, ease), color .45s var(--ease, ease); }
   * { box-sizing: border-box; scrollbar-width: none; } *::-webkit-scrollbar { display: none; }
   html, body { margin: 0; height: 100%; overflow: hidden; }

@@ -24,6 +24,12 @@
           --sigtext: #08705C; --danger: #C21A3A; --chartoff: #C6CFCB; --line: rgba(16,22,20,.1); --scrim: rgba(0,0,0,.32); }
   :root.win.light { color-scheme: light; --bg: #F3F3F3; --surface: #FFFFFF; --surface2: #EBEBEB; --pressed: #E0E0E0; --outline: #8A8A8A; --text: #1A1A1A; --muted: #5C5C5C;
           --sigtext: #005FB8; --danger: #C21A3A; --chartoff: #D1D1D1; --line: rgba(26,26,26,.1); --scrim: rgba(0,0,0,.32); }
+  /* Black: pure black behind everything, the surfaces only just lifted; cards and pop-overs get a hairline, as a shadow
+     does not show on black. */
+  :root.black { --bg: #000000; --surface: #0D100F; --surface2: #161A19; --pressed: #1F2422; --chartoff: #1F2422; --scrim: rgba(0,0,0,.6); }
+  :root.win.black { --bg: #000000; --surface: #121212; --surface2: #1A1A1A; --pressed: #242424; --chartoff: #2A2A2A; }
+  :root.black .card, :root.black .sugg, :root.black dialog { outline: 1px solid var(--line); }
+  :root.black .m-caustic { display: none; } /* the drifting light would grey the black */
   :root.private { --bg: #0B0F1A; --surface: #141B2B; --surface2: #1C2538; --pressed: #26304A; --text: #EEF2FA; --muted: #A3A9B8; --chartoff: #2A3550; }
   [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--text); font: 400 14px/20px "Geist", system-ui, sans-serif; }
@@ -246,7 +252,7 @@
   const ext = n => { const m = /\.([a-z0-9]{1,4})$/i.exec(n); return m ? m[1].toUpperCase() : 'FILE'; };
   const fmt = n => Number(n).toLocaleString('en-US');
   const look = location.hash.slice(1);
-  if (look === 'light' || look === 'private') document.documentElement.classList.add(look);
+  if (look === 'light' || look === 'black' || look === 'private') document.documentElement.classList.add(look);
   const priv = look === 'private';
   $('normal').hidden = priv; $('private').hidden = !priv; $('more').hidden = priv;
   $('si').outerHTML = ic('search');

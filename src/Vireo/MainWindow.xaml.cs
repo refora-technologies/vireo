@@ -70,7 +70,8 @@ public partial class MainWindow : Window
 
         // Windows 11: the frame is Mica (see Native.UseMica). The glass frame covers the whole window so Windows can draw it
         // behind everything Vireo leaves see-through. A private window keeps its own solid colour, so it is never mistaken.
-        var wantMica = !_private && App.WindowsTheme && Native.CanUseMica && Environment.GetEnvironmentVariable("VIREO_NOMICA") != "1";
+        // The black look stays pure black: Mica would tint it with the wallpaper.
+        var wantMica = !_private && App.WindowsTheme && !App.BlackLook && Native.CanUseMica && Environment.GetEnvironmentVariable("VIREO_NOMICA") != "1";
         // Every window draws its own caption buttons, the bar's full height (see HookCaptionButtons): the glass then reaches
         // in from the sides and bottom only, so Windows does not draw its own a second time over them.
         if (wantMica && System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome)
@@ -550,7 +551,7 @@ public partial class MainWindow : Window
         WebView2 view;
         for (var attempt = 1; ; attempt++)
         {
-            view = new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = App.LightLook ? System.Drawing.Color.FromArgb(255, 255, 255, 255) : System.Drawing.Color.FromArgb(255, 32, 32, 32) };
+            view = new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = App.LightLook ? System.Drawing.Color.FromArgb(255, 255, 255, 255) : App.BlackLook ? System.Drawing.Color.FromArgb(255, 0, 0, 0) : System.Drawing.Color.FromArgb(255, 32, 32, 32) };
             var shown = view;
             view.SizeChanged += (_, _) => (tab.Owner ?? this).RoundPage(shown);
             view.IsVisibleChanged += (_, _) => (tab.Owner ?? this).RoundPage(shown);

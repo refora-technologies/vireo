@@ -20,7 +20,7 @@ public partial class MainWindow
     private bool WelcomeDue => !_private && !SelfTesting && _settings.WelcomeSeen < WelcomeVersion;
 
     /// <summary>The welcome, in the window's look (after the #, as the start page has it).</summary>
-    private string WelcomeUrl => $"https://{StartHost}{WelcomePath}" + (App.LightLook ? "#light" : "");
+    private string WelcomeUrl => $"https://{StartHost}{WelcomePath}" + (App.LightLook ? "#light" : App.BlackLook ? "#black" : "");
 
     /// <summary>The welcome as the tab in front, after the restored tabs (or instead of an empty start page).</summary>
     private async Task OpenWelcomeAsync(bool inFront = true)
@@ -119,7 +119,7 @@ public partial class MainWindow
 
     /// <summary>Whether the look saved differs from the one this window opened in.</summary>
     internal bool LookNeedsRestart =>
-        (_settings.Look == "light" || (_settings.Look == "system" && App.WindowsAppsUseLight())) != App.LightLook
+        App.LookFor(_settings.Look) != App.CurrentLook
         || (_settings.ColorTheme == "windows") != App.WindowsTheme;
 
     /// <summary>For tests: whether the welcome is due for this window's profile.</summary>

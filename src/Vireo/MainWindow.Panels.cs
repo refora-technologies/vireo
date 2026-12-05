@@ -64,13 +64,12 @@ public partial class MainWindow
 
         // The look (as on the phone): it is set when Vireo starts, so a change offers a restart (the tabs come back).
         var looks = UiKit.Card(
-            UiKit.Row("Look", "Light or dark for Vireo itself",
-                UiKit.Choice<string>([("Follow Windows", "system"), ("Light", "light"), ("Dark", "dark")], s.Look is "light" or "dark" ? s.Look : "system", v =>
+            UiKit.Row("Look", "Light or dark for Vireo itself. Black: pure black behind everything, for screens that turn black off",
+                UiKit.Choice<string>([("Follow Windows", "system"), ("Light", "light"), ("Dark", "dark"), ("Black", "black")], s.Look is "light" or "dark" or "black" ? s.Look : "system", v =>
                 {
                     if (s.Look == v) return;
                     s.Look = v; Save();
-                    var light = v == "light" || (v == "system" && App.WindowsAppsUseLight());
-                    if (light != App.LightLook) ShowToast("The new look needs a restart", "", null, actions: [("Restart now", RestartForLook)]);
+                    if (App.LookFor(v) != App.CurrentLook) ShowToast("The new look needs a restart", "", null, actions: [("Restart now", RestartForLook)]);
                 })),
             // The colour theme: Vireo's own teal, or Windows' accent colour with Mica and greys (Chethiya's Spectra look).
             UiKit.Row("Colour theme", Native.CanUseMica ? "Teal: Vireo's own colours. Grey: neutral greys with frosted glass, and the black-and-white bird" : "Teal: Vireo's own colours. Grey: neutral greys and the black-and-white bird",

@@ -47,6 +47,16 @@ public partial class App : Application
     /// <summary>The look in use: the light one (Settings "Look": light, or system with Windows' apps light), else dark.</summary>
     internal static bool LightLook { get; private set; }
 
+    /// <summary>The black look: the dark one with pure black behind everything (Settings "Look": black).</summary>
+    internal static bool BlackLook { get; private set; }
+
+    /// <summary>The look a saved "Look" setting gives: light, dark or black ("system" follows Windows' apps).</summary>
+    internal static string LookFor(string look) =>
+        look == "light" || (look == "system" && WindowsAppsUseLight()) ? "light" : look == "black" ? "black" : "dark";
+
+    /// <summary>The look this run is in (read once at start).</summary>
+    internal static string CurrentLook => LightLook ? "light" : BlackLook ? "black" : "dark";
+
     /// <summary>The "Windows" colour theme is in use (else Vireo's own). Read once at start, like the look.</summary>
     internal static bool WindowsTheme { get; private set; }
 
@@ -59,10 +69,11 @@ public partial class App : Application
         var look = "system";
         var theme = "vireo";
         try { var s = Settings.Load(ProfileFolder()); look = s.Look; theme = s.ColorTheme; } catch { /* the defaults */ }
-        LightLook = look == "light" || (look == "system" && WindowsAppsUseLight());
+        LightLook = LookFor(look) == "light";
+        BlackLook = LookFor(look) == "black";
         // The colour theme: Vireo's own (teal) or Windows' (its accent colour, Mica and greys, from Chethiya's Spectra).
         WindowsTheme = theme == "windows";
-        var palette = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(WindowsTheme ? "Windows" : "")}{(LightLook ? "Light" : "Dark")}.xaml") };
+        var palette = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(WindowsTheme ? "Windows" : "")}{(LightLook ? "Light" : BlackLook ? "Black" : "Dark")}.xaml") };
         if (WindowsTheme) ApplyWindowsAccent(palette, LightLook);
         Resources.MergedDictionaries.Add(palette);
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });

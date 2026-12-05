@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Welcome to Vireo</title>
+<title>Welcome</title>
 <script>
   // The look before anything draws: the phone sets data-theme itself; the computer puts it after the # (light).
   if (!window.vireoHost && location.hash.indexOf('light') >= 0) document.documentElement.dataset.theme = 'light';
@@ -173,8 +173,7 @@
   /* Hello: the line becomes the bird, then the name */
   .sec.hello { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0; padding-bottom: 60px; }
   .hello canvas { width: 340px; height: 210px; display: block; }
-  .hello h1 { font: 500 44px/1.1 Geist; letter-spacing: -.03em; margin: 8px 0 0; }
-  .hello p { margin: 12px auto 30px; max-width: 360px; }
+  .hello p { margin: 18px auto 30px; max-width: 360px; }
   .hello > :not(canvas) { opacity: 0; transform: translateY(10px); transition: opacity .7s, transform .8s var(--ease); }
   .hello.in > :not(canvas) { opacity: 1; transform: none; }
   /* The colour question, in place of the first button. */
@@ -192,7 +191,7 @@
   #pickGo { margin-top: 18px; }
   .pick-note[hidden], #pickGo[hidden] { display: none; }
   .pick-q[hidden] { display: none; }
-  .hello.in h1 { transition-delay: 1.6s; } .hello.in p { transition-delay: 1.8s; } .hello.in .next { transition-delay: 2s; }
+  .hello.in p { transition-delay: 1.6s; } .hello.in .next { transition-delay: 2s; }
 
   /* The look: the screen split down the middle; the side you pick fills it */
   .sec.look { display: block; padding: 0; max-width: none; overflow: hidden; }
@@ -253,8 +252,7 @@
     .dlbody { padding: 10px 16px 4px; }
     .player { aspect-ratio: 16 / 8; }
     .hello canvas { width: 300px; height: 190px; }
-    .hello h1 { font-size: 34px; }
-    .hello p { margin: 10px auto 26px; }
+    .hello p { margin: 14px auto 26px; }
     .split .side { padding-bottom: 90px; }
     .look-hd { top: 18%; }
     .look-hd h2 { font-size: 44px; }
@@ -270,7 +268,6 @@
 <main id="pages">
   <section class="sec hello" data-i="0" aria-label="Welcome">
     <canvas aria-hidden="true"></canvas>
-    <h1 id="title">Vireo</h1>
     <p>A quiet, fast browser. Here are four things it does that others don’t.</p>
     <button class="next primary" id="show">Get started <span aria-hidden="true">→</span></button>
     <div class="pick-q" id="pickQ" hidden>First, your colours</div>
@@ -573,11 +570,10 @@
   for (const k of ['--sig', '--sigtext', '--ink', '--charttoday', '--accent', '--accent-strong']) root.style.removeProperty(k);
   $('#show').addEventListener('click', () => {
     if (phone) { go(1); return; }
-    $('#show').hidden = true; $('#pickQ').hidden = false; $('#pick').hidden = false;
+    $('#show').hidden = true; $('#pickQ').hidden = false; $('#pick').hidden = false; $('#pickNote').hidden = false; // with the choices, not before
   });
   // A pick shows the colours and the bird at once (the page here, and Vireo's own bird everywhere); Continue keeps it.
   let picked = null;
-  if (!phone) $('#pickNote').hidden = false; // the phone has no colour themes to pick
   $$('#pick button').forEach(b => b.addEventListener('click', () => {
     picked = b.dataset.c;
     $$('#pick button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));

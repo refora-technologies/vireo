@@ -59,12 +59,15 @@ public partial class MainWindow
         BottomRow.Height = new GridLength(side == TabSide.Bottom ? 40 : 0);
         // A private window's frame glows violet instead of green, so it is never mistaken for a normal one.
         if (_private) Background = (Brush)FindResource("PrivateFrameBrush");
-        Brand.Visibility = merged ? Visibility.Visible : Visibility.Collapsed;
-        TabRowMark.Visibility = side == TabSide.Top ? Visibility.Visible : Visibility.Collapsed;
+        // No mark at the browser's top left: the tabs and the toolbar start at the edge, as in other browsers (an app window
+        // shows its own app's icon there, see MainWindow.Apps.cs).
+        Brand.Visibility = IsApp ? Visibility.Visible : Visibility.Collapsed;
+        TabRowMark.Visibility = Visibility.Collapsed;
         // The page fills the window edge to edge, into its corners (Windows rounds the window's own corners, and the page with
         // them). With Mica the toolbar and tabs sit on the see-through frame above it.
         Body.Margin = new Thickness(0);
-        TopHost.Margin = new Thickness(0, 0, 56, 0); // somewhere to grab the window, however many tabs (an app's title is that)
+        // Somewhere to grab the window, however many tabs (an app's title is that); the first tab starts a little in from the edge.
+        TopHost.Margin = new Thickness(side == TabSide.Top ? 8 : 0, 0, 56, 0);
         // With tabs on top the shown tab and the toolbar are one layer, as in File Explorer (on Mica: a lighter layer over
         // the see-through frame); with tabs elsewhere, Mica's toolbar sits on the frame itself.
         if (Mica && side != TabSide.Top) Toolbar.Background = Brushes.Transparent;

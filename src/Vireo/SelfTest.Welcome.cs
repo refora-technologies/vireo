@@ -25,9 +25,12 @@ internal sealed partial class SelfTest
         await w.OpenWelcomeForTestAsync();
         var tab = w.Active!;
         for (var i = 0; i < 60 && await w.EvalAsync(tab, "!!document.getElementById('done')") != "true"; i++) await Task.Delay(200);
-        await Task.Delay(3200); // the line has become the bird, the name is in
-        var title = await w.EvalAsync(tab, "document.getElementById('title').textContent");
-        Check("the welcome page opens", title.Contains("Vireo"), title);
+        await Task.Delay(3200); // the line has become the bird
+        var opened = await w.EvalAsync(tab, "!!document.querySelector('.hello canvas') && document.querySelector('.hello').classList.contains('in')");
+        Check("the welcome page opens, with its bird", opened == "true", opened);
+        // The bird says who it is: no name written under it.
+        var named = await w.EvalAsync(tab, "document.querySelector('.hello').innerText.includes('Vireo')");
+        Check("and no name written on it", named == "false", named);
         Check("and is then marked as seen (shown once)", !w.WelcomeIsDue, $"seen {w.Settings.WelcomeSeen}");
         await Shot("70-welcome");
         Check("the welcome starts in Vireo's teal", (await w.EvalAsync(tab, "getComputedStyle(document.documentElement).getPropertyValue('--sig').trim()")).Contains("3DDBB9", StringComparison.OrdinalIgnoreCase));

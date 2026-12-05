@@ -38,10 +38,20 @@ public partial class MainWindow
     /// <summary>
     /// YouTube's Ambient mode (the glow of the video around the player), stronger: its own glow layer is made brighter and
     /// more colourful. Only on YouTube; turning Ambient mode off in YouTube still turns it off.
+    /// <para>
+    /// The glow layer is a box around the player (its canvases), and the brighter glow reached that box's edges, where it
+    /// stopped in a visible rectangle (across the page's header, beside the player). The outer band of each canvas now fades
+    /// softly to nothing, so the glow dies away the way it does further out; near the player its strength is the same.
+    /// </para>
     /// </summary>
+    private const string AmbientFadeMask =
+        "linear-gradient(to right,transparent 0%,rgba(0,0,0,.18) 3%,rgba(0,0,0,.5) 7%,rgba(0,0,0,.82) 11%,#000 15%,#000 85%,rgba(0,0,0,.82) 89%,rgba(0,0,0,.5) 93%,rgba(0,0,0,.18) 97%,transparent 100%)," +
+        "linear-gradient(to bottom,transparent 0%,rgba(0,0,0,.18) 4%,rgba(0,0,0,.5) 9%,rgba(0,0,0,.82) 15%,#000 21%,#000 79%,rgba(0,0,0,.82) 85%,rgba(0,0,0,.5) 91%,rgba(0,0,0,.18) 96%,transparent 100%)";
+
     private const string YouTubeAmbientScript =
         "(()=>{if(!/(^|\\.)youtube\\.com$/.test(location.hostname))return;const add=()=>{if(document.getElementById('vireo-ambient'))return;" +
-        "const s=document.createElement('style');s.id='vireo-ambient';s.textContent='#cinematics{filter:brightness(1.6) saturate(1.5)}';" +
+        "const s=document.createElement('style');s.id='vireo-ambient';s.textContent='#cinematics{filter:brightness(1.6) saturate(1.5)}" +
+        "#cinematics canvas{-webkit-mask-image:" + AmbientFadeMask + ";mask-image:" + AmbientFadeMask + ";-webkit-mask-composite:source-in;mask-composite:intersect}';" +
         "(document.head||document.documentElement).appendChild(s)};if(document.documentElement)add();else document.addEventListener('DOMContentLoaded',add,{once:true});})();";
 
     private static string? s_playOnScript;

@@ -338,7 +338,7 @@ public partial class MainWindow
         if (show)
         {
             var site = Uri.TryCreate(tab!.Url, UriKind.Absolute, out var su) ? su.Host.Replace("www.", "") : "this site";
-            InstallOfferButton.ToolTip = $"Install {site} as an app: its own window, and in Apps (Alt+G)";
+            InstallOfferButton.ToolTip = $"Install {site} as an app: its own window, and in {Shortcuts.Tip("Apps", "apps")}";
             InstallOfferButton.Visibility = Visibility.Visible;
             if (!Motion.Reduced) InstallOfferButton.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
         }
@@ -403,7 +403,7 @@ public partial class MainWindow
                 if (dialog.ShowDialog() != true) return;
                 WebApps.Install(app with { Name = dialog.AppName, Desktop = dialog.Desktop }, dialog.AppIcon);
                 Controls.PrismWidget.UserAppsChanged(); // it shows in Apps too
-                ShowToast($"{dialog.AppName} is installed", "In Apps (Alt+G) and the Start menu" + (dialog.Desktop ? ", and on the desktop" : ""), null);
+                ShowToast($"{dialog.AppName} is installed", $"In {Shortcuts.Tip("Apps", "apps")} and the Start menu" + (dialog.Desktop ? ", and on the desktop" : ""), null);
                 return;
             }
             var core = tab.View?.CoreWebView2;

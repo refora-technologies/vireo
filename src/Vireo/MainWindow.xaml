@@ -142,8 +142,8 @@
                 </Border>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                    <Button x:Name="BackButton" Style="{StaticResource IconButton}" Content="&#xE72B;" ToolTip="Back (Alt+Left)" Click="OnBack"/>
-                    <Button x:Name="ForwardButton" Style="{StaticResource IconButton}" Content="&#xE72A;" ToolTip="Forward (Alt+Right)" Click="OnForward"/>
+                    <Button x:Name="BackButton" Style="{StaticResource IconButton}" Content="&#xE72B;" ToolTip="Back" Tag="tip:back" Click="OnBack"/>
+                    <Button x:Name="ForwardButton" Style="{StaticResource IconButton}" Content="&#xE72A;" ToolTip="Forward" Tag="tip:forward" Click="OnForward"/>
                     <Button x:Name="ReloadButton" Style="{StaticResource IconButton}" Content="&#xE72C;" ToolTip="Reload (F5)" Click="OnReload"/>
                     <Border x:Name="PrivatePill" Visibility="Collapsed" Width="36" Height="36" VerticalAlignment="Center" Background="Transparent" ToolTip="Private window: nothing is kept after it closes">
                         <TextBlock Text="&#xF000;" FontFamily="{StaticResource Icons}" FontSize="20" Foreground="#8FB8FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -200,7 +200,7 @@
                                     </StackPanel>
                                 </Border>
                             </Button>
-                            <Button x:Name="ReaderButton" Style="{StaticResource IconButton}" Content="&#xF001;" Width="28" Height="28" FontSize="18" ToolTip="Reader view (F9)" Click="OnReader" Visibility="Collapsed"/>
+                            <Button x:Name="ReaderButton" Style="{StaticResource IconButton}" Content="&#xF001;" Width="28" Height="28" FontSize="18" ToolTip="Reader view" Tag="tip:reader" Click="OnReader" Visibility="Collapsed"/>
                             <Button x:Name="BookmarkButton" Style="{StaticResource IconButton}" Content="&#xE734;" Width="28" Height="28" FontSize="18" ToolTip="Bookmark this page (Ctrl+D)" Click="OnBookmark"/>
                         </StackPanel>
                     </Grid>
@@ -238,7 +238,7 @@
                         </Border>
                     </Button>
                     <!-- Prism: your Google apps and profile in a small widget (Alt+G anywhere in Windows). -->
-                    <Button x:Name="PrismButton" Style="{StaticResource IconButton}" ToolTip="Apps (Alt+G)" Click="OnPrism" AutomationProperties.Name="Apps">
+                    <Button x:Name="PrismButton" Style="{StaticResource IconButton}" ToolTip="Apps" Tag="tip:apps" Click="OnPrism" AutomationProperties.Name="Apps">
                         <Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="18" Height="18" RenderOptions.BitmapScalingMode="HighQuality"/>
                     </Button>
                     <Button x:Name="DownloadsButton" Style="{StaticResource IconButton}" ToolTip="Downloads (Ctrl+J)" Click="OnDownloads">
@@ -316,28 +316,28 @@
                     </Button>
                     <!-- The page's own moves, as a row of icons (the Classic layout's menu). -->
                     <UniformGrid Rows="1" Margin="2,2,2,4">
-                        <Button x:Name="MenuBackButton" Style="{StaticResource IconButton}" Content="&#xE72B;" Width="Auto" Height="40" ToolTip="Back (Alt+Left)" Click="OnMenuBack"/>
-                        <Button x:Name="MenuForwardButton" Style="{StaticResource IconButton}" Content="&#xE72A;" Width="Auto" Height="40" ToolTip="Forward (Alt+Right)" Click="OnMenuForward"/>
-                        <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Width="Auto" Height="40" ToolTip="Reload (F5)" Click="OnMenuReload"/>
-                        <Button x:Name="MenuStarButton" Style="{StaticResource IconButton}" Content="&#xE734;" Width="Auto" Height="40" ToolTip="Bookmark this page (Ctrl+D)" Click="OnMenuStar"/>
+                        <Button x:Name="MenuBackButton" Style="{StaticResource IconButton}" Content="&#xE72B;" Width="Auto" Height="40" ToolTip="Back" Tag="tip:back" Click="OnMenuBack"/>
+                        <Button x:Name="MenuForwardButton" Style="{StaticResource IconButton}" Content="&#xE72A;" Width="Auto" Height="40" ToolTip="Forward" Tag="tip:forward" Click="OnMenuForward"/>
+                        <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Width="Auto" Height="40" ToolTip="Reload" Tag="tip:reload" Click="OnMenuReload"/>
+                        <Button x:Name="MenuStarButton" Style="{StaticResource IconButton}" Content="&#xE734;" Width="Auto" Height="40" ToolTip="Bookmark this page" Tag="tip:bookmark" Click="OnMenuStar"/>
                         <Button Style="{StaticResource IconButton}" Content="&#xF00A;" Width="Auto" Height="40" ToolTip="Copy this page's link" Click="OnMenuShare"/>
                     </UniformGrid>
                     <Border Style="{StaticResource MenuRule}"/>
 
                     <Button Style="{StaticResource MenuItem}" Click="OnPrism">
-                        <DockPanel><Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="18" Height="18" Margin="1,0,13,0" DockPanel.Dock="Left"/><TextBlock Style="{StaticResource MenuKey}" Text="Alt+G"/><TextBlock Text="Apps"/></DockPanel>
+                        <DockPanel><Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="18" Height="18" Margin="1,0,13,0" DockPanel.Dock="Left"/><TextBlock Style="{StaticResource MenuKey}" Text="Alt+G" Tag="key:apps"/><TextBlock Text="Apps"/></DockPanel>
                     </Button>
-                    <Button x:Name="MenuMiniButton" Style="{StaticResource MenuItem}" Click="OnMenuMini" ToolTip="Puts the browser away behind the widget, exactly as it is (Alt+M brings it back)">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8A7;"/><TextBlock Style="{StaticResource MenuKey}" Text="Alt+M"/><TextBlock Text="Mini mode"/></DockPanel>
+                    <Button x:Name="MenuMiniButton" Style="{StaticResource MenuItem}" Click="OnMenuMini" ToolTip="Puts the browser away behind the widget, exactly as it is">
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8A7;"/><TextBlock Style="{StaticResource MenuKey}" Text="Alt+M" Tag="key:mini"/><TextBlock Text="Mini mode"/></DockPanel>
                     </Button>
                     <Button x:Name="MenuNewTabButton" Style="{StaticResource MenuItem}" Click="OnMenuNewTab">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE710;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+T"/><TextBlock Text="New tab"/></DockPanel>
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE710;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+T" Tag="key:newtab"/><TextBlock Text="New tab"/></DockPanel>
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuPrivate">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xF000;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+Shift+N"/><TextBlock Text="New private window"/></DockPanel>
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xF000;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+Shift+N" Tag="key:private"/><TextBlock Text="New private window"/></DockPanel>
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuOpenFile">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8E5;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+O"/><TextBlock Text="Open file…"/></DockPanel>
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8E5;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+O" Tag="key:openfile"/><TextBlock Text="Open file…"/></DockPanel>
                     </Button>
                     <!-- Apps: a site in a window of its own, with its own taskbar button (see MainWindow.Apps.cs). -->
                     <Button x:Name="MenuTopBarButton" Style="{StaticResource MenuItem}" Click="OnMenuToggleTopBar">
@@ -350,7 +350,7 @@
                                 <Image Source="pack://siteoforigin:,,,/Assets/prism/prism.png" Width="18" Height="18" Margin="1,0,13,0" DockPanel.Dock="Left" VerticalAlignment="Center"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock x:Name="MenuInstallTitle" Text="Install as an app" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
-                                    <TextBlock x:Name="MenuInstallSub" Text="Adds this site to Apps (Alt+G)" FontSize="11.5" Foreground="{StaticResource Text2}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="MenuInstallSub" Text="Adds this site to Apps" FontSize="11.5" Foreground="{StaticResource Text2}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -371,16 +371,16 @@
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE896;"/><TextBlock x:Name="MenuDownloadsInfo" Style="{StaticResource MenuKey}" Text="Ctrl+J"/><TextBlock Text="Downloads"/></DockPanel>
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuBookmarks">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE728;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+Shift+O"/><TextBlock Text="Bookmarks"/></DockPanel>
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE728;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+Shift+O" Tag="key:bookmarks"/><TextBlock Text="Bookmarks"/></DockPanel>
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuHistory">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE81C;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+H"/><TextBlock Text="History"/></DockPanel>
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE81C;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+H" Tag="key:history"/><TextBlock Text="History"/></DockPanel>
                     </Button>
                     <Button x:Name="MenuRecentButton" Style="{StaticResource MenuItem}" Click="OnMenuRecentlyClosed">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xF008;"/><TextBlock Style="{StaticResource MenuGlyph}" DockPanel.Dock="Right" Margin="8,0,0,0" Text="&#xF00D;"/><TextBlock Text="Recently closed"/></DockPanel>
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuExtensions">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xEA86;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+Shift+E"/><TextBlock Text="Extensions"/></DockPanel>
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xEA86;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+Shift+E" Tag="key:extensions"/><TextBlock Text="Extensions"/></DockPanel>
                     </Button>
                     <Border Style="{StaticResource MenuRule}"/>
 
@@ -396,22 +396,22 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE71E;"/>
                         <TextBlock Grid.Column="1" Text="Zoom" VerticalAlignment="Center" FontSize="13"/>
-                        <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE738;" Width="28" Height="28" FontSize="16" ToolTip="Zoom out (Ctrl+-)" Click="OnMenuZoomOut"/>
-                        <TextBlock x:Name="MenuZoomText" Grid.Column="3" Text="100%" Width="46" TextAlignment="Center" VerticalAlignment="Center" FontSize="12" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource Text2}" Cursor="Hand" ToolTip="Reset zoom (Ctrl+0)" MouseLeftButtonUp="OnMenuZoomReset"/>
-                        <Button Grid.Column="4" Style="{StaticResource IconButton}" Content="&#xE710;" Width="28" Height="28" FontSize="16" ToolTip="Zoom in (Ctrl++)" Click="OnMenuZoomIn"/>
-                        <Button Grid.Column="5" Style="{StaticResource IconButton}" Content="&#xE740;" Width="28" Height="28" FontSize="16" Margin="4,0,0,0" ToolTip="Full screen (F11)" Click="OnMenuFullscreen"/>
+                        <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE738;" Width="28" Height="28" FontSize="16" ToolTip="Zoom out" Tag="tip:zoomout" Click="OnMenuZoomOut"/>
+                        <TextBlock x:Name="MenuZoomText" Grid.Column="3" Text="100%" Width="46" TextAlignment="Center" VerticalAlignment="Center" FontSize="12" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource Text2}" Cursor="Hand" ToolTip="Reset zoom" Tag="tip:zoomreset" MouseLeftButtonUp="OnMenuZoomReset"/>
+                        <Button Grid.Column="4" Style="{StaticResource IconButton}" Content="&#xE710;" Width="28" Height="28" FontSize="16" ToolTip="Zoom in" Tag="tip:zoomin" Click="OnMenuZoomIn"/>
+                        <Button Grid.Column="5" Style="{StaticResource IconButton}" Content="&#xE740;" Width="28" Height="28" FontSize="16" Margin="4,0,0,0" ToolTip="Full screen" Tag="tip:fullscreen" Click="OnMenuFullscreen"/>
                     </Grid>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuFind">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE721;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+F"/><TextBlock Text="Find on page"/></DockPanel>
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE721;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+F" Tag="key:find"/><TextBlock Text="Find on page"/></DockPanel>
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuGrabber">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8B3;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+Shift+G"/><TextBlock Text="Page Grabber" TextTrimming="CharacterEllipsis"/></DockPanel>
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE8B3;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+Shift+G" Tag="key:grabber"/><TextBlock Text="Page Grabber" TextTrimming="CharacterEllipsis"/></DockPanel>
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuSavePdf">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xEA90;"/><TextBlock Text="Save as PDF"/></DockPanel>
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuScreenshot">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE722;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+Shift+S"/><TextBlock Text="Screenshot"/></DockPanel>
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE722;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+Shift+S" Tag="key:screenshot"/><TextBlock Text="Screenshot"/></DockPanel>
                     </Button>
                     <Button x:Name="MenuTranslateButton" Style="{StaticResource MenuItem}" Click="OnMenuTranslate">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xF002;"/><TextBlock Text="Translate page"/></DockPanel>
@@ -424,13 +424,13 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Button Style="{StaticResource MenuItem}" Click="OnMenuAllTabs" ToolTip="All tabs (Ctrl+Shift+A)">
+                        <Button Style="{StaticResource MenuItem}" Click="OnMenuAllTabs" ToolTip="All tabs" Tag="tip:alltabs">
                             <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xF00E;"/><TextBlock x:Name="AllTabsText" Text="All tabs" TextTrimming="CharacterEllipsis"/></DockPanel>
                         </Button>
                         <Button x:Name="MenuSleepButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Sleep other tabs" FontSize="12" Height="32" Padding="12,0" VerticalAlignment="Center" ToolTip="Puts the tabs you are not looking at to sleep" Click="OnMenuFreeNow"/>
                     </Grid>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuSettings">
-                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE713;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+,"/><TextBlock Text="Settings"/></DockPanel>
+                        <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE713;"/><TextBlock Style="{StaticResource MenuKey}" Text="Ctrl+," Tag="key:settings"/><TextBlock Text="Settings"/></DockPanel>
                     </Button>
                     <Button Style="{StaticResource MenuItem}" Click="OnMenuQuit" ToolTip="Closes the browser and Apps">
                         <DockPanel><TextBlock Style="{StaticResource MenuGlyph}" Text="&#xE7E8;"/><TextBlock Text="Quit Vireo"/></DockPanel>

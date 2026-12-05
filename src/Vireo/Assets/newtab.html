@@ -200,7 +200,7 @@
 </style>
 </head>
 <body>
-<button class="privbtn" id="priv" title="New private window (Ctrl+Shift+N)" aria-label="New private window" hidden></button>
+<button class="privbtn" id="priv" title="New private window" aria-label="New private window" hidden></button>
 <div class="col" id="col">
   <section id="normal" class="rise">
     <div class="greet" id="greet"></div>
@@ -390,6 +390,7 @@
     searchHint = `Search with ${d.engine || 'your search engine'} or type an address`;
     if (!dl) $('q').placeholder = searchHint;
     if (d.top) sites(d.top);
+    $('priv').title = d.privKeys ? `New private window (${d.privKeys})` : 'New private window';
     if (priv) return;
     greet();
     if (changed('recent', d.recent)) {

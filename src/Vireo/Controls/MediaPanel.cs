@@ -59,7 +59,7 @@ public sealed class MediaPanel : Grid
             FontSize = 11.5,
             Padding = new Thickness(8, 4, 8, 4),
             Margin = new Thickness(4, 0, 0, 0),
-            ToolTip = "Pictures, videos and files linked from this page (Ctrl+Shift+G)"
+            ToolTip = Vireo.Services.Shortcuts.Tip("Pictures, videos and files linked from this page", "grabber")
         };
         grabber.Click += async (_, _) => await _window.ShowBatchGrabberAsync();
 

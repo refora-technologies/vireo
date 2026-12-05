@@ -129,7 +129,7 @@ public partial class MainWindow
         DownloadBadgeHost.Visibility = Visibility.Collapsed; // the ring around the button says it
         // The ring grows in once, when downloads start; after that it only fills.
         var wasHidden = DownloadRing.Visibility != Visibility.Visible;
-        DownloadsButton.ToolTip = active.Count > 0 ? $"Downloads · {active.Count} active · {Format.Speed(speed)}" : "Downloads (Ctrl+J)";
+        DownloadsButton.ToolTip = active.Count > 0 ? $"Downloads · {active.Count} active · {Format.Speed(speed)}" : Shortcuts.Tip("Downloads", "downloads");
         // The ring: how far all running downloads together have got (spinning while their sizes are not known yet)
         var sized = active.Where(i => i.Total > 0).ToList();
         DownloadRing.Visibility = active.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

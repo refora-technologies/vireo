@@ -189,6 +189,8 @@ public sealed class Settings
     public Dictionary<string, double> SiteZoom { get; set; } = [];
     /// <summary>What the person chose for each site: permissions, pop-ups, text size, desktop site (see <see cref="SiteSettings"/>).</summary>
     public Dictionary<string, SitePrefs> Sites { get; set; } = [];
+    /// <summary>Keyboard shortcuts the person changed (Settings, Shortcuts): a command's keys, only where they differ from its defaults.</summary>
+    public Dictionary<string, string[]> ShortcutKeys { get; set; } = [];
     public const int MaxSiteZooms = 300;
 
     [JsonIgnore] public string? Path { get; private set; }
@@ -233,6 +235,8 @@ public sealed class Settings
             s.DownloadFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         s.DownloadConnections = Math.Clamp(s.DownloadConnections, 0, 32);
         s.MaxActiveDownloads = Math.Clamp(s.MaxActiveDownloads, 1, 10);
+        s.ShortcutKeys = Vireo.Services.Shortcuts.Tidy(s.ShortcutKeys ?? []);
+        Vireo.Services.Shortcuts.Use(s.ShortcutKeys);
         return s;
     }
 

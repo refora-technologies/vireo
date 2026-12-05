@@ -64,7 +64,7 @@ public partial class MainWindow : Window
 
     private void Construct()
     {
-        _newTabButton = new Button { Style = (Style)FindResource("IconButton"), Content = Glyph.Add, ToolTip = "New tab (Ctrl+T)" };
+        _newTabButton = new Button { Style = (Style)FindResource("IconButton"), Content = Glyph.Add, ToolTip = Shortcuts.Tip("New tab", "newtab") };
         _newTabButton.Click += async (_, _) => await OpenTabAsync(null);
         Tabs.Children.Add(_newTabButton);
 
@@ -159,6 +159,11 @@ public partial class MainWindow : Window
         if (!_private) SiteIcons.Use(data); // (was skipped on the welcome's start, so that session kept no site icons)
         ApplyTabSide(_settings.TabSide, animate: false);
         StartLibrary(data);
+        // Menus and tips show the keys in effect, and follow them when they change in Settings.
+        ApplyShortcutLabels();
+        void KeysChanged() => Dispatcher.BeginInvoke(ApplyShortcutLabels);
+        Shortcuts.Changed += KeysChanged;
+        Closed += (_, _) => Shortcuts.Changed -= KeysChanged;
         StartDownloads();
         if (!_private) ApplyDownloadManagerChoices(); // the downloader's icon, for someone who uses Vireo as their download manager
         StartBlocking();
@@ -851,7 +856,7 @@ public partial class MainWindow : Window
         BackButton.IsEnabled = tab.CanGoBack;
         ForwardButton.IsEnabled = tab.CanGoForward;
         ReloadButton.Content = tab.IsLoading ? Glyph.Stop : Glyph.Reload;
-        ReloadButton.ToolTip = tab.IsLoading ? "Stop (Esc)" : "Reload (F5)";
+        ReloadButton.ToolTip = tab.IsLoading ? "Stop (Esc)" : Shortcuts.Tip("Reload", "reload");
         if (!Address.IsKeyboardFocused) Address.Text = UrlInput.Display(tab.Url);
         UpdateHint();
         UpdateBookmarkButton();
@@ -1079,91 +1084,111 @@ public partial class MainWindow : Window
 
     // ---- Keyboard ----
 
-    /// <summary>Browser shortcuts. Returns true when the key was used.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, string> _tipNames = new();
+
+    /// <summary>
+    /// Menus and tips show the keys in effect: a menu's key (Tag "key:command") shows its first key, a tip (Tag
+    /// "tip:command") its name with the key after it. Run at start and whenever the keys change in Settings.
+    /// </summary>
+    private void ApplyShortcutLabels()
+    {
+        void Walk(object node)
+        {
+            if (node is TextBlock { Tag: string k } text && k.StartsWith("key:", StringComparison.Ordinal)) text.Text = Shortcuts.Label(k[4..]);
+            else if (node is FrameworkElement { Tag: string t } fe && t.StartsWith("tip:", StringComparison.Ordinal))
+            {
+                if (!_tipNames.TryGetValue(fe, out var name)) { name = fe.ToolTip as string ?? ""; _tipNames.Add(fe, name); }
+                fe.ToolTip = Shortcuts.Tip(name, t[4..]);
+            }
+            if (node is DependencyObject d) foreach (var child in LogicalTreeHelper.GetChildren(d)) Walk(child);
+        }
+        Walk(this);
+        MenuMiniButton.ToolTip = "Puts the browser away behind the widget, exactly as it is" + (Shortcuts.Label("mini") is { Length: > 0 } m ? $" ({m} brings it back)" : "");
+        _newTabButton.ToolTip = Shortcuts.Tip("New tab", "newtab");
+        _refreshShortcutRows?.Invoke();
+        if (Active is not null) { RefreshToolbar(); UpdateBookmarkButton(); }
+    }
+
+
+    /// <summary>
+    /// Browser shortcuts: the keys are looked up in the list of commands (Settings, Shortcuts: each can be changed), then
+    /// the few that always do the same (Esc). Returns true when the key was used.
+    /// </summary>
     public bool HandleShortcut(Key key, ModifierKeys mods)
     {
+        if (CapturingKeys) return false; // Settings, Shortcuts is waiting for keys: they go there
         if (key is Key.LeftAlt or Key.RightAlt) HoldBar(2500); // Alt brings the folded top bar back
-        var ctrl = mods.HasFlag(ModifierKeys.Control);
-        var shift = mods.HasFlag(ModifierKeys.Shift);
-        var alt = mods.HasFlag(ModifierKeys.Alt);
-
-        if (ctrl && !alt)
-        {
-            switch (key)
-            {
-                case Key.T when shift: _ = ReopenClosedAsync(); return true;
-                case Key.R when shift: HardReload(); return true;
-                case Key.F5: HardReload(); return true;
-                case Key.B when shift: ToggleBookmarksBar(); return true;
-                case Key.Delete when shift: _ = ShowClearDataAsync(); return true;
-                case Key.U when !shift: ViewSource(); return true;
-                case Key.S when !shift: _ = SavePageAsync(); return true;
-                case Key.PageDown when !shift: _ = StepTabAsync(1); return true;
-                case Key.PageUp when !shift: _ = StepTabAsync(-1); return true;
-                case Key.N when shift: OpenPrivateWindow(); return true;
-                case Key.W when shift: Close(); return true;
-                case Key.N: OpenWindow(); return true;
-                case Key.I when shift: OpenDevTools(); return true;
-                case Key.J: ToggleDrawer("Downloads", ShowDownloads); return true;
-                case Key.M when shift: ToggleDrawer("Media", ShowMedia); return true;
-                case Key.G when shift: _ = ShowBatchGrabberAsync(); return true;
-                case Key.E when shift: ToggleDrawer("Extensions", ShowExtensions); return true;
-                case Key.A when shift: ShowAllTabs(); return true;
-                case Key.K when !shift: TogglePalette(); return true;
-                case Key.H: ToggleDrawer("History", ShowHistory); return true;
-                case Key.D: BookmarkActive(); return true;
-                case Key.F: ShowFind(); return true;
-                case Key.P: PrintActive(); return true;
-                case Key.OemPlus or Key.Add: ZoomActive(1.15); return true;
-                case Key.OemMinus or Key.Subtract: ZoomActive(1.0 / 1.15); return true;
-                case Key.D0 or Key.NumPad0: ResetZoomActive(); return true;
-                case Key.O when shift: ToggleDrawer("Bookmarks", ShowBookmarks); return true;
-                case Key.O: OpenLocalFile(); return true;
-                case Key.S when shift: _ = ScreenshotAsync(); return true;
-                case Key.OemComma: ShowSettings(); return true;
-                case Key.T: _ = OpenTabAsync(null); return true;
-                case Key.W: if (Active is { } w) _ = CloseTabAsync(w); return true;
-                case Key.L: Address.Focus(); return true;
-                case Key.R: OnReload(this, new RoutedEventArgs()); return true;
-                case Key.Tab: _ = StepTabAsync(shift ? -1 : 1); return true;
-                case >= Key.D1 and <= Key.D9:
-                    var n = key - Key.D1;
-                    var target = key == Key.D9 ? _tabs[^1] : n < _tabs.Count ? _tabs[n] : null;
-                    if (target is not null) _ = ActivateAsync(target);
-                    return true;
-            }
-        }
-        if (alt && !ctrl)
-        {
-            switch (key)
-            {
-                case Key.Left: OnBack(this, new RoutedEventArgs()); return true;
-                case Key.Right: OnForward(this, new RoutedEventArgs()); return true;
-                case Key.D: Address.Focus(); return true;
-                case Key.Home: GoHome(); return true;
-            }
-        }
+        if (Shortcuts.CommandFor(key, mods) is { } id && RunCommand(id)) return true;
         switch (key)
         {
-            case Key.F3:
+            case Key.Escape when mods == ModifierKeys.None && OverviewShowing && !_shredding: _ = ToggleOverviewAsync(); return true;
+            case Key.Escape when mods == ModifierKeys.None && _extensionPopup is not null: CloseExtensionPopup(); return true;
+            case Key.Escape when mods == ModifierKeys.None && _findPopup?.IsOpen == true: CloseFind(); return true;
+            case Key.Escape when mods == ModifierKeys.None && _drawerOpen && Drawer.IsKeyboardFocusWithin: CloseDrawer(); return true;
+            case Key.Escape when mods == ModifierKeys.None && Active?.IsLoading == true: Active.View?.CoreWebView2?.Stop(); return true;
+        }
+        return false;
+    }
+
+    /// <summary>Does what a shortcut's command does (see <see cref="Shortcuts.All"/>). False: nothing to do here.</summary>
+    internal bool RunCommand(string id)
+    {
+        switch (id)
+        {
+            case "newtab": _ = OpenTabAsync(null); return true;
+            case "closetab": if (Active is { } w) _ = CloseTabAsync(w); return true;
+            case "reopen": _ = ReopenClosedAsync(); return true;
+            case "nexttab": _ = StepTabAsync(1); return true;
+            case "prevtab": _ = StepTabAsync(-1); return true;
+            case "tab1" or "tab2" or "tab3" or "tab4" or "tab5" or "tab6" or "tab7" or "tab8":
+                var n = id[3] - '1';
+                if (n < _tabs.Count) _ = ActivateAsync(_tabs[n]);
+                return true;
+            case "lasttab": if (_tabs.Count > 0) _ = ActivateAsync(_tabs[^1]); return true;
+            case "alltabs": ShowAllTabs(); return true;
+            case "back": OnBack(this, new RoutedEventArgs()); return true;
+            case "forward": OnForward(this, new RoutedEventArgs()); return true;
+            case "home": GoHome(); return true;
+            case "reload": OnReload(this, new RoutedEventArgs()); return true;
+            case "hardreload": HardReload(); return true;
+            case "find": ShowFind(); return true;
+            case "findnext" or "findprev":
                 if (_findPopup?.IsOpen == true)
                 {
-                    if (shift) Active?.View?.CoreWebView2?.Find.FindPrevious();
+                    if (id == "findprev") Active?.View?.CoreWebView2?.Find.FindPrevious();
                     else Active?.View?.CoreWebView2?.Find.FindNext();
                 }
                 else ShowFind();
                 return true;
-            case Key.F12: OpenDevTools(); return true;
-            case Key.F9: _ = ToggleReaderAsync(); return true;
-            case Key.F5 when shift: HardReload(); return true;
-            case Key.F5: OnReload(this, new RoutedEventArgs()); return true;
-            case Key.F6: Address.Focus(); return true;
-            case Key.F11: SetFullscreen(!_fullscreen); return true;
-            case Key.Escape when OverviewShowing && !_shredding: _ = ToggleOverviewAsync(); return true;
-            case Key.Escape when _extensionPopup is not null: CloseExtensionPopup(); return true;
-            case Key.Escape when _findPopup?.IsOpen == true: CloseFind(); return true;
-            case Key.Escape when _drawerOpen && Drawer.IsKeyboardFocusWithin: CloseDrawer(); return true;
-            case Key.Escape when Active?.IsLoading == true: Active.View?.CoreWebView2?.Stop(); return true;
+            case "zoomin": ZoomActive(1.15); return true;
+            case "zoomout": ZoomActive(1.0 / 1.15); return true;
+            case "zoomreset": ResetZoomActive(); return true;
+            case "bookmark": BookmarkActive(); return true;
+            case "reader": _ = ToggleReaderAsync(); return true;
+            case "print": PrintActive(); return true;
+            case "save": _ = SavePageAsync(); return true;
+            case "screenshot": _ = ScreenshotAsync(); return true;
+            case "source": ViewSource(); return true;
+            case "devtools": OpenDevTools(); return true;
+            case "address": Address.Focus(); return true;
+            case "palette": TogglePalette(); return true;
+            case "downloads": ToggleDrawer("Downloads", ShowDownloads); return true;
+            case "history": ToggleDrawer("History", ShowHistory); return true;
+            case "bookmarks": ToggleDrawer("Bookmarks", ShowBookmarks); return true;
+            case "bookmarksbar": ToggleBookmarksBar(); return true;
+            case "media": ToggleDrawer("Media", ShowMedia); return true;
+            case "grabber": _ = ShowBatchGrabberAsync(); return true;
+            case "extensions": ToggleDrawer("Extensions", ShowExtensions); return true;
+            case "settings": ShowSettings(); return true;
+            case "clear": _ = ShowClearDataAsync(); return true;
+            case "openfile": OpenLocalFile(); return true;
+            case "newwindow": OpenWindow(); return true;
+            case "private": OpenPrivateWindow(); return true;
+            case "closewindow": Close(); return true;
+            case "fullscreen": SetFullscreen(!_fullscreen); return true;
+            // Anywhere in Windows when that is on (Settings); inside Vireo's windows always.
+            case "apps": Controls.PrismWidget.Toggle(); return true;
+            case "mini": ToggleMini(); return true;
         }
         return false;
     }

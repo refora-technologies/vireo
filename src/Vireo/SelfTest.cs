@@ -218,6 +218,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("updates", RunUpdateStepsAsync);
         await Step("shred", RunShredStepsAsync);
         await Step("keys", RunKeyStepsAsync);
+        await Step("shortcuts", RunShortcutStepsAsync);
         await Step("sound", RunSoundStepsAsync);
 
         // 8. Many tabs share the width

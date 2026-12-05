@@ -99,7 +99,7 @@ public partial class MainWindow
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
-        var all = new MenuItem { Header = "Show full history", InputGestureText = "Ctrl+H" };
+        var all = new MenuItem { Header = "Show full history", InputGestureText = Shortcuts.Label("history") };
         all.Click += (_, _) => { MenuPopup.IsOpen = false; ToggleDrawer("History", ShowHistory); };
         menu.Items.Add(all);
         HistoryMenu = menu;
@@ -180,7 +180,7 @@ public partial class MainWindow
         foreach (var w in s_windows) w.UpdateBookmarksBar();
         if (_settings.BookmarksBar != "always") return;
         if (_settings.TabSide != TabSide.Top) ShowToast("Bookmarks bar on", "It shows when the tabs are along the top.");
-        else if (_library.BookmarksIn("").Count == 0 && _library.FoldersIn("").Count == 0) ShowToast("Bookmarks bar on", "It shows once a page is bookmarked (Ctrl+D).");
+        else if (_library.BookmarksIn("").Count == 0 && _library.FoldersIn("").Count == 0) ShowToast("Bookmarks bar on", Shortcuts.Label("bookmark") is { Length: > 0 } k ? $"It shows once a page is bookmarked ({k})." : "It shows once a page is bookmarked.");
     }
 
     /// <summary>Ctrl+Shift+Delete: Settings, at "Clear browsing data".</summary>

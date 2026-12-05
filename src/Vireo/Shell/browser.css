@@ -1,0 +1,257 @@
+/* A browser window's interface: the tab row, the toolbar, and where the page shows (left clear: the page is underneath). */
+
+#frame { position: fixed; inset: 0; display: flex; flex-direction: column; }
+#bar { flex: none; position: relative; z-index: 2; background: var(--StripColor); transition: transform var(--calm) var(--out); }
+:root.private #bar { background: var(--PrivateFrame); }
+:root.mica #bar { background: transparent; }
+#body { flex: 1; display: flex; min-height: 0; position: relative; }
+#page { flex: 1; min-width: 0; }
+
+/* ---- The tab row (40 px): tabs from the left, then room to grab the window, then the window buttons. ---- */
+#tabrow { height: 40px; display: flex; align-items: stretch; }
+#tabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; padding-left: 8px; margin-right: 56px; position: relative; }
+#captions { flex: none; display: flex; align-items: flex-start; }
+.caption {
+  width: 46px; height: 40px; display: grid; place-items: center; font: 10px/1 var(--caption-icons); color: var(--Text2Color);
+  transition: background-color var(--quick) var(--out), color var(--quick) var(--out);
+}
+.caption:hover, .caption.hot { background: var(--HoverColor); color: var(--TextColor); transition-duration: var(--fast); }
+.caption:active, .caption.pressed { background: var(--PressColor); }
+.caption.close:hover, .caption.close.hot { background: #C42B1C; color: #fff; }
+.caption.close:active, .caption.close.pressed { background: #B22A1D; color: #fff; }
+
+/* A tab (TabHeader): 38 px high, between 120 and 240 px wide, rounded at the top; the shown one joins the toolbar below. */
+.tab {
+  position: relative; height: 38px; flex: 0 1 240px; min-width: 120px; max-width: 240px; display: flex; align-items: center;
+  padding: 0 6px 0 10px; border-radius: 8px 8px 0 0; color: var(--Text2Color); font-size: 13px;
+  transition: flex-basis var(--calm) var(--out), min-width var(--calm) var(--out), color var(--quick) var(--out), opacity var(--slow) var(--glide), transform var(--slow) var(--glide);
+}
+.tab.pinned { flex: 0 0 44px; min-width: 44px; padding: 0; justify-content: center; }
+.tab::before { /* the hover fill, inset from the tab's edge */
+  content: ''; position: absolute; inset: 2px 2px 5px 2px; border-radius: 6px; background: transparent; transition: background-color var(--calm) var(--out);
+}
+.tab:hover::before { background: var(--HoverColor); transition-duration: var(--fast); }
+.tab.active { background: var(--TabLayerColor); color: var(--TextColor); z-index: 1; }
+.tab.active::before { display: none; }
+/* The shown tab's feet: it flows into the toolbar with small inward curves, as in File Explorer and Edge. */
+.tab.active::after {
+  content: ''; position: absolute; bottom: 0; left: -8px; right: -8px; height: 8px; pointer-events: none;
+  background:
+    radial-gradient(circle at 0 0, transparent 7.5px, var(--TabLayerColor) 8px) left bottom / 8px 8px no-repeat,
+    radial-gradient(circle at 100% 0, transparent 7.5px, var(--TabLayerColor) 8px) right bottom / 8px 8px no-repeat;
+}
+/* A thin line between two tabs that are not shown (none beside the shown one or under the pointer). */
+.tab + .tab:not(.active):not(:hover)::after {
+  content: ''; position: absolute; left: 0; top: 11px; height: 16px; width: 1px; background: var(--Line2Color);
+}
+.tab.active + .tab::after, .tab:hover + .tab::after { display: none; }
+.tab .fav { width: 16px; height: 16px; flex: none; display: grid; place-items: center; position: relative; }
+.tab .fav img { width: 16px; height: 16px; border-radius: 3px; }
+.tab .fav .globe { font: 16px/1 var(--icons); color: var(--Text2Color); }
+.tab .fav .spin {
+  position: absolute; inset: -2px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--AccentColor);
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.tab .title { flex: 1; min-width: 0; margin: 0 4px 0 9px; white-space: nowrap; overflow: hidden; mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
+.tab.asleep .title, .tab.asleep .fav { opacity: .55; }
+.tab .badge-icon { font: 14px/1 var(--icons); color: var(--Text2Color); padding: 2px; margin-right: 1px; border-radius: 4px; }
+.tab .badge-icon:hover { background: var(--Surface4Color); color: var(--TextColor); }
+.tab .badge-icon.capture { color: var(--DangerColor); }
+.tab .x {
+  width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 4px; font: 14px/1 var(--icons); color: var(--Text2Color);
+  transition: background-color var(--quick) var(--out);
+}
+.tab .x:hover { background: var(--Surface4Color); color: var(--TextColor); }
+.tab:not(.active):not(:hover) .x { opacity: 0; }
+.tab.narrow:not(.active) .x { display: none; }
+.tab.pinned .x, .tab.pinned .title { display: none; }
+.tab.entering { opacity: 0; transform: translateY(8px); }
+.tab.dragging { z-index: 3; transition: none; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); background: var(--Surface2Color); }
+#newtab { flex: none; margin: 0 0 2px 4px; align-self: center; }
+
+/* ---- The toolbar (48 px): one layer with the shown tab. ---- */
+#toolbar {
+  height: 48px; display: flex; align-items: center; gap: 0; padding: 0 6px; position: relative;
+  background: var(--TabLayerColor); border-bottom: 1px solid var(--LineColor);
+}
+#toolbar .group { display: flex; align-items: center; flex: none; }
+#app-title { flex: 1; min-width: 0; margin: 0 10px; font: 600 13.5px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.private { color: #8FB8FF; font-size: 20px; }
+
+#omnibox {
+  flex: 1; min-width: 120px; height: 36px; margin: 0 6px; display: flex; align-items: center; border-radius: 10px;
+  background: var(--OmniFillColor); border: 2px solid transparent; position: relative;
+  transition: border-color var(--quick) var(--out), background-color var(--quick) var(--out);
+}
+#omnibox:hover { background: color-mix(in srgb, var(--OmniFillColor), var(--TextColor) 4%); }
+#omnibox.focused { border-color: var(--TextColor); background: var(--OmniFillColor); }
+.omni-icon { width: 36px; flex: none; text-align: center; font: 18px/1 var(--icons); color: var(--Text3Color); }
+.shield { height: 28px; min-width: 28px; margin-left: 2px; padding: 0 6px; display: flex; align-items: center; border-radius: 8px; color: var(--Text2Color); flex: none; }
+.shield:hover { background: var(--HoverColor); }
+.shield .glyph { font-size: 18px; }
+.shield .count { font: 500 12px var(--mono); margin-left: 4px; }
+.shield .count:empty { display: none; }
+.shield.off .glyph { color: var(--Text3Color); }
+.field { flex: 1; min-width: 0; position: relative; height: 100%; }
+#address {
+  position: absolute; inset: 0; width: 100%; border: 0; background: transparent; color: var(--TextColor); font: 400 14px var(--ui);
+  padding: 0 12px 0 0; outline: none; caret-color: var(--AccentTextColor); user-select: text; -webkit-user-select: text;
+}
+#address::selection { background: color-mix(in srgb, var(--AccentColor) 35%, transparent); }
+#address-view, #hint {
+  position: absolute; inset: 0 12px 0 2px; display: flex; align-items: center; font-size: 14px; white-space: nowrap; overflow: hidden;
+  pointer-events: none; text-overflow: ellipsis;
+}
+#hint { color: var(--Text2Color); left: 0; }
+#address-view .site { color: var(--TextColor); }
+#address-view .rest { color: var(--Text3Color); }
+#omnibox:not(.focused) #address.has-view { color: transparent; }
+#omnibox.focused #address-view, #omnibox.focused #hint.typed { display: none; }
+.omni-end { display: flex; align-items: center; margin-right: 4px; flex: none; }
+.install { height: 26px; margin-right: 4px; padding: 0 10px 0 8px; display: flex; align-items: center; gap: 6px; border-radius: 13px; background: var(--AccentSoftColor); color: var(--AccentTextColor); font: 600 12px var(--ui); }
+.install img { width: 15px; height: 15px; }
+#bookmark.on { color: var(--AccentTextColor); }
+
+.capture { height: 28px; padding: 0 8px; border-radius: 8px; background: var(--Surface3Color); display: flex; align-items: center; gap: 4px; margin-right: 2px; font: 16px/1 var(--icons); color: var(--DangerColor); }
+.media { height: 36px; min-width: 34px; padding: 0 9px; border-radius: 8px; display: flex; align-items: center; border: 1px solid transparent; transition: background-color var(--calm) var(--out); }
+.media:hover { background: var(--HoverColor); }
+.media.found { border-color: var(--Line2Color); }
+.media .mglyph { position: relative; width: 20px; height: 20px; display: grid; place-items: center; }
+.media .glyph { font-size: 20px; color: var(--Text2Color); }
+.media.found .glyph { color: var(--TextColor); }
+.media .badge { top: -5px; right: -7px; }
+#media-text { margin-left: 7px; font: 500 13px var(--ui); color: var(--TextColor); }
+.quality { margin-left: 7px; padding: 1px 5px; border-radius: 4px; background: var(--Surface3Color); font: 500 11px var(--mono); color: var(--Text2Color); }
+#downloads .glyph { font-size: 18px; }
+#downloads .badge { top: 0; right: 0; }
+.ring { position: absolute; inset: 4px; width: 28px; height: 28px; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke: var(--Line2Color); stroke-width: 2; }
+.ring .done { stroke: var(--AccentColor); stroke-dasharray: 75.4; stroke-dashoffset: 75.4; transition: stroke-dashoffset var(--calm) var(--out); }
+#profile .initial { width: 22px; height: 22px; border-radius: 11px; background: var(--Surface3Color); display: grid; place-items: center; font: 600 11px var(--ui); color: var(--TextColor); }
+#menu .dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 4px; background: var(--AccentColor); box-shadow: 0 0 0 1.5px var(--TabLayerColor); }
+
+/* While a page loads: a short bar of light along the toolbar's bottom edge. */
+#loadbar { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; opacity: 0; transition: opacity var(--slow) var(--out); pointer-events: none; }
+#loadbar.on { opacity: 1; }
+#loadbar div { width: 180px; height: 2px; border-radius: 1px; background: linear-gradient(to right, transparent, var(--TextColor) 60%); transform: translateX(-180px); }
+#loadbar.on div { animation: run 1.4s cubic-bezier(.45, .05, .55, .95) infinite; }
+@keyframes run { to { transform: translateX(100vw); } }
+
+#bookmarks-bar { height: 32px; display: flex; align-items: center; gap: 2px; padding: 0 10px 4px; background: var(--TabLayerColor); border-bottom: 1px solid var(--LineColor); }
+
+/* ---- Tabs beside the page (left or right), or below it ---- */
+:root.tabs-left #tabrow, :root.tabs-right #tabrow { height: 48px; }
+:root.tabs-side #toolbar { border-bottom: 1px solid var(--LineColor); }
+#side-tabs { width: 248px; flex: none; display: flex; flex-direction: column; background: var(--StripColor); border-right: 1px solid var(--LineColor); }
+:root.tabs-right #side-tabs { order: 3; border-right: 0; border-left: 1px solid var(--LineColor); }
+
+/* ---- Full screen and the hidden top bar: the bar comes down over the page from the top edge. ---- */
+:root.bar-hidden #bar { position: absolute; left: 0; right: 0; top: 0; transform: translateY(-100%); }
+:root.bar-hidden.bar-shown #bar { transform: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+:root.fullscreen #captions { display: flex; }
+#exit-full {
+  position: fixed; top: 10px; left: 50%; transform: translate(-50%, -60px); z-index: 50; height: 36px; padding: 0 14px 0 10px;
+  display: flex; align-items: center; gap: 8px; border-radius: 18px; background: var(--Surface2Color); border: 1px solid var(--Line2Color);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .4); font: 500 13px var(--ui); transition: transform var(--calm) var(--glide);
+}
+#exit-full.on { transform: translate(-50%, 0); }
+#exit-full .glyph { font-size: 16px; }
+
+/* ---- Tabs below the page: the row hangs from the page, the shown tab joins it from below ---- */
+#bottom-tabs { flex: none; height: 40px; display: flex; background: var(--StripColor); }
+:root.mica #bottom-tabs { background: transparent; }
+:root.tabs-bottom #tabs { align-items: flex-start; margin-right: 8px; padding-left: 8px; }
+:root.tabs-bottom .tab { height: 34px; border-radius: 0 0 8px 8px; }
+:root.tabs-bottom .tab::before { inset: 5px 2px 2px 2px; }
+:root.tabs-bottom .tab.active::after { top: 0; bottom: auto; transform: scaleY(-1); }
+:root.tabs-bottom .tab + .tab:not(.active):not(:hover)::after { top: 9px; }
+:root.tabs-bottom #newtab { margin: 0 0 0 4px; align-self: flex-start; margin-top: 2px; }
+/* Tabs anywhere but on top: the toolbar shares the row with the window buttons. */
+:root:not(.tabs-top) #tabrow { height: 48px; background: var(--Surface1Color); }
+:root:not(.tabs-top) #tabrow #toolbar { flex: 1; min-width: 0; background: transparent; border-bottom: 0; }
+:root:not(.tabs-top) .caption { height: 48px; }
+:root:not(.tabs-top) #bar { border-bottom: 1px solid var(--LineColor); }
+:root.mica:not(.tabs-top) #tabrow { background: transparent; }
+
+/* ---- Tabs beside the page: a list of rounded rows, with a bar marking the shown one ---- */
+#side-tabs { overflow: hidden; }
+:root.compact #side-tabs { width: 56px; }
+.side-head { height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px; }
+#side-title { font: 600 12px var(--ui); color: var(--Text2Color); }
+#side-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+:root.tabs-side #tabs { flex-direction: column; align-items: stretch; padding: 0 0 8px; margin: 0; }
+:root.tabs-side .tab { flex: none; height: 36px; min-width: 0; max-width: none; margin: 1px 6px; border-radius: 10px; }
+:root.tabs-side .tab::before { inset: 0; border-radius: 10px; }
+:root.tabs-side .tab.active { background: var(--Surface2Color); }
+:root.tabs-side .tab.active::after { /* the shown tab's bar, at the panel's outer edge */
+  content: ''; position: absolute; left: -6px; right: auto; top: 9px; bottom: auto; width: 3px; height: 18px; border-radius: 0 2px 2px 0; background: var(--AccentColor);
+}
+:root.tabs-right .tab.active::after { left: auto; right: -6px; border-radius: 2px 0 0 2px; }
+:root.tabs-side .tab + .tab:not(.active):not(:hover)::after { display: none; }
+:root.tabs-side .tab.pinned { width: auto; justify-content: flex-start; padding: 0 6px 0 10px; }
+:root.tabs-side .tab.pinned .title { display: block; }
+:root.compact .tab, :root.compact .tab.pinned { justify-content: center; padding: 0; }
+:root.compact .tab .title, :root.compact .tab .x, :root.compact .tab .badge-icon { display: none; }
+.newtab-row {
+  height: 34px; margin: 4px 6px 6px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px;
+  color: var(--Text2Color); font: 400 12.5px var(--ui); transition: background-color var(--calm) var(--out);
+}
+.newtab-row .glyph { font-size: 13px; }
+.newtab-row:hover { background: var(--HoverColor); color: var(--TextColor); transition-duration: var(--fast); }
+:root.compact .newtab-row .label { display: none; }
+/* An installed app's window: its title instead of tabs, nothing of the browser's own. */
+:root.tabs-app #bottom-tabs, :root.tabs-app #side-tabs { display: none; }
+
+/* An inactive window's buttons step back, as Windows' own do. */
+:root.inactive .caption:not(.hot):not(:hover) { color: var(--Text3Color); }
+:root.inactive .tab.active { color: var(--Text2Color); }
+
+/* ---- The bookmarks bar ---- */
+#bookmarks-bar { overflow: hidden; }
+#bookmarks-bar .mark {
+  height: 26px; max-width: 180px; flex: none; padding: 0 8px; display: flex; align-items: center; gap: 6px; border-radius: 6px;
+  color: var(--Text2Color); font: 400 12.5px var(--ui); transition: background-color var(--calm) var(--out);
+}
+#bookmarks-bar .mark:hover { background: var(--HoverColor); color: var(--TextColor); transition-duration: var(--fast); }
+#bookmarks-bar .mark img { width: 16px; height: 16px; border-radius: 3px; }
+#bookmarks-bar .mark .glyph { font-size: 16px; }
+#bookmarks-bar .mark .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#extensions { display: flex; align-items: center; }
+
+/* ---- Cards over the page: menus and the address box's suggestions ---- */
+#layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
+#layer > * { pointer-events: auto; position: absolute; }
+.menu { min-width: 248px; max-width: 360px; padding: 6px; outline: none; max-height: calc(100vh - 12px); overflow-y: auto; scrollbar-width: thin; }
+.menu .item {
+  height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; color: var(--TextColor);
+  font: 400 13px var(--ui); white-space: nowrap; transition: background-color var(--quick) var(--out);
+}
+.menu .item:hover, .menu .item.sel { background: var(--HoverColor); transition-duration: 0s; }
+.menu .item:active { background: var(--PressColor); }
+.menu .item.disabled { color: var(--Text3Color); pointer-events: none; }
+.menu .item.accent { color: var(--AccentTextColor); }
+.menu .ic { width: 18px; flex: none; text-align: center; font: 16px/1 var(--icons); color: var(--Text2Color); }
+.menu img.ic { height: 16px; width: 16px; border-radius: 3px; margin: 0 1px; }
+.menu .label { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.menu .label span { overflow: hidden; text-overflow: ellipsis; }
+.menu .label small { font-size: 11.5px; color: var(--Text3Color); overflow: hidden; text-overflow: ellipsis; }
+.menu kbd { font: 400 11.5px var(--mono); color: var(--Text3Color); margin-left: 16px; }
+.menu .chev { font-size: 12px; color: var(--Text3Color); }
+.menu .sep { height: 1px; margin: 5px 4px; background: var(--LineColor); }
+.menu .zoom { gap: 6px; padding-right: 4px; }
+.menu .zoom .value { min-width: 46px; text-align: center; font: 500 12.5px var(--mono); color: var(--Text2Color); }
+.menu .zoom .icon { font-size: 15px; }
+.menu .footer { height: auto; min-height: 40px; color: var(--Text2Color); font-size: 12px; white-space: normal; }
+.menu .footer:hover { background: none; }
+.pill { height: 26px; padding: 0 12px; border-radius: 13px; background: var(--AccentColor); color: var(--AccentInkColor); font: 600 12px var(--ui); flex: none; }
+
+#suggest { padding: 6px; }
+#suggest .row { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 13.5px; white-space: nowrap; }
+#suggest .row:hover { background: var(--HoverColor); }
+#suggest .row.sel { background: var(--AccentSoftColor); }
+#suggest .sicon { width: 18px; flex: none; text-align: center; font-size: 16px; color: var(--Text2Color); }
+#suggest .stitle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--TextColor); }
+#suggest .sdetail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--Text3Color); font-size: 12.5px; }
+#suggest .saction { flex: none; margin-left: auto; padding: 2px 8px; border-radius: 6px; background: var(--Surface3Color); color: var(--Text2Color); font-size: 11.5px; }
+#exit-full kbd { font: 500 11px var(--mono); color: var(--Text2Color); padding: 1px 5px; border: 1px solid var(--Line2Color); border-radius: 4px; }

@@ -1,0 +1,267 @@
+// A browser window's interface (and an installed app's, which is the same window with less in it). The window sends its
+// look, its state, its tabs and the shown page's state; this puts them on screen and tells the window what was done.
+
+import { send, on, $, $$, el } from './bridge.js';
+import { report, soon, follow } from './layout.js';
+import * as tabs from './tabs.js';
+import * as toolbar from './toolbar.js';
+import * as menu from './menu.js';
+
+const root = document.documentElement;
+const bar = $('#bar');
+const strip = $('#tabs');
+let win = { side: 'top' };
+
+// ---- The look: the palette's colours, light or dark, Mica, reduced motion, a private window ----
+
+on('theme', d => {
+  for (const [k, v] of Object.entries(d.vars || {})) {
+    // Only the palette's own names and plain colours: nothing the window sends can reach anything else.
+    if (/^--[A-Za-z0-9]+$/.test(k) && /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/.test(v)) root.style.setProperty(k, v);
+  }
+  root.classList.toggle('light', !!d.light);
+  root.classList.toggle('mica', !!d.mica);
+  root.classList.toggle('reduced', !!d.reduced);
+  soon();
+});
+
+// ---- The window: maximized or not, in front or not, full screen, where the tabs sit, an app's window ----
+
+on('window', d => {
+  win = { ...win, ...d };
+  root.classList.toggle('maximized', !!win.maximized);
+  root.classList.toggle('inactive', win.active === false);
+  root.classList.toggle('private', !!win.private);
+  root.classList.toggle('app', !!win.app);
+  const max = $('#max');
+  max.textContent = win.maximized ? '' : '';
+  max.setAttribute('aria-label', win.maximized ? 'Restore' : 'Maximize');
+  arrange(win.app ? 'app' : win.side || 'top', !!win.compact);
+  $('#bookmarks-bar').hidden = !win.bookmarksBar || !!win.app;
+  fullscreen(win.fullscreen || '', !!win.barHidden);
+  soon();
+});
+
+/** The tab strip goes where the person chose: on top (its own row), below the page, or beside it. */
+function arrange(side, compact) {
+  const was = root.dataset.side;
+  root.classList.remove('tabs-top', 'tabs-bottom', 'tabs-left', 'tabs-right', 'tabs-side', 'tabs-app', 'compact');
+  root.classList.add(`tabs-${side}`);
+  if (side === 'left' || side === 'right') root.classList.add('tabs-side');
+  root.classList.toggle('compact', compact && (side === 'left' || side === 'right'));
+  root.dataset.side = side;
+  const row = $('#tabrow'), toolbarEl = $('#toolbar'), captions = $('#captions');
+  // With tabs on top the toolbar has its own row; anywhere else it moves up into the row with the window buttons.
+  if (side === 'top') {
+    row.insertBefore(strip, captions);
+    bar.insertBefore(toolbarEl, $('#bookmarks-bar'));
+  } else {
+    row.insertBefore(toolbarEl, captions);
+    if (side === 'bottom') $('#bottom-tabs').append(strip);
+    else if (side === 'left' || side === 'right') $('#side-list').append(strip);
+    else $('#bottom-tabs').append(strip); // an app's window shows no tabs (the strip waits, hidden)
+  }
+  strip.setAttribute('aria-orientation', side === 'left' || side === 'right' ? 'vertical' : 'horizontal');
+  $('#bottom-tabs').hidden = side !== 'bottom';
+  $('#side-tabs').hidden = !(side === 'left' || side === 'right');
+  $('#side-title').hidden = compact;
+  $('#collapse').setAttribute('aria-label', compact ? 'Expand the tab panel' : 'Collapse the tab panel');
+  if (was && was !== side && !root.classList.contains('reduced')) {
+    // The moved parts fade in where they now are, as before.
+    for (const e of [strip, toolbarEl]) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.215,.61,.355,1)' });
+    if (side === 'left' || side === 'right')
+      $('#side-tabs').animate([{ transform: `translateX(${side === 'left' ? -24 : 24}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.215,.61,.355,1)' });
+  }
+  tabs.relayout();
+  follow(320);
+}
+
+// ---- The window buttons: Windows sends the pointer to them (snap layouts need that), so the window says which is hot ----
+
+on('caption', d => {
+  for (const id of ['min', 'max', 'close']) {
+    const b = $('#' + id);
+    b.classList.toggle('hot', d.hot === id);
+    b.classList.toggle('pressed', d.pressed === id);
+  }
+});
+// Touch and pen reach the buttons as ordinary clicks.
+for (const id of ['min', 'max', 'close']) $('#' + id).addEventListener('click', () => send('cmd', { id: `window-${id}` }));
+
+// ---- Full screen: the page fills the screen; the bar comes down over it when the pointer reaches the top edge ----
+
+let reveal = false;
+let hideTimer = 0;
+let pillTimer = 0;
+
+function fullscreen(kind, barHidden) {
+  const hidden = !!kind || barHidden;
+  root.classList.toggle('fullscreen', !!kind);
+  if (root.classList.contains('page-fullscreen') !== (kind === 'page')) setReveal(false, true);
+  root.classList.toggle('page-fullscreen', kind === 'page');
+  if (root.classList.contains('bar-hidden') !== hidden) {
+    root.classList.toggle('bar-hidden', hidden);
+    if (!hidden) setReveal(false, true);
+  }
+  // A page that went full screen (a video) says how to leave, for a moment, as other browsers do.
+  if (kind === 'page' && !root.dataset.pageFull) { root.dataset.pageFull = '1'; pill(true); clearTimeout(pillTimer); pillTimer = setTimeout(() => { if (!reveal) pill(false); }, 2600); }
+  if (kind !== 'page') { delete root.dataset.pageFull; pill(false); }
+  follow(400);
+}
+
+/** Shows or hides what comes down from the top edge while the bar is hidden: in a page's own full screen (a video) only the
+ *  way out, as in Chrome; in the window's full screen (F11) or with the auto-hiding bar, the whole bar, Close included. */
+function setReveal(on, quiet) {
+  clearTimeout(hideTimer);
+  if (reveal === on) return;
+  reveal = on;
+  if (root.classList.contains('page-fullscreen')) pill(on);
+  else {
+    root.classList.toggle('bar-shown', on);
+    bar.toggleAttribute('data-over', on); // while down, the bar takes the pointer and lies over the page
+  }
+  if (!quiet) send('reveal', { on });
+  follow(400);
+}
+
+function pill(on) {
+  const p = $('#exit-full');
+  if (on) {
+    p.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => p.classList.add('on')));
+  } else if (!p.hidden) {
+    p.classList.remove('on');
+    const done = () => { if (!p.classList.contains('on')) p.hidden = true; soon(); };
+    p.addEventListener('transitionend', done, { once: true });
+    setTimeout(done, 400);
+  }
+  follow(400);
+}
+$('#exit-full').addEventListener('click', () => send('cmd', { id: 'exit-fullscreen' }));
+
+/** The window saw the pointer reach the top edge (or Ctrl+L, or a menu key) while the bar is hidden. */
+on('reveal', d => { if (root.classList.contains('bar-hidden')) setReveal(!!d.on); });
+
+// The bar goes back up a moment after the pointer leaves it, unless something in it is still in use.
+const busy = () => menu.isOpen() || document.activeElement === $('#address') || bar.matches(':hover') || $('#exit-full').matches(':hover');
+for (const e of [bar, $('#exit-full')]) {
+  e.addEventListener('pointerleave', () => {
+    if (!reveal) return;
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(function check() { if (busy()) hideTimer = setTimeout(check, 300); else setReveal(false); }, 450);
+  });
+  e.addEventListener('pointerenter', () => clearTimeout(hideTimer));
+}
+$('#address').addEventListener('focus', () => { if (root.classList.contains('bar-hidden') && !root.classList.contains('page-fullscreen')) setReveal(true); });
+
+// ---- Tabs, the toolbar, bookmarks, extensions ----
+
+on('tabs', d => tabs.show(d.list || []));
+on('toolbar', d => toolbar.show(d));
+
+on('bookmarks', d => {
+  const host = $('#bookmarks-bar');
+  host.replaceChildren(...(d.items || []).map(b => {
+    const e = el('button', { class: 'mark' + (b.folder ? ' folder' : ''), title: b.url || b.title || '', 'data-id': b.id },
+      b.folder ? el('span', { class: 'glyph', text: '' })
+        : b.icon ? el('img', { src: b.icon, alt: '', onerror() { this.replaceWith(el('span', { class: 'glyph', text: '' })); } })
+        : el('span', { class: 'glyph', text: '' }),
+      b.title ? el('span', { class: 'name', text: b.title }) : null);
+    const where = ev => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.bottom, ctrl: ev.ctrlKey, shift: ev.shiftKey }; };
+    e.addEventListener('click', ev => send('bookmark', { a: b.folder ? 'folder' : 'open', id: b.id, ...where(ev) }));
+    e.addEventListener('auxclick', ev => { if (ev.button === 1) { ev.preventDefault(); send('bookmark', { a: 'open', id: b.id, newTab: true }); } });
+    e.addEventListener('mousedown', ev => { if (ev.button === 1) ev.preventDefault(); });
+    e.addEventListener('contextmenu', ev => { ev.preventDefault(); send('bookmark', { a: 'menu', id: b.id, x: ev.clientX, y: ev.clientY }); });
+    return e;
+  }));
+  soon();
+});
+
+on('extensions', d => {
+  $('#extensions').replaceChildren(...(d.items || []).map(x => {
+    const b = el('button', { class: 'icon', 'aria-label': x.title || 'Extension', title: x.title || '' },
+      x.icon ? el('img', { src: x.icon, alt: '' }) : el('span', { class: 'glyph', text: '' }),
+      x.badge ? el('span', { class: 'badge', text: String(x.badge).slice(0, 4) }) : null);
+    b.addEventListener('click', () => { const r = b.getBoundingClientRect(); send('extension', { a: 'open', id: x.id, x: r.left, y: r.bottom, w: r.width }); });
+    b.addEventListener('contextmenu', ev => { ev.preventDefault(); send('extension', { a: 'menu', id: x.id, x: ev.clientX, y: ev.clientY }); });
+    return b;
+  }));
+  soon();
+});
+
+// ---- Editing in the address box: the window keeps the clipboard (the interface cannot reach it) ----
+
+$('#address').addEventListener('contextmenu', ev => {
+  ev.preventDefault();
+  const a = $('#address');
+  send('omni', { a: 'menu', x: ev.clientX, y: ev.clientY, sel: a.value.slice(a.selectionStart, a.selectionEnd), hasText: !!a.value });
+});
+on('edit', d => {
+  const a = $('#address');
+  a.focus();
+  if (d.a === 'insert' || d.a === 'delete') {
+    const text = d.a === 'insert' ? String(d.text ?? '').replace(/[\r\n]+/g, ' ') : '';
+    a.setRangeText(text, a.selectionStart, a.selectionEnd, 'end');
+    a.dispatchEvent(new Event('input'));
+  } else if (d.a === 'select-all') a.select();
+});
+// Nothing else in the interface has a context menu of its own.
+addEventListener('contextmenu', ev => ev.preventDefault());
+// Files and links dropped on the interface go to the window (which opens them), never to the interface itself.
+addEventListener('dragover', ev => ev.preventDefault());
+addEventListener('drop', ev => ev.preventDefault());
+
+// ---- Tooltips: after a short rest on a button; the window sends the words and the keys ----
+
+let tips = {};
+let tipFor = null;
+let tipTimer = 0;
+const tip = $('#tip');
+on('tips', d => { tips = d || {}; });
+document.addEventListener('pointerover', ev => {
+  const t = ev.target.closest?.('[data-tip]');
+  if (t === tipFor) return;
+  hideTip();
+  tipFor = t;
+  if (t) tipTimer = setTimeout(() => showTip(t), tip.classList.contains('was') ? 80 : 550);
+});
+document.addEventListener('pointerdown', () => hideTip(true), true);
+addEventListener('blur', () => hideTip(true));
+
+function showTip(t) {
+  if (!t.isConnected || menu.isOpen()) return;
+  const info = tips[t.dataset.tip] || {};
+  const label = info.label || t.getAttribute('aria-label') || '';
+  if (!label) return;
+  tip.replaceChildren(document.createTextNode(label), info.key ? el('kbd', { text: info.key }) : '');
+  tip.hidden = false;
+  tip.setAttribute('data-over', '');
+  const r = t.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = r.left + r.width / 2 - w / 2, y = r.bottom + 6;
+  if (y + h > innerHeight - 4) y = r.top - h - 6;
+  x = Math.max(4, Math.min(x, innerWidth - w - 4));
+  Object.assign(tip.style, { left: `${x}px`, top: `${y}px` });
+  requestAnimationFrame(() => tip.classList.add('on', 'was'));
+  soon();
+}
+
+function hideTip(forget) {
+  clearTimeout(tipTimer);
+  tipFor = null;
+  if (forget) tip.classList.remove('was');
+  if (tip.hidden) return;
+  tip.classList.remove('on');
+  tip.hidden = true;
+  tip.removeAttribute('data-over');
+  setTimeout(() => { if (!tipFor) tip.classList.remove('was'); }, 600);
+  soon();
+}
+
+// ---- Ready: the window shows itself once the interface has drawn ----
+
+document.fonts.ready.then(() => {
+  requestAnimationFrame(() => {
+    report();
+    send('ready', { dpr: devicePixelRatio });
+  });
+});

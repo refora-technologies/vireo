@@ -2,7 +2,9 @@
 // in the page and in any box inside it that scrolls. Vireo sets the style below ("zen", "quick" or "off").
 // It steps aside whenever something else should decide: a site that handles the wheel itself (maps, editors, games call
 // preventDefault, which is checked after the page has seen the event), Ctrl+wheel (zoom), a touchpad (it already scrolls
-// smoothly, pixel by pixel), and "reduce motion" in Windows.
+// smoothly, pixel by pixel), a box that snaps to places (carousels, a feed of short videos: a glide in small steps would be
+// snapped back each time, so the browser's own snapping scroll moves it), and "reduce motion" in Windows. A box that keeps
+// the wheel to itself (overscroll-behavior) does so here too: at its end the page behind it does not move.
 (() => {
   if (window.__vireoSmooth) return;
   const STYLES = {
@@ -28,7 +30,11 @@
     if (now - stylesAt > 400) { styles = new WeakMap(); }
     stylesAt = now;
     let cs = styles.get(el);
-    if (!cs) { const c = getComputedStyle(el); cs = { overflowX: c.overflowX, overflowY: c.overflowY, overflow: c.overflow }; styles.set(el, cs); }
+    if (!cs) {
+      const c = getComputedStyle(el);
+      cs = { overflowX: c.overflowX, overflowY: c.overflowY, overflow: c.overflow, snap: c.scrollSnapType, keepX: c.overscrollBehaviorX, keepY: c.overscrollBehaviorY };
+      styles.set(el, cs);
+    }
     return cs;
   };
   /** The nearest box that can still move this way (else the page), or null when nothing can: the browser decides then. */
@@ -38,13 +44,20 @@
       const cs = styleOf(el);
       const run = runs.get(el);
       const y = run ? run.ty : el.scrollTop, x = run ? run.tx : el.scrollLeft;
-      if (dy && scrollsY(cs.overflowY) && maxY(el) > 1 && (dy < 0 ? y > 0.5 : y < maxY(el) - 0.5)) return el;
-      if (dx && scrollsY(cs.overflowX) && maxX(el) > 1 && (dx < 0 ? x > 0.5 : x < maxX(el) - 0.5)) return el;
+      const canY = dy && scrollsY(cs.overflowY) && maxY(el) > 1, canX = dx && scrollsY(cs.overflowX) && maxX(el) > 1;
+      if (canY || canX) {
+        if (cs.snap && cs.snap !== 'none') return null; // it snaps: the browser scrolls it
+        if (canY && (dy < 0 ? y > 0.5 : y < maxY(el) - 0.5)) return el;
+        if (canX && (dx < 0 ? x > 0.5 : x < maxX(el) - 0.5)) return el;
+        if ((canY && cs.keepY !== 'auto') || (canX && cs.keepX !== 'auto')) return null; // at its end, and it keeps the wheel
+      }
       el = el.parentElement || (el.getRootNode && el.getRootNode().host) || null;
     }
     const doc = se();
     const cs = getComputedStyle(document.body || doc);
     if (cs.overflow === 'hidden' && getComputedStyle(doc).overflow === 'hidden') return null; // the page is locked (a dialog is open)
+    const snap = styleOf(doc).snap;
+    if (snap && snap !== 'none') return null; // the whole page snaps from screen to screen: the browser scrolls it
     const run = runs.get(doc);
     const y = run ? run.ty : doc.scrollTop, x = run ? run.tx : doc.scrollLeft;
     if (dy && (dy < 0 ? y > 0.5 : y < maxY(doc) - 0.5)) return doc;

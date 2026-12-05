@@ -1,0 +1,94 @@
+using System.Text.Json;
+
+namespace Vireo;
+
+internal sealed partial class SelfTest
+{
+    // A page with every kind of thing a wheel can meet: the page itself, a box inside it, a box that snaps to places (a
+    // carousel, a feed of short videos), a box that keeps the wheel to itself, a site that handles the wheel itself (a map)
+    // and a box that scrolls sideways.
+    private const string ScrollPage = """
+        <!doctype html><title>Scroll</title>
+        <style>
+          body { margin: 0; } .tall { height: 6000px; }
+          .box { position: fixed; width: 260px; height: 200px; overflow: auto; } .box .in { height: 2000px; }
+          #inner { left: 20px; top: 20px; } #map { left: 580px; top: 20px; overflow: hidden; }
+          #snap { left: 300px; top: 20px; scroll-snap-type: y mandatory; } #snap section { height: 200px; scroll-snap-align: start; }
+          #keep { left: 20px; top: 260px; overscroll-behavior: contain; }
+          #wide { left: 300px; top: 260px; width: 400px; height: 120px; overflow-x: auto; overflow-y: hidden; } #wide .in { width: 4000px; height: 100px; }
+        </style>
+        <div class="tall"></div>
+        <div class="box" id="inner"><div class="in"></div></div>
+        <div class="box" id="snap"><section></section><section></section><section></section><section></section><section></section></div>
+        <div class="box" id="map"></div>
+        <div class="box" id="keep"><div class="in"></div></div>
+        <div class="box" id="wide"><div class="in"></div></div>
+        <script>document.getElementById('map').addEventListener('wheel', e => { e.preventDefault(); window.mapGot = (window.mapGot || 0) + 1; }, { passive: false });</script>
+        """;
+
+    /// <summary>
+    /// Smooth scrolling (Settings, Look) with real mouse-wheel turns, in each of its styles: Soft and Quick glide in many small
+    /// steps (Quick sooner), Off moves at once, and all three leave alone what the browser itself would leave alone.
+    /// </summary>
+    private async Task RunSmoothScrollStepsAsync()
+    {
+        using var site = new PageSite();
+        site.Html("/scroll.html", ScrollPage);
+        var tab = await w.OpenTabAsync(site.Base + "/scroll.html");
+        await WaitFor(() => !tab.IsLoading && tab.Title == "Scroll");
+        await Task.Delay(800);
+        var core = tab.View!.CoreWebView2;
+        var before = w.Settings.SmoothScroll;
+
+        // One turn of the wheel (or a few) over a box, then where it went, frame by frame.
+        async Task<(double End, int Steps, int SettledMs, double Page, int MapGot)> Turn(string box, int x, int y, int notches = 1, string setup = "", bool sideways = false)
+        {
+            await w.EvalAsync(tab, "document.scrollingElement.scrollTop = 0; for (const id of ['inner','snap','keep','wide']) { const b = document.getElementById(id); b.scrollTop = 0; b.scrollLeft = 0; } window.mapGot = 0; " + setup);
+            await Task.Delay(300);
+            var el = box == "page" ? "document.scrollingElement" : $"document.getElementById('{box}')";
+            var prop = sideways ? "scrollLeft" : "scrollTop";
+            await w.EvalAsync(tab, $"(() => {{ const el = {el}, t0 = performance.now(); window.__s = []; const f = () => {{ __s.push([performance.now() - t0, el.{prop}]); if (performance.now() - t0 < 1400) requestAnimationFrame(f); }}; requestAnimationFrame(f); }})()");
+            for (var i = 0; i < notches; i++)
+            {
+                await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new { type = "mouseWheel", x, y, deltaX = sideways ? 100 : 0, deltaY = sideways ? 0 : 100 }));
+                await Task.Delay(40);
+            }
+            await Task.Delay(1600);
+            var json = JsonSerializer.Deserialize<string>(await w.EvalAsync(tab, "JSON.stringify({ s: __s, page: document.scrollingElement.scrollTop, map: window.mapGot || 0 })"))!;
+            using var doc = JsonDocument.Parse(json);
+            var s = doc.RootElement.GetProperty("s").EnumerateArray().Select(r => (Ms: r[0].GetDouble(), V: Math.Round(r[1].GetDouble(), 1))).ToList();
+            if (s.Count == 0) return (0, 0, 0, doc.RootElement.GetProperty("page").GetDouble(), doc.RootElement.GetProperty("map").GetInt32());
+            var end = s[^1].V;
+            return (end, s.Select(r => r.V).Distinct().Count() - 1, (int)s.First(r => Math.Abs(r.V - end) < 1).Ms,
+                doc.RootElement.GetProperty("page").GetDouble(), doc.RootElement.GetProperty("map").GetInt32());
+        }
+
+        var settle = new Dictionary<string, int>();
+        foreach (var (style, name) in new[] { ("zen", "Soft"), ("quick", "Quick"), ("off", "Off") })
+        {
+            w.Settings.SmoothScroll = style;
+            MainWindow.ApplySmoothScrollEverywhere(); // as Settings does: the open page switches at once
+            await Task.Delay(400);
+
+            var page = await Turn("page", 900, 600);
+            settle[style] = page.SettledMs;
+            Check($"{name}: one notch moves the page", page.End == 100, $"{page.End}");
+            Check(style == "off" ? $"{name}: at once" : $"{name}: in a glide", style == "off" ? page.Steps <= 2 : page.Steps >= 15, $"{page.Steps} steps, settled after {page.SettledMs} ms");
+            var inner = await Turn("inner", 140, 120);
+            Check($"{name}: a box inside the page moves, the page does not", inner.End == 100 && inner.Page == 0, $"box {inner.End}, page {inner.Page}");
+            var snap = await Turn("snap", 420, 120, notches: 3);
+            Check($"{name}: a box that snaps reaches its next place", snap.End >= 190, $"{snap.End}");
+            var keep = await Turn("keep", 140, 360, setup: "document.getElementById('keep').scrollTop = 99999");
+            Check($"{name}: a box that keeps the wheel does not pass it to the page at its end", keep.Page == 0, $"page {keep.Page}");
+            var map = await Turn("map", 700, 120);
+            Check($"{name}: a site that handles the wheel itself gets it, and nothing moves", map.MapGot >= 1 && map.Page == 0, $"site got {map.MapGot}, page {map.Page}");
+            var wide = await Turn("wide", 500, 320, sideways: true);
+            Check($"{name}: a sideways wheel moves a sideways box", wide.End == 100, $"{wide.End}");
+        }
+        Check("Soft glides longer than Quick", settle["zen"] > settle["quick"] + 100, $"Soft {settle["zen"]} ms, Quick {settle["quick"]} ms");
+
+        w.Settings.SmoothScroll = before;
+        MainWindow.ApplySmoothScrollEverywhere();
+        await w.CloseTabAsync(tab, remember: false);
+    }
+}

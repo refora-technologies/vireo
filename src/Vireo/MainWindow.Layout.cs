@@ -48,7 +48,7 @@ public partial class MainWindow
     internal void OpenDrawer(string title, UIElement body)
     {
         HideMenu();
-        if (_toast is { IsOpen: true }) _toast.IsOpen = false; // it would hang over the panel; the panel says the same
+        HideToast(); // it would hang over the panel; the panel says the same
         if (_drawer is null)
         {
             _drawer = new Controls.DrawerHost(this);

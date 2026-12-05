@@ -85,6 +85,17 @@ public partial class MainWindow : Vireo.Host.Surface
         _sweep.Tick += async (_, _) => await SweepNowAsync();
         // The interface's own keys (the address box, the tab strip) go through the same shortcuts as a page's.
         WireKeys(Shell);
+        Input.Pressed += (target, kind, data) =>
+        {
+            // A click into the page closes what floats over it (the menu, an extension's popup), as a click outside a menu does.
+            if (target != Shell) { HideMenu(); CloseExtensionPopup(); return; }
+            // The mouse's side buttons over Vireo's own toolbar and tabs (inside the page the engine handles them itself).
+            if (kind is CoreWebView2MouseEventKind.XButtonDown or CoreWebView2MouseEventKind.XButtonDoubleClick)
+            {
+                if (data == 1) OnBack(this, new RoutedEventArgs());
+                else if (data == 2) OnForward(this, new RoutedEventArgs());
+            }
+        };
         Activated += (_, _) => QueueWindow();
         // Vireo's floating parts close when the window is left, as menus do.
         Deactivated += (_, _) =>

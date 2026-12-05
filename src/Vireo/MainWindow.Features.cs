@@ -93,14 +93,14 @@ public partial class MainWindow
             var id = step.Id;
             item.Click += async (_, _) =>
             {
-                MenuPopup.IsOpen = false;
+                HideMenu();
                 try { await core.CallDevToolsProtocolMethodAsync("Page.navigateToHistoryEntry", JsonSerializer.Serialize(new { entryId = id })); } catch { /* the page went away */ }
             };
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
         var all = new MenuItem { Header = "Show full history", InputGestureText = Shortcuts.Label("history") };
-        all.Click += (_, _) => { MenuPopup.IsOpen = false; ToggleDrawer("History", ShowHistory); };
+        all.Click += (_, _) => { HideMenu(); ToggleDrawer("History", ShowHistory); };
         menu.Items.Add(all);
         HistoryMenu = menu;
         menu.IsOpen = true;
@@ -218,7 +218,7 @@ public partial class MainWindow
         else
         {
             _zoomNoteText = new TextBlock { Text = percent, FontSize = 13, FontFamily = UiKit.Mono, VerticalAlignment = VerticalAlignment.Center, MinWidth = 44, Margin = new Thickness(4, 0, 10, 0) };
-            var reset = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Reset", Height = 28, FontSize = 12, Padding = new Thickness(12, 0, 12, 0) };
+            var reset = new Button { Style = (Style)Look("SecondaryButton"), Content = "Reset", Height = 28, FontSize = 12, Padding = new Thickness(12, 0, 12, 0) };
             reset.Click += (_, _) => ResetZoomActive();
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(UiKit.Icon(0xE71E, 14, "Text2"));
@@ -231,7 +231,7 @@ public partial class MainWindow
                 Effect = new DropShadowEffect { BlurRadius = 20, ShadowDepth = 6, Direction = 270, Opacity = 0.3, Color = Colors.Black },
             };
             System.Windows.Documents.TextElement.SetForeground(card, UiKit.Brush("Text"));
-            System.Windows.Documents.TextElement.SetFontFamily(card, (FontFamily)FindResource("UiFont"));
+            System.Windows.Documents.TextElement.SetFontFamily(card, (FontFamily)Look("UiFont"));
             System.Windows.Automation.AutomationProperties.SetName(card, "Zoom");
             card.MouseEnter += (_, _) => _zoomNoteTimer?.Stop();
             card.MouseLeave += (_, _) => _zoomNoteTimer?.Start();

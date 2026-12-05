@@ -44,7 +44,7 @@ public partial class MainWindow
     private Button ShredButton()
     {
         var glyph = new Path { Data = Geometry.Parse(ShredGlyph), Fill = UiKit.Brush("Text"), Stretch = Stretch.Uniform, Width = 18, Height = 18 };
-        var b = new Button { Style = (Style)FindResource("IconButton"), Content = glyph, Width = 48, Height = 40, ToolTip = "Shred: close tabs and delete their sites' data" };
+        var b = new Button { Style = (Style)Look("IconButton"), Content = glyph, Width = 48, Height = 40, ToolTip = "Shred: close tabs and delete their sites' data" };
         System.Windows.Automation.AutomationProperties.SetName(b, "Shred");
         b.Click += (_, _) => AskShred();
         _shredButton = b;

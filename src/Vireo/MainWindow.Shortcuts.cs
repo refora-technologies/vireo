@@ -24,7 +24,7 @@ public partial class MainWindow
     {
         _refreshShortcutRows = null;
         ShortcutRowsForTest.Clear();
-        var resetAll = new Button { Style = (Style)FindResource("GhostButton"), Content = "Reset all", Height = 32, Padding = new Thickness(12, 0, 12, 0), Tag = "shortcuts-reset-all" };
+        var resetAll = new Button { Style = (Style)Look("GhostButton"), Content = "Reset all", Height = 32, Padding = new Thickness(12, 0, 12, 0), Tag = "shortcuts-reset-all" };
         resetAll.Click += (_, _) => SaveShortcuts([], null);
         void RefreshResetAll() => resetAll.IsEnabled = Shortcuts.All.Any(c => Shortcuts.IsChanged(c.Id));
         _refreshShortcutRows += RefreshResetAll;
@@ -61,7 +61,7 @@ public partial class MainWindow
     {
         var chip = new Button
         {
-            Style = (Style)FindResource("GhostButton"), Background = UiKit.Brush("Surface3"), Height = 28, Padding = new Thickness(9, 0, 9, 0),
+            Style = (Style)Look("GhostButton"), Background = UiKit.Brush("Surface3"), Height = 28, Padding = new Thickness(9, 0, 9, 0),
             Margin = new Thickness(6, 2, 0, 2), Focusable = interactive, IsHitTestVisible = interactive, Cursor = interactive ? Cursors.Hand : Cursors.Arrow,
             Content = new TextBlock { Text = keys, FontFamily = UiKit.Mono, FontSize = 12, Foreground = UiKit.Brush("Text"), VerticalAlignment = VerticalAlignment.Center },
         };
@@ -86,9 +86,9 @@ public partial class MainWindow
         var keys = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 330 };
         Grid.SetColumn(keys, 1);
         grid.Children.Add(keys);
-        var add = new Button { Style = (Style)FindResource("IconButton"), Content = "\uE710", Width = 28, Height = 28, FontSize = 12, Margin = new Thickness(4, 2, 0, 2), Focusable = true, ToolTip = "Add keys" };
+        var add = new Button { Style = (Style)Look("IconButton"), Content = "\uE710", Width = 28, Height = 28, FontSize = 12, Margin = new Thickness(4, 2, 0, 2), Focusable = true, ToolTip = "Add keys" };
         System.Windows.Automation.AutomationProperties.SetName(add, $"Add keys for {command.Name}");
-        var reset = new Button { Style = (Style)FindResource("IconButton"), Content = "\uE7A7", Width = 28, Height = 28, FontSize = 12, Margin = new Thickness(2, 2, 0, 2) };
+        var reset = new Button { Style = (Style)Look("IconButton"), Content = "\uE7A7", Width = 28, Height = 28, FontSize = 12, Margin = new Thickness(2, 2, 0, 2) };
         reset.Click += (_, _) => SaveShortcuts(Shortcuts.Reset(_settings.ShortcutKeys, command.Id), null);
         ShortcutRowsForTest[command.Id] = (keys, note, add);
 

@@ -295,7 +295,7 @@ public partial class MainWindow
             var pill = new Border { Background = UiKit.Brush("Surface2"), CornerRadius = new CornerRadius(18), Padding = new Thickness(14, 0, 6, 0), Height = 36, Margin = new Thickness(6, 0, 6, 6) };
             var inner = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             inner.Children.Add(new TextBlock { Text = text, FontSize = 12.5, Foreground = UiKit.Brush("Text2"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
-            var b = new Button { Style = (Style)FindResource("SecondaryButton"), Content = action, Height = 26, FontSize = 12, Padding = new Thickness(12, 0, 12, 0) };
+            var b = new Button { Style = (Style)Look("SecondaryButton"), Content = action, Height = 26, FontSize = 12, Padding = new Thickness(12, 0, 12, 0) };
             System.Windows.Automation.AutomationProperties.SetName(b, action);
             b.Click += async (_, _) =>
             {

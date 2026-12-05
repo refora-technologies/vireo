@@ -26,14 +26,14 @@ public partial class MainWindow
 
     private Button PanelButton(string text, Action open)
     {
-        var b = new Button { Style = (Style)FindResource("SecondaryButton"), Content = text };
+        var b = new Button { Style = (Style)Look("SecondaryButton"), Content = text };
         b.Click += (_, _) => open();
         return b;
     }
 
     private Button ExtensionsButton()
     {
-        var b = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Manage…", Height = 30, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
+        var b = new Button { Style = (Style)Look("SecondaryButton"), Content = "Manage…", Height = 30, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
         b.Click += (_, _) => ShowExtensions();
         return b;
     }
@@ -149,7 +149,7 @@ public partial class MainWindow
         var status = new TextBlock { FontSize = 12, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
         void ShowDefaultStatus() => status.Text = DefaultBrowser.IsDefault() ? "Vireo is your default browser" : "Not your default browser yet";
         ShowDefaultStatus();
-        var makeDefault = new Button { Style = (Style)FindResource("PrimaryButton"), Content = "Make default…", Height = 30, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
+        var makeDefault = new Button { Style = (Style)Look("PrimaryButton"), Content = "Make default…", Height = 30, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
         makeDefault.Click += (_, _) =>
         {
             try { DefaultBrowser.Register(Environment.ProcessPath!); } catch { /* the registry is locked down: Settings may still list it */ }
@@ -158,7 +158,7 @@ public partial class MainWindow
         var defaultRow = new StackPanel { Orientation = Orientation.Horizontal };
         defaultRow.Children.Add(status);
         defaultRow.Children.Add(makeDefault);
-        var import = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Import…", Height = 30, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
+        var import = new Button { Style = (Style)Look("SecondaryButton"), Content = "Import…", Height = 30, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
         import.Click += (_, _) => ShowImport();
         var yours = UiKit.Card(
             UiKit.Block("Default browser", "Web links and pages from other programs open in Vireo. Windows asks you to confirm.", defaultRow),
@@ -188,7 +188,7 @@ public partial class MainWindow
 
         static string Speed(int kb) => kb == 0 ? "Unlimited" : kb < 1024 ? $"{kb} KB/s" : $"{kb / 1024.0:0.#} MB/s";
         var folder = new TextBlock { Text = s.DownloadFolder, FontSize = 11.5, FontFamily = UiKit.Mono, Foreground = UiKit.Brush("Text3"), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 230, VerticalAlignment = VerticalAlignment.Center, ToolTip = s.DownloadFolder };
-        var change = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Change…", Margin = new Thickness(10, 0, 0, 0) };
+        var change = new Button { Style = (Style)Look("SecondaryButton"), Content = "Change…", Margin = new Thickness(10, 0, 0, 0) };
         change.Click += (_, _) =>
         {
             var dialog = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = s.DownloadFolder, Title = "Where should downloads go?" };
@@ -208,7 +208,7 @@ public partial class MainWindow
             var p => p,
         };
         var privateFolder = new TextBlock { Text = PrivateText(), FontSize = 11.5, FontFamily = UiKit.Mono, Foreground = UiKit.Brush("Text3"), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 230, VerticalAlignment = VerticalAlignment.Center, ToolTip = PrivateText() };
-        var privateChange = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Change…", Margin = new Thickness(10, 0, 0, 0) };
+        var privateChange = new Button { Style = (Style)Look("SecondaryButton"), Content = "Change…", Margin = new Thickness(10, 0, 0, 0) };
         privateChange.Click += (_, _) =>
         {
             var ask = new Controls.PrivateFolderDialog(this, s.DownloadFolder, s.PrivateDownloadFolder);

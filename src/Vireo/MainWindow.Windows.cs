@@ -204,7 +204,7 @@ public partial class MainWindow
         if (fit != r) Native.MoveWindow(hwnd, fit);
     }
 
-    private void OnMenuNewWindow(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; OpenWindow(); }
+    private void OnMenuNewWindow(object sender, RoutedEventArgs e) { HideMenu(); OpenWindow(); }
 
     // ---- Moving a tab to a window of its own ----
 

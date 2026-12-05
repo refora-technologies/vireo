@@ -512,7 +512,7 @@ public partial class MainWindow
             var rows = picked.Select((kv, i) => (UIElement)ShareRow(kv.Key, kv.Value, total, i == 0 ? 12 : 4, i == last ? 12 : 4)).ToList();
             if (hosts.Count > 5 && !_allBlockedHosts)
             {
-                var more = new Button { Style = (Style)FindResource("GhostButton"), Content = $"Show all {hosts.Count}", HorizontalAlignment = HorizontalAlignment.Stretch, Height = 40 };
+                var more = new Button { Style = (Style)Look("GhostButton"), Content = $"Show all {hosts.Count}", HorizontalAlignment = HorizontalAlignment.Stretch, Height = 40 };
                 more.Click += (_, _) => { _allBlockedHosts = true; OpenDrawer("Privacy", BuildPrivacy()); };
                 rows.Add(more);
             }
@@ -536,7 +536,7 @@ public partial class MainWindow
             UiKit.Row("Hide cookie notices", "The \"we use cookies\" boxes.", UiKit.Switch(_settings.HideCookieNotices, on => { _settings.HideCookieNotices = on; _settings.Commit(); })),
             UiKit.Row("Hide nags", "\"Get our app\" bars and pop-overs.", UiKit.Switch(_settings.HideAnnoyances, on => { _settings.HideAnnoyances = on; _settings.Commit(); })),
             // The one place the rule count shows: where the lists are updated.
-            UiKit.Row("Filter lists", FilterStatus, new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Update now", Tag = "update" })));
+            UiKit.Row("Filter lists", FilterStatus, new Button { Style = (Style)Look("SecondaryButton"), Content = "Update now", Tag = "update" })));
         if (UiKit.FindTagged<Button>(children[^1], "update") is { } update)
             update.Click += async (_, _) =>
             {

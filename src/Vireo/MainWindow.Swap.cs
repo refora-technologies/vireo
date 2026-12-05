@@ -228,7 +228,7 @@ public partial class MainWindow
         w.Park();
     }
 
-    private void OnMenuMini(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; if (IsApp) ToggleMini(); else Park(); }
+    private void OnMenuMini(object sender, RoutedEventArgs e) { HideMenu(); if (IsApp) ToggleMini(); else Park(); }
 
     /// <summary>Hides every browser window (their tabs stay exactly as they are) and leaves the widget in their place.</summary>
     internal void Park(bool animate = true)
@@ -250,7 +250,7 @@ public partial class MainWindow
         {
             var windows = s_windows.Where(w => w == this || w.IsVisible).ToList();
             foreach (var w in windows) PrismWidget.LetGoOf(w); // mini mode: the widget stands on its own
-            foreach (var w in windows) { w.HideGhost(); w.MenuPopup.IsOpen = false; }
+            foreach (var w in windows) { w.HideGhost(); w.HideMenu(); }
             s_parked = this;
             s_parkedAll.Clear();
             s_parkedAll.AddRange(windows);
@@ -426,5 +426,5 @@ public partial class MainWindow
         !_private && !IsApp && s_windows.Count == 1 && s_apps.Count == 0 && !Resident && _settings.CloseWithDownloads == "ask"
         && Downloads.Items.Any(i => i.State is Vireo.Downloads.DownloadState.Downloading or Vireo.Downloads.DownloadState.Queued);
 
-    private void OnMenuQuit(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; QuitAll(); }
+    private void OnMenuQuit(object sender, RoutedEventArgs e) { HideMenu(); QuitAll(); }
 }

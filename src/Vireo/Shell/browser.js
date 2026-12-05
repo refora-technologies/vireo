@@ -6,6 +6,7 @@ import { report, soon, follow } from './layout.js';
 import * as tabs from './tabs.js';
 import * as toolbar from './toolbar.js';
 import * as menu from './menu.js';
+import './toast.js';
 
 const root = document.documentElement;
 const bar = $('#bar');
@@ -251,8 +252,8 @@ document.addEventListener('pointerdown', () => hideTip(true), true);
 addEventListener('blur', () => hideTip(true));
 
 function showTip(t) {
-  if (!t.isConnected || menu.isOpen()) return;
-  const info = tips[t.dataset.tip] || {};
+  if (!t.isConnected || (menu.isOpen() && !t.closest('.menu'))) return;
+  const info = t.dataset.tipText ? { label: t.dataset.tipText } : tips[t.dataset.tip] || {};
   const label = info.label || t.getAttribute('aria-label') || '';
   if (!label) return;
   tip.replaceChildren(document.createTextNode(label), info.key ? el('kbd', { text: info.key }) : '');

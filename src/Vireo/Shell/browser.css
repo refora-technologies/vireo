@@ -58,9 +58,12 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 .tab .title { flex: 1; min-width: 0; margin: 0 4px 0 9px; white-space: nowrap; overflow: hidden; mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
 .tab.asleep .title, .tab.asleep .fav { opacity: .55; }
-.tab .badge-icon { font: 14px/1 var(--icons); color: var(--Text2Color); padding: 2px; margin-right: 1px; border-radius: 4px; }
+.tab .badge-icon { font: 14px/1 var(--icons); color: var(--Text3Color); padding: 2px; margin-right: 1px; border-radius: 4px; cursor: pointer; }
 .tab .badge-icon:hover { background: var(--Surface4Color); color: var(--TextColor); }
-.tab .badge-icon.capture { color: var(--DangerColor); }
+.tab .badge-icon.capture { color: var(--TextColor); }
+.tab .badge-icon.still { cursor: default; }
+.tab .badge-icon.still:hover { background: none; color: var(--Text3Color); }
+:root.compact .tab .badge-icon { display: none; }
 .tab .x {
   width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 4px; font: 14px/1 var(--icons); color: var(--Text2Color);
   transition: background-color var(--quick) var(--out);
@@ -133,7 +136,9 @@
 #downloads .badge { top: 0; right: 0; }
 .ring { position: absolute; inset: 4px; width: 28px; height: 28px; transform: rotate(-90deg); }
 .ring circle { fill: none; stroke: var(--Line2Color); stroke-width: 2; }
-.ring .done { stroke: var(--AccentColor); stroke-dasharray: 75.4; stroke-dashoffset: 75.4; transition: stroke-dashoffset var(--calm) var(--out); }
+.ring .done { stroke: var(--AccentColor); stroke-dasharray: 75.4; stroke-dashoffset: 75.4; transition: stroke-dashoffset 900ms linear; }
+.ring.spin { animation: ring-spin 1s linear infinite; }
+@keyframes ring-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
 #profile .initial { width: 22px; height: 22px; border-radius: 11px; background: var(--Surface3Color); display: grid; place-items: center; font: 600 11px var(--ui); color: var(--TextColor); }
 #menu .dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 4px; background: var(--AccentColor); box-shadow: 0 0 0 1.5px var(--TabLayerColor); }
 
@@ -230,28 +235,72 @@
 /* ---- Cards over the page: menus and the address box's suggestions ---- */
 #layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
 #layer > * { pointer-events: auto; position: absolute; }
-.menu { min-width: 248px; max-width: 360px; padding: 6px; outline: none; max-height: calc(100vh - 12px); overflow-y: auto; scrollbar-width: thin; }
-.menu .item {
-  height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; color: var(--TextColor);
-  font: 400 13px var(--ui); white-space: nowrap; transition: background-color var(--quick) var(--out);
+/* The menu, as the old card: 300 px (the main menu), 12 px corners, Surface1 with a Line2 edge, a soft shadow; 5 px inside. */
+.menu {
+  min-width: 220px; max-width: 360px; padding: 5px; outline: none; overflow-y: auto; scrollbar-width: thin;
+  border-radius: 12px; background: var(--Surface1Color); border: 1px solid var(--Line2Color); box-shadow: 7px 7px 32px rgba(0, 0, 0, .35);
+  color: var(--TextColor); font: 400 13px var(--ui);
 }
-.menu .item:hover, .menu .item.sel { background: var(--HoverColor); transition-duration: 0s; }
-.menu .item:active { background: var(--PressColor); }
-.menu .item.disabled { color: var(--Text3Color); pointer-events: none; }
+:root.light .menu { box-shadow: 7px 7px 32px rgba(0, 0, 0, .35); }
+.menu .rows { display: flex; flex-direction: column; }
+.menu .item {
+  display: flex; align-items: center; padding: 7px 10px; border-radius: 8px; color: var(--TextColor); line-height: 18px;
+  white-space: nowrap; cursor: pointer; background: transparent; transition: background-color 220ms cubic-bezier(.215,.61,.355,1);
+}
+.menu .item:hover, .menu .item.sel { background: var(--HoverColor); transition-duration: 140ms; }
+.menu .item.disabled { pointer-events: none; }
+.menu .item.disabled:not(.quiet) { color: var(--Text3Color); }
+.menu .item.disabled:not(.quiet) .ic { opacity: .5; }
 .menu .item.accent { color: var(--AccentTextColor); }
-.menu .ic { width: 18px; flex: none; text-align: center; font: 16px/1 var(--icons); color: var(--Text2Color); }
-.menu img.ic { height: 16px; width: 16px; border-radius: 3px; margin: 0 1px; }
+.menu .ic { width: 20px; margin-right: 12px; flex: none; text-align: center; font: 18px/1 var(--caption-icons); color: var(--Text2Color); }
+.menu .ic.img { width: 18px; height: 18px; margin: 0 13px 0 1px; object-fit: contain; }
+.menu .ic.end { order: 3; margin: 0 0 0 8px; }
 .menu .label { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 .menu .label span { overflow: hidden; text-overflow: ellipsis; }
 .menu .label small { font-size: 11.5px; color: var(--Text3Color); overflow: hidden; text-overflow: ellipsis; }
-.menu kbd { font: 400 11.5px var(--mono); color: var(--Text3Color); margin-left: 16px; }
-.menu .chev { font-size: 12px; color: var(--Text3Color); }
-.menu .sep { height: 1px; margin: 5px 4px; background: var(--LineColor); }
-.menu .zoom { gap: 6px; padding-right: 4px; }
-.menu .zoom .value { min-width: 46px; text-align: center; font: 500 12.5px var(--mono); color: var(--Text2Color); }
-.menu .zoom .icon { font-size: 15px; }
-.menu .footer { height: auto; min-height: 40px; color: var(--Text2Color); font-size: 12px; white-space: normal; }
-.menu .footer:hover { background: none; }
+.menu .key { order: 2; margin-left: 12px; font: 400 12px var(--mono); color: var(--Text2Color); flex: none; }
+.menu .key.accent { color: var(--AccentColor); }
+.menu .key.quiet { color: var(--Text3Color); }
+.menu .rule { height: 1px; margin: 5px 4px; background: var(--LineColor); flex: none; }
+.menu .item.update { margin-bottom: 4px; color: var(--AccentColor); font-weight: 600; }
+.menu .item.update .ic { color: var(--AccentColor); }
+/* The page's moves: a row of 40 px icon buttons sharing the width. */
+.menu .icons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 2px 2px 4px; }
+.menu .ibtn {
+  height: 40px; border-radius: 8px; font: 20px/1 var(--caption-icons); color: var(--TextColor); display: grid; place-items: center;
+  transition: background-color 160ms cubic-bezier(.215,.61,.355,1), transform 180ms cubic-bezier(.215,.61,.355,1);
+}
+.menu .ibtn:hover { background: var(--HoverColor); transition-duration: 100ms; }
+.menu .ibtn:active { transform: scale(.94); transition-duration: 100ms; }
+.menu .ibtn:disabled { opacity: .35; pointer-events: none; }
+.menu .ibtn.accent { color: var(--AccentColor); }
+/* Installing the site: a soft accent card (8 px corners, 6 6 8 6 inside) 4 px in from the row's edges. */
+.menu .item.install { padding: 0; margin: 2px 0; }
+.menu .item.install:hover, .menu .item.install.sel { background: var(--HoverColor); }
+.menu .install .well { flex: 1; display: flex; align-items: center; margin: 4px; padding: 6px 8px 6px 6px; border-radius: 8px; background: var(--AccentSoftColor); }
+.menu .install .lines { display: flex; flex-direction: column; min-width: 0; }
+.menu .install .title { font-weight: 600; color: var(--AccentColor); }
+.menu .install .sub { margin-top: 1px; font-size: 11.5px; color: var(--Text2Color); overflow: hidden; text-overflow: ellipsis; }
+/* Zoom: glyph, "Zoom", then 28 px buttons around the value (46 px, 12 px mono), full screen 4 px apart. */
+.menu .zoom { display: flex; align-items: center; margin: 1px 4px 1px 10px; height: 28px; }
+.menu .zlabel { flex: 1; }
+.menu .zbtn {
+  width: 28px; height: 28px; border-radius: 8px; font: 16px/1 var(--caption-icons); color: var(--TextColor); display: grid; place-items: center;
+  transition: background-color 160ms cubic-bezier(.215,.61,.355,1), transform 180ms cubic-bezier(.215,.61,.355,1);
+}
+.menu .zbtn:hover { background: var(--HoverColor); transition-duration: 100ms; }
+.menu .zbtn:active { transform: scale(.94); }
+.menu .zbtn.wide { margin-left: 4px; }
+.menu .zvalue { width: 46px; text-align: center; font: 400 12px var(--mono); color: var(--Text2Color); cursor: pointer; }
+/* The tabs: the line with how many sleep, and Sleep other tabs (12 px medium, 32 px, 9 px corners, a Line2 edge). */
+.menu .tabsrow { display: flex; align-items: center; margin: 1px 6px 1px 0; }
+.menu .tabsrow .item.grow { flex: 1; min-width: 0; }
+.menu .secondary {
+  height: 32px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--Line2Color); color: var(--TextColor); font: 500 12px var(--ui);
+  flex: none; background: transparent; transition: background-color 220ms cubic-bezier(.215,.61,.355,1);
+}
+.menu .secondary:hover { background: var(--HoverColor); transition-duration: 140ms; }
+.menu .secondary:active { background: var(--PressColor); }
 .pill { height: 26px; padding: 0 12px; border-radius: 13px; background: var(--AccentColor); color: var(--AccentInkColor); font: 600 12px var(--ui); flex: none; }
 
 /* The address box's suggestions: as the old list (Surface2 card, radius 10, 5 px inside; rows 6,5,8,5 with a 28 px mark). */
@@ -274,3 +323,28 @@
 /* The right side of the toolbar keeps Windows' own icons, as Vireo has always drawn them there (the left side, the tabs and the
    address box use Vireo's icons). */
 #actions .icon, #actions .glyph, #bookmark, #reader, #sound, .media .glyph { font-family: var(--caption-icons); }
+
+/* ---- The notice: one line, 48 px, bottom left of the page, in the window's opposite colour (Text on Bg ink) ---- */
+#toast {
+  position: fixed; height: 48px; padding: 0 16px 0 14px; display: flex; align-items: center; border-radius: 12px;
+  background: var(--TextColor); color: var(--BgColor); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); font: 400 14px var(--ui);
+  z-index: 45; max-width: calc(100vw - 32px);
+}
+#toast.actions { padding-right: 6px; }
+#toast.clickable { cursor: pointer; }
+#toast .mark { width: 20px; margin-right: 10px; flex: none; text-align: center; font: 20px/1 var(--caption-icons); }
+#toast.error .mark, #toast.error .head { color: var(--toast-danger); }
+#toast .what { display: flex; min-width: 0; align-items: center; }
+#toast .head { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 100%; }
+#toast .detail { margin-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#toast .rule { width: 1px; height: 24px; margin: 0 12px 0 16px; flex: none; background: color-mix(in srgb, var(--BgColor) 12%, transparent); }
+:root.light #toast .rule { background: color-mix(in srgb, var(--BgColor) 14%, transparent); }
+#toast button {
+  height: 36px; padding: 0 10px; border-radius: 8px; flex: none; color: var(--BgColor); font: 600 14px var(--ui);
+  background: color-mix(in srgb, var(--BgColor) 6%, transparent);
+}
+#toast button + button { margin-left: 4px; }
+#toast button:hover, #toast button:focus-visible { background: color-mix(in srgb, var(--BgColor) 12%, transparent); }
+
+#capture-glyphs span { font: 16px/1 var(--icons); color: var(--TextColor); }
+#capture-glyphs span + span { margin-left: 6px; }

@@ -73,6 +73,9 @@ public sealed class InputRouter(Surface surface)
 
     // ---- Mouse ----
 
+    /// <summary>A button went down over a target (before it is told): the window closes its menus when the page is clicked.</summary>
+    public event Action<IInputTarget, CoreWebView2MouseEventKind, uint>? Pressed;
+
     public bool Mouse(int msg, IntPtr wParam, IntPtr lParam)
     {
         var p = new POINT(LoWord(lParam), HiWord(lParam));
@@ -112,6 +115,7 @@ public sealed class InputRouter(Surface surface)
         var down = msg is WM_LBUTTONDOWN or WM_RBUTTONDOWN or WM_MBUTTONDOWN or WM_XBUTTONDOWN or WM_LBUTTONDBLCLK or WM_RBUTTONDBLCLK or WM_MBUTTONDBLCLK or WM_XBUTTONDBLCLK;
         if (down)
         {
+            try { Pressed?.Invoke(target, kind, data); } catch (Exception e) { App.Log("A press", e); }
             if (_captured is null) { _captured = target; SetCapture(surface.Handle); }
             if (_focused != target) Focus(target);
         }

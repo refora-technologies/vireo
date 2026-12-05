@@ -67,6 +67,6 @@ public partial class MainWindow
 
     private static string PageName(Models.BrowserTab tab) => tab.DisplayTitle is { Length: > 0 } t ? t : "page";
 
-    private void OnMenuSavePdf(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; _ = SaveAsPdfAsync(); }
-    private void OnMenuScreenshot(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; _ = ScreenshotAsync(); }
+    private void OnMenuSavePdf(object sender, RoutedEventArgs e) { HideMenu(); _ = SaveAsPdfAsync(); }
+    private void OnMenuScreenshot(object sender, RoutedEventArgs e) { HideMenu(); _ = ScreenshotAsync(); }
 }

@@ -193,7 +193,7 @@ public partial class MainWindow
         var row = new System.Windows.Controls.WrapPanel { Margin = new System.Windows.Thickness(0, 4, 0, 0) };
         void Add(string label, string what)
         {
-            var b = new System.Windows.Controls.Button { Style = (System.Windows.Style)FindResource("SecondaryButton"), Content = label, Height = 28, FontSize = 12, Padding = new System.Windows.Thickness(12, 0, 12, 0), Margin = new System.Windows.Thickness(0, 0, 6, 6) };
+            var b = new System.Windows.Controls.Button { Style = (System.Windows.Style)Look("SecondaryButton"), Content = label, Height = 28, FontSize = 12, Padding = new System.Windows.Thickness(12, 0, 12, 0), Margin = new System.Windows.Thickness(0, 0, 6, 6) };
             b.Click += async (_, _) =>
             {
                 b.IsEnabled = false;

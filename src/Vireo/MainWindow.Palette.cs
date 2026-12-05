@@ -62,7 +62,7 @@ public partial class MainWindow
     {
         HidePaletteHint();
         if (_palette is { IsOpen: true }) { _palette.IsOpen = false; return; }
-        MenuPopup.IsOpen = false;
+        HideMenu();
         ShowPalette();
     }
 
@@ -104,7 +104,7 @@ public partial class MainWindow
             Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 10, Direction = 270, Opacity = 0.35, Color = Colors.Black },
         };
         TextElement.SetForeground(card, UiKit.Brush("Bg"));
-        TextElement.SetFontFamily(card, (FontFamily)FindResource("UiFont"));
+        TextElement.SetFontFamily(card, (FontFamily)Look("UiFont"));
         System.Windows.Automation.AutomationProperties.SetName(card, $"Press {key}: one box for your tabs, bookmarks, history and commands.");
         card.MouseLeftButtonUp += (_, _) => HidePaletteHint();
         // The room for its shadow belongs to a plain frame (a popup lines up by where its content starts).
@@ -152,7 +152,7 @@ public partial class MainWindow
             Effect = new DropShadowEffect { BlurRadius = 28, ShadowDepth = 12, Direction = 270, Opacity = 0.4, Color = Colors.Black },
         };
         TextElement.SetForeground(card, UiKit.Brush("Text"));
-        TextElement.SetFontFamily(card, (FontFamily)FindResource("UiFont"));
+        TextElement.SetFontFamily(card, (FontFamily)Look("UiFont"));
         var popup = new Popup { PlacementTarget = Pages, Placement = PlacementMode.Relative, HorizontalOffset = Math.Max(0, (Pages.ActualWidth - 704) / 2), VerticalOffset = -16, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
         _palette = popup;
         Native.KeepWithWindow(popup, this);
@@ -182,7 +182,7 @@ public partial class MainWindow
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                UIElement mark = item.Icon is { } img ? new Image { Source = img, Width = 16, Height = 16 } : new TextBlock { Text = item.Glyph, FontFamily = (FontFamily)FindResource("Icons"), FontSize = 18, Foreground = UiKit.Brush("Text2"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                UIElement mark = item.Icon is { } img ? new Image { Source = img, Width = 16, Height = 16 } : new TextBlock { Text = item.Glyph, FontFamily = (FontFamily)Look("Icons"), FontSize = 18, Foreground = UiKit.Brush("Text2"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                 row.Children.Add(mark);
                 var title = new TextBlock { Text = item.Title, FontSize = 14, FontWeight = i == pick ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
                 Grid.SetColumn(title, 1);

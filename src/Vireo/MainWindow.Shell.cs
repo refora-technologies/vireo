@@ -142,8 +142,34 @@ public partial class MainWindow
                 asleep = t.Life is TabLife.Discarded or TabLife.Suspended,
                 capture = t.Capturing != CaptureKind.None,
                 crashed = t.Crashed,
+                badge = TabBadge(t),
             }).ToArray(),
         });
+    }
+
+    /// <summary>
+    /// The tab's mark: recording first (camera, else screen, else microphone), then muted, playing, pinned. A sleeping tab
+    /// has no mark of its own: it is drawn dimmed, which costs no room.
+    /// </summary>
+    private static object TabBadge(BrowserTab t)
+    {
+        var sound = SoundRules.Mark(t.IsPlayingAudio, t.IsMuted, t.Capturing);
+        var glyph = sound switch
+        {
+            TabSound.Recording => t.Capturing.HasFlag(CaptureKind.Camera) ? Glyph.Camera : t.Capturing.HasFlag(CaptureKind.Screen) ? Glyph.Screen : Glyph.Mic,
+            TabSound.Muted => Glyph.Muted,
+            TabSound.Playing => Glyph.Speaker,
+            _ => t.IsPinned ? ((char)0xE718).ToString() : "",
+        };
+        var kind = sound switch { TabSound.Recording => "capture", TabSound.Muted => "muted", TabSound.Playing => "audible", _ => t.IsPinned ? "pinned" : "" };
+        var tip = sound switch
+        {
+            TabSound.Recording => $"{SoundRules.Using(t.Capturing)}. Click for this site's controls.",
+            TabSound.Muted => "Unmute tab",
+            TabSound.Playing => "Mute tab",
+            _ => null,
+        };
+        return new { g = glyph, k = kind, tip };
     }
 
     internal static string TabId(BrowserTab tab) => tab.Id.ToString("N");
@@ -226,7 +252,7 @@ public partial class MainWindow
             profile = new { initial = b.ProfileInitial, color = b.ProfileColor, ink = b.ProfileInk },
             capture = b.Capture,
             sound = b.Sound,
-            app = IsApp ? new { title = b.AppTitle } : null,
+            app = IsApp ? new { title = b.AppTitle, icon = b.AppIcon } : null,
             appOffSite = b.AppOffSite,
             readOnly = Address.IsReadOnly,
             tips = new { reload = b.ReloadTip, bookmark = b.BookmarkTip, shield = b.ShieldTip, media = b.MediaTip, downloads = b.DownloadsTip, install = b.InstallTip, sound = b.SoundTip, capture = b.CaptureTip, profile = b.ProfileTip },
@@ -287,12 +313,14 @@ public partial class MainWindow
             case "bookmark": OnShellBookmark(Str(m, "a"), Str(m, "id"), m); break;
             case "extension": OnShellExtension(Str(m, "a"), Str(m, "id"), m); break;
             case "reveal": OnShellReveal(Flag(m, "on")); break;
+            case "toast": OnShellToast(Str(m, "a"), Index(m, "id") ?? 0, Index(m, "i") ?? -1); break;
         }
     }
 
     private void OnShellCommand(string id, JsonElement m)
     {
         var none = new RoutedEventArgs();
+        if (id == "menu") _menuAnchor = (Num(m, "x"), Num(m, "y"), Num(m, "w"));
         // A middle click on back, forward or reload: in a new tab, as in other browsers.
         if (Flag(m, "newTab") && Active is { } from)
         {
@@ -384,5 +412,6 @@ internal sealed class ToolbarState
     public string Capture = "";
     public string Sound = "";
     public string AppTitle = "";
+    public string? AppIcon;
     public string? ReloadTip, BookmarkTip, ShieldTip, MediaTip, DownloadsTip, InstallTip, SoundTip, CaptureTip, ProfileTip;
 }

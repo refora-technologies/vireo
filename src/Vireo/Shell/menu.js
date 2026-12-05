@@ -1,84 +1,154 @@
 // Menus: the main menu, a tab's menu, the back and forward lists, and any other list of choices the window asks for. The
-// window sends what is in it; the menu sends back what was picked (or that it closed). Keyboard: arrows, Enter, Esc, and
-// right or left for a submenu.
+// window sends what is in it (MainWindow.ShellMenus.cs); the menu sends back what was picked (or that it closed).
+// Keyboard: arrows, Enter, Esc, and right or left for a submenu.
+//
+// The look is the old menu's, measure for measure: a 300 px card (12 px corners, Surface1, a Line2 edge, a soft shadow),
+// 5 px inside; rows of 13 px text with 7 px above and below and 10 at the sides, an 18 px glyph in a 20 px column 12 px
+// from the text, the key on the right in 12 px mono; 1 px rules 5 px from their neighbours. It opens from its top right
+// corner (from 96%, a hair past full size, settled) and the rows flow in under it.
 
 import { send, on, $, el } from './bridge.js';
 import { soon, follow } from './layout.js';
 
-let open = null; // { id, card, sub }
+let open = null; // { id, card, subs }
+
+const reduced = () => document.documentElement.classList.contains('reduced');
+const tipped = (e, text) => { if (text) { e.dataset.tipText = text; e.dataset.tip = 'menu-row'; } return e; };
+
+function pick(m, id, keep) {
+  send('menu', { menu: m.id, item: id, keep: !!keep });
+  if (!keep) close(true);
+}
+
+function glyph(it) {
+  if (it.img) return el('img', { class: 'ic img', src: it.img, alt: '' });
+  return el('span', { class: 'ic', text: it.checked ? '' : it.icon || '' });
+}
 
 function item(m, it, depth) {
-  if (it.sep) return el('div', { class: 'sep', role: 'separator' });
-  if (it.kind === 'zoom') {
-    const b = (cmd, glyph, label) => el('button', { class: 'icon small', 'aria-label': label, text: glyph, onclick: ev => { ev.stopPropagation(); send('menu', { menu: m.id, item: cmd, keep: true }); } });
-    return el('div', { class: 'item zoom', role: 'group', 'aria-label': 'Zoom' },
-      el('span', { class: 'glyph ic', text: it.icon || '' }), el('span', { class: 'label', text: it.label || 'Zoom' }),
-      b('zoom-out', '', 'Zoom out'), el('span', { class: 'value', text: it.value || '100%', 'data-zoom': '' }), b('zoom-in', '', 'Zoom in'),
-      b('fullscreen', '', 'Full screen'));
-  }
-  if (it.kind === 'footer') {
-    return el('div', { class: 'item footer' }, el('span', { class: 'glyph ic', text: it.icon || '' }), el('span', { class: 'label', text: it.label || '' }),
-      it.button ? el('button', { class: 'pill', text: it.button, onclick: ev => { ev.stopPropagation(); send('menu', { menu: m.id, item: it.id }); close(); } }) : null);
+  if (it.sep) return el('div', { class: 'rule', role: 'separator' });
+  switch (it.kind) {
+    case 'icons': {
+      // The page's own moves, as a row of icons (40 px tall, sharing the width).
+      return el('div', { class: 'icons', role: 'group', 'aria-label': 'Page' }, ...(it.sub || []).map(b => tipped(el('button', {
+        class: 'ibtn' + (b.accent ? ' accent' : ''), text: b.icon || '', disabled: b.disabled || null, 'aria-label': b.hint || b.id,
+        onclick: ev => { ev.stopPropagation(); pick(m, b.id); },
+      }), b.hint)));
+    }
+    case 'zoom': {
+      const [out, reset, zin, full] = it.sub || [];
+      const btn = (b, extra) => tipped(el('button', { class: 'zbtn' + (extra || ''), text: b?.icon || '', 'aria-label': b?.hint || '', onclick: ev => { ev.stopPropagation(); pick(m, b.id, b.id !== 'fullscreen'); } }), b?.hint);
+      const value = tipped(el('span', { class: 'zvalue', text: it.value || '100%', 'data-zoom': '', role: 'button', 'aria-label': reset?.hint || 'Reset zoom',
+        onclick: ev => { ev.stopPropagation(); pick(m, reset.id, true); } }), reset?.hint);
+      return el('div', { class: 'zoom', role: 'group', 'aria-label': 'Zoom' },
+        el('span', { class: 'ic', text: it.icon || '' }), el('span', { class: 'zlabel', text: it.label || 'Zoom' }),
+        btn(out), value, btn(zin), btn(full, ' wide'));
+    }
+    case 'install':
+      // Installing the site: set apart in a soft accent card with Apps' icon.
+      return el('div', { class: 'item install', role: 'menuitem', tabindex: '-1', 'data-id': it.id, onclick: () => pick(m, it.id) },
+        el('div', { class: 'well' }, glyph(it), el('div', { class: 'lines' }, el('span', { class: 'title', text: it.label || '' }), it.hint ? el('span', { class: 'sub', text: it.hint }) : null)));
+    case 'tabs': {
+      // The tabs: how many sleep and the memory they use, the grid of all of them, and Sleep other tabs.
+      const row = tipped(el('div', { class: 'item grow', role: 'menuitem', tabindex: '-1', 'data-id': it.id, onclick: () => pick(m, it.id) },
+        glyph(it), el('span', { class: 'label', text: it.label || '' })), it.hint);
+      return el('div', { class: 'tabsrow' }, row, it.button ? tipped(el('button', { class: 'secondary', text: it.button, onclick: ev => { ev.stopPropagation(); pick(m, `${it.id}:button`, true); } }), 'Puts the tabs you are not looking at to sleep') : null);
+    }
   }
   const row = el('div', {
-    class: 'item' + (it.accent ? ' accent' : '') + (it.disabled ? ' disabled' : ''), role: it.checked != null ? 'menuitemcheckbox' : 'menuitem',
-    'aria-checked': it.checked != null ? String(!!it.checked) : null, 'aria-disabled': it.disabled ? 'true' : null, tabindex: '-1', 'data-id': it.id ?? '',
+    class: 'item' + (it.kind === 'update' ? ' update' : '') + (it.accent ? ' accent' : '') + (it.disabled ? ' disabled' : '') + (it.kind === 'quiet-disabled' ? ' quiet' : ''),
+    role: it.checked != null ? 'menuitemcheckbox' : 'menuitem', 'aria-checked': it.checked != null ? String(!!it.checked) : null,
+    'aria-disabled': it.disabled ? 'true' : null, tabindex: '-1', 'data-id': it.id ?? '',
   },
-    it.img ? el('img', { class: 'ic', src: it.img, alt: '' }) : el('span', { class: 'glyph ic', text: it.checked ? '' : it.icon || '' }),
-    el('span', { class: 'label' }, el('span', { text: it.label || '' }), it.hint ? el('small', { text: it.hint }) : null),
-    it.key ? el('kbd', { text: it.key }) : null,
-    it.sub ? el('span', { class: 'glyph chev', text: '' }) : null);
+    glyph(it),
+    it.sub ? el('span', { class: 'ic end', text: '' }) : null,
+    it.key ? el('span', { class: 'key' + (it.kind === 'key-accent' ? ' accent' : it.kind === 'key-quiet' ? ' quiet' : ''), text: it.key }) : null,
+    el('span', { class: 'label' }, el('span', { text: it.label || '' }), it.hint && it.kind !== 'tip-only' && !it.sub ? el('small', { text: it.hint }) : null));
+  if (it.kind === 'tip-only' && it.hint) tipped(row, it.hint);
   if (it.sub) {
-    row.addEventListener('pointerenter', () => openSub(m, row, it, depth));
     row.addEventListener('click', () => openSub(m, row, it, depth));
+    row.addEventListener('pointerenter', () => { select(row); clearTimeout(row._t); row._t = setTimeout(() => openSub(m, row, it, depth), 250); });
+    row.addEventListener('pointerleave', () => clearTimeout(row._t));
   } else if (!it.disabled) {
-    row.addEventListener('click', () => { send('menu', { menu: m.id, item: it.id }); close(); });
+    row.addEventListener('click', () => pick(m, it.id));
     row.addEventListener('pointerenter', () => { closeSub(depth); select(row); });
   }
   return row;
 }
 
 function build(m, items, depth) {
-  return el('div', { class: 'card menu', role: 'menu', 'data-over': '', 'aria-label': m.label || 'Menu', style: { width: m.width ? `${m.width}px` : '' } },
-    ...items.map(it => item(m, it, depth)));
+  const card = el('div', { class: 'card menu', role: 'menu', 'data-over': '', tabindex: '-1', 'aria-label': m.label || 'Menu' },
+    el('div', { class: 'rows' }, ...items.map(it => item(m, it, depth))));
+  if (m.width && depth === 0) card.style.width = `${m.width}px`;
+  return card;
 }
 
 function place(card, x, y, alignRight) {
   card.style.visibility = 'hidden';
   $('#layer').append(card);
+  // Never taller than the window (it scrolls instead of running off the bottom).
+  card.style.maxHeight = `${Math.max(240, innerHeight - 12)}px`;
   const w = card.offsetWidth, h = card.offsetHeight, W = innerWidth, H = innerHeight;
   let left = alignRight ? x - w : x, top = y;
   left = Math.max(6, Math.min(left, W - w - 6));
   if (top + h > H - 6) top = Math.max(6, H - h - 6);
   Object.assign(card.style, { left: `${left}px`, top: `${top}px`, visibility: '' });
-  card.animate([{ opacity: 0, transform: 'translateY(-4px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.215,.61,.355,1)' });
 }
 
-/** Opens a menu the window describes: { id, x, y, alignRight, items: [...] }. */
+/** Surface tension: from 96% with a fade, a hair past full size, and it settles; the rows follow it in. */
+function settle(card, origin) {
+  if (reduced()) return;
+  card.style.transformOrigin = origin;
+  card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'cubic-bezier(.215,.61,.355,1)' });
+  card.animate([
+    { transform: 'scale(.96)', easing: 'cubic-bezier(.2,.8,.2,1)' },
+    { transform: 'scale(1.01)', offset: .6, easing: 'cubic-bezier(.4,0,.2,1)' },
+    { transform: 'none' }], { duration: 300 });
+  // Flow: 18 ms apart, rising 6 px, the whole stagger capped at 200 ms.
+  [...card.querySelector('.rows').children].forEach((row, i) => {
+    const delay = 30 + Math.min(200, i * 18);
+    row.animate([{ opacity: 0, offset: 0 }, { opacity: 0, offset: delay / (delay + 280) }, { opacity: 1, offset: (delay + 224) / (delay + 280) }, { opacity: 1 }],
+      { duration: delay + 280, easing: 'linear' });
+    row.animate([{ transform: 'translateY(6px)', offset: 0 }, { transform: 'translateY(6px)', offset: delay / (delay + 280), easing: 'cubic-bezier(.2,.8,.2,1)' }, { transform: 'none' }],
+      { duration: delay + 280 });
+  });
+}
+
+/** Opens a menu the window describes: { id, x, y, alignRight, width, items: [...] }. */
 on('menu', m => {
   close(true);
   const card = build(m, m.items || [], 0);
   open = { id: m.id, card, subs: [] };
   place(card, m.x ?? 0, m.y ?? 0, !!m.alignRight);
-  card.focus();
-  follow(250);
+  settle(card, m.alignRight || (m.x ?? 0) > innerWidth / 2 ? '100% 0' : '0 0');
+  card.focus({ preventScroll: true });
+  follow(320);
 });
 
 /** The window closes the menu (the page was clicked, the window lost the keyboard). */
 on('menu-close', () => close(true));
 
-/** The zoom value changed while the menu is open. */
-on('menu-zoom', d => { const v = open?.card.querySelector('[data-zoom]'); if (v) v.textContent = d.value; });
+/** The zoom value changed while the menu is open: the figure ticks to it (from below when it grows, above when it shrinks). */
+on('menu-zoom', d => {
+  const v = open?.card.querySelector('[data-zoom]');
+  if (!v || v.textContent === d.value) return;
+  const grew = parseInt(d.value, 10) > parseInt(v.textContent, 10);
+  v.textContent = d.value;
+  if (!reduced()) v.animate([{ opacity: 0, transform: `translateY(${grew ? 5 : -5}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+});
 
 function openSub(m, row, it, depth) {
+  if (open?.subs[depth]?._for === row) return;
   closeSub(depth);
   select(row);
   const sub = build(m, it.sub, depth + 1);
+  sub._for = row;
   const r = row.getBoundingClientRect();
   place(sub, r.left - 4, r.top - 6, true);
-  // Opens to the left of the main menu (the main menu sits at the window's right).
+  // Opens to the left of the main menu (it sits at the window's right), as the old list did.
   const left = r.left - sub.offsetWidth - 4;
   sub.style.left = `${left > 6 ? left : r.right + 4}px`;
+  settle(sub, '100% 0');
   open.subs[depth] = sub;
   soon();
 }
@@ -107,17 +177,22 @@ export function close(quiet) {
 
 export const isOpen = () => !!open;
 
-// A click anywhere outside a menu closes it (the window is told about clicks on the page: 'menu-close').
-addEventListener('pointerdown', ev => { if (open && !ev.target.closest('.menu')) close(); }, true);
+// A click anywhere outside a menu closes it (the window closes it for clicks on the page: 'menu-close').
+addEventListener('pointerdown', ev => {
+  if (!open || ev.target.closest('.menu')) return;
+  // A click on the menu's own button is the button's to answer (it closes the menu, and does not open it again).
+  if (ev.target.closest('#menu')) { close(true); return; }
+  close();
+}, true);
 addEventListener('keydown', ev => {
   if (!open) return;
   const cards = [open.card, ...open.subs].filter(Boolean);
   const card = cards[cards.length - 1];
-  const rows = [...card.querySelectorAll('.item:not(.disabled):not(.zoom):not(.footer)')];
+  const rows = [...card.querySelectorAll('.item:not(.disabled)')];
   let i = rows.findIndex(r => r.classList.contains('sel'));
   if (ev.key === 'Escape') { ev.preventDefault(); if (open.subs.length) closeSub(open.subs.length - 1); else close(); }
   else if (ev.key === 'ArrowDown') { ev.preventDefault(); select(rows[(i + 1) % rows.length]); }
   else if (ev.key === 'ArrowUp') { ev.preventDefault(); select(rows[(i - 1 + rows.length) % rows.length]); }
-  else if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowRight') { if (i >= 0 && (ev.key !== 'ArrowRight' || rows[i].querySelector('.chev'))) { ev.preventDefault(); rows[i].click(); } }
+  else if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowRight') { if (i >= 0 && (ev.key !== 'ArrowRight' || rows[i].querySelector('.end'))) { ev.preventDefault(); rows[i].click(); } }
   else if (ev.key === 'ArrowLeft' && open.subs.length) { ev.preventDefault(); closeSub(open.subs.length - 1); }
 }, true);

@@ -265,8 +265,23 @@ public class Surface
         if (_revealed || Handle == IntPtr.Zero) return;
         _revealed = true;
         Cloak(false);
+        if (_fadeMs > 0)
+        {
+            // A calm fade in (the compositor's own: the window's thread being busy does not make it stutter).
+            var a = Compositor.CreateScalarKeyFrameAnimation();
+            a.InsertKeyFrame(0, 0);
+            a.InsertKeyFrame(1, 1, Compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.33f, 1f), new System.Numerics.Vector2(0.68f, 1f)));
+            a.Duration = TimeSpan.FromMilliseconds(_fadeMs);
+            Root.StartAnimation("Opacity", a);
+            _fadeMs = 0;
+        }
         IsVisibleChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    private double _fadeMs;
+
+    /// <summary>The window fades in when it first shows (over <paramref name="ms"/>).</summary>
+    public void FadeInOnShow(double ms) => _fadeMs = ms;
 
     private void Cloak(bool on)
     {

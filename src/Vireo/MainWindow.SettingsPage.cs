@@ -33,7 +33,7 @@ public partial class MainWindow
 
     internal async Task ShowSettingsAsync()
     {
-        MenuPopup.IsOpen = false;
+        HideMenu();
         CloseDrawer();
         _settingsPage = null; // drawn again, so it shows what is chosen now
         if (_tabs.FirstOrDefault(t => IsSettingsUrl(t.Url)) is { } open)
@@ -150,8 +150,8 @@ public partial class MainWindow
         SettingsGlider = glider;
         foreach (var (name, glyph, _) in sections)
         {
-            var b = new Button { Style = (Style)FindResource("MenuItem"), Height = 40 };
-            b.Content = new DockPanel { Children = { new TextBlock { Style = (Style)FindResource("MenuGlyph"), Text = glyph }, new TextBlock { Text = name, FontSize = 14, VerticalAlignment = VerticalAlignment.Center } } };
+            var b = new Button { Style = (Style)Look("MenuItem"), Height = 40 };
+            b.Content = new DockPanel { Children = { new TextBlock { Style = (Style)Look("MenuGlyph"), Text = glyph }, new TextBlock { Text = name, FontSize = 14, VerticalAlignment = VerticalAlignment.Center } } };
             var n = name;
             b.Click += (_, _) =>
             {
@@ -252,7 +252,7 @@ public partial class MainWindow
         Grid.SetColumn(scroll, 1);
         root.Children.Add(scroll);
         TextElement.SetForeground(root, UiKit.Brush("Text"));
-        TextElement.SetFontFamily(root, (FontFamily)FindResource("UiFont"));
+        TextElement.SetFontFamily(root, (FontFamily)Look("UiFont"));
         root.PreviewKeyDown += (_, e) => { if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { search.Focus(); e.Handled = true; } };
         return root;
     }

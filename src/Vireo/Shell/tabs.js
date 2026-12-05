@@ -24,7 +24,7 @@ function make(t) {
   x.addEventListener('pointerdown', ev => ev.stopPropagation());
   x.addEventListener('click', ev => { ev.stopPropagation(); send('tab', { a: 'close', id: e.dataset.id }); });
   badge.addEventListener('pointerdown', ev => ev.stopPropagation());
-  badge.addEventListener('click', ev => { ev.stopPropagation(); send('tab', { a: badge.dataset.kind === 'capture' ? 'capture' : 'mute', id: e.dataset.id }); });
+  badge.addEventListener('click', ev => { const k = badge.dataset.kind; if (!k || k === 'pinned') return; ev.stopPropagation(); send('tab', { a: k === 'capture' ? 'capture' : 'mute', id: e.dataset.id }); });
   requestAnimationFrame(() => requestAnimationFrame(() => e.classList.remove('entering')));
   return e;
 }
@@ -48,12 +48,18 @@ function fill(e, t) {
       t.loading ? el('span', { class: 'spin' }) : '');
   }
   const badge = e.querySelector('.badge-icon');
-  const kind = t.capture ? 'capture' : t.muted ? 'muted' : t.audible ? 'audible' : '';
-  badge.hidden = !kind;
+  const b = t.badge || {};
+  const kind = b.k || '';
+  const was = badge.hidden ? '' : badge.textContent;
+  badge.hidden = !b.g;
   badge.dataset.kind = kind;
-  badge.className = 'badge-icon' + (kind === 'capture' ? ' capture' : '');
-  badge.textContent = kind === 'capture' ? '' : kind === 'muted' ? '' : '';
-  badge.setAttribute('aria-label', kind === 'muted' ? 'Unmute tab' : kind === 'audible' ? 'Mute tab' : 'Camera or microphone in use');
+  badge.className = 'badge-icon' + (kind === 'capture' ? ' capture' : '') + (kind === 'pinned' ? ' still' : '');
+  badge.textContent = b.g || '';
+  if (b.tip) badge.dataset.tipText = b.tip; else delete badge.dataset.tipText;
+  // A mark appearing (or changing) lands like a droplet.
+  if (b.g && was !== b.g && !document.documentElement.classList.contains('reduced'))
+    badge.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.04)', opacity: 1, offset: .7 }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  if (b.tip) badge.setAttribute('aria-label', b.tip); else badge.removeAttribute('aria-label');
 }
 
 /** The window's tabs, as they are now. */

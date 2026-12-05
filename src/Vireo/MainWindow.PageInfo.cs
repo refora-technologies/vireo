@@ -72,7 +72,7 @@ public partial class MainWindow
         // What the page is using right now (microphone, camera, screen), with Stop.
         if (tab.Capturing != CaptureKind.None)
         {
-            var stop = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Stop", Height = 32, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
+            var stop = new Button { Style = (Style)Look("SecondaryButton"), Content = "Stop", Height = 32, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
             stop.Click += (_, _) => { StopCapture(tab); popup.IsOpen = false; };
             stack.Children.Add(CardRow(SoundRules.Using(tab.Capturing), "Now, on this page", "Accent", stop));
             stack.Children.Add(Rule());
@@ -116,7 +116,7 @@ public partial class MainWindow
         if (prefs.Camera != SitePermission.Ask || prefs.Microphone != SitePermission.Ask || prefs.Location != SitePermission.Ask || prefs.Notifications != SitePermission.Ask || prefs.Popups is not null
             || PermissionKinds.Any(k => EngineChoice(origin, k) is not null))
         {
-            var reset = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Reset", Height = 32, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
+            var reset = new Button { Style = (Style)Look("SecondaryButton"), Content = "Reset", Height = 32, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
             reset.Click += async (_, _) =>
             {
                 foreach (var k in PermissionKinds) await SetEnginePermissionAsync(tab, origin, k, SitePermission.Ask);
@@ -127,7 +127,7 @@ public partial class MainWindow
         stack.Children.Add(Rule());
 
         // Cookies and site data, and the way to the rest.
-        var clear = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Clear", Height = 32, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
+        var clear = new Button { Style = (Style)Look("SecondaryButton"), Content = "Clear", Height = 32, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
         clear.Click += async (_, _) =>
         {
             if (!Controls.AskDialog.Ask(this, $"Clear data for {host}?", "Its cookies and what it stored on this computer go. You will be signed out of it.", "Clear")) return;
@@ -135,8 +135,8 @@ public partial class MainWindow
             ShowToast($"Data for {host} cleared", "The page loads again.");
         };
         stack.Children.Add(CardRow("Cookies and site data", "Clearing signs you out of this site", "Text2", clear));
-        var more = new Button { Style = (Style)FindResource("MenuItem"), Margin = new Thickness(5, 2, 5, 0) };
-        more.Content = new DockPanel { Children = { new TextBlock { Style = (Style)FindResource("MenuGlyph"), Text = "" }, new TextBlock { Text = "Blocking details and all site settings" } } };
+        var more = new Button { Style = (Style)Look("MenuItem"), Margin = new Thickness(5, 2, 5, 0) };
+        more.Content = new DockPanel { Children = { new TextBlock { Style = (Style)Look("MenuGlyph"), Text = "" }, new TextBlock { Text = "Blocking details and all site settings" } } };
         more.Click += (_, _) => { _pageInfo!.IsOpen = false; ShowShield(); };
         stack.Children.Add(more);
 
@@ -148,7 +148,7 @@ public partial class MainWindow
             Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 10, Direction = 270, Opacity = 0.35, Color = Colors.Black },
         };
         TextElement.SetForeground(card, UiKit.Brush("Text"));
-        TextElement.SetFontFamily(card, (FontFamily)FindResource("UiFont"));
+        TextElement.SetFontFamily(card, (FontFamily)Look("UiFont"));
         _pageInfo?.SetCurrentValue(Popup.IsOpenProperty, false);
         popup = new Popup { PlacementTarget = PageInfoAnchor(), Placement = PlacementMode.Bottom, HorizontalOffset = -24, VerticalOffset = 6 - 24, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
         popup.Closed += (_, _) => { _pageInfoClosedAt = Environment.TickCount64; if (_pageInfo == popup) _pageInfo = null; };
@@ -261,12 +261,12 @@ public partial class MainWindow
     /// <summary>A label with its current choice on the right; a click shows the choices.</summary>
     private Button ChoiceRow(string label, string now, (string Text, bool Chosen, Action Pick)[] choices)
     {
-        var b = new Button { Style = (Style)FindResource("MenuItem"), Margin = new Thickness(5, 0, 5, 0) };
+        var b = new Button { Style = (Style)Look("MenuItem"), Margin = new Thickness(5, 0, 5, 0) };
         var dock = new DockPanel();
         var value = new StackPanel { Orientation = Orientation.Horizontal };
         DockPanel.SetDock(value, Dock.Right);
         value.Children.Add(new TextBlock { Text = now, FontSize = 12, Foreground = UiKit.Brush("Text2"), VerticalAlignment = VerticalAlignment.Center });
-        value.Children.Add(new TextBlock { Text = "", FontFamily = (FontFamily)FindResource("Icons"), FontSize = 16, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) });
+        value.Children.Add(new TextBlock { Text = "", FontFamily = (FontFamily)Look("Icons"), FontSize = 16, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) });
         dock.Children.Add(value);
         dock.Children.Add(new TextBlock { Text = label, FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 0, 0, 0) });
         b.Content = dock;
@@ -278,7 +278,7 @@ public partial class MainWindow
                 // The current choice wears a tick (the menu's own check mark is not drawn by Vireo's menu style); the others keep its
                 // room, so the words line up.
                 var head = new StackPanel { Orientation = Orientation.Horizontal };
-                head.Children.Add(new TextBlock { Text = "", FontFamily = (FontFamily)FindResource("Icons"), FontSize = 14, Width = 22, VerticalAlignment = VerticalAlignment.Center, Opacity = chosen ? 1 : 0 });
+                head.Children.Add(new TextBlock { Text = "", FontFamily = (FontFamily)Look("Icons"), FontSize = 14, Width = 22, VerticalAlignment = VerticalAlignment.Center, Opacity = chosen ? 1 : 0 });
                 head.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, FontWeight = chosen ? FontWeights.SemiBold : FontWeights.Normal });
                 var item = new MenuItem { Header = head, IsChecked = chosen };
                 System.Windows.Automation.AutomationProperties.SetName(item, chosen ? text + " (current)" : text);

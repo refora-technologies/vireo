@@ -41,7 +41,7 @@ public partial class MainWindow
     {
         if (_spare is not null || _spareMaking || _env is null || IsApp || !IsLoaded) return;
         _spareMaking = true;
-        var tab = new BrowserTab { IsStartPage = true, Url = "", Owner = this, CountsDays = !_private, Favicon = (ImageSource)FindResource("AppMark"), Life = TabLife.Background };
+        var tab = new BrowserTab { IsStartPage = true, Url = "", Owner = this, CountsDays = !_private, Favicon = (ImageSource)Look("AppMark"), Life = TabLife.Background };
         try
         {
             var key = SpareKey();

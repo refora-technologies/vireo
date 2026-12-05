@@ -187,55 +187,30 @@ public partial class MainWindow
     /// <summary>The bar for the tab shown: the recording pill, and in an app window its speaker.</summary>
     private void UpdateSoundChrome()
     {
-        if (CaptureButton is null) return;
         var tab = Active;
         var capture = tab?.Capturing ?? CaptureKind.None;
-        var show = capture != CaptureKind.None;
-        if (show)
-        {
-            CaptureGlyphs.Children.Clear();
-            foreach (var (kind, glyph) in new[] { (CaptureKind.Camera, Glyph.Camera), (CaptureKind.Microphone, Glyph.Mic), (CaptureKind.Screen, Glyph.Screen) })
-                if (capture.HasFlag(kind))
-                    CaptureGlyphs.Children.Add(new TextBlock
-                    {
-                        Text = glyph, FontFamily = (System.Windows.Media.FontFamily)FindResource("Icons"), FontSize = 16, VerticalAlignment = VerticalAlignment.Center,
-                        Foreground = UiKit.Brush("Text"), Margin = new Thickness(CaptureGlyphs.Children.Count > 0 ? 6 : 0, 0, 0, 0),
-                    });
-            CaptureButton.ToolTip = $"{SoundRules.Using(capture)}. Click for this site's controls.";
-            System.Windows.Automation.AutomationProperties.SetName(CaptureButton, SoundRules.Using(capture));
-        }
-        if (show != (CaptureButton.Visibility == Visibility.Visible))
-        {
-            CaptureButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            // It lands like the other pills (the Save video pill, the downloads ring: Motion.Pop); it goes at once (nothing
-            // is recorded any more).
-            if (show && IsLoaded) Motion.Pop(CaptureButton, 300);
-        }
-
+        var b = _bar;
+        // The pill lands like the other pills (the interface's droplet); it goes at once (nothing is recorded any more).
+        b.Capture = string.Concat(new[] { (CaptureKind.Camera, Glyph.Camera), (CaptureKind.Microphone, Glyph.Mic), (CaptureKind.Screen, Glyph.Screen) }
+            .Where(x => capture.HasFlag(x.Item1)).Select(x => x.Item2));
+        b.CaptureTip = capture != CaptureKind.None ? $"{SoundRules.Using(capture)}. Click for this site's controls." : null;
         var sound = IsApp && tab is not null && (tab.IsPlayingAudio || tab.IsMuted);
-        SoundButton.Visibility = sound ? Visibility.Visible : Visibility.Collapsed;
-        if (sound)
-        {
-            SoundButton.Content = tab!.IsMuted ? Glyph.Muted : Glyph.Speaker;
-            SoundButton.ToolTip = tab.IsMuted ? "Unmute" : "Mute";
-            System.Windows.Automation.AutomationProperties.SetName(SoundButton, tab.IsMuted ? "Unmute" : "Mute");
-        }
+        b.Sound = !sound ? "" : tab!.IsMuted ? "muted" : "playing";
+        b.SoundTip = !sound ? null : tab!.IsMuted ? "Unmute" : "Mute";
+        QueueToolbar();
     }
 
-    /// <summary>The ⋯ menu of an app window: Mute / Unmute.</summary>
-    private void FillSoundMenu()
+    /// <summary>The menu's Mute / Unmute line (app windows).</summary>
+    private MenuEntry? SoundMenuEntry()
     {
-        var tab = Active;
-        MenuMuteButton.Visibility = IsApp && tab is not null ? Visibility.Visible : Visibility.Collapsed;
-        if (tab is null) return;
+        if (!IsApp || Active is not { } tab) return null;
         var name = _app?.Name ?? "";
-        MenuMuteText.Text = tab.IsMuted ? $"Unmute {name}".Trim() : $"Mute {name}".Trim();
-        MenuMuteGlyph.Text = tab.IsMuted ? Glyph.Speaker : Glyph.Muted;
+        return new MenuEntry("mute", tab.IsMuted ? $"Unmute {name}".Trim() : $"Mute {name}".Trim(), Icon: tab.IsMuted ? Glyph.Speaker : Glyph.Muted);
     }
 
     private void OnMenuMute(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
+        HideMenu();
         if (Active is { } tab) ToggleMute(tab);
     }
 
@@ -243,19 +218,27 @@ public partial class MainWindow
 
     private void OnCaptureButton(object sender, RoutedEventArgs e)
     {
-        if (_pageInfo is { IsOpen: true }) { _pageInfo.IsOpen = false; return; }
+        if (PageInfoOpen) { ClosePageInfo(); return; }
         if (Environment.TickCount64 - _pageInfoClosedAt < 300) return;
         ShowPageInfo();
     }
 
-    /// <summary>Where the page card opens: under the address field, or (an app window showing its title) under the recording pill.</summary>
-    private UIElement PageInfoAnchor() => OmniBox.IsVisible ? OmniBox : CaptureButton.IsVisible ? CaptureButton : Toolbar;
-
     // For the self-test.
-    internal string? TabMarkForTest(BrowserTab tab) => _headers.TryGetValue(tab, out var h) ? h.MarkForTest : null;
-    internal bool CaptureShowingForTest => CaptureButton.Visibility == Visibility.Visible;
-    internal bool SoundShowingForTest => SoundButton.Visibility == Visibility.Visible;
-    internal void MuteFromMenuForTest() { FillAppMenu(); if (MenuMuteButton.Visibility == Visibility.Visible) OnMenuMute(this, new RoutedEventArgs()); }
+    internal string? TabMarkForTest(BrowserTab tab)
+    {
+        var sound = SoundRules.Mark(tab.IsPlayingAudio, tab.IsMuted, tab.Capturing);
+        if (Compact) return "";
+        return sound switch
+        {
+            TabSound.Recording => tab.Capturing.HasFlag(CaptureKind.Camera) ? Glyph.Camera : tab.Capturing.HasFlag(CaptureKind.Screen) ? Glyph.Screen : Glyph.Mic,
+            TabSound.Muted => Glyph.Muted,
+            TabSound.Playing => Glyph.Speaker,
+            _ => tab.IsPinned ? ((char)0xE718).ToString() : "",
+        };
+    }
+    internal bool CaptureShowingForTest => _bar.Capture.Length > 0;
+    internal bool SoundShowingForTest => _bar.Sound.Length > 0;
+    internal void MuteFromMenuForTest() { if (SoundMenuEntry() is not null) OnMenuMute(this, new RoutedEventArgs()); }
 
     /// <summary>The tray menu's "Unmute", and the widget's mute button: the tab playing.</summary>
     internal static void ToggleNowPlayingMute()

@@ -44,7 +44,7 @@ public partial class MainWindow
         // Asked again while it is still opening (Esc pressed quickly): it goes back as soon as it has landed.
         if (_overviewMoving) { if (OverviewShowing) _backAfterOpening = true; return; }
         if (OverviewShowing) { await ZoomIntoAsync(Active); return; }
-        MenuPopup.IsOpen = false;
+        HideMenu();
         CloseDrawer();
         _overviewMoving = true;
         try
@@ -211,7 +211,7 @@ public partial class MainWindow
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition());
         TextElement.SetForeground(root, UiKit.Brush("Text"));
-        TextElement.SetFontFamily(root, (FontFamily)FindResource("UiFont"));
+        TextElement.SetFontFamily(root, (FontFamily)Look("UiFont"));
         root.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { _ = ZoomIntoAsync(Active); e.Handled = true; } };
 
         // The phone's header: [count] Tabs in a pill, the mask beside it, the close button at the right.
@@ -227,7 +227,7 @@ public partial class MainWindow
         pills.Children.Add(tabsPill);
         if (!_private)
         {
-            var mask = new Button { Style = (Style)FindResource("IconButton"), Content = "", Width = 48, Height = 40, Margin = new Thickness(8, 0, 0, 0), ToolTip = Shortcuts.Tip("New private window", "private") };
+            var mask = new Button { Style = (Style)Look("IconButton"), Content = "", Width = 48, Height = 40, Margin = new Thickness(8, 0, 0, 0), ToolTip = Shortcuts.Tip("New private window", "private") };
             mask.Click += (_, _) => { CloseOverview(); OpenPrivateWindow(); };
             pills.Children.Add(mask);
         }
@@ -239,7 +239,7 @@ public partial class MainWindow
             shred.Margin = new Thickness(16, 0, 0, 0);
             head.Children.Add(shred);
         }
-        var close = new Button { Style = (Style)FindResource("IconButton"), Content = "", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 16, 0), ToolTip = "Back to the page (Esc)" };
+        var close = new Button { Style = (Style)Look("IconButton"), Content = "", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 16, 0), ToolTip = "Back to the page (Esc)" };
         close.Click += (_, _) => _ = ZoomIntoAsync(Active);
         head.Children.Add(close);
         root.Children.Add(head);
@@ -275,7 +275,7 @@ public partial class MainWindow
             ((TranslateTransform)card.RenderTransform).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, Motion.Ms(320)) { BeginTime = delay, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         }
         // A new tab, last.
-        var add = new Button { Style = (Style)FindResource("GhostButton"), Width = cardW, Height = 156 + 40, Margin = new Thickness(0, 0, gap, gap), VerticalContentAlignment = VerticalAlignment.Center };
+        var add = new Button { Style = (Style)Look("GhostButton"), Width = cardW, Height = 156 + 40, Margin = new Thickness(0, 0, gap, gap), VerticalContentAlignment = VerticalAlignment.Center };
         var addInner = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
         addInner.Children.Add(UiKit.Icon(0xE710, 24, "Text2"));
         addInner.Children.Add(new TextBlock { Text = "New tab", FontSize = 13, Foreground = UiKit.Brush("Text2"), Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Center });
@@ -315,7 +315,7 @@ public partial class MainWindow
         var title = new TextBlock { Text = tab.DisplayTitle, FontSize = 13, FontWeight = shown ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         Grid.SetColumn(title, 1);
         line.Children.Add(title);
-        var x = new Button { Style = (Style)FindResource("IconButton"), Content = "", Width = 32, Height = 32, FontSize = 16, ToolTip = "Close tab" };
+        var x = new Button { Style = (Style)Look("IconButton"), Content = "", Width = 32, Height = 32, FontSize = 16, ToolTip = "Close tab" };
         Grid.SetColumn(x, 2);
         line.Children.Add(x);
         _overviewPictures[tab] = picture;

@@ -294,12 +294,12 @@ public partial class MainWindow
 
     private void BuildFind()
     {
-        _findBox = new TextBox { Width = 190, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = UiKit.Brush("Text"), CaretBrush = UiKit.Brush("Accent"), FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = (FontFamily)FindResource("UiFont"), Margin = new Thickness(12, 0, 6, 0) };
+        _findBox = new TextBox { Width = 190, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = UiKit.Brush("Text"), CaretBrush = UiKit.Brush("Accent"), FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = (FontFamily)Look("UiFont"), Margin = new Thickness(12, 0, 6, 0) };
         if (!_private) _findBox.Text = _settings.FindText; // the last search, as other browsers keep it
-        _findCount = new TextBlock { FontFamily = (FontFamily)FindResource("MonoFont"), FontSize = 11.5, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, MinWidth = 42, TextAlignment = TextAlignment.Center };
+        _findCount = new TextBlock { FontFamily = (FontFamily)Look("MonoFont"), FontSize = 11.5, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, MinWidth = 42, TextAlignment = TextAlignment.Center };
         Button Make(int glyph, string tip, Action click)
         {
-            var b = new Button { Style = (Style)FindResource("IconButton"), Content = ((char)glyph).ToString(), ToolTip = tip, Width = 28, Height = 28, FontSize = 11 };
+            var b = new Button { Style = (Style)Look("IconButton"), Content = ((char)glyph).ToString(), ToolTip = tip, Width = 28, Height = 28, FontSize = 11 };
             b.Click += (_, _) => click();
             return b;
         }

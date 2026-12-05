@@ -37,7 +37,7 @@ public partial class MainWindow
         foreach (var ext in _extensionList.Where(e => e.Enabled && (e.PopupUrl is not null || e.OptionsUrl is not null)))
         {
             var info = ext;
-            var button = new Button { Style = (Style)FindResource("IconButton"), ToolTip = info.Manifest.Name, Tag = info.Id };
+            var button = new Button { Style = (Style)Look("IconButton"), ToolTip = info.Manifest.Name, Tag = info.Id };
             button.Content = ExtensionIcon(info, 18);
             button.Click += async (_, _) => await OpenExtensionAsync(info, button);
             ExtensionStrip.Children.Add(button);

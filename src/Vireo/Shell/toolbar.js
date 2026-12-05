@@ -51,13 +51,27 @@ export function show(s) {
   showDownloads(s.downloads);
   $('#update-dot').hidden = !s.update;
   if (s.profile) { const p = $('#profile-initial'); p.textContent = s.profile.initial || 'P'; p.style.background = s.profile.color || ''; p.style.color = s.profile.ink || ''; }
-  $('#capture').hidden = !s.capture;
-  if (s.capture) $('#capture-glyphs').textContent = s.capture;
+  const cap = $('#capture'), capWas = !cap.hidden;
+  cap.hidden = !s.capture;
+  if (s.capture) {
+    $('#capture-glyphs').replaceChildren(...[...s.capture].map(g => el('span', { text: g })));
+    cap.setAttribute('aria-label', s.tips?.capture || 'Camera or microphone in use');
+    // It lands like the other pills (a droplet); it goes at once.
+    if (!capWas && !document.documentElement.classList.contains('reduced'))
+      cap.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.04)', opacity: 1, offset: .7 }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
   $('#sound').hidden = !s.sound;
   if (s.sound) $('#sound').textContent = s.sound === 'muted' ? '' : '';
   $('#app-title').hidden = !s.app;
   if (s.app) $('#app-title').textContent = s.app.title || '';
   omni.hidden = !!s.app && !s.appOffSite;
+  // The buttons' tips as the window words them now ("Stop (Esc)", "Downloads · 2 active · 3 MB/s"...).
+  const tipIds = { reload: 'reload', bookmark: 'bookmark', shield: 'shield', media: 'media', downloads: 'downloads', install: 'install-offer', sound: 'sound', capture: 'capture', profile: 'profile' };
+  for (const [name, id] of Object.entries(tipIds)) {
+    const e = $('#' + id), text = s.tips?.[name];
+    if (!e) continue;
+    if (text) { e.dataset.tipText = text; e.dataset.tip ||= name; } else delete e.dataset.tipText;
+  }
   $('#apps').hidden = $('#profile').hidden = !!s.app;
   soon();
 }
@@ -88,8 +102,17 @@ function showMedia(m) {
 
 function showDownloads(d) {
   const ring = $('#download-ring');
-  ring.hidden = !(d && d.active);
-  if (d && d.active) ring.querySelector('.done').style.strokeDashoffset = String(75.4 * (1 - Math.max(0, Math.min(1, d.progress || 0))));
+  const on = !!(d && d.active);
+  const was = !ring.hidden;
+  ring.hidden = !on;
+  if (on) {
+    // The ring grows in once, when downloads start; after that it only fills (gliding to each new amount), or spins while
+    // the sizes are not known yet.
+    const p = d.progress ?? -1;
+    ring.classList.toggle('spin', p < 0);
+    ring.querySelector('.done').style.strokeDashoffset = String(75.4 * (1 - (p < 0 ? 0.25 : Math.max(0, Math.min(1, p)))));
+    if (!was) ring.animate([{ transform: 'rotate(-90deg) scale(.6)', opacity: 0 }, { transform: 'rotate(-90deg) scale(1.04)', opacity: 1, offset: .7 }, { transform: 'rotate(-90deg) scale(1)' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
   $('#download-badge').hidden = !(d && d.badge);
   $('#download-badge').textContent = d?.badge ? String(d.badge) : '';
 }

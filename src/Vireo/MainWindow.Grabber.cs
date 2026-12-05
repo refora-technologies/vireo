@@ -40,7 +40,7 @@ public partial class MainWindow
         _grabTab = tab;
         _grabRows = PageGrab.Collect(tab.Media, json, tab.DisplayTitle, tab.Url);
 
-        MenuPopup.IsOpen = false;
+        HideMenu();
         CloseDrawer();
 
         // One window over the page: the dim (a click on it closes) and the card in its middle. The page draws the card,

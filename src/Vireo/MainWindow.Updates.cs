@@ -69,9 +69,9 @@ public partial class MainWindow
         var waiting = ready ?? (s_updater is { State: UpdateState.Available, Latest: { } l } ? l : null);
         foreach (var w in EveryWindow)
         {
-            w.UpdateDot.Visibility = waiting is null ? Visibility.Collapsed : Visibility.Visible;
-            w.UpdateMenuItem.Visibility = waiting is null ? Visibility.Collapsed : Visibility.Visible;
-            if (waiting is not null) w.UpdateMenuText.Text = ready is not null ? $"Restart to update to {ready.Label}" : $"Vireo {waiting.Label} is out";
+            w._bar.Update = waiting is not null; // the dot on the menu button
+            w.UpdateMenuLine = waiting is null ? null : ready is not null ? $"Restart to update to {ready.Label}" : $"Vireo {waiting.Label} is out";
+            w.QueueToolbar();
             w._updatesStatus?.Invoke();
         }
         if (ready is not null && !s_toldReady)
@@ -84,7 +84,7 @@ public partial class MainWindow
 
     private void OnMenuUpdate(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
+        HideMenu();
         if (s_updater is { State: UpdateState.Ready }) RestartToUpdate();
         else _ = ShowSettingsAsync(); // About, with the notes and Download
     }
@@ -172,7 +172,7 @@ public partial class MainWindow
         var sub = UiKit.Muted("", 12);
         sub.Margin = new Thickness(0, 2, 0, 0);
         var button = new Button { Height = 36, Padding = new Thickness(14, 0, 14, 0), FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
-        var mark = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(12), Background = UiKit.Brush("Surface3"), Child = new Image { Source = (System.Windows.Media.ImageSource)FindResource("AppMark"), Width = 22, Height = 22 } };
+        var mark = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(12), Background = UiKit.Brush("Surface3"), Child = new Image { Source = (System.Windows.Media.ImageSource)Look("AppMark"), Width = 22, Height = 22 } };
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 14, 0) };
         words.Children.Add(title);
         words.Children.Add(sub);
@@ -230,7 +230,7 @@ public partial class MainWindow
             title.Text = t;
             sub.Text = sb;
             button.Content = action;
-            button.Style = (Style)FindResource(primary ? "PrimaryButton" : "SecondaryButton");
+            button.Style = (Style)Look(primary ? "PrimaryButton" : "SecondaryButton");
             button.Visibility = u?.State == UpdateState.Downloading ? Visibility.Collapsed : Visibility.Visible;
             button.IsEnabled = u?.State is not UpdateState.Checking;
             meter.Visibility = u?.State == UpdateState.Downloading ? Visibility.Visible : Visibility.Collapsed;
@@ -296,8 +296,11 @@ public partial class MainWindow
         s_updater.SetForTest(state, new UpdateInfo(new Version(9, 9, 0), "v9.9.0", Updater.ReleasesPage, null, "VireoSetup.exe", 55_000_000, null, notes), progress);
     }
 
-    internal string UpdateMenuWords => UpdateMenuText.Text;
+    /// <summary>The menu's first line while an update is out ("Restart to update to 1.3.0"); null when there is none.</summary>
+    internal string? UpdateMenuLine { get; private set; }
+
+    internal string UpdateMenuWords => UpdateMenuLine ?? "";
 
     /// <summary>For tests: the menu's update item is showing.</summary>
-    internal bool UpdateOffered => UpdateMenuItem.Visibility == Visibility.Visible && UpdateDot.Visibility == Visibility.Visible;
+    internal bool UpdateOffered => UpdateMenuLine is not null && _bar.Update;
 }

@@ -87,11 +87,7 @@ public partial class MainWindow
         PlaceAppWindow();
         SourceInitialized += (_, _) => SetTaskbarIdentity();
         // Opens with a calm fade, like everything else in Vireo.
-        if (!Motion.Reduced)
-        {
-            Opacity = 0;
-            Loaded += (_, _) => BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        }
+        if (!Motion.Reduced) FadeInOnShow(260);
         _rememberTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         _rememberTimer.Tick += (_, _) => { _rememberTimer.Stop(); Remember(stillOpen: true); };
         LocationChanged += (_, _) => RememberSoon();
@@ -111,7 +107,7 @@ public partial class MainWindow
     private void SetTaskbarIdentity()
     {
         if (_app is not { } app || Environment.ProcessPath is not { } exe) return;
-        Shell.SetWindowIdentity(new WindowInteropHelper(this).Handle, WebApps.AppUserModelId(app.Id), $"\"{exe}\" {WebApps.Arguments(app.Id)}", app.Name, WebApps.IcoPath(app.Id) + ",0");
+        Services.Shell.SetWindowIdentity(Handle, WebApps.AppUserModelId(app.Id), $"\"{exe}\" {WebApps.Arguments(app.Id)}", app.Name, WebApps.IcoPath(app.Id) + ",0");
     }
 
     private void ShowAppIcon()
@@ -127,10 +123,8 @@ public partial class MainWindow
             image.EndInit();
             image.Freeze();
             Icon = (ImageSource?)WindowIcon(app.Id) ?? image;
-            var mark = new Image { Source = image, Width = 22, Height = 22 };
-            RenderOptions.SetBitmapScalingMode(mark, BitmapScalingMode.HighQuality);
-            Brand.Child = mark;
-            Brand.ToolTip = app.Name;
+            _bar.AppIcon = IconUrl(image);
+            QueueToolbar();
         }
         catch { /* the Vireo mark stays */ }
     }
@@ -155,7 +149,6 @@ public partial class MainWindow
     /// <summary>Where the app was, if that place is still on a screen; otherwise a comfortable size in the middle.</summary>
     private void PlaceAppWindow()
     {
-        WindowStartupLocation = WindowStartupLocation.Manual;
         var saved = WebApps.Find(_app!.Id) ?? _app;
         var sameAppOpen = s_apps.Any(a => a != this && a._app?.Id == _app.Id);
         // The remembered place, in screen pixels with its screen: applied exactly once the window exists (ApplyRememberedPlace),
@@ -228,20 +221,8 @@ public partial class MainWindow
     /// <summary>One row: the app's icon, back, forward and reload, its title, and its own buttons. No tabs.</summary>
     private void LayOutApp()
     {
-        Tabs.Visibility = SideTabs.Visibility = Visibility.Collapsed;
-        Toolbar.Visibility = Visibility.Visible;
-        TopRow.Height = new GridLength(48);
-        ToolbarRow.Height = new GridLength(0);
-        BottomRow.Height = new GridLength(0);
-        TopHost.Child = Toolbar;
-        // The title is the place to grab the window, so the bar's own buttons sit beside the caption buttons with one small
-        // gap, as in Chrome's and Edge's app windows (the browser's 56 px drag gap left the ⋯ button stranded).
-        TopHost.Margin = new Thickness(0, 0, 4, 0);
-        TabRowMark.Visibility = Visibility.Collapsed;
-        Brand.Visibility = Visibility.Visible;
-        PrismButton.Visibility = ProfileButton.Visibility = Visibility.Collapsed;
-        BookmarksBar.Visibility = Visibility.Collapsed;
         Address.IsReadOnly = true;
+        QueueWindow(); // the interface lays it out as an app window (one row: icon, back, forward, reload, title, buttons)
         UpdateAppChrome();
     }
 
@@ -251,12 +232,11 @@ public partial class MainWindow
     /// </summary>
     private void UpdateAppChrome()
     {
-        if (_app is not { } app || AppTitle is null) return;
+        if (_app is not { } app) return;
         var tab = Active;
         var inScope = tab is null || InAppScope(app, tab.Url);
         SetAppTitle(tab is not null && !string.IsNullOrWhiteSpace(tab.Title) ? tab.Title : app.Name);
-        AppTitle.Visibility = inScope ? Visibility.Visible : Visibility.Collapsed;
-        OmniBox.Visibility = inScope ? Visibility.Collapsed : Visibility.Visible;
+        if (_bar.AppOffSite != !inScope) { _bar.AppOffSite = !inScope; QueueToolbar(); }
     }
 
     private static bool InAppScope(WebApp app, string url)
@@ -333,16 +313,14 @@ public partial class MainWindow
             && Controls.PrismWidget.CatalogAppForHost(u.Host) is null
             && Controls.PrismWidget.CatalogAppForHost(u.Host.StartsWith("www.") ? u.Host[4..] : "www." + u.Host) is null
             && !WebApps.All().Any(a => a.Installed && Uri.TryCreate(a.Url, UriKind.Absolute, out var au) && au.Host == u.Host);
-        var shown = InstallOfferButton.Visibility == Visibility.Visible;
-        if (show == shown) return;
+        if (show == _bar.Install) return;
+        _bar.Install = show;
         if (show)
         {
             var site = Uri.TryCreate(tab!.Url, UriKind.Absolute, out var su) ? su.Host.Replace("www.", "") : "this site";
-            InstallOfferButton.ToolTip = $"Install {site} as an app: its own window, and in {Shortcuts.Tip("Apps", "apps")}";
-            InstallOfferButton.Visibility = Visibility.Visible;
-            if (!Motion.Reduced) InstallOfferButton.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
+            _bar.InstallTip = $"Install {site} as an app: its own window, and in {Shortcuts.Tip("Apps", "apps")}";
         }
-        else InstallOfferButton.Visibility = Visibility.Collapsed;
+        QueueToolbar(); // it fades in (the interface's own)
     }
 
     /// <summary>
@@ -367,31 +345,20 @@ public partial class MainWindow
     }
 
     /// <summary>For tests: the install offer is in the address bar.</summary>
-    internal bool InstallOfferShowing => InstallOfferButton.Visibility == Visibility.Visible;
+    internal bool InstallOfferShowing => _bar.Install;
 
     // ---- Menu ----
 
     /// <summary>For tests: whether the menu offers "Install as an app" for the page shown.</summary>
-    internal bool MenuOffersInstallForTest() { FillAppMenu(); return MenuInstallButton.Visibility == Visibility.Visible; }
+    internal bool MenuOffersInstallForTest() => MainMenuItems().Any(i => i.Id == "install-app");
 
-    private void FillAppMenu()
-    {
-        var tab = Active;
-        var installed = IsApp && WebApps.Find(_app!.Id) is { Installed: true };
-        var site = tab is not null && !tab.IsStartPage && Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host != StartHost;
-        // Only in the browser: an app window is already an app (in Apps, or installed), so it is never offered there.
-        MenuInstallButton.Visibility = !_private && !IsApp && site ? Visibility.Visible : Visibility.Collapsed;
-        MenuOpenInBrowserButton.Visibility = IsApp ? Visibility.Visible : Visibility.Collapsed;
-        MenuUninstallButton.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
-        if (installed) MenuUninstallText.Text = $"Uninstall {_app!.Name}…";
-        var browserOnly = IsApp ? Visibility.Collapsed : Visibility.Visible;
-        MenuNewTabButton.Visibility = MenuRecentButton.Visibility = MenuTabsRow.Visibility = browserOnly;
-        FillSoundMenu();
-    }
+    /// <summary>Whether the menu offers installing the page shown (only in the browser: an app window is already an app).</summary>
+    private bool OffersInstall => !_private && !IsApp && Active is { IsStartPage: false } tab
+        && Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host != StartHost;
 
     private async void OnMenuInstallApp(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
+        HideMenu();
         if (Active is not { } tab) return;
         try
         {
@@ -399,7 +366,7 @@ public partial class MainWindow
             {
                 // An app already in its own window (a Google app from the widget, a tab opened as an app): it gets its shortcuts.
                 var app = WebApps.Find(_app!.Id) ?? _app;
-                var dialog = new Controls.InstallAppDialog(this, app.Name, WebApps.Load(File.ReadAllBytes(WebApps.PngPath(app.Id))) ?? WebApps.LetterIcon(app.Name), null);
+                var dialog = new Controls.InstallAppDialog(DialogOwner, app.Name, WebApps.Load(File.ReadAllBytes(WebApps.PngPath(app.Id))) ?? WebApps.LetterIcon(app.Name), null);
                 if (dialog.ShowDialog() != true) return;
                 WebApps.Install(app with { Name = dialog.AppName, Desktop = dialog.Desktop }, dialog.AppIcon);
                 Controls.PrismWidget.UserAppsChanged(); // it shows in Apps too
@@ -410,7 +377,7 @@ public partial class MainWindow
             var catalog = Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) ? Controls.PrismWidget.CatalogAppForHost(u.Host) : null;
             var name = catalog?.Name ?? SiteName(tab);
             var icon = catalog is not null && Controls.PrismWidget.CatalogIcon(catalog.Id) is { } png ? WebApps.Load(File.ReadAllBytes(png)) : null;
-            var ask = new Controls.InstallAppDialog(this, name, icon, icon is null && core is not null ? () => PageIconAsync(core) : null);
+            var ask = new Controls.InstallAppDialog(DialogOwner, name, icon, icon is null && core is not null ? () => PageIconAsync(core) : null);
             if (ask.ShowDialog() != true) return;
             var id = WebApps.NewId(ask.AppName);
             var installedApp = WebApps.Install(new WebApp(id, ask.AppName, tab.Url) { Desktop = ask.Desktop }, ask.AppIcon);
@@ -427,17 +394,17 @@ public partial class MainWindow
 
     private async void OnMenuOpenInBrowser(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
+        HideMenu();
         await MoveToBrowserAndCloseAsync();
     }
 
     private async void OnMenuUninstallApp(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
+        HideMenu();
         if (_app is not { } app || WebApps.Find(app.Id) is not { Installed: true } installed) return;
         var where = new List<string> { "the Start menu" };
         if (File.Exists(WebApps.DesktopShortcut(installed))) where.Add("the desktop");
-        var answer = MessageBox.Show(this, $"Uninstall {installed.Name}?\n\nIts shortcuts in {string.Join(" and ", where)} are removed. The page moves to a tab in Vireo; your sign-ins and data stay.",
+        var answer = MessageBox.Show(DialogOwner, $"Uninstall {installed.Name}?\n\nIts shortcuts in {string.Join(" and ", where)} are removed. The page moves to a tab in Vireo; your sign-ins and data stay.",
             "Vireo", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
         if (answer != MessageBoxResult.OK) return;
         _uninstalled = true;

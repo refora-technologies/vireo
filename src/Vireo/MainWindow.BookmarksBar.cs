@@ -46,11 +46,11 @@ public partial class MainWindow
     private Button BarButton(string? glyph, string title, string? url, string? folder)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        if (glyph is not null) row.Children.Add(new TextBlock { Text = glyph, FontFamily = (FontFamily)FindResource("Icons"), FontSize = 15, Foreground = UiKit.Brush("Text2"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        if (glyph is not null) row.Children.Add(new TextBlock { Text = glyph, FontFamily = (FontFamily)Look("Icons"), FontSize = 15, Foreground = UiKit.Brush("Text2"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
         else if (url is not null && SiteIcons.For(url) is { } icon) row.Children.Add(new Image { Source = icon, Width = 14, Height = 14, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
-        else row.Children.Add(new TextBlock { Text = "", FontFamily = (FontFamily)FindResource("Icons"), FontSize = 14, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        else row.Children.Add(new TextBlock { Text = "", FontFamily = (FontFamily)Look("Icons"), FontSize = 14, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
         row.Children.Add(new TextBlock { Text = title, FontSize = 12, Foreground = UiKit.Brush("Text2"), VerticalAlignment = VerticalAlignment.Center, MaxWidth = 160, TextTrimming = TextTrimming.CharacterEllipsis });
-        var b = new Button { Style = (Style)FindResource("GhostButton"), Content = row, Height = 26, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(0, 0, 2, 0), ToolTip = url is null ? title : UrlInput.Display(url), Focusable = false };
+        var b = new Button { Style = (Style)Look("GhostButton"), Content = row, Height = 26, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(0, 0, 2, 0), ToolTip = url is null ? title : UrlInput.Display(url), Focusable = false };
         if (url is not null)
         {
             b.Click += async (_, _) =>

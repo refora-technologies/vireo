@@ -240,7 +240,8 @@ public partial class TabHeader : UserControl
         // Under the mouse a tab lifts a little, as if floating up through water (not in the top row, where it sits on the bar).
         var lift = _hover && !_active && !InTopRow && !Motion.Reduced ? -1.0 : 0.0;
         _lift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(lift, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        Title.Foreground = _active ? (Brush)FindResource("Text") : (Brush)FindResource("Text2");
+        // In the top row the other tabs' names step back a little, so the shown tab reads first.
+        Title.Foreground = (Brush)FindResource(_active ? "Text" : InTopRow && !_hover ? "Text3" : "Text2");
         Title.FontWeight = _active ? FontWeights.Medium : FontWeights.Normal;
         Title.Opacity = asleep && !_active ? 0.55 : 1;
         Favicon.Opacity = asleep && !_active ? 0.55 : 1;

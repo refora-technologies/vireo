@@ -28,8 +28,11 @@
     <!-- The shown tab in a side list: a soft see-through pill on the Mica frame. -->
     <Color x:Key="TabActiveColor">#1FFFFFFF</Color>
     <!-- The top tab row: the shown tab and the toolbar it joins are one layer (as in File Explorer). -->
-    <Color x:Key="TabLayerColor">#121212</Color>
+    <Color x:Key="TabLayerColor">#1A1A1A</Color>
     <SolidColorBrush x:Key="TabLayer" Color="{StaticResource TabLayerColor}"/>
+    <!-- The address field on the toolbar: a step above the toolbar, so it stands out from the shown tab's layer. -->
+    <Color x:Key="OmniFillColor">#242424</Color>
+    <SolidColorBrush x:Key="OmniFill" Color="{StaticResource OmniFillColor}"/>
     <!-- Brushes. "Accent" is the accent as text and icons (darker in the light look, for contrast); "AccentFill" is the accent of buttons, bars and dots. -->
     <SolidColorBrush x:Key="Bg" Color="{StaticResource BgColor}"/>
     <SolidColorBrush x:Key="Surface1" Color="{StaticResource Surface1Color}"/>

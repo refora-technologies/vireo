@@ -59,7 +59,7 @@ public sealed class MediaPanel : Grid
             FontSize = 11.5,
             Padding = new Thickness(8, 4, 8, 4),
             Margin = new Thickness(4, 0, 0, 0),
-            ToolTip = "Pictures, videos and files linked from this page (Ctrl+Shift+G)"
+            ToolTip = Vireo.Services.Shortcuts.Tip("Pictures, videos and files linked from this page", "grabber")
         };
         grabber.Click += async (_, _) => await _window.ShowBatchGrabberAsync();
 
@@ -77,7 +77,7 @@ public sealed class MediaPanel : Grid
         // The switch for the buttons on the page lives here, where you find out about them.
         var host = _window.Active is { } t ? (Uri.TryCreate(t.Url, UriKind.Absolute, out var u) ? u.Host : "") : "";
         var footer = UiKit.Card(
-            UiKit.Row("Buttons on videos and audio", "A Download button appears on a video or audio when you move over it.", UiKit.Switch(_window.Settings.ShowDownloadButtons, on => { _window.Settings.ShowDownloadButtons = on; _window.Settings.Commit(); })),
+            UiKit.Row("Buttons on videos and audio", "A Download button appears on a video or audio when you move over it.", UiKit.Switch(_window.Settings.PageDownloadButtons, on => { _window.Settings.PageDownloadButtons = on; _window.Settings.Commit(); })),
             host.Length > 0 ? UiKit.Row($"Hide them on {host}", null, UiKit.Switch(_window.Settings.NoButtonSites.Contains(host), on =>
             {
                 _window.Settings.NoButtonSites.RemoveAll(h => string.Equals(h, host, StringComparison.OrdinalIgnoreCase));

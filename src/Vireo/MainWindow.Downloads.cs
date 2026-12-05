@@ -129,7 +129,7 @@ public partial class MainWindow
         DownloadBadgeHost.Visibility = Visibility.Collapsed; // the ring around the button says it
         // The ring grows in once, when downloads start; after that it only fills.
         var wasHidden = DownloadRing.Visibility != Visibility.Visible;
-        DownloadsButton.ToolTip = active.Count > 0 ? $"Downloads · {active.Count} active · {Format.Speed(speed)}" : "Downloads (Ctrl+J)";
+        DownloadsButton.ToolTip = active.Count > 0 ? $"Downloads · {active.Count} active · {Format.Speed(speed)}" : Shortcuts.Tip("Downloads", "downloads");
         // The ring: how far all running downloads together have got (spinning while their sizes are not known yet)
         var sized = active.Where(i => i.Total > 0).ToList();
         DownloadRing.Visibility = active.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -147,18 +147,9 @@ public partial class MainWindow
         DownloadRing.InvalidateVisual();
     }
 
-    private static void PopIn(FrameworkElement e)
-    {
-        e.RenderTransformOrigin = new Point(0.5, 0.5);
-        var scale = new ScaleTransform(0.7, 0.7);
-        e.RenderTransform = scale;
-        e.Opacity = 0;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var grow = new DoubleAnimation(1, Motion.Ms(240)) { EasingFunction = ease };
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
-        e.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Motion.Ms(180)));
-    }
+    // A droplet landing (Motion.Pop: from 60%, a hair past full size, settled; no bounce). It used a BackEase, which
+    // overshot by about 10% and read as a bounce.
+    private static void PopIn(FrameworkElement e) => Motion.Pop(e, 320);
 
     // ---- A page started a download ----
 
@@ -168,7 +159,19 @@ public partial class MainWindow
     {
         var op = e.DownloadOperation;
         // Only plain web addresses can be fetched again by the engine; leave blob: and data: to the browser.
-        if (!Uri.TryCreate(op.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return;
+        if (!Uri.TryCreate(op.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+        {
+            // The engine runs this one: the tab is downloading until it ends (it is not put to sleep meanwhile).
+            tab.EngineDownloads++;
+            var counted = true;
+            op.StateChanged += (_, _) =>
+            {
+                if (!counted || op.State == CoreWebView2DownloadState.InProgress) return;
+                counted = false;
+                tab.EngineDownloads = Math.Max(0, tab.EngineDownloads - 1);
+            };
+            return;
+        }
         // A site that starts download after download by itself is held back after the third in a minute, as other browsers ask first.
         var site = Blocking.FilterEngine.SiteOf(HostOnly(core.Source));
         var now = DateTime.UtcNow;
@@ -259,12 +262,13 @@ public partial class MainWindow
         _toastTimer?.Stop();
         // The notice (type A): one line, 48 px, bottom left of the page in the opposite colour of the window. A mark, what
         // happened in bold with its name beside it (the name is cut with "..." first), then a hairline and the actions as
-        // real buttons in teal. Everything sits on one centre line.
+        // real buttons in the ink, each on a faint tone of it. Everything sits on one centre line.
         _toast ??= new Popup { AllowsTransparency = true, StaysOpen = true, PopupAnimation = PopupAnimation.None, Placement = PlacementMode.Relative, PlacementTarget = Pages };
         var inkColor = ((SolidColorBrush)UiKit.Brush("Bg")).Color;
         var ink = new SolidColorBrush(inkColor);
         Brush Ink(byte alpha) => new SolidColorBrush(Color.FromArgb(alpha, inkColor.R, inkColor.G, inkColor.B));
-        var act = new SolidColorBrush(App.LightLook ? Color.FromRgb(0x3D, 0xDB, 0xB9) : Color.FromRgb(0x08, 0x70, 0x5C));
+        // The mark and the actions in the card's own ink (black on white, white on black): no teal, as everywhere else.
+        var act = ink;
         var danger = new SolidColorBrush(App.LightLook ? Color.FromRgb(0xFF, 0x7A, 0x93) : Color.FromRgb(0xB0, 0x14, 0x34));
         var ui = (FontFamily)FindResource("UiFont");
         var hasActions = actions is { Length: > 0 };
@@ -290,7 +294,7 @@ public partial class MainWindow
             var first = true;
             foreach (var (label, run) in actions!)
             {
-                var b = new Button { Content = label, Style = ToastActionStyle(act, Ink(0x14)), Margin = new Thickness(first ? 0 : 4, 0, 0, 0), FontFamily = ui };
+                var b = new Button { Content = label, Style = ToastActionStyle(act, Ink(0x1F), Ink(0x0F)), Margin = new Thickness(first ? 0 : 4, 0, 0, 0), FontFamily = ui };
                 System.Windows.Automation.AutomationProperties.SetName(b, label);
                 b.Click += (_, e) => { e.Handled = true; _toast!.IsOpen = false; run(); };
                 row.Children.Add(b);
@@ -317,9 +321,8 @@ public partial class MainWindow
         _toast.VerticalOffset = Math.Max(0, Pages.ActualHeight - room.DesiredSize.Height);
         _toast.IsOpen = true;
         Native.KeepJustAbove(_toast, this);
-        Motion.CacheWhileMoving(card, 280); // its shadow is drawn once while it slides in
-        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)));
-        card.RenderTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        // Rises like a bubble: up 12 px with a fade, a hair past its place, and settles (its shadow is cached meanwhile).
+        Motion.Bubble(card, (TranslateTransform)card.RenderTransform);
 
         // A notice with buttons stays longer, so there is time to use them (and while the pointer is on it).
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(actions is { Length: > 0 } ? 7 : 3.5) };
@@ -328,20 +331,18 @@ public partial class MainWindow
         _toastTimer.Tick += (_, _) =>
         {
             _toastTimer!.Stop();
-            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(220));
-            fade.Completed += (_, _) => _toast.IsOpen = false;
-            Motion.CacheWhileMoving(card, 220);
-            card.BeginAnimation(OpacityProperty, fade);
+            // ...and sinks away, a little quicker than it rose.
+            Motion.Sink(card, (TranslateTransform)card.RenderTransform, () => { if (_toast.Child == room) _toast.IsOpen = false; });
         };
         _toastTimer.Start();
     }
 
-    /// <summary>The notice's buttons: 36 px tall, 10 px at the sides, 8 px corners, teal text, a light tone of the ink under the pointer.</summary>
-    private static Style ToastActionStyle(Brush text, Brush hover)
+    /// <summary>The notice's buttons: 36 px tall, 10 px at the sides, 8 px corners, ink text on a faint tone of the ink (deeper under the pointer).</summary>
+    private static Style ToastActionStyle(Brush text, Brush hover, Brush? rest = null)
     {
         var bg = new FrameworkElementFactory(typeof(Border), "Bg");
         bg.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
-        bg.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        bg.SetValue(Border.BackgroundProperty, rest ?? Brushes.Transparent);
         bg.SetValue(Border.PaddingProperty, new Thickness(10, 0, 10, 0));
         var content = new FrameworkElementFactory(typeof(ContentPresenter));
         content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);

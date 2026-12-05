@@ -29,25 +29,32 @@ public partial class MainWindow
 
     private List<(string Title, string Keys, string Glyph, Func<Task> Go)> PaletteCommands() =>
     [
-        ("New tab", "Ctrl+T", "", async () => await OpenTabAsync(null)),
-        ("New private window", "Ctrl+Shift+N", "", () => { OpenPrivateWindow(); return Task.CompletedTask; }),
-        ("New window", "Ctrl+N", "", () => { OpenWindow(); return Task.CompletedTask; }),
-        ("Reopen closed tab", "Ctrl+Shift+T", "", ReopenClosedAsync),
-        ("All tabs", "Ctrl+Shift+A", "", ToggleOverviewAsync),
-        ("Open Settings", "Ctrl+,", "", ShowSettingsAsync),
-        ("Downloads", "Ctrl+J", "", () => { ShowDownloads(); return Task.CompletedTask; }),
-        ("History", "Ctrl+H", "", () => { ShowHistory(); return Task.CompletedTask; }),
-        ("Bookmarks", "Ctrl+Shift+O", "", () => { ShowBookmarks(); return Task.CompletedTask; }),
-        ("Page Grabber", "Ctrl+Shift+G", "", ShowBatchGrabberAsync),
-        ("Find on page", "Ctrl+F", "", () => { OnMenuFind(this, new RoutedEventArgs()); return Task.CompletedTask; }),
+        ("New tab", Shortcuts.Label("newtab"), "", async () => await OpenTabAsync(null)),
+        ("New private window", Shortcuts.Label("private"), "", () => { OpenPrivateWindow(); return Task.CompletedTask; }),
+        ("New window", Shortcuts.Label("newwindow"), "", () => { OpenWindow(); return Task.CompletedTask; }),
+        ("Reopen closed tab", Shortcuts.Label("reopen"), "", ReopenClosedAsync),
+        ("All tabs", Shortcuts.Label("alltabs"), "", ToggleOverviewAsync),
+        ("Open Settings", Shortcuts.Label("settings"), "", ShowSettingsAsync),
+        ("Downloads", Shortcuts.Label("downloads"), "", () => { ShowDownloads(); return Task.CompletedTask; }),
+        ("History", Shortcuts.Label("history"), "", () => { ShowHistory(); return Task.CompletedTask; }),
+        ("Bookmarks", Shortcuts.Label("bookmarks"), "", () => { ShowBookmarks(); return Task.CompletedTask; }),
+        ("Page Grabber", Shortcuts.Label("grabber"), "", ShowBatchGrabberAsync),
+        ("Find on page", Shortcuts.Label("find"), "", () => { OnMenuFind(this, new RoutedEventArgs()); return Task.CompletedTask; }),
         ("Save as PDF", "", "", async () => await SaveAsPdfAsync()),
-        ("Screenshot of the page", "Ctrl+Shift+S", "", async () => await ScreenshotAsync()),
-        ("Print", "Ctrl+P", "", () => { OnMenuPrint(this, new RoutedEventArgs()); return Task.CompletedTask; }),
+        ("Screenshot of the page", Shortcuts.Label("screenshot"), "", async () => await ScreenshotAsync()),
+        ("Print", Shortcuts.Label("print"), "", () => { OnMenuPrint(this, new RoutedEventArgs()); return Task.CompletedTask; }),
+        ("Save page as", Shortcuts.Label("save"), "", SavePageAsync),
+        ("View page source", Shortcuts.Label("source"), "", () => { ViewSource(); return Task.CompletedTask; }),
+        ("Hard reload", Shortcuts.Label("hardreload"), "", () => { HardReload(); return Task.CompletedTask; }),
+        ("Picture in picture", "", "", TogglePictureInPictureAsync),
+        ("Copy link", "", "", () => { OnMenuShare(this, new RoutedEventArgs()); return Task.CompletedTask; }),
+        ("Show bookmarks bar", Shortcuts.Label("bookmarksbar"), "", () => { ToggleBookmarksBar(); return Task.CompletedTask; }),
+        ("Clear browsing data", Shortcuts.Label("clear"), "", ShowClearDataAsync),
         ("Translate page", "", "", () => { OnMenuTranslate(this, new RoutedEventArgs()); return Task.CompletedTask; }),
-        ("Reader view", "F9", "", ToggleReaderAsync),
+        ("Reader view", Shortcuts.Label("reader"), "", ToggleReaderAsync),
         ("Sleep other tabs", "", "", FreeNowAsync),
-        ("Developer tools", "F12", "", () => { OnMenuDevTools(this, new RoutedEventArgs()); return Task.CompletedTask; }),
-        ("Extensions", "Ctrl+Shift+E", "", () => { ShowExtensions(); return Task.CompletedTask; }),
+        ("Developer tools", Shortcuts.Label("devtools"), "", () => { OnMenuDevTools(this, new RoutedEventArgs()); return Task.CompletedTask; }),
+        ("Extensions", Shortcuts.Label("extensions"), "", () => { ShowExtensions(); return Task.CompletedTask; }),
         ("Profiles", "", "", () => { ShowProfiles(); return Task.CompletedTask; }),
     ];
 
@@ -71,7 +78,7 @@ public partial class MainWindow
     /// </summary>
     private void MaybeShowPaletteHint()
     {
-        if (_settings.PaletteHintShown || _private || SelfTesting || WelcomeIsDue) return;
+        if (_settings.PaletteHintShown || _private || SelfTesting || WelcomeIsDue || Shortcuts.Label("palette").Length == 0) return; // no key to tell of
         _settings.PaletteHintShown = true;
         _settings.Commit();
         var wait = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
@@ -83,7 +90,8 @@ public partial class MainWindow
 
     private void ShowPaletteHint()
     {
-        var title = new TextBlock { Text = "Press Ctrl+K", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
+        var key = Shortcuts.Label("palette") is { Length: > 0 } k ? k : "Ctrl+K";
+        var title = new TextBlock { Text = $"Press {key}", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
         var text = new TextBlock { Text = "One box for your tabs, bookmarks, history and commands.", FontSize = 13, LineHeight = 18, TextWrapping = TextWrapping.Wrap };
         var stack = new StackPanel();
         stack.Children.Add(title);
@@ -97,7 +105,7 @@ public partial class MainWindow
         };
         TextElement.SetForeground(card, UiKit.Brush("Bg"));
         TextElement.SetFontFamily(card, (FontFamily)FindResource("UiFont"));
-        System.Windows.Automation.AutomationProperties.SetName(card, "Press Ctrl+K: one box for your tabs, bookmarks, history and commands.");
+        System.Windows.Automation.AutomationProperties.SetName(card, $"Press {key}: one box for your tabs, bookmarks, history and commands.");
         card.MouseLeftButtonUp += (_, _) => HidePaletteHint();
         // The room for its shadow belongs to a plain frame (a popup lines up by where its content starts).
         const double room = 16;

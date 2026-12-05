@@ -43,7 +43,7 @@
     <Compile Include="..\Vireo\Blocking\*.cs" Link="Core\Blocking\%(Filename)%(Extension)" />
     <Compile Include="..\Vireo\Downloads\*.cs" Link="Core\Downloads\%(Filename)%(Extension)" />
     <Compile Include="..\Vireo\Models\GrabbedItem.cs" Link="Core\Models\GrabbedItem.cs" />
-    <Compile Include="..\Vireo\Services\Format.cs;..\Vireo\Services\UrlCleaner.cs;..\Vireo\Services\Minisign.cs;..\Vireo\Services\YouTubeRules.cs;..\Vireo\Services\SearchEngines.cs;..\Vireo\Services\UrlInput.cs;..\Vireo\Services\PopupPolicy.cs;..\Vireo\Services\SuspensionPolicy.cs;..\Vireo\Services\Checksum.cs;..\Vireo\Services\Library.cs;..\Vireo\Services\BookmarksFile.cs;..\Vireo\Services\SiteSettings.cs;..\Vireo\Services\SessionStore.cs;..\Vireo\Services\Settings.cs;..\Vireo\Services\PageGrab.cs;..\Vireo\Services\ReleaseNotes.cs" Link="Core\Services\%(Filename)%(Extension)" />
+    <Compile Include="..\Vireo\Services\Format.cs;..\Vireo\Services\UrlCleaner.cs;..\Vireo\Services\Minisign.cs;..\Vireo\Services\YouTubeRules.cs;..\Vireo\Services\SearchEngines.cs;..\Vireo\Services\UrlInput.cs;..\Vireo\Services\PopupPolicy.cs;..\Vireo\Services\SuspensionPolicy.cs;..\Vireo\Services\Checksum.cs;..\Vireo\Services\Library.cs;..\Vireo\Services\Intelligence.cs;..\Vireo\Services\Habits.cs;..\Vireo\Services\PlaceMemory.cs;..\Vireo\Services\BookmarksFile.cs;..\Vireo\Services\SiteSettings.cs;..\Vireo\Services\SessionStore.cs;..\Vireo\Services\Settings.cs;..\Vireo\Services\PageGrab.cs;..\Vireo\Services\ReleaseNotes.cs" Link="Core\Services\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Desktop's page scripts, reader, lists and fonts, the same files (the start page is the phone's own, home.html). -->
@@ -54,6 +54,10 @@
     <AndroidAsset Include="..\Vireo\Assets\youtube.js" Link="Assets\web\youtube.js" />
     <AndroidAsset Include="..\Vireo\Assets\vireo-mark.svg" Link="Assets\web\vireo-mark.svg" />
     <AndroidAsset Include="..\Vireo\Assets\reader.html" Link="Assets\web\reader.html" />
+    <!-- Desktop motion for Vireo pages (flow, settle, ripple): the reader and Page Grabber move the same on both. -->
+    <AndroidAsset Include="..\Vireo\Assets\motion.js" Link="Assets\web\motion.js" />
+    <AndroidAsset Include="..\Vireo\Assets\memory.js" Link="Assets\web\memory.js" />
+    <AndroidAsset Include="..\Vireo\Assets\prism\ripple.js" Link="Assets\web\prism\ripple.js" />
     <AndroidAsset Include="..\Vireo\Assets\grabber.html" Link="Assets\web\grabber.html" />
     <!-- The welcome tour is one page for both; the phone's keeps its old name, so a tab restored from before still opens. -->
     <AndroidAsset Include="..\Vireo\Assets\welcome.html" Link="Assets\web\welcome-phone.html" />

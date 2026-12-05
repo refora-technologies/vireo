@@ -227,7 +227,7 @@ public partial class MainWindow
         pills.Children.Add(tabsPill);
         if (!_private)
         {
-            var mask = new Button { Style = (Style)FindResource("IconButton"), Content = "", Width = 48, Height = 40, Margin = new Thickness(8, 0, 0, 0), ToolTip = "New private window (Ctrl+Shift+N)" };
+            var mask = new Button { Style = (Style)FindResource("IconButton"), Content = "", Width = 48, Height = 40, Margin = new Thickness(8, 0, 0, 0), ToolTip = Shortcuts.Tip("New private window", "private") };
             mask.Click += (_, _) => { CloseOverview(); OpenPrivateWindow(); };
             pills.Children.Add(mask);
         }
@@ -247,7 +247,11 @@ public partial class MainWindow
         // The cards: as many to a row as fit, the rows centred.
         const double cardW = OverviewCardWidth, gap = OverviewGap;
         _overviewGrid = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 32) };
-        var scroll = new ScrollViewer { Content = _overviewGrid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        // Housekeeping, only when there is some: the same page open twice, tabs untouched for days. Suggested, never done by itself.
+        var content = new StackPanel();
+        if (TidyRow(() => { if (OverviewShowing) { OverviewHost.Child = BuildOverview(); OverviewHost.Focus(); } }) is { } tidy) content.Children.Add(tidy);
+        content.Children.Add(_overviewGrid);
+        var scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         _overviewScroll = scroll;
         scroll.SizeChanged += (_, e) =>
         {

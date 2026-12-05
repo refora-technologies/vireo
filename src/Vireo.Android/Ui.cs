@@ -28,6 +28,12 @@ public sealed record Palette(
         C("#3DDBB9"), C("#3DDBB9"), C("#04241D"), C("#F5B83D"), C("#FF5C7A"), C("#2E3533"), C("#EEF3F1"), C("#0A0D0C"),
         C("#7A000000"), C("#08705C"), false, false);
 
+    /// <summary>Black: pure black behind everything (most phone screens switch black pixels off), the surfaces only just lifted; the same teal.</summary>
+    public static readonly Palette BlackLook = Dark with { Bg = C("#000000"), Surface = C("#0D100F"), Surface2 = C("#161A19"), Pressed = C("#1F2422"), ChartOff = C("#1F2422"), OnInk = C("#000000"), Black = true };
+
+    /// <summary>The black look (a dark one).</summary>
+    public bool Black { get; init; }
+
     public static readonly Palette LightLook = new(C("#F1F4F2"), C("#FFFFFF"), C("#E4EAE7"), C("#D6DEDA"), C("#84908B"), C("#101614"), C("#56625D"),
         C("#3DDBB9"), C("#08705C"), C("#04241D"), C("#8A5A00"), C("#C21A3A"), C("#C6CFCB"), C("#101614"), C("#F1F4F2"),
         C("#52000000"), C("#3DDBB9"), true, false);
@@ -46,12 +52,12 @@ public static class Ui
     /// <summary>The look in use now: the private one while a private tab is in front.</summary>
     public static Palette P { get; private set; } = Palette.Dark;
 
-    /// <summary>The look from Settings: light, dark, or the phone's own (read from the screen's configuration).</summary>
+    /// <summary>The look from Settings: light, dark, black, or the phone's own (read from the screen's configuration).</summary>
     public static void Init(Context c)
     {
         var look = VireoApp.Instance.Settings.Look;
-        var night = look == "dark" || (look != "light" && (c.Resources!.Configuration!.UiMode & UiMode.NightMask) == UiMode.NightYes);
-        Base = night ? Palette.Dark : Palette.LightLook;
+        var night = look is "dark" or "black" || (look != "light" && (c.Resources!.Configuration!.UiMode & UiMode.NightMask) == UiMode.NightYes);
+        Base = look == "black" ? Palette.BlackLook : night ? Palette.Dark : Palette.LightLook;
         P = Base;
     }
 
@@ -66,7 +72,7 @@ public static class Ui
         {
             var look = VireoApp.Instance.Settings.Look;
             var um = (UiModeManager)c.GetSystemService(Context.UiModeService)!;
-            um.SetApplicationNightMode(look == "dark" ? 2 : look == "light" ? 1 : 0);
+            um.SetApplicationNightMode(look is "dark" or "black" ? 2 : look == "light" ? 1 : 0);
         }
         catch { /* the look in the app is right either way */ }
     }
@@ -91,7 +97,7 @@ public static class Ui
     public static Color OnInk => P.OnInk;
 
     /// <summary>The lit part of a switch: white on the light look, a step above Pressed on the dark ones.</summary>
-    public static Color Knob => P.Light ? P.Surface : P.Private ? Color.ParseColor("#2C3752") : Color.ParseColor("#2E3634");
+    public static Color Knob => P.Light ? P.Surface : P.Private ? Color.ParseColor("#2C3752") : P.Black ? Color.ParseColor("#262C2A") : Color.ParseColor("#2E3634");
     public static Color WithAlpha(Color c, float a) => Color.Argb((int)(a * 255), c.R, c.G, c.B);
 
     // ---- Type: Geist for words, Geist Mono for numbers ----

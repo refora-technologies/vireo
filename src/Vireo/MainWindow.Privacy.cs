@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
 using Vireo.Models;
@@ -14,25 +14,36 @@ public partial class MainWindow
 
     public MainWindow() : this(false) { }
 
-    public MainWindow(bool isPrivate)
+    public MainWindow(bool isPrivate) : this(isPrivate, null) { }
+
+    /// <summary>A window for an app (see <see cref="WebApp"/>): one tab, no tab strip, its own taskbar button.</summary>
+    internal MainWindow(WebApp app) : this(false, app) { }
+
+    private MainWindow(bool isPrivate, WebApp? app)
     {
         _private = isPrivate;
+        _app = app;
         var outer = UiKit.Scope;
         if (isPrivate)
         {
             // Navy, whatever the look: the theme is loaded again on the private colours (its StaticResources find them here).
-            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Palette.Private.xaml") });
+            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(App.WindowsTheme ? "Windows" : "")}Private.xaml") });
             Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
             UiKit.Scope = this;
             Activated += (_, _) => UiKit.Scope = this;
             Closed += (_, _) => { if (UiKit.Scope == this) UiKit.Scope = null; };
         }
         else Activated += (_, _) => UiKit.Scope = null;
+        // The grey colour theme wears its black-and-white mark on the taskbar too (the exe's own icon is the teal one).
+        if (App.GreyMark && System.IO.File.Exists(App.IconPath))
+            try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(App.IconPath)); } catch { /* the exe's icon */ }
         try
         {
             InitializeComponent();
             Construct();
             JoinWindows();
+            InitTopBar();
+            InitMemory();
         }
         finally { if (isPrivate) UiKit.Scope = outer; }
     }
@@ -41,8 +52,12 @@ public partial class MainWindow
 
     internal void OpenPrivateWindow()
     {
-        var win = new MainWindow(true) { Left = Left + 36, Top = Top + 36, Width = Width, Height = Height };
+        // Beside this window at its normal size (a maximized window's size is the whole screen and more), maximized like it.
+        var normal = NormalBounds;
+        var win = new MainWindow(true) { Left = normal.Left + 36, Top = normal.Top + 36, Width = normal.Width, Height = normal.Height, WindowStartupLocation = WindowStartupLocation.Manual };
+        if (WindowState == WindowState.Maximized) win.WindowState = WindowState.Maximized;
         win.Show();
+        win.KeepOnScreen();
     }
 
     private static bool IsLocalAddress(Uri u)
@@ -147,7 +162,7 @@ public partial class MainWindow
         }
     }
 
-    private string BrowserArguments(bool lowEnd)
+    private static string BrowserArguments(bool lowEnd, Settings settings)
     {
         // Fewer helper processes and a smaller disk cache keep memory down. Tabs of one site sharing a process only on small
         // computers, where the saving matters more than a crash in one tab taking its neighbours of the same site along.
@@ -158,7 +173,7 @@ public partial class MainWindow
             "--disable-features=Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider"
         };
         if (lowEnd) { args.Add("--enable-low-end-device-mode"); args.Add("--process-per-site"); }
-        if (_settings.BlockWebRtcLeak) args.Add("--force-webrtc-ip-handling-policy=default_public_interface_only");
+        if (settings.BlockWebRtcLeak) args.Add("--force-webrtc-ip-handling-policy=default_public_interface_only");
         return string.Join(' ', args);
     }
 
@@ -196,6 +211,7 @@ public partial class MainWindow
             {
                 case "history":
                     _library.ClearHistory();
+                    ForgetHabits(); // habits are learned from history: they go with it
                     BlockDays.Clear();
                     if (profile is not null) await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.BrowsingHistory | CoreWebView2BrowsingDataKinds.DownloadHistory);
                     break;
@@ -220,6 +236,11 @@ public partial class MainWindow
     protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         base.OnClosing(e);
+        Controls.PrismWidget.LetGoOf(this); // (it takes hold again if this window stays)
+        // "Keep running in the tray": the last browser window hides instead of closing (its music and downloads carry on).
+        if (!e.Cancel && HideInsteadOfClosing()) { e.Cancel = true; return; }
+        // An app window playing music (YouTube as an app, say) hides to the tray too, so the music carries on.
+        if (!e.Cancel && HideAppInsteadOfClosing()) { e.Cancel = true; return; }
         // A private window forgets its downloads when it closes, so one still running would be lost: say so first.
         if (!e.Cancel && _private && !SelfTesting && _downloads is { } dl && dl.Items.Count(i => i.State is Vireo.Downloads.DownloadState.Downloading or Vireo.Downloads.DownloadState.Queued) is var running and > 0)
         {
@@ -232,13 +253,13 @@ public partial class MainWindow
         // (Self-tests are asked only when a test answers the question.)
         var mayAsk = !SelfTesting || AnswerCloseQuestion is not null;
         if (!e.Cancel && !_private && mayAsk && !DecideClosingWithDownloads()) { e.Cancel = true; return; }
-        if (!e.Cancel && !_private)
+        if (!e.Cancel && !_private && !IsApp)
         {
             if (_settings.ClearDataOnExit) SessionStore.Delete(SessionPath);
             else SaveSession();
         }
-        // Forget everything clears all; Shred when Vireo closes clears what sites keep (cookies, storage, cache) and leaves history.
-        if (e.Cancel || _cleared || _private || !(_settings.ClearDataOnExit || _settings.ShredOnExit)) return;
+        // Forget everything clears all; Shred when closing clears what sites keep (cookies, storage, cache) and leaves history.
+        if (e.Cancel || _cleared || _private || IsApp || !(_settings.ClearDataOnExit || _settings.ShredOnExit)) return;
         var profile = _tabs.Select(t => t.View?.CoreWebView2?.Profile).FirstOrDefault(p => p is not null);
         if (profile is null) return;
         e.Cancel = true;

@@ -104,13 +104,13 @@ public partial class MainWindow
                 {
                     // The copy already on disk first (quick), then a fresh download when it is due (it can take a while).
                     var built = Rebuild();
-                    await Dispatcher.InvokeAsync(() => { _filters = built; FilterStatus = Describe(); foreach (var w in s_windows.ToList()) w.UpdateShield(); });
+                    await Dispatcher.InvokeAsync(() => { _filters = built; FilterStatus = Describe(); foreach (var w in EveryWindow) w.UpdateShield(); });
                     s_filtersReady.TrySetResult();
                     var extrasFresh = await RefreshExtrasAsync();
                     if ((_lists.NeedsUpdate(TimeSpan.FromDays(4)) && await _lists.UpdateAsync()) || extrasFresh)
                     {
                         var fresh = Rebuild();
-                        _ = Dispatcher.InvokeAsync(() => { _filters = fresh; FilterStatus = Describe(); foreach (var w in s_windows.ToList()) w.UpdateShield(); });
+                        _ = Dispatcher.InvokeAsync(() => { _filters = fresh; FilterStatus = Describe(); foreach (var w in EveryWindow) w.UpdateShield(); });
                         _settings.ListsUpdatedAt = DateTime.Now;
                     }
                 }
@@ -357,6 +357,15 @@ public partial class MainWindow
             var root = doc.RootElement;
             var type = root.GetProperty("t").GetString() ?? "";
             if (type is "reader-hello" or "reader-close" && OnReaderMessage(tab, core, type)) return;
+            if (type == "bg-link") { OnBackgroundClickMessage(root); return; }
+            if (type == "mem") { if (frame is null) OnMemMessage(tab, root); return; }
+            if (type == "cap") { OnCaptureMessage(tab, frame, root); return; }
+            if (type == "docpip" && frame is null)
+            {
+                static double N(JsonElement r, string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+                tab.PipAsked = (DateTime.UtcNow, N(root, "w"), N(root, "h"));
+                return;
+            }
             if (type == "readerable" && frame is null) { OnReaderable(tab, root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True); return; }
             if (type == "guard-hello")
             {

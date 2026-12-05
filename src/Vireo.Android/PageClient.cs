@@ -97,6 +97,8 @@ public sealed class PageClient(BrowserActivity owner, Tab tab) : WebViewClient
         if (view?.Settings is { } ws) { var zoom = BrowserActivity.TextZoomFor(tab.Url); if (ws.TextZoom != zoom) ws.TextZoom = zoom; }
         view?.SetBackgroundColor(tab.IsInternal ? BrowserActivity.PageBg(tab) : Android.Graphics.Color.White);
         tab.ResetBlocked();
+        tab.Readable = false;
+        owner.ApplyMute(tab); // a muted site stays quiet from its first sound
         tab.Media.Clear();
         tab.Media.CheckYouTube(tab.Url);
         owner.TabChanged(tab);
@@ -108,6 +110,7 @@ public sealed class PageClient(BrowserActivity owner, Tab tab) : WebViewClient
         tab.Url = url ?? tab.Url;
         if (!tab.Private && !tab.IsInternal && url is not null && url.StartsWith("http", StringComparison.Ordinal))
             VireoApp.Instance.Library.Visit(url, view?.Title ?? url);
+        if (url is not null && !tab.IsInternal) owner.PageLoadedForLearning(tab, url);
         owner.TabChanged(tab);
     }
 
@@ -241,7 +244,7 @@ public sealed class PageChrome(BrowserActivity owner, Tab tab) : WebChromeClient
     public override void OnGeolocationPermissionsShowPrompt(string? origin, GeolocationPermissions.ICallback? callback)
     {
         if (tab.Private) { callback?.Invoke(origin, false, false); return; }
-        owner.AskSitePermission(Sites.Short(origin), "know your location", [Android.Manifest.Permission.AccessFineLocation, Android.Manifest.Permission.AccessCoarseLocation],
+        owner.AskSitePermission(tab, origin ?? "", [BrowserActivity.Ask.Location], "know your location", [Android.Manifest.Permission.AccessFineLocation, Android.Manifest.Permission.AccessCoarseLocation],
             ok => callback?.Invoke(origin, ok, false));
     }
 
@@ -256,7 +259,8 @@ public sealed class PageChrome(BrowserActivity owner, Tab tab) : WebChromeClient
         var android = new List<string>();
         if (camera) android.Add(Android.Manifest.Permission.Camera);
         if (mic) { android.Add(Android.Manifest.Permission.RecordAudio); android.Add(Android.Manifest.Permission.ModifyAudioSettings); }
-        owner.AskSitePermission(Sites.Short(request.Origin?.ToString()), what, [.. android], ok => { if (ok) request.Grant(wanted); else request.Deny(); });
+        BrowserActivity.Ask[] kinds = camera && mic ? [BrowserActivity.Ask.Camera, BrowserActivity.Ask.Microphone] : camera ? [BrowserActivity.Ask.Camera] : [BrowserActivity.Ask.Microphone];
+        owner.AskSitePermission(tab, request.Origin?.ToString() ?? tab.Url, kinds, what, [.. android], ok => { if (ok) request.Grant(wanted); else request.Deny(); });
     }
 
     public override bool OnConsoleMessage(ConsoleMessage? consoleMessage) => true;

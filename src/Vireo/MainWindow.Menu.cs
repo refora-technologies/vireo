@@ -92,12 +92,16 @@ public partial class MainWindow
     /// <summary>What the menu says when it opens: the downloads going on, and the tabs (how many sleep).</summary>
     private void FillMenu()
     {
+        FillAppMenu();
+        FillTopBarMenu();
         var going = Downloads.Items.Where(i => i.Parent is null && i.State == DownloadState.Downloading).ToList();
-        MenuDownloadsInfo.Text = going.Count > 0 ? $"{going.Count} active · {Format.Speed(going.Sum(i => i.Speed))}".TrimEnd(' ', '·') : "Ctrl+J";
+        MenuDownloadsInfo.Text = going.Count > 0 ? $"{going.Count} active · {Format.Speed(going.Sum(i => i.Speed))}".TrimEnd(' ', '·') : Shortcuts.Label("downloads");
         MenuDownloadsInfo.Foreground = UiKit.Brush(going.Count > 0 ? "Accent" : "Text3");
         var asleep = _tabs.Count(t => t.Life is TabLife.Suspended or TabLife.Discarded);
         var awake = _tabs.Count(t => t != Active && t.Life == TabLife.Background);
         AllTabsText.Text = _tabs.Count == 1 ? "1 tab" : asleep > 0 ? $"{_tabs.Count} tabs · {asleep} asleep" : $"All {_tabs.Count} tabs";
+        // The memory the pages really use (every engine process of this profile), read straight from Windows.
+        try { if (MeasureMemory() is { Bytes: > 0 } used) AllTabsText.Text += " · " + Format.Bytes(used.Bytes); } catch { /* the engine is restarting */ }
         MenuSleepButton.Visibility = awake > 0 ? Visibility.Visible : Visibility.Collapsed;
         MenuBackButton.IsEnabled = Active?.CanGoBack == true;
         MenuForwardButton.IsEnabled = Active?.CanGoForward == true;

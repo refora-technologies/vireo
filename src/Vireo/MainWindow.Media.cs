@@ -18,13 +18,31 @@ public partial class MainWindow
     private string _overlayScript = "";
     private int _mediaShown;
 
+    /// <summary>
+    /// The video button and menu drawn over pages: Vireo's teal, or Spectra's greys with the "Windows" colour theme (the
+    /// colours are set here, so pages are told nothing about which theme is on).
+    /// </summary>
+    internal static string OverlayColours(string script) => !App.WindowsTheme ? script : script
+        .Replace("rgba(15,23,22,.92)", "rgba(20,20,20,.92)").Replace("#EAF2F0", "#F0F0F0").Replace("rgba(61,219,185,.8)", "rgba(255,255,255,.34)")
+        .Replace("#3DDBB9", "#F0F0F0").Replace("#04241D", "#1C1C1C").Replace("#1F2928", "#272727").Replace("#2D3A38", "#2F2F2F")
+        .Replace("#A9BAB6", "#B5B5B5").Replace("#829591", "#9E9E9E");
+
     private void StartMedia()
     {
-        try { _overlayScript = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "overlay.js")); } catch { _overlayScript = ""; }
+        try { _overlayScript = OverlayColours(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "overlay.js"))); } catch { _overlayScript = ""; }
         _settings.Changed += () => Dispatcher.BeginInvoke(() => PostOverlayConfig());
     }
 
     internal static bool SelfTesting;
+
+    /// <summary>
+    /// YouTube's Ambient mode (the glow of the video around the player), stronger: its own glow layer is made brighter and
+    /// more colourful. Only on YouTube; turning Ambient mode off in YouTube still turns it off.
+    /// </summary>
+    private const string YouTubeAmbientScript =
+        "(()=>{if(!/(^|\\.)youtube\\.com$/.test(location.hostname))return;const add=()=>{if(document.getElementById('vireo-ambient'))return;" +
+        "const s=document.createElement('style');s.id='vireo-ambient';s.textContent='#cinematics{filter:brightness(1.6) saturate(1.5)}';" +
+        "(document.head||document.documentElement).appendChild(s)};if(document.documentElement)add();else document.addEventListener('DOMContentLoaded',add,{once:true});})();";
 
     private static string? s_playOnScript;
     private static string PlayOnScript => s_playOnScript ??= ReadAsset("playon.js").Replace("/*TEST*/false", SelfTesting ? "true" : "false");
@@ -35,6 +53,7 @@ public partial class MainWindow
         if (_overlayScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(_overlayScript);
         // Keeps playing in a hidden tab or a minimized window (Assets/playon.js; acts on YouTube only).
         if (PlayOnScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(PlayOnScript);
+        _ = core.AddScriptToExecuteOnDocumentCreatedAsync(YouTubeAmbientScript);
         MainWindow O() => tab.Owner ?? this;
         core.WebResourceResponseReceived += (_, e) => O().OnMediaResponse(tab, core, e);
         WatchWorkers(tab, core);
@@ -359,12 +378,13 @@ public partial class MainWindow
         var count = Active?.Media.Count(m => m.Showable) ?? 0;
         MediaCount.Text = count > 0 ? count.ToString() : "";
         MediaCountHost.Visibility = Visibility.Collapsed; // the pill says it in words
-        MediaIcon.Foreground = count > 0 ? UiKit.Brush("AccentInk") : UiKit.Brush("Text");
+        MediaIcon.Foreground = UiKit.Brush("Text");
         MediaIcon.Text = ""; // the download icon, as the phone's Save chip
         var audioOnly = count > 0 && Active!.Media.Where(m => m.Showable).All(m => m.IsAudio);
         MediaPillText.Text = count switch { 0 => "", 1 => audioOnly ? "Save audio" : "Save video", _ => $"{count} to save" };
         MediaPillText.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        MediaPill.Background = count > 0 ? UiKit.Brush("AccentFill") : System.Windows.Media.Brushes.Transparent; // the one teal button
+        // A quiet outlined pill, in the toolbar's own weight: words and a hairline rather than a filled block.
+        MediaPill.BorderBrush = count > 0 ? UiKit.Brush("Line2") : System.Windows.Media.Brushes.Transparent;
         // The best quality on offer, as a small label beside the words: "4K", "1080p".
         var best = count == 0 ? 0 : Active!.Media.Where(m => m.Showable).SelectMany(m => m.Choices.Select(c => QualityOf(c.Label)).Append(m.Height ?? 0)).DefaultIfEmpty(0).Max();
         var quality = best >= 2160 ? "4K" : best >= 1440 ? "2K" : best > 0 ? $"{best}p" : "";
@@ -372,6 +392,7 @@ public partial class MainWindow
         var size = one?.Choices.Where(c => !c.AudioOnly).OrderByDescending(c => QualityOf(c.Label)).FirstOrDefault()?.SizeBytes ?? one?.Choices.FirstOrDefault()?.SizeBytes;
         MediaQualityText.Text = string.Join(" · ", new[] { quality, size is > 0 ? Format.Bytes(size.Value) : "" }.Where(x => x.Length > 0));
         MediaQuality.Visibility = MediaQualityText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // Save video stays in the top bar (one of Vireo's headline features), lighting up when a page plays something.
         MediaButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         MediaButton.ToolTip = count > 0 ? $"{count} video or audio found on this page" : "Videos and audio on this page";
         if (count > _mediaShown) PopIn(MediaPill);
@@ -475,7 +496,7 @@ public partial class MainWindow
     private void SendConfigToTab(BrowserTab tab, CoreWebView2 core, CoreWebView2Frame? targetFrame = null)
     {
         var host = Uri.TryCreate(core.Source, UriKind.Absolute, out var u) ? u.Host : "";
-        var off = !_settings.ShowDownloadButtons || _settings.NoButtonSites.Contains(host, StringComparer.OrdinalIgnoreCase);
+        var off = !_settings.PageDownloadButtons || _settings.NoButtonSites.Contains(host, StringComparer.OrdinalIgnoreCase);
         var json = JsonSerializer.Serialize(new { t = "dl-config", mode = off ? "off" : _settings.DownloadButtonMode });
         if (targetFrame is not null)
         {

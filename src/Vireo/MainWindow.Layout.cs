@@ -14,7 +14,9 @@ public partial class MainWindow
 
     public Settings Settings => _settings;
 
-    private bool Compact => _settings.VerticalCollapsed && _settings.TabSide is TabSide.Left or TabSide.Right;
+    /// <summary>The frame round the floating page (Mica), and the card's corners, in WPF units.</summary>
+
+    private bool Compact =>_settings.VerticalCollapsed && _settings.TabSide is TabSide.Left or TabSide.Right;
 
     private static void Detach(FrameworkElement e)
     {
@@ -36,6 +38,12 @@ public partial class MainWindow
 
     private void ApplyTabSide(TabSide side, bool animate)
     {
+        ApplyTabSideCore(side, animate);
+        CaptureBarHeights(); // the rows' full heights, for folding the top bar away
+    }
+
+    private void ApplyTabSideCore(TabSide side, bool animate)
+    {
         var vertical = side is TabSide.Left or TabSide.Right;
         var merged = side != TabSide.Top; // the toolbar moves up into the title row
         Detach(Tabs);
@@ -53,9 +61,26 @@ public partial class MainWindow
         if (_private) Background = (Brush)FindResource("PrivateFrameBrush");
         Brand.Visibility = merged ? Visibility.Visible : Visibility.Collapsed;
         TabRowMark.Visibility = side == TabSide.Top ? Visibility.Visible : Visibility.Collapsed;
-        Body.Margin = new Thickness(0); // the page runs edge to edge under the toolbar
+        // The page fills the window edge to edge, into its corners (Windows rounds the window's own corners, and the page with
+        // them). With Mica the toolbar and tabs sit on the see-through frame above it.
+        Body.Margin = new Thickness(0);
+        TopHost.Margin = new Thickness(0, 0, 56, 0); // somewhere to grab the window, however many tabs (an app's title is that)
+        // With tabs on top the shown tab and the toolbar are one layer, as in File Explorer (on Mica: a lighter layer over
+        // the see-through frame); with tabs elsewhere, Mica's toolbar sits on the frame itself.
+        if (Mica && side != TabSide.Top) Toolbar.Background = Brushes.Transparent;
+        else Toolbar.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, side == TabSide.Top ? "TabLayer" : "Surface1");
+        Toolbar.BorderThickness = new Thickness(0, 0, 0, Mica && side != TabSide.Top ? 0 : 1);
+        PageCard.CornerRadius = new CornerRadius(0);
+        PageCard.BorderThickness = new Thickness(0);
+        Pages.Margin = new Thickness(0);
+        PageShadow.Opacity = 0;
+        // The side panel (downloads, history...) sits flush beside the page, with a hairline between them.
+        DrawerCard.Margin = new Thickness(0);
+        DrawerCard.CornerRadius = new CornerRadius(0);
+        DrawerCard.BorderThickness = new Thickness(1, 0, 0, 0);
         Dispatcher.BeginInvoke(UpdateBookmarksBar);
 
+        if (IsApp) { LayOutApp(); return; }
         switch (side)
         {
             case TabSide.Top:
@@ -80,7 +105,7 @@ public partial class MainWindow
         }
 
         StyleNewTabButton();
-        foreach (var h in _headers.Values) h.ApplyLayout(side, Compact);
+        foreach (var h in _headers.Values) { h.Floating = Mica; h.ApplyLayout(side, Compact); }
         SideTabs.BeginAnimation(WidthProperty, null);
         SideTabs.Width = Compact ? 56 : 248;
         SideTitle.Visibility = Compact ? Visibility.Collapsed : Visibility.Visible;
@@ -161,11 +186,52 @@ public partial class MainWindow
         DrawerBody.Content = body;
         MenuPopup.IsOpen = false;
         if (_toast is { IsOpen: true }) _toast.IsOpen = false; // it would hang over the panel; the panel says the same
+        FlowDrawerList(body);
         if (_drawerOpen) return;
         _drawerOpen = true;
         // Its room is made once (the page beside it resizes once), then the card slides a little and fades in.
         Drawer.Width = TargetDrawerWidth;
         Motion.Run(DrawerCard, DrawerSlide, fromX: 48, toX: 0, fromOpacity: 0, toOpacity: 1, Motion.Ms(280), new CubicEase { EasingMode = EasingMode.EaseOut });
+    }
+
+    /// <summary>How many rows flowed in when the side panel last opened (for the self-test).</summary>
+    internal int DrawerFlowed { get; private set; }
+
+    /// <summary>
+    /// Flow: the rows of a panel's list (downloads, history, bookmarks, extensions) follow the card in, 22 ms apart, rising
+    /// 7 px. Only the rows that can be seen move (at most 16); the rest are simply there when scrolled to.
+    /// </summary>
+    private void FlowDrawerList(UIElement body)
+    {
+        DrawerFlowed = 0;
+        if (Motion.Reduced) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (DrawerBody.Content != body) return;
+            var scroll = Descendants<ScrollViewer>(body).FirstOrDefault(s => s.Content is Panel);
+            if (scroll?.Content is not Panel list) return;
+            var shown = new List<UIElement>();
+            foreach (var child in list.Children.OfType<FrameworkElement>())
+            {
+                if (child.Visibility != Visibility.Visible) continue;
+                double top;
+                try { top = child.TranslatePoint(new Point(0, 0), scroll).Y; } catch (InvalidOperationException) { continue; }
+                if (top > scroll.ActualHeight) break;
+                shown.Add(child);
+                if (shown.Count == 16) break;
+            }
+            DrawerFlowed = Motion.Flow(shown, stepMs: 22, capMs: 220, drift: 7, durMs: 300, delayMs: 60);
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T t) yield return t;
+            foreach (var d in Descendants<T>(child)) yield return d;
+        }
     }
 
     internal void CloseDrawer()
@@ -193,6 +259,7 @@ public partial class MainWindow
     }
 
     private void OnDrawerClose(object sender, RoutedEventArgs e) => CloseDrawer();
+    private void OnPrism(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; Controls.PrismWidget.Toggle(); }
     private void OnDownloads(object sender, RoutedEventArgs e) => ToggleDrawer("Downloads", ShowDownloads);
     private void OnMenuDownloads(object sender, RoutedEventArgs e) => ShowDownloads();
     private void OnMenuBookmarks(object sender, RoutedEventArgs e) => ShowBookmarks();
@@ -223,6 +290,33 @@ public partial class MainWindow
         var empty = TopHost.PointToScreen(new Point(Math.Min(plusEnd + 60, TopHost.ActualWidth - 4), TopHost.ActualHeight / 2));
         var off = Mid(_newTabButton).Y - Mid(header).Y;
         return (Native.HitTest(this, empty), Native.HitTest(this, Mid(header)), Native.HitTest(this, Mid(_newTabButton)), off);
+    }
+
+    /// <summary>For the self-test: the shown tab's two ends in the tab row, and how much of the row shows beside "+".</summary>
+    internal (double Left, double Right, double Shown) ActiveTabInRowForTest()
+    {
+        if (Active is null || !_headers.TryGetValue(Active, out var h)) return (0, 0, 0);
+        var left = h.TranslatePoint(new Point(0, 0), Tabs).X;
+        return (left, left + h.ActualWidth, Tabs.Viewport);
+    }
+
+    /// <summary>
+    /// For the self-test: what Windows makes of the window's top two pixels over a tab and over the close button (12 = the
+    /// top edge, which resizes), and just outside its left, right and bottom edges beside the page (10, 11 and 15 resize).
+    /// </summary>
+    internal (int OverTab, int OverClose, int Left, int Right, int Bottom, string Frame) EdgesForTest()
+    {
+        var header = Tabs.Children.OfType<Controls.TabHeader>().First();
+        var close = CaptionButtons.Children.OfType<FrameworkElement>().Last();
+        var top = PointToScreen(new Point(0, 0)).Y + 1;
+        Point TopOf(FrameworkElement e) => new(e.PointToScreen(new Point(e.ActualWidth / 2, 0)).X, top);
+        var page = Pages.PointToScreen(new Point(0, 0));
+        var end = Pages.PointToScreen(new Point(Pages.ActualWidth, Pages.ActualHeight));
+        var mid = (page.Y + end.Y) / 2;
+        return (Native.HitTest(this, TopOf(header)), Native.HitTest(this, TopOf(close)),
+            Native.HitTestUnder(new Point(page.X - 3, mid)), Native.HitTestUnder(new Point(end.X + 2, mid)),
+            Native.HitTestUnder(new Point((page.X + end.X) / 2, end.Y + 2)),
+            $"frame {Native.FrameExtra(new System.Windows.Interop.WindowInteropHelper(this).Handle)}, page {page.X:0},{page.Y:0}..{end.X:0},{end.Y:0}");
     }
 
     /// <summary>For tests: buttons in the window and the open menu that a screen reader could not name (their kind and place).</summary>

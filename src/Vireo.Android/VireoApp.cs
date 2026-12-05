@@ -157,12 +157,31 @@ public sealed class VireoApp : AApplication
         var changed = settings.IsNew;
         if (settings.DownloadButtonMode == "hover") { settings.DownloadButtonMode = "always"; changed = true; }
         // The Download button on video players starts off on the phone (the bar offers the found video already).
-        if (settings.PhoneDefaults < 1) { settings.ShowDownloadButtons = false; settings.PhoneDefaults = 1; changed = true; }
+        if (settings.PhoneDefaults < 1) { settings.PageDownloadButtons = false; settings.PhoneDefaults = 1; changed = true; }
+        // 1.3.0 named the setting anew (desktop turns it off once for everyone). On the phone it was already off unless
+        // you turned it on, so a "on" saved under the old name is kept.
+        if (settings.PhoneDefaults < 2)
+        {
+            if (!settings.IsNew && settings.Path is { } file && WasOn(file, "ShowDownloadButtons")) settings.PageDownloadButtons = true;
+            settings.PhoneDefaults = 2;
+            changed = true;
+        }
         // The shared settings fill in a desktop-style default (a Downloads folder in the profile), which on a phone is
         // inside the app where nobody can see it: anything outside the phone's shared storage becomes Download/Vireo.
         var shared = Android.OS.Environment.ExternalStorageDirectory!.AbsolutePath;
         if (!settings.DownloadFolder.StartsWith(shared, StringComparison.Ordinal)) { settings.DownloadFolder = DownloadRoot; changed = true; }
         if (changed) settings.Commit(); // written only when something changed: not on every start
+    }
+
+    /// <summary>A switch saved under an older name in the settings file.</summary>
+    private static bool WasOn(string file, string name)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+            return doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.True;
+        }
+        catch { return false; }
     }
 
     public void ApplyDownloadOptions() => ApplyOptions(Downloads.Options);

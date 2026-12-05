@@ -13,7 +13,7 @@ namespace Vireo;
 /// </summary>
 public partial class MainWindow
 {
-    internal string ReaderUrl => $"https://{StartHost}/reader.html" + (App.LightLook && !_private ? "#light" : "");
+    internal string ReaderUrl => $"https://{StartHost}/reader.html" + (_private ? "" : App.LightLook ? "#light" : App.BlackLook ? "#black" : "");
     internal static bool IsReaderUrl(string url) => url.StartsWith($"https://{StartHost}/reader.html", StringComparison.Ordinal);
 
     private static string? s_readerDoc, s_readerFull;

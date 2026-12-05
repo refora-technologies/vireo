@@ -64,15 +64,28 @@ public partial class MainWindow
 
         // The look (as on the phone): it is set when Vireo starts, so a change offers a restart (the tabs come back).
         var looks = UiKit.Card(
-            UiKit.Row("Look", "Light or dark for Vireo itself",
-                UiKit.Choice<string>([("Follow Windows", "system"), ("Light", "light"), ("Dark", "dark")], s.Look is "light" or "dark" ? s.Look : "system", v =>
+            UiKit.Row("Look", "Light or dark for Vireo itself. Black: pure black behind everything, for screens that turn black off",
+                UiKit.Choice<string>([("Follow Windows", "system"), ("Light", "light"), ("Dark", "dark"), ("Black", "black")], s.Look is "light" or "dark" or "black" ? s.Look : "system", v =>
                 {
                     if (s.Look == v) return;
                     s.Look = v; Save();
-                    var light = v == "light" || (v == "system" && App.WindowsAppsUseLight());
-                    if (light != App.LightLook) ShowToast("The new look needs a restart", "", null, actions: [("Restart now", RestartForLook)]);
+                    if (App.LookFor(v) != App.CurrentLook) ShowToast("The new look needs a restart", "", null, actions: [("Restart now", RestartForLook)]);
+                })),
+            // The colour theme: Vireo's own teal, or Windows' accent colour with Mica and greys (Chethiya's Spectra look).
+            UiKit.Row("Colour theme", Native.CanUseMica ? "Teal: Vireo's own colours. Grey: neutral greys with frosted glass, and the black-and-white bird" : "Teal: Vireo's own colours. Grey: neutral greys and the black-and-white bird",
+                UiKit.Choice<string>([("Teal", "vireo"), ("Grey", "windows")], s.ColorTheme == "windows" ? "windows" : "vireo", v =>
+                {
+                    if (s.ColorTheme == v) return;
+                    s.ColorTheme = v; Save();
+                    if ((v == "windows") != App.WindowsTheme) ShowToast("The new colours need a restart", "", null, actions: [("Restart now", RestartForLook)]);
                 })),
             UiKit.Row("Dark pages", "Sites that have a dark look show it", UiKit.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })),
+            UiKit.Row("Hide the top bar", $"It slides away while you are in the page and slides down over it when you rest the pointer near the top, or with Alt{(Shortcuts.Label("address") is { Length: > 0 } a ? " or " + a : "")}. The page never moves.", UiKit.Switch(s.HideTopBar, on => { s.HideTopBar = on; Save(); ApplyBarModeEverywhere(); })),
+            UiKit.Row("Hide the top bar in app windows", "Installed sites and apps opened from Apps get the whole window.", UiKit.Switch(s.HideTopBarInApps, on => { s.HideTopBarInApps = on; Save(); ApplyBarModeEverywhere(); })),
+            UiKit.Row("Smooth scrolling", "The mouse wheel glides and settles softly, in every tab and every box that scrolls (a touchpad keeps its own)",
+                UiKit.Choice<string>([("Soft", "zen"), ("Quick", "quick"), ("Off", "off")], s.SmoothScroll is "quick" or "off" ? s.SmoothScroll : "zen",
+                    v => { s.SmoothScroll = v; Save(); ApplySmoothScrollEverywhere(); })),
+            UiKit.Row("Show scrollbars", "Off: pages and Vireo show none; the wheel, touchpad and touch still scroll.", UiKit.Switch(s.ShowScrollbars, on => { s.ShowScrollbars = on; Save(); ApplyScrollbarsEverywhere(); })),
             UiKit.Row("Bookmarks bar", "Under the toolbar, with your folders",
                 UiKit.Choice<string>([("On the start page", "start"), ("Always", "always"), ("Off", "off")], s.BookmarksBar, v => { s.BookmarksBar = v; Save(); UpdateBookmarksBar(); })));
 
@@ -90,7 +103,29 @@ public partial class MainWindow
             })),
             UiKit.Row("Shred animation", "How your tabs go when you shred them in All tabs",
                 UiKit.Choice<string>([("Bubble", "bubble"), ("Ribbons", "ribbons"), ("Into the button", "button"), ("Slash", "slash"), ("Cross-cut", "crosscut")],
-                    Controls.ShredMotion.Kinds.Contains(s.ShredMotion) ? s.ShredMotion : "bubble", v => { s.ShredMotion = v; Save(); })));
+                    Controls.ShredMotion.Kinds.Contains(s.ShredMotion) ? s.ShredMotion : "bubble", v => { s.ShredMotion = v; Save(); })),
+            UiKit.Row("Remember where you were in pages", "Tabs come back scrolled where you left them, and a video you reopen carries on from where you stopped. Kept on this computer only, never for private windows.",
+                UiKit.Switch(s.RememberPlaces, on => { s.RememberPlaces = on; Save(); if (!on) s_places?.Clear(); })),
+            UiKit.Row("Order by use", "Apps' tiles and the start page's sites by how often and how lately you use them, worked out on this computer. Off: your own order.",
+                UiKit.Switch(s.OrderByUse, on => { s.OrderByUse = on; Save(); _homeTopKey = ""; })));
+
+        // Starting and closing: what stays running, and how much memory it keeps (one place for all of it).
+        var startup = UiKit.Card(
+            UiKit.Row("Start Vireo with Windows", "At sign-in only Vireo's small icon by the clock starts (about 10 MB). The browser and Apps open from it, or from the taskbar, when you want them. Windows' Startup apps list shows it as Vireo.",
+                UiKit.Switch(AutoStart.IsOn(App.ProfileId, AutoStartKey), on => SetStartWithWindows(on))),
+            UiKit.Row("Keep Apps ready at sign-in", "Apps opens at once after sign-in, for the memory of the page engine (about 100 MB) from the start.",
+                UiKit.Switch(s.KeepAppsReadyAtSignIn, on => { s.KeepAppsReadyAtSignIn = on; Save(); })),
+            // Closing never swaps the browser for Apps (see CloseRules).
+            UiKit.Row("When you close the browser", "Free memory: the windows close and give their memory back, your tabs come back next time, and Vireo stays by the clock for Apps and downloads. Keep running: nothing closes, music carries on, it opens again at once. App and private windows always close.",
+                UiKit.Choice<string>([("Free memory, stay by the clock", CloseRules.Free), ("Keep running", CloseRules.Tray), ("Quit Vireo", CloseRules.Quit)],
+                    s.CloseAction is CloseRules.Tray or CloseRules.Quit ? s.CloseAction : CloseRules.Free, v => { s.CloseAction = v; Save(); })),
+            UiKit.Row("When something is playing", "As the browser closes with Free memory.",
+                UiKit.Choice<string>([("Ask", "ask"), ("Keep it playing", "keep"), ("Close it", "close")], s.PlayingWhenClosing is "keep" or "close" ? s.PlayingWhenClosing : "ask",
+                    v => { s.PlayingWhenClosing = v; Save(); })),
+            UiKit.Row("When you close Apps", "Free memory: it closes for real and opens again in about a second. Keep ready: it opens at once.",
+                UiKit.Choice<string>([("Free memory", "free"), ("Keep ready", "ready")], s.AppsCloseAction == "ready" ? "ready" : "free", v => { s.AppsCloseAction = v; Save(); })),
+            UiKit.Row("Apps and mini mode anywhere", $"{Shortcuts.Tip("Apps", "apps")} and {Shortcuts.Tip("mini mode", "mini")} work from anywhere in Windows. Off: only in Vireo's windows, and other programs keep those keys. The keys can be changed in Shortcuts.",
+                UiKit.Switch(s.GlobalShortcuts, on => { s.GlobalShortcuts = on; Save(); Controls.PrismWidget.RegisterHotkeys(); })));
 
         var memory = UiKit.Card(
             UiKit.Row("Put hidden tabs to sleep", "A sleeping tab uses no processor time and wakes at once.", UiKit.Switch(s.SleepHiddenTabs, on => { s.SleepHiddenTabs = on; Save(); })),
@@ -99,7 +134,12 @@ public partial class MainWindow
             UiKit.Row("Sleep after", "Automatic picks 30 seconds, or 10 on a low-memory computer.",
                 UiKit.Stepper(s.SleepAfterSeconds, 0, 600, 10, v => v == 0 ? "Automatic" : $"{v} seconds", v => { s.SleepAfterSeconds = v; Save(); })),
             UiKit.Row("Free completely after", "Frees the page from memory. Its title and address are kept.",
-                UiKit.Stepper(s.FreeAfterMinutes, 0, 120, 1, v => v == 0 ? "Automatic" : $"{v} minutes", v => { s.FreeAfterMinutes = v; Save(); })));
+                UiKit.Stepper(s.FreeAfterMinutes, 0, 120, 1, v => v == 0 ? "Automatic" : $"{v} minutes", v => { s.FreeAfterMinutes = v; Save(); })),
+            UiKit.Row("Memory saver", "Above this much memory for pages, the tabs you have not looked at for longest are freed first. Never the tab on screen, one playing sound or a pinned one. The menu shows what the pages use now.",
+                UiKit.Stepper(s.MemoryBudgetMB, 0, 16384, 512, v => v == 0 ? "Off" : v < 1024 ? $"{v} MB" : $"{v / 1024.0:0.#} GB", v => { s.MemoryBudgetMB = v; Save(); })),
+            // The same switch as in the widget's options (see SleepPutAwayTabs).
+            UiKit.Row("Save memory in mini mode", "Background tabs sleep while you're in mini mode or in the tray. They reload when you open them.",
+                UiKit.Switch(s.SaveRamInMini, on => { s.SaveRamInMini = on; Save(); })));
 
         var search = UiKit.Card(
             UiKit.Row("Search engine", "For what you type in the address bar",
@@ -142,6 +182,8 @@ public partial class MainWindow
             UiKit.Row("Fill in forms", "Names, addresses and similar fields.", UiKit.Switch(s.FillForms, on => { s.FillForms = on; Save(); })),
             UiKit.Block("Clear browsing data now", "Removes it from this computer at once.", ClearButtons()),
             UiKit.Row("Shred when Vireo closes", "Cookies, site data and the cache go each time Vireo closes. History, bookmarks and downloads stay.", UiKit.Switch(s.ShredOnExit, on => { s.ShredOnExit = on; Save(); })),
+            UiKit.Row("Clear what Vireo learned", "How often you open each app, your habits (which sites at which hours, and what comes next), the sites already offered as apps, and where you were in pages. History stays (clear it above). Private windows never learn anything.",
+                PanelButton("Clear", () => { ClearLearned(); ShowToast("Cleared", "What Vireo learned"); })),
             UiKit.Row("Forget everything when closing", "Clears history, cookies and site data each time Vireo closes.", UiKit.Switch(s.ClearDataOnExit, on => { s.ClearDataOnExit = on; Save(); })));
 
         static string Speed(int kb) => kb == 0 ? "Unlimited" : kb < 1024 ? $"{kb} KB/s" : $"{kb / 1024.0:0.#} MB/s";
@@ -161,7 +203,7 @@ public partial class MainWindow
 
         string PrivateText() => s.PrivateDownloadFolder switch
         {
-            "" => "Asked at the first private download",
+            "" => "Ask on first download",
             Controls.PrivateFolderDialog.SameAsNormal => "Same as normal downloads",
             var p => p,
         };
@@ -182,7 +224,7 @@ public partial class MainWindow
         privateWhere.Children.Add(privateChange);
 
         var downloads = UiKit.Card(
-            UiKit.Row("Download buttons on videos and audio", "A button appears on the video or song a page is playing, with its qualities.", UiKit.Switch(s.ShowDownloadButtons, on => { s.ShowDownloadButtons = on; Save(); })),
+            UiKit.Row("Download buttons on videos and audio", "A button appears on the video or song a page is playing, with its qualities.", UiKit.Switch(s.PageDownloadButtons, on => { s.PageDownloadButtons = on; Save(); })),
             UiKit.Row("When to show them", null, UiKit.Choice<string>([("On hover", "hover"), ("Always", "always")], s.DownloadButtonMode, v => { s.DownloadButtonMode = v; Save(); })),
             UiKit.Row("Connections per download", "Automatic starts with a few and adds more only while that makes the download faster (up to 16), and never pushes a server that allows fewer.",
                 UiKit.Stepper(s.DownloadConnections, 0, 16, 1, v => v == 0 ? "Automatic" : v.ToString(), v => { s.DownloadConnections = v; Save(); })),
@@ -196,7 +238,7 @@ public partial class MainWindow
         var manager = UiKit.Card(
             UiKit.Row("Use Vireo as your download manager", "The downloader keeps its icon in the notification area, by the clock, also when the browser is closed (it uses about 35 MB), and tells you when each download is finished.",
                 UiKit.Switch(s.DownloadManager, on => { s.DownloadManager = on; Save(); ApplyDownloadManagerChoices(); })),
-            UiKit.Row("Start the downloader with Windows", "Only the downloader starts, quietly, in the notification area. Windows' Startup apps list shows it as Vireo Downloads.",
+            UiKit.Row("Start Vireo with Windows", "The same switch as in Tabs and memory: at sign-in only the small icon by the clock starts (about 10 MB), ready for downloads.",
                 UiKit.Switch(AutoStart.IsOn(App.ProfileId, AutoStartKey), on => SetAutoStart(on))),
             UiKit.Row("Offer links you copy", "A link to a file copied in another program brings a \"Download this?\" notice by the clock. What you copy is looked at on this computer only and never kept.",
                 UiKit.Switch(s.WatchClipboard, on => { s.WatchClipboard = on; Save(); ApplyDownloadManagerChoices(); })),
@@ -209,8 +251,9 @@ public partial class MainWindow
             ("Privacy and blocking", "\uEA18", [BlockingCard(), privacy]),
             ("Search", "\uE721", [search]),
             ("Downloads", "\uE896", [downloads, manager]),
-            ("Tabs and memory", "\uF00E", [tabs, memory]),
+            ("Tabs and memory", "\uF00E", [tabs, startup, memory]),
             ("Browser", "\uE774", [yours]),
+            ("Shortcuts", "\uE765", ShortcutCards()),
             ("About", "\uE713", [about]),
         ];
     }

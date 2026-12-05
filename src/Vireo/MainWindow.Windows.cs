@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.Web.WebView2.Core;
@@ -27,12 +27,13 @@ public partial class MainWindow
     /// <summary>What a newly opened window does once it is ready (show a tab it was given, bring back a saved window, ...).</summary>
     private Func<MainWindow, Task>? _fill;
 
-    private bool IsFirstWindow => !_private && s_windows.Count > 0 && s_windows[0] == this;
+    private bool IsFirstWindow => !_private && !IsApp && s_windows.Count > 0 && s_windows[0] == this;
 
     private void JoinWindows()
     {
-        Activated += (_, _) => { if (!_private) LastActive = this; };
+        Activated += (_, _) => { if (!_private && !IsApp) { LastActive = this; Controls.PrismWidget.FollowBrowser(this); } };
         if (_private) return;
+        if (IsApp) { JoinApps(); return; }
         s_windows.Add(this);
         LastActive ??= this;
         Closed += (_, _) =>
@@ -47,37 +48,158 @@ public partial class MainWindow
                 if (wasFirst) s_windows[0].StartSession();
                 return;
             }
-            // The last window: the shared things go away with it (and are made afresh if a window opens again in this process).
-            s_library?.Dispose();
-            s_library = null;
-            if (s_keepDownloading && s_downloads is { } engine) { EnterBackground(engine); return; } // the downloads go on
-            LeaveTray();
-            s_downloads?.Dispose();
-            s_downloads = null;
+            ReleaseSharedIfLast();
         };
     }
 
-    /// <summary>One environment for every window of this profile (the engine allows only one set of options per folder).</summary>
-    private Task<CoreWebView2Environment> EnvironmentFor(string data, bool lowEnd)
+    /// <summary>
+    /// The last window of any kind (browser or app) has closed: the shared things go away with it (and are made afresh if a
+    /// window opens again in this process).
+    /// </summary>
+    private static void ReleaseSharedIfLast()
     {
-        var arguments = BrowserArguments(lowEnd);
-        return s_env ??= Create();
-        async Task<CoreWebView2Environment> Create()
+        if (s_windows.Count > 0 || s_apps.Count > 0) return;
+        s_parked = null;
+        s_library?.Dispose();
+        s_library = null;
+        // "Free memory" (the default) or "Keep running": Vireo stays by the clock, the Apps popup (if open) and downloads carry
+        // on, and the page engine goes unless the popup uses it. "Quit" ends everything, the popup too.
+        var quitting = s_quitting || s_leaving || EndingSession || (SelfTesting && !SelfTestClosesForReal);
+        // Apps was open when the browser's close button was pressed (that click alone hid it): it stays, and comes back.
+        var appsStay = Controls.PrismWidget.IsShowing || Controls.PrismWidget.HiddenByClickJustNow;
+        if (!quitting && (StaysInTray || s_keepDownloading || appsStay))
         {
-            var options = new CoreWebView2EnvironmentOptions(arguments) { AreBrowserExtensionsEnabled = true };
-            return await CoreWebView2Environment.CreateAsync(null, data, options);
+            EnterBackground(SharedDownloads(App.ProfileFolder(), SettingsNow), announce: !appsStay);
+            if (Controls.PrismWidget.HiddenByClickJustNow) Controls.PrismWidget.ShowWidget();
+            return;
+        }
+        if (s_keepDownloading && s_downloads is { } engine) { EnterBackground(engine); return; } // the downloads go on
+        Controls.PrismWidget.CloseForGood();
+        HideParkTray();
+        LeaveTray();
+        s_downloads?.Dispose();
+        s_downloads = null;
+    }
+
+    /// <summary>For the self-test's Apps steps: closing the last window behaves as for a person (Vireo stays by the clock).</summary>
+    internal static bool SelfTestClosesForReal;
+
+    /// <summary>For tests: whether the page engine is running.</summary>
+    internal static bool EngineRunning => s_env is not null;
+
+    /// <summary>Vireo's settings as last saved (read once, shared by every window and the popup).</summary>
+    internal static Settings SettingsNow => s_settings ??= Settings.Load(App.ProfileFolder());
+
+    /// <summary>
+    /// The Apps popup closed for real (its memory went back). With no browser or app window, Vireo stays by the clock (and
+    /// the page engine goes), or ends when "When you close the browser" is "Quit Vireo".
+    /// </summary>
+    internal static void AppsPopupFreed()
+    {
+        DropEngineIfUnused();
+        if (s_windows.Count > 0 || s_apps.Count > 0 || InBackground) return;
+        if (StaysInTray) EnterBackground(SharedDownloads(App.ProfileFolder(), SettingsNow), announce: false);
+        else Application.Current.Shutdown();
+    }
+
+    /// <summary>Every open browser and app window (for things that refresh them all).</summary>
+    internal static IEnumerable<MainWindow> EveryWindow => s_windows.Concat(s_apps).ToList();
+
+    /// <summary>One environment for every window of this profile (the engine allows only one set of options per folder).</summary>
+    private Task<CoreWebView2Environment> EnvironmentFor(string data, bool lowEnd) => SharedEnvironmentAsync();
+
+    /// <summary>
+    /// The page engine every browser window, app window and the Apps popup share (one per profile). Started by whichever
+    /// needs it first, so the popup works with no browser window open; dropped when none of them is left (see
+    /// <see cref="DropEngineIfUnused"/>), and started again when one opens.
+    /// </summary>
+    /// <summary>The engine <paramref name="dead"/> stopped: the next page to ask starts a new one (unless that already happened).</summary>
+    internal static void ForgetEngine(CoreWebView2Environment? dead)
+    {
+        if (dead is not null && s_env is { IsCompletedSuccessfully: true } env && env.Result == dead) s_env = null;
+    }
+
+    internal static Task<CoreWebView2Environment> SharedEnvironmentAsync()
+    {
+        return s_env ??= Create();
+        static async Task<CoreWebView2Environment> Create()
+        {
+            await s_engineGone; // the last engine has finished closing (a few seconds at most)
+            var data = App.ProfileFolder();
+            var settings = s_settings ??= Settings.Load(data);
+            var lowEnd = SuspensionPolicy.ForMemory(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes) == SuspensionSettings.LowEnd;
+            var options = new CoreWebView2EnvironmentOptions(BrowserArguments(lowEnd, settings)) { AreBrowserExtensionsEnabled = true };
+            var env = await CoreWebView2Environment.CreateAsync(null, data, options);
+            WatchAudio(env); // its sound is called "Vireo" in Windows' volume mixer
+            return env;
         }
     }
 
-    /// <summary>A new normal window beside this one (or at <paramref name="at"/>, in screen units), doing <paramref name="fill"/> once ready.</summary>
-    internal MainWindow OpenWindow(Func<MainWindow, Task>? fill = null, Point? at = null)
+    /// <summary>
+    /// Nothing uses the page engine any more (no browser or app window, the Apps popup closed): it is let go, so its
+    /// processes end and their memory goes back to Windows. The next window or the popup starts it again.
+    /// </summary>
+    internal static void DropEngineIfUnused()
     {
-        var win = new MainWindow(false) { _fill = fill, Width = Width, Height = Height, WindowStartupLocation = WindowStartupLocation.Manual };
+        if (s_windows.Count > 0 || s_apps.Count > 0 || Controls.PrismWidget.IsAlive) return;
+        if (s_env is null) return;
+        s_env = null;
+        // Its processes take a moment to end. Until they have, a new start in the same folder would join the old engine as
+        // it closes (and that page would die with it): the next start waits for it (see SharedEnvironmentAsync).
+        var pid = s_enginePid;
+        s_enginePid = 0;
+        s_engineGone = pid == 0 ? Task.CompletedTask : Task.Run(async () =>
+        {
+            try
+            {
+                using var old = System.Diagnostics.Process.GetProcessById(pid);
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await old.WaitForExitAsync(limit.Token);
+            }
+            catch { /* already gone, or it took too long: go on */ }
+        });
+    }
+
+    /// <summary>The page engine's main process (noted when a page starts on it), and the wait for an old one to end.</summary>
+    private static int s_enginePid;
+    private static Task s_engineGone = Task.CompletedTask;
+
+    /// <summary>A page started on the shared engine: its main process is noted (see DropEngineIfUnused).</summary>
+    internal static void NoteEngineProcess(Microsoft.Web.WebView2.Core.CoreWebView2 core)
+    {
+        try { s_enginePid = (int)core.BrowserProcessId; } catch { /* the page went away */ }
+    }
+
+    /// <summary>A new normal window beside this one (or at <paramref name="at"/>, in screen units), doing <paramref name="fill"/> once ready.</summary>
+    internal MainWindow OpenWindow(Func<MainWindow, Task>? fill = null, Point? at = null, WindowPlace? place = null)
+    {
+        var normal = NormalBounds;
+        var win = new MainWindow(false) { _fill = fill, _place = place, Width = normal.Width, Height = normal.Height, WindowStartupLocation = WindowStartupLocation.Manual };
         if (at is { } p) { win.Left = p.X; win.Top = p.Y; }
-        else { win.Left = Left + 36; win.Top = Top + 36; }
-        if (WindowState == WindowState.Maximized && at is null) win.WindowState = WindowState.Maximized;
+        else { win.Left = normal.Left + 36; win.Top = normal.Top + 36; }
+        if (WindowState == WindowState.Maximized && at is null && place is null) win.WindowState = WindowState.Maximized;
+        if (QuietStart) win.ShowActivated = false;
         win.Show();
+        win.KeepOnScreen();
         return win;
+    }
+
+    /// <summary>This window's normal (not maximized or full screen) place and size, for a new window opened beside it.</summary>
+    private Rect NormalBounds => WindowState == WindowState.Normal || RestoreBounds.IsEmpty ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+
+    /// <summary>A window opened where a tab was dropped stays whole on that screen (near its right or bottom edge it moves in).</summary>
+    private void KeepOnScreen()
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || WindowState != WindowState.Normal) return;
+        var r = Native.PixelBounds(hwnd);
+        var screens = Native.Screens();
+        if ((WindowMemory.ScreenFor(r, screens) ?? screens.FirstOrDefault(s => s.Primary)) is not { } screen) return;
+        var work = screen.Work;
+        var w = Math.Min(r.Width, work.Width);
+        var h = Math.Min(r.Height, work.Height);
+        var fit = new PixelRect(Math.Clamp(r.X, work.X, work.Right - w), Math.Clamp(r.Y, work.Y, work.Bottom - h), w, h);
+        if (fit != r) Native.MoveWindow(hwnd, fit);
     }
 
     private void OnMenuNewWindow(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; OpenWindow(); }
@@ -128,6 +250,7 @@ public partial class MainWindow
         if (_headers.Remove(tab, out var header)) Tabs.Children.Remove(header);
         if (tab.View is { } view) Pages.Children.Remove(view);
         if (Active == tab) Active = null;
+        if (_onScreen == tab) _onScreen = null;
     }
 
     // ---- Dragging a tab between windows ----

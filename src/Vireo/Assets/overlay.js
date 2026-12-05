@@ -113,7 +113,7 @@
       .menu.on { opacity: 1; transform: none; }
       .head { padding: 8px 10px 4px; font-size: 12px; font-weight: 600; color: #A9BAB6; }
       .title { padding: 4px 10px 6px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+      .row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
       .row:hover { background: #2D3A38; }
       .row b { min-width: 70px; font-weight: 600; font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; }
       .row.audio b { color: #A9BAB6; }

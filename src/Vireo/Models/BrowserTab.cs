@@ -7,6 +7,10 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace Vireo.Models;
 
+/// <summary>What a page records: the microphone, the camera, the screen (or a window or tab of it).</summary>
+[Flags]
+public enum CaptureKind { None = 0, Microphone = 1, Camera = 2, Screen = 4 }
+
 /// <summary>One tab: what the person sees, plus the page behind it while it is alive.</summary>
 public sealed class BrowserTab : INotifyPropertyChanged
 {
@@ -32,12 +36,25 @@ public sealed class BrowserTab : INotifyPropertyChanged
 
     public bool IsPinned { get; set; }
 
+    // Where you were in the page (Assets/memory.js reports it; the session keeps it, see MainWindow.Memory).
+    /// <summary>The address the scroll and video numbers belong to.</summary>
+    public string MemUrl { get; set; } = "";
+    public double ScrollY { get; set; }
+    public double VideoTime { get; set; }
+    public bool VideoPlaying { get; set; }
+    /// <summary>The page should be put back where it was (scroll, video time) once it has loaded: set by a restore, or when a freed tab wakes.</summary>
+    public bool RestorePending { get; set; }
+    /// <summary>When the tab was last shown (the memory saver frees the longest-unseen tabs first).</summary>
+    public DateTime LastShown { get; set; } = DateTime.UtcNow;
+
     /// <summary>The plain-http address we swapped for https, in case the secure one cannot be reached.</summary>
     public string? UpgradedFrom { get; set; }
 
     // Videos and audio found on the current page.
     /// <summary>The tab was opened by a page (a pop-up or a link opening a new tab), so it loads by itself and the page, not the address bar, gets the keyboard.</summary>
     public bool OpenedByPage { get; set; }
+    /// <summary>The tab whose page opened this one (a link to a new tab, a pop-up, Ctrl or middle click): it sits beside it.</summary>
+    public BrowserTab? OpenedFrom { get; set; }
     /// <summary>When this tab's page process last crashed (a second crash soon after is not reloaded automatically).</summary>
     public DateTime LastCrash { get; set; } = DateTime.MinValue;
     // What the page was stopped from doing (shown on the shield, counted by the self-test)
@@ -156,6 +173,10 @@ public sealed class BrowserTab : INotifyPropertyChanged
 
     /// <summary>The page is an article (the reader button shows), and the article the reader was opened with.</summary>
     public bool Readable { get; set; }
+    /// <summary>The page is built to work as an app (a web app manifest that asks for its own window): Vireo offers to install it.</summary>
+    public bool Installable { get; set; }
+    /// <summary>The page just asked for its own picture-in-picture window, and the size it asked for (capture.js).</summary>
+    internal (DateTime At, double Width, double Height)? PipAsked { get; set; }
     public string? ReaderArticle { get; set; }
     public ImageSource? Favicon { get => _favicon; set => Set(ref _favicon, value); }
     public bool IsLoading { get => _isLoading; set => Set(ref _isLoading, value); }
@@ -163,6 +184,39 @@ public sealed class BrowserTab : INotifyPropertyChanged
     {
         get => _isPlayingAudio;
         set { if (_isPlayingAudio && !value) AudioStoppedAt = DateTime.UtcNow; Set(ref _isPlayingAudio, value); }
+    }
+
+    private bool _isMuted;
+    /// <summary>The tab's sound is off (CoreWebView2.IsMuted; the speaker on the tab shows it crossed out).</summary>
+    public bool IsMuted { get => _isMuted; set => Set(ref _isMuted, value); }
+    /// <summary>The tab was muted because its site is muted ("Mute site"): it is unmuted again when it leaves that site.</summary>
+    public bool MutedBySite { get; set; }
+    /// <summary>The site the tab's sound was last decided for ("Mute site" is applied on arriving at a site, not on every address).</summary>
+    internal string? SoundSiteKey { get; set; }
+    internal bool SoundWatched { get; set; }
+    /// <summary>Frames that reported recording (told to stop with the page; forgotten when they go).</summary>
+    internal HashSet<object> CaptureFrames { get; } = [];
+
+    // The page is using the microphone, the camera or the screen now (Assets/capture.js tells, per frame).
+    private CaptureKind _capture;
+    private readonly Dictionary<object, CaptureKind> _captureByFrame = [];
+    /// <summary>What the page records now (microphone, camera, screen), all its frames together.</summary>
+    public CaptureKind Capturing { get => _capture; private set => Set(ref _capture, value); }
+
+    /// <summary>One frame (null: the page itself) says what it records now.</summary>
+    public void SetCapture(object? frame, CaptureKind what)
+    {
+        var key = frame ?? this;
+        if (what == CaptureKind.None) _captureByFrame.Remove(key); else _captureByFrame[key] = what;
+        Capturing = _captureByFrame.Values.Aggregate(CaptureKind.None, (a, b) => a | b);
+        if (Capturing != CaptureKind.None) InCall = true;
+    }
+
+    /// <summary>The page went away (a new page, a crash, the tab asleep): nothing is recorded any more.</summary>
+    public void ClearCapture(object? frame = null)
+    {
+        if (frame is null) _captureByFrame.Clear(); else _captureByFrame.Remove(frame);
+        Capturing = _captureByFrame.Values.Aggregate(CaptureKind.None, (a, b) => a | b);
     }
 
     /// <summary>When the tab last went quiet. A playlist goes quiet for a few seconds between songs: not a reason to sleep.</summary>
@@ -173,7 +227,13 @@ public sealed class BrowserTab : INotifyPropertyChanged
     public bool CanGoBack { get => _canGoBack; set => Set(ref _canGoBack, value); }
     public bool CanGoForward { get => _canGoForward; set => Set(ref _canGoForward, value); }
 
-    public string DisplayTitle => !string.IsNullOrWhiteSpace(Title) ? Title : IsStartPage || string.IsNullOrEmpty(Url) ? "New tab" : Url;
+    public string DisplayTitle => !string.IsNullOrWhiteSpace(Title) ? Title : IsStartPage || string.IsNullOrEmpty(Url) ? "New tab"
+        : Uri.TryCreate(Url, UriKind.Absolute, out var u) && u.Host.Length > 0 ? MainWindow.SiteName(u) : Url;
+
+    /// <summary>The page asked for the camera or microphone and was not refused (a call): never put to sleep behind your back.</summary>
+    public bool InCall { get; set; }
+    /// <summary>Downloads the engine itself is running for this page (blob: and data: files Vireo leaves to it).</summary>
+    public int EngineDownloads { get; set; }
 
     public TabFacts Facts => new(PlayedLately, IsLoading, HasAddress: !IsStartPage && !string.IsNullOrEmpty(Url) && Url != "about:blank", IsPinned);
 

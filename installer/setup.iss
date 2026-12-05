@@ -110,6 +110,13 @@ Filename: "{app}\Vireo.exe"; Parameters: "--unregister"; Flags: runhidden waitun
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\Assets"
+; The app windows' taskbar icons (Services/WebApps.cs keeps them outside AppData, where the taskbar can draw them).
+Type: filesandordirs; Name: "{%USERPROFILE}\.vireo\app-icons"
+Type: dirifempty; Name: "{%USERPROFILE}\.vireo"
+; The Start menu entries Vireo makes for itself after setup: Apps on its own ("Vireo Apps", --widget) and the sites
+; installed as apps (their folder).
+Type: files; Name: "{autoprograms}\Vireo Apps.lnk"
+Type: filesandordirs; Name: "{autoprograms}\Vireo installed apps"
 
 [Code]
 const
@@ -160,6 +167,29 @@ begin
   except
     Result := 'Microsoft''s WebView2 engine could not be downloaded. Connect to the internet and run Setup again.';
   end;
+end;
+
+{ Closing Vireo first (CloseApplications above) asks it to close and waits for it. A Vireo that did not answer in time,
+  such as one left only as the icon by the clock, would still hold its files and the copy would stop with "Access is
+  denied". Whatever still runs from the install folder is ended here, just before the files are replaced: by then it has
+  saved its tabs, and unfinished downloads carry on next time. Only this install's Vireo, never another program. }
+procedure EndVireoStillRunning;
+var
+  Folder: String;
+  Code: Integer;
+begin
+  Folder := ExpandConstant('{app}');
+  StringChangeEx(Folder, '''', '''''', True);
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$d = ''' + Folder + '\''; ' +
+    'Get-Process Vireo -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } | ' +
+    'ForEach-Object { $_.Kill(); [void]$_.WaitForExit(5000) }"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then EndVireoStillRunning;
 end;
 
 { The program goes; the person's browsing data stays unless they say otherwise (a reinstall then finds it all again). }

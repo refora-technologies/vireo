@@ -47,6 +47,19 @@ public partial class App : Application
     /// <summary>The look in use: the light one (Settings "Look": light, or system with Windows' apps light), else dark.</summary>
     internal static bool LightLook { get; private set; }
 
+    /// <summary>The black look: the dark one with pure black behind everything (Settings "Look": black).</summary>
+    internal static bool BlackLook { get; private set; }
+
+    /// <summary>The look a saved "Look" setting gives: light, dark or black ("system" follows Windows' apps).</summary>
+    internal static string LookFor(string look) =>
+        look == "light" || (look == "system" && WindowsAppsUseLight()) ? "light" : look == "black" ? "black" : "dark";
+
+    /// <summary>The look this run is in (read once at start).</summary>
+    internal static string CurrentLook => LightLook ? "light" : BlackLook ? "black" : "dark";
+
+    /// <summary>The "Windows" colour theme is in use (else Vireo's own). Read once at start, like the look.</summary>
+    internal static bool WindowsTheme { get; private set; }
+
     /// <summary>
     /// The chosen look's colours, then the theme on them (its StaticResources find that look's colours). Read once at start:
     /// changing the look in Settings offers a restart, which brings the tabs back.
@@ -54,10 +67,72 @@ public partial class App : Application
     private void LoadLook()
     {
         var look = "system";
-        try { look = Settings.Load(ProfileFolder()).Look; } catch { /* the default */ }
-        LightLook = look == "light" || (look == "system" && WindowsAppsUseLight());
-        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(LightLook ? "Light" : "Dark")}.xaml") });
+        var theme = "vireo";
+        try { var s = Settings.Load(ProfileFolder()); look = s.Look; theme = s.ColorTheme; } catch { /* the defaults */ }
+        LightLook = LookFor(look) == "light";
+        BlackLook = LookFor(look) == "black";
+        // The colour theme: Vireo's own (teal) or Windows' (its accent colour, Mica and greys, from Chethiya's Spectra).
+        WindowsTheme = theme == "windows";
+        var palette = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(WindowsTheme ? "Windows" : "")}{(LightLook ? "Light" : BlackLook ? "Black" : "Dark")}.xaml") };
+        if (WindowsTheme) ApplyWindowsAccent(palette, LightLook);
+        Resources.MergedDictionaries.Add(palette);
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
+        // Vireo's mark in the theme's colours: the teal bird, or the grey theme's black-and-white one (as Spectra had it).
+        GreyMark = WindowsTheme;
+        Resources["AppMark"] = Resources[WindowsTheme ? "AppMarkGrey" : "AppMarkTeal"];
+    }
+
+    /// <summary>The black-and-white bird is worn (the grey theme, or the welcome showing it before it is chosen).</summary>
+    internal static bool GreyMark { get; set; }
+
+    /// <summary>Vireo's icon file for the colour theme (taskbar, notification area, volume mixer).</summary>
+    internal static string IconPath => System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", GreyMark ? "vireo-grey.ico" : "vireo.ico");
+
+    /// <summary>Windows' accent colour in use (as the look shows it), for the built-in pages; null when Windows gives none.</summary>
+    internal static (System.Windows.Media.Color Fill, System.Windows.Media.Color Hover, System.Windows.Media.Color Ink)? WindowsAccent { get; private set; }
+
+    /// <summary>
+    /// Follows the Windows colour system: the accent the person picked in Windows Settings (Personalisation, Colours) replaces
+    /// the palette's, in the shade Windows itself uses for the look (a lighter one on dark, a deeper one on light). Read at start.
+    /// </summary>
+    private static void ApplyWindowsAccent(ResourceDictionary palette, bool light)
+    {
+        if (ReadAccentPalette() is not { } shades) return;
+        // AccentPalette: light 3, light 2, light 1, accent, dark 1, dark 2, dark 3.
+        var fill = light ? shades[4] : shades[1];
+        var hover = light ? shades[3] : shades[0];
+        var text = light ? shades[5] : shades[1];
+        static double Luma(System.Windows.Media.Color c) => (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255;
+        static System.Windows.Media.Color Mix(System.Windows.Media.Color c, byte to, double t) =>
+            System.Windows.Media.Color.FromRgb((byte)(c.R + (to - c.R) * t), (byte)(c.G + (to - c.G) * t), (byte)(c.B + (to - c.B) * t));
+        // A muted accent (grey, say) would be hard to read as text: it is brightened (dark look) or deepened (light look) until it reads.
+        for (var t = 0.1; t <= 1 && (light ? Luma(text) > 0.3 : Luma(text) < 0.62); t += 0.1) text = Mix(light ? shades[5] : shades[1], (byte)(light ? 0 : 255), t);
+        if (!light && Luma(fill) < 0.45) fill = Mix(fill, 255, 0.35);
+        if (!light && Luma(hover) <= Luma(fill)) hover = Mix(fill, 255, 0.2);
+        var ink = Luma(fill) > 0.55 ? System.Windows.Media.Color.FromRgb(0x10, 0x10, 0x10) : System.Windows.Media.Colors.White;
+        var soft = System.Windows.Media.Color.FromArgb((byte)(light ? 0x1F : 0x24), fill.R, fill.G, fill.B);
+        WindowsAccent = (fill, hover, ink);
+        void Set(string colorKey, string? brushKey, System.Windows.Media.Color c)
+        {
+            palette[colorKey] = c;
+            if (brushKey is not null) palette[brushKey] = new System.Windows.Media.SolidColorBrush(c);
+        }
+        Set("AccentColor", "AccentFill", fill);
+        Set("AccentHoverColor", "AccentHover", hover);
+        Set("AccentInkColor", "AccentInk", ink);
+        Set("AccentSoftColor", "AccentSoft", soft);
+        Set("AccentTextColor", "Accent", text);
+    }
+
+    private static System.Windows.Media.Color[]? ReadAccentPalette()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent");
+            if (key?.GetValue("AccentPalette") is not byte[] { Length: >= 28 } b) return null;
+            return Enumerable.Range(0, 7).Select(i => System.Windows.Media.Color.FromRgb(b[i * 4], b[i * 4 + 1], b[i * 4 + 2])).ToArray();
+        }
+        catch { return null; }
     }
 
     internal static bool WindowsAppsUseLight()
@@ -72,6 +147,8 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // "Vireo.exe --pin-apps <shortcut>": pins Vireo Apps to the taskbar, then ends (see Services/TaskbarPin).
+        if (e.Args.Length >= 2 && e.Args[0] == "--pin-apps") { Shutdown(Services.TaskbarPin.Pin(e.Args[1]) ? 0 : 1); return; }
         LoadLook();
         Accessibility.NameButtonsEverywhere();
         // "Vireo.exe --register" lists Vireo among the browsers Windows can use, then quits.
@@ -83,10 +160,11 @@ public partial class App : Application
         var instance = new SingleInstance(ProfileFolder());
         if (!instance.IsFirst)
         {
-            // Windows starting the downloader at sign-in while Vireo already runs: nothing to do.
-            if (e.Args.Contains("--downloads") && e.Args.Contains("--quiet")) { instance.Dispose(); Shutdown(0); return; }
+            // Windows starting Vireo at sign-in (or after an update) while it already runs: nothing to do, and nothing comes forward.
+            if ((e.Args.Contains("--downloads") && e.Args.Contains("--quiet")) || e.Args.Contains("--startup") || e.Args.Contains("--restore")) { instance.Dispose(); Shutdown(0); return; }
             // "--downloads" (the Start menu's Vireo Downloads) brings the running Vireo's downloads forward.
-            var link = e.Args.Contains("--downloads") ? DownloadsRequest : e.Args.FirstOrDefault(a => !a.StartsWith("--") && !IsOptionValue(a)) ?? "";
+            var link = e.Args.Contains("--downloads") ? DownloadsRequest : e.Args.Contains("--widget") ? WidgetRequest
+                : AppArg(e.Args) is { } appId ? AppRequest + appId : e.Args.FirstOrDefault(a => !a.StartsWith("--") && !IsOptionValue(a)) ?? "";
             if (instance.Send(link)) { instance.Dispose(); Shutdown(0); return; }
         }
         else
@@ -95,13 +173,17 @@ public partial class App : Application
             instance.Received += link => Dispatcher.BeginInvoke(() =>
             {
                 if (link == DownloadsRequest) { Vireo.MainWindow.ShowDownloadsFromOutside(); return; }
-                // Only the downloader is running (the browser was closed with downloads going): the browser comes back.
-                if (Vireo.MainWindow.InBackground) Vireo.MainWindow.OpenBrowserFromBackground(link);
-                else (Vireo.MainWindow.LastActive ?? MainWindow as MainWindow)?.OpenFromOutside(link);
+                // "Vireo.exe --widget" (Apps pinned on the taskbar, Alt+G from a shortcut): Apps comes up, with or without the browser.
+                if (link == WidgetRequest) { Vireo.Controls.PrismWidget.ShowWidget(); return; }
+                // "Vireo.exe --app=gmail" (a pinned app, its shortcut): that app's window comes forward, or opens.
+                if (link.StartsWith(AppRequest, StringComparison.Ordinal)) { Vireo.MainWindow.OpenAppById(link[AppRequest.Length..]); return; }
+                // The browser comes forward, or opens again (it was closed while the downloader, an app window or Apps ran).
+                Vireo.MainWindow.OpenBrowserFromOutside(link);
             });
         }
         // A steady 30 frames a second on machines that draw without a graphics card (see Motion).
         Motion.TuneForThisMachine();
+        Motion.SettleContextMenus();
         // "When downloads finish: shut down" warns for a minute first, with Cancel in front.
         WhenDone.Warn = what => new Vireo.Controls.WhenDoneCountdown(what, WhenDone.Warning).Run();
         base.OnStartup(e);
@@ -110,18 +192,59 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) => Log("Unhandled (fatal)", args.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, args) => { Log("Background task", args.Exception); args.SetObserved(); };
 
+        // Alt+G (Apps) and Alt+M (mini mode) from anywhere, for as long as Vireo runs (unless turned off in Settings).
+        if (!e.Args.Contains("--selftest")) Vireo.Controls.PrismWidget.RegisterHotkeys();
         // "Vireo.exe --downloads": only the downloader, in the notification area; no browser window and no page engine.
         if (e.Args.Contains("--downloads") && !e.Args.Contains("--selftest")) Vireo.MainWindow.StartDownloaderOnly(quiet: e.Args.Contains("--quiet"));
-        else new Vireo.MainWindow().Show();
+        // At sign-in (Start Vireo with Windows): only the small icon by the clock, no browser and no page engine; the browser
+        // and Apps open from it when wanted. "Keep Apps ready at sign-in" starts the page engine too, so Apps opens at once.
+        else if (e.Args.Contains("--startup") && !e.Args.Contains("--selftest"))
+        {
+            Vireo.MainWindow.StartDownloaderOnly(quiet: true);
+            if (Vireo.MainWindow.SettingsNow.KeepAppsReadyAtSignIn) _ = Vireo.MainWindow.SharedEnvironmentAsync();
+        }
+        // "Vireo.exe --widget" (Apps pinned on the taskbar): Apps alone, over the small icon by the clock; no browser window.
+        else if (e.Args.Contains("--widget") && !e.Args.Contains("--selftest"))
+        {
+            Vireo.MainWindow.StartDownloaderOnly(quiet: true);
+            Vireo.Controls.PrismWidget.ShowWidget();
+        }
+        // "Vireo.exe --app=<id>": only that app's window (the browser opens when a link from it needs one).
+        else if (AppArg(e.Args) is { } startApp && Vireo.MainWindow.ResolveApp(startApp) is { } app) _ = Vireo.MainWindow.OpenAppAsync(app);
+        else
+        {
+            // Started by Windows: at sign-in ("--startup", Start Vireo with Windows) or after it restarted for an update ("--restore").
+            // The last session comes back quietly: no welcome, nothing taking the keyboard or coming in front of what you do.
+            var quiet = e.Args.Contains("--startup") || e.Args.Contains("--restore");
+            Vireo.MainWindow.QuietStart = quiet;
+            if (e.Args.Contains("--startup"))
+                try { Vireo.MainWindow.StartMinimizedNow = Settings.Load(ProfileFolder()).StartMinimized; } catch { /* the default */ }
+            var browser = new Vireo.MainWindow();
+            if (quiet) browser.ShowActivated = false;
+            browser.Show();
+        }
     }
 
     /// <summary>What a second start sends to ask for the downloads (not an address: it cannot be mistaken for one).</summary>
     internal const string DownloadsRequest = "vireo:downloads";
 
+    /// <summary>What a second start sends to ask for an app's window ("Vireo.exe --app=gmail" → "vireo:app:gmail").</summary>
+    internal const string AppRequest = "vireo:app:";
+
+    /// <summary>The app id after "--app=", if it is a plain one.</summary>
+    internal static string? AppArg(string[] args) =>
+        args.FirstOrDefault(a => a.StartsWith("--app=", StringComparison.Ordinal))?[6..] is { Length: > 0 and <= 60 } id
+        && System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-z0-9][a-z0-9-]*$") ? id : null;
+
+    /// <summary>What a second start sends to ask for the Prism widget ("Vireo.exe --widget").</summary>
+    internal const string WidgetRequest = "vireo:widget";
+
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         // Windows is shutting down or signing out: no question, no background; downloads are kept for next time.
         Vireo.MainWindow.EndingSession = true;
+        // Everything is written now (windows, tabs, places, apps, the widget): Windows may not wait for the windows to close.
+        Vireo.MainWindow.SaveEverythingNow();
         if (Vireo.MainWindow.InBackground) Vireo.MainWindow.QuitFromBackground();
         base.OnSessionEnding(e);
     }
@@ -129,6 +252,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Services.Settings.WaitForWrites(); // the last change is on disk before the process ends
+        Vireo.MainWindow.ClearCrashMarker(); // a proper ending: the next start is not told Vireo crashed
+        Services.TrayIcon.RemoveAll(); // no icon is left behind in the notification area, whichever way Vireo ends
         // A downloaded update installs as Vireo closes, ready for the next start.
         Vireo.MainWindow.InstallUpdateOnExit();
         base.OnExit(e);

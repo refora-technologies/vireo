@@ -19,12 +19,12 @@ public sealed class AutoStartTests : IDisposable
     }
 
     [Fact]
-    public void Turning_it_on_starts_only_the_downloader_quietly_and_off_removes_it()
+    public void Turning_it_on_starts_vireo_quietly_and_off_removes_it()
     {
         Assert.False(AutoStart.IsOn("", _key));
         Assert.True(AutoStart.Set(true, @"C:\Apps\Vireo\Vireo.exe", "", _key));
         Assert.True(AutoStart.IsOn("", _key));
-        Assert.Equal("\"C:\\Apps\\Vireo\\Vireo.exe\" --downloads --quiet", Value("Vireo Downloads"));
+        Assert.Equal("\"C:\\Apps\\Vireo\\Vireo.exe\" --startup", Value("Vireo"));
 
         Assert.True(AutoStart.Set(false, @"C:\Apps\Vireo\Vireo.exe", "", _key));
         Assert.False(AutoStart.IsOn("", _key));
@@ -35,7 +35,7 @@ public sealed class AutoStartTests : IDisposable
     public void Each_profile_has_its_own_entry()
     {
         AutoStart.Set(true, @"C:\V\Vireo.exe", "work", _key);
-        Assert.Equal("\"C:\\V\\Vireo.exe\" --downloads --quiet --profile work", Value("Vireo Downloads (work)"));
+        Assert.Equal("\"C:\\V\\Vireo.exe\" --startup --profile work", Value("Vireo (work)"));
         Assert.False(AutoStart.IsOn("", _key));
     }
 
@@ -45,12 +45,12 @@ public sealed class AutoStartTests : IDisposable
         var real = Path.Combine(AppContext.BaseDirectory, "testhost.exe");
         AutoStart.Set(true, @"C:\Nowhere\Old\Vireo.exe", "", _key);
         AutoStart.Refresh(real, "", _key);
-        Assert.Equal(AutoStart.Command(real, ""), Value("Vireo Downloads"));
+        Assert.Equal(AutoStart.Command(real, ""), Value("Vireo"));
 
         // A copy that still exists (the installed Vireo) is not taken over by a second copy run for a moment.
         var other = Path.Combine(AppContext.BaseDirectory, "Vireo.dll");
         AutoStart.Refresh(other, "", _key);
-        Assert.Equal(AutoStart.Command(real, ""), Value("Vireo Downloads"));
+        Assert.Equal(AutoStart.Command(real, ""), Value("Vireo"));
     }
 
     [Fact]
@@ -70,5 +70,28 @@ public sealed class AutoStartTests : IDisposable
     {
         AutoStart.Refresh(@"C:\V\Vireo.exe", "", _key);
         Assert.False(AutoStart.IsOn("", _key));
+    }
+
+    [Fact]
+    public void The_old_downloader_and_widget_entries_merge_into_one()
+    {
+        using (var key = Registry.CurrentUser.CreateSubKey(_key))
+        {
+            key.SetValue("Vireo Downloads", @"""C:\V\Vireo.exe"" --downloads --quiet");
+            key.SetValue("Vireo apps", @"""C:\V\Vireo.exe"" --widget");
+        }
+        Assert.True(AutoStart.Migrate(@"C:\V\Vireo.exe", "", _key));
+        Assert.Equal(@"""C:\V\Vireo.exe"" --startup", Value("Vireo"));
+        Assert.Null(Value("Vireo Downloads"));
+        Assert.Null(Value("Vireo apps"));
+        Assert.False(AutoStart.Migrate(@"C:\V\Vireo.exe", "", _key)); // nothing left to move
+    }
+
+    [Fact]
+    public void Turning_it_off_also_removes_an_old_entry()
+    {
+        using (var key = Registry.CurrentUser.CreateSubKey(_key)) key.SetValue("Vireo apps", "x");
+        AutoStart.Set(false, @"C:\V\Vireo.exe", "", _key);
+        Assert.Null(Value("Vireo apps"));
     }
 }

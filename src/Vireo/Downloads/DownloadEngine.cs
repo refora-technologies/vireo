@@ -467,12 +467,18 @@ public sealed partial class DownloadEngine : IDisposable
         if (item.Pair is not null) { await RunPairAsync(item, ct); return; }
         if (item.Stream is not null) { await RunStreamAsync(item, ct); return; }
         await ProbeAsync(item, ct);
-        using (var file = File.OpenHandle(item.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read, FileOptions.Asynchronous))
+        var file = File.OpenHandle(item.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read, FileOptions.Asynchronous);
+        try
         {
             if (item.CanResume && item.Total > 0 && RandomAccess.GetLength(file) < item.Total) RandomAccess.SetLength(file, item.Total);
             item.OpenFile = file;
-            try { await TransferAsync(item, file, ct); }
-            finally { item.OpenFile = null; }
+            await TransferAsync(item, file, ct);
+        }
+        finally
+        {
+            // A save on another thread may be flushing the file this moment: it is closed once that ends, so it is really closed
+            // (not merely marked closed) before it is renamed below or opened again by the next go ("used by another process").
+            lock (item.FileLock) { item.OpenFile = null; file.Dispose(); }
         }
         Finish(item);
     }
@@ -624,7 +630,10 @@ public sealed partial class DownloadEngine : IDisposable
         {
             Task[] now;
             lock (tasks) now = [.. tasks];
-            await Task.WhenAll(now);
+            // Also when one failed (paused, cut by a change of network): a connection added meanwhile must end before the
+            // file is closed, or it would go on writing to (and holding) a file the next go reopens.
+            try { await Task.WhenAll(now); }
+            catch { lock (tasks) if (tasks.Count == now.Length) throw; continue; }
             lock (tasks) if (tasks.Count == now.Length) break;
         }
 
@@ -1045,8 +1054,8 @@ public sealed partial class DownloadEngine : IDisposable
             // What the record says is done must really be on the disk: bytes written but still held by the system would be
             // lost if the app is stopped (seen on a phone: Android killed Vireo, and the part file came back with holes that
             // the record claimed were done). The progress above was read first, so everything it counts is flushed here.
-            Flush(item.OpenFile);
-            foreach (var child in item.Children) Flush(child.OpenFile);
+            lock (item.FileLock) Flush(item.OpenFile);
+            foreach (var child in item.Children) lock (child.FileLock) Flush(child.OpenFile);
             var path = StatePath(item);
             var tmp = path + ".tmp";
             lock (_stateGate) // one writer at a time per file keeps the rename safe

@@ -1,3 +1,4 @@
+﻿using System.IO;
 using Vireo.Services;
 using Xunit;
 
@@ -61,12 +62,74 @@ public class ReleaseNotesTests
         Assert.Equal(["A1", "B1", "A2"], ReleaseNotes.Highlights(ReleaseNotes.Parse("### A\n- A1\n- A2\n### B\n- B1"), 3));
     }
 
+    private const string Mixed = """
+        <!-- for: desktop -->
+        Desktop intro.
+
+        <!-- for: phone -->
+        Phone intro.
+
+        <!-- for: desktop -->
+        ### Look
+        - L1
+        - L2
+        ### On the phone
+        - P1
+        - P2
+        <!-- for: both -->
+        ### Shred
+        - S1
+        <!-- for: desktop -->
+        ### Fixes
+        - F1
+        """;
+
+    private static string Words(IEnumerable<ReleaseNotes.Block> blocks) => string.Join("|", blocks.Select(b => b.Text));
+
     [Fact]
-    public void Highlights_can_put_a_section_first_or_leave_one_out()
+    public void Each_app_reads_only_its_own_part()
     {
-        var notes = ReleaseNotes.Parse("### Look\n- L1\n- L2\n### On the phone\n- P1\n- P2\n### Shred\n- S1");
-        Assert.Equal(["P1", "P2", "S1"], ReleaseNotes.Highlights(notes, 3, first: ["On the phone", "Shred"]));
-        Assert.Equal(["L1", "S1", "L2"], ReleaseNotes.Highlights(notes, 3, skip: ["On the phone"]));
+        Assert.Equal("Desktop intro.|Look|L1|L2|Shred|S1|Fixes|F1", Words(ReleaseNotes.Parse(Mixed, ReleaseNotes.Platform.Desktop)));
+        // On the phone the "On the phone" heading says nothing, so it goes; its points stay.
+        Assert.Equal("Phone intro.|P1|P2|Shred|S1", Words(ReleaseNotes.Parse(Mixed, ReleaseNotes.Platform.Phone)));
+    }
+
+    [Fact]
+    public void Everything_shows_when_no_app_is_named_and_comments_never_do()
+    {
+        var all = Words(ReleaseNotes.Parse(Mixed));
+        Assert.Equal("Desktop intro.|Phone intro.|Look|L1|L2|On the phone|P1|P2|Shred|S1|Fixes|F1", all);
+        Assert.DoesNotContain("<!--", all);
+    }
+
+    [Fact]
+    public void Unmarked_notes_are_both_but_the_phone_section_stays_the_phones()
+    {
+        const string old = "Intro.\n### Look\n- L1\n### On the phone\n- P1\n### Fixes\n- F1";
+        Assert.Equal("Intro.|Look|L1|Fixes|F1", Words(ReleaseNotes.Parse(old, ReleaseNotes.Platform.Desktop)));
+        Assert.Equal("Intro.|Look|L1|P1|Fixes|F1", Words(ReleaseNotes.Parse(old, ReleaseNotes.Platform.Phone)));
+    }
+
+    [Fact]
+    public void Highlights_come_from_the_apps_own_part()
+    {
+        Assert.Equal(["L1", "S1", "F1"], ReleaseNotes.Highlights(ReleaseNotes.Parse(Mixed, ReleaseNotes.Platform.Desktop), 3));
+        Assert.Equal(["P1", "S1", "P2"], ReleaseNotes.Highlights(ReleaseNotes.Parse(Mixed, ReleaseNotes.Platform.Phone), 3));
+    }
+
+    [Fact]
+    public void The_real_notes_keep_the_phone_out_of_the_desktop_and_the_other_way()
+    {
+        var file = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "release-notes", "1.3.0.md");
+        Assert.True(File.Exists(file), file);
+        var md = File.ReadAllText(file);
+        var desktop = Words(ReleaseNotes.Parse(md, ReleaseNotes.Platform.Desktop));
+        var phone = Words(ReleaseNotes.Parse(md, ReleaseNotes.Platform.Phone));
+        Assert.DoesNotContain("Floating video", desktop);
+        Assert.DoesNotContain("Vireo on Android", desktop);
+        Assert.Contains("Floating video", phone);
+        Assert.DoesNotContain("Apps (Alt+G)", phone);
+        Assert.DoesNotContain("Ctrl+", phone);
     }
 
     [Fact]

@@ -30,23 +30,58 @@ internal sealed partial class SelfTest
         Check("the welcome page opens", title.Contains("Vireo"), title);
         Check("and is then marked as seen (shown once)", !w.WelcomeIsDue, $"seen {w.Settings.WelcomeSeen}");
         await Shot("70-welcome");
+        Check("the welcome starts in Vireo's teal", (await w.EvalAsync(tab, "getComputedStyle(document.documentElement).getPropertyValue('--sig').trim()")).Contains("3DDBB9", StringComparison.OrdinalIgnoreCase));
+
+        // Get started asks the colours first; Grey recolours the page at once and is saved; Teal goes back.
+        var colors = w.Settings.ColorTheme;
+        await w.EvalAsync(tab, "document.getElementById('show').click()");
+        await Task.Delay(700);
+        Check("Get started asks the colours first", await w.EvalAsync(tab, "!document.getElementById('pick').hidden && document.getElementById('show').hidden") == "true");
+        await Shot("70b-welcome-colours");
+        await w.EvalAsync(tab, "document.querySelector('#pick [data-c=\"windows\"]').click()");
+        await WaitFor(() => App.GreyMark, 4000);
+        await Task.Delay(700);
+        Check("picking Grey shows it at once: the page and Vireo's bird everywhere", App.GreyMark
+            && await w.EvalAsync(tab, "document.documentElement.classList.contains('grey')") == "true");
+        Check("but keeps nothing until Continue", w.Settings.ColorTheme == colors, w.Settings.ColorTheme);
+        Check("and Continue with Grey is offered", (await w.EvalAsync(tab, "document.getElementById('pickGo').hidden ? '' : document.getElementById('pickGo').textContent")).Contains("Grey"));
+        await Shot("70c-welcome-grey-picked");
+        await w.EvalAsync(tab, "document.querySelector('#pick [data-c=\"vireo\"]').click()");
+        await WaitFor(() => !App.GreyMark, 4000);
+        await Task.Delay(700); // the page changes after its short fade
+        Check("picking Teal again brings Vireo's colours and bird back", !App.GreyMark && await w.EvalAsync(tab, "document.documentElement.classList.contains('grey')") == "false");
+        await w.EvalAsync(tab, "document.querySelector('#pick [data-c=\"windows\"]').click()");
+        await Task.Delay(500);
+        await w.EvalAsync(tab, "document.getElementById('pickGo').click()");
+        await WaitFor(() => w.Settings.ColorTheme == "windows", 4000);
+        Check("Continue keeps the one picked", w.Settings.ColorTheme == "windows", w.Settings.ColorTheme);
+        await Task.Delay(1200);
+        await Shot("70d-welcome-grey");
+        MainWindow.WearMark(false);
+        w.Settings.ColorTheme = colors;
+        w.Settings.Commit();
 
         async Task Section(int i, int wait)
         {
             await w.EvalAsync(tab, $"document.querySelector('.sec[data-i=\"{i}\"]').scrollIntoView({{ behavior: 'auto' }})");
             await Task.Delay(wait);
         }
-        await Section(1, 2600);
+        // Continue went on to the blocking demo by itself: its ads come back with the switch off.
+        await Section(1, 0);
+        for (var i = 0; i < 40 && await w.EvalAsync(tab, "document.querySelector('.site.news').classList.contains('ads')") != "true"; i++) await Task.Delay(150);
         Check("the blocking demo puts the ads back with the switch off", await w.EvalAsync(tab, "document.querySelector('.site.news').classList.contains('ads')") == "true");
         await Shot("71-welcome-blocking");
 
         var look = w.Settings.Look;
         await Section(5, 900);
-        await w.EvalAsync(tab, "document.querySelector('.side.light').click()");
-        await WaitFor(() => w.Settings.Look == "light", 5000);
-        Check("picking a side saves the look", w.Settings.Look == "light", w.Settings.Look);
+        var sides = await w.EvalAsync(tab, "[...document.querySelectorAll('.split .side')].map(s => s.dataset.t).join(',')");
+        Check("the look is three sides: black, dark and light", sides == "\"black,dark,light\"", sides);
+        await w.EvalAsync(tab, "document.querySelector('.side.black').click()");
+        await WaitFor(() => w.Settings.Look == "black", 5000);
+        Check("picking a side saves the look", w.Settings.Look == "black", w.Settings.Look);
+        Check("and the other two sides give way", await w.EvalAsync(tab, "document.querySelectorAll('.split .side.gone').length === 2 && !document.querySelector('.side.black').classList.contains('gone')") == "true");
         await Task.Delay(1400);
-        Check("then the page says it is set, in the new look", await w.EvalAsync(tab, "document.querySelector('.look').classList.contains('done') && document.documentElement.dataset.theme === 'light'") == "true");
+        Check("then the page says it is set, in the new look", await w.EvalAsync(tab, "document.querySelector('.look').classList.contains('done') && document.documentElement.dataset.theme === 'dark' && document.documentElement.classList.contains('black') && getComputedStyle(document.body).backgroundColor === 'rgb(0, 0, 0)'") == "true");
         await Shot("72-welcome-set");
 
         // Another page cannot change the look through the welcome's messages.
@@ -54,7 +89,7 @@ internal sealed partial class SelfTest
         await WaitFor(() => !other.IsLoading && other.Title.Length > 0);
         await w.EvalAsync(other, "chrome.webview.postMessage({ t: 'welcome-look', look: 'dark' })");
         await Task.Delay(800);
-        Check("a web page's message to the welcome is ignored", w.Settings.Look == "light", w.Settings.Look);
+        Check("a web page's message to the welcome is ignored", w.Settings.Look == "black", w.Settings.Look);
         await w.CloseTabAsync(other);
         await w.ActivateAsync(tab);
 

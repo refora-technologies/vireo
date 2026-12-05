@@ -23,12 +23,19 @@
   .qrow #qbox { flex: 1; margin-top: 0; }
   .qrow .btn { height: 48px; flex: none; }
   .when { color: var(--muted); font: 500 12px/16px "Geist Mono", monospace; flex: none; }
+  /* Folders: a row that opens it (its count on the right); inside one, a row back up with where you are. */
+  .fold { width: calc(100% + 32px); text-align: left; }
+  .fold .fav { background: none; color: var(--text); } .fold .fav svg { width: 24px; height: 24px; }
+  .count { color: var(--muted); font: 500 12px/16px "Geist Mono", monospace; flex: none; padding-right: 12px; }
+  .crumb { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 4px -16px 0; padding: 0 16px; color: var(--muted); font-size: 14px; font-weight: 600; width: calc(100% + 32px); text-align: left; }
+  .crumb:active { background: var(--pressed); }
+  .crumb svg { width: 20px; height: 20px; }
 </style>
 </head><body>
 <header>
   <h1 id="title">History</h1>
   <div class="seg"><button id="tabB">Bookmarks</button><button id="tabH">History</button></div>
-  <div class="qrow"><label class="field" id="qbox"><span id="qi"></span><input id="q" placeholder="Search bookmarks and history" autocomplete="off" aria-label="Search"></label><button class="btn" id="clear" hidden>Clear</button></div>
+  <div class="qrow"><label class="field" id="qbox"><span id="qi"></span><input id="q" placeholder="Search bookmarks and history" autocomplete="off" aria-label="Search"></label><button class="btn" id="clear" hidden>Clear</button><button class="btn" id="newFolder" hidden>New folder</button></div>
 </header>
 <main><div id="list"></div></main>
 <script>
@@ -36,7 +43,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   $('qi').innerHTML = ic('search');
-  let which = location.hash === '#bookmarks' ? 'bookmarks' : 'history', data = { bookmarks: [], history: [] }, firstDraw = true;
+  let which = location.hash === '#bookmarks' ? 'bookmarks' : 'history', data = { bookmarks: [], history: [], folders: [] }, firstDraw = true, folder = '';
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return u; } };
   function setWhich(w) { which = w; location.hash = w; firstDraw = true; draw(); }
   $('tabB').onclick = () => setWhich('bookmarks');
@@ -50,25 +57,73 @@
     $('q').placeholder = which === 'bookmarks' ? 'Search bookmarks' : 'Search history';
     $('tabB').classList.toggle('on', which === 'bookmarks'); $('tabH').classList.toggle('on', which === 'history');
     $('clear').hidden = which !== 'history' || !data.history.length;
+    $('newFolder').hidden = which !== 'bookmarks';
     const q = $('q').value.trim().toLowerCase();
-    const list = (data[which] || []).filter(i => !q || i.title.toLowerCase().includes(q) || i.url.toLowerCase().includes(q));
+    const folders = data.folders || [];
+    if (folder && !folders.some(f => f.id === folder)) folder = '';
+    // Bookmarks: the folder you are in (searching looks through all of them).
+    const inFolder = which === 'bookmarks' && !q;
+    const list = (data[which] || []).filter(i => (!q || i.title.toLowerCase().includes(q) || i.url.toLowerCase().includes(q)) && (!inFolder || (i.folder || '') === folder));
+    let top = '';
+    if (inFolder) {
+      if (folder) {
+        const here = folders.find(f => f.id === folder);
+        top += `<button class="crumb" data-up="${esc(here.parent || '')}">${ic('back')}<span>${esc(here.title)}</span></button>`;
+      }
+      const count = id => data.bookmarks.filter(b => (b.folder || '') === id).length + folders.filter(f => f.parent === id).length;
+      top += folders.filter(f => (f.parent || '') === folder).map((f, k) => `<div class="row${firstDraw && k < 14 ? ` rise" style="animation-delay:${k * 16}ms` : ''}"><button class="grow fold" data-folder="${esc(f.id)}" style="display:flex;align-items:center;gap:16px"><span class="fav">${ic('folder')}</span><span class="grow"><div class="name">${esc(f.title)}</div></span><span class="count">${count(f.id)}</span></button>
+        <button class="ic" data-fmore="${esc(f.id)}" aria-label="Folder options">${ic('more')}</button></div>`).join('');
+    }
+    if (!list.length && top) { $('list').innerHTML = top + (folder ? `<div class="empty">Nothing in this folder yet. Move a bookmark here with its menu.</div>` : ''); firstDraw = false; return; }
     if (!list.length) { $('list').innerHTML = `<div class="empty">${q ? 'Nothing matches.' : which === 'bookmarks' ? 'Bookmark a page from the menu and it shows here.' : 'Pages you visit show here. Private tabs leave nothing.'}</div>`; return; }
-    let html = '', group = '', n = 0;
+    let html = top, group = '', n = 0;
     for (const i of list) {
       // Groups: Today, Yesterday, the days of this week by name, then whole months.
       if (which === 'history') { const g = groupOf(i.at); if (g !== group) { group = g; html += `<div class="day">${esc(g)}</div>`; } }
       const anim = firstDraw && n < 14 ? ` rise" style="animation-delay:${n * 16}ms` : '';
       n++;
       html += `<div class="row${anim}"><a class="grow" data-open="${esc(i.url)}" style="display:flex;align-items:center;gap:16px">${fav(i.url)}<span class="grow"><div class="name">${esc(i.title)}</div><div class="meta">${esc(host(i.url))}${which === 'history' && i.visits > 1 ? ` · ${i.visits} visits` : ''}${which === 'bookmarks' ? ' · ' + esc(i.when) : ''}</div></span>${which === 'history' ? `<span class="when">${esc(stamp(i.at))}</span>` : ''}</a>
-        <button class="ic" data-remove="${esc(i.url)}" aria-label="Remove">${ic('close')}</button></div>`;
+        ${which === 'bookmarks' ? `<button class="ic" data-bmore="${esc(i.url)}" aria-label="Bookmark options">${ic('more')}</button>` : `<button class="ic" data-remove="${esc(i.url)}" aria-label="Remove">${ic('close')}</button>`}</div>`;
     }
     $('list').innerHTML = html;
     firstDraw = false;
   }
   document.addEventListener('click', e => {
     const o = e.target.closest('[data-open]'); if (o && wv) { wv.postMessage({ t: 'lib-open', url: o.dataset.open }); return; }
-    const r = e.target.closest('[data-remove]'); if (r && wv) wv.postMessage({ t: 'lib-remove', which, url: r.dataset.remove });
+    const r = e.target.closest('[data-remove]'); if (r && wv) { wv.postMessage({ t: 'lib-remove', which, url: r.dataset.remove }); return; }
+    const f = e.target.closest('[data-folder]'); if (f) { folder = f.dataset.folder; firstDraw = true; draw(); scrollTo(0, 0); return; }
+    const u = e.target.closest('[data-up]'); if (u) { folder = u.dataset.up; firstDraw = true; draw(); return; }
+    const fm = e.target.closest('[data-fmore]');
+    if (fm) {
+      const id = fm.dataset.fmore, f2 = (data.folders || []).find(x => x.id === id);
+      choose(f2 ? f2.title : '', [['Rename', () => wv && wv.postMessage({ t: 'lib-folder-rename', id, title: f2 ? f2.title : '' })], ['Delete', () => wv && wv.postMessage({ t: 'lib-folder-remove', id, title: f2 ? f2.title : '' })]]);
+      return;
+    }
+    const bm = e.target.closest('[data-bmore]');
+    if (bm) {
+      const url = bm.dataset.bmore;
+      choose('', [['Move to folder', () => pickFolder(url)], ['Remove', () => wv && wv.postMessage({ t: 'lib-remove', which: 'bookmarks', url })]]);
+    }
   });
+  $('newFolder').onclick = () => wv && wv.postMessage({ t: 'lib-folder-new', parent: folder });
+
+  // A sheet of choices (as Clear uses): the rows given, each closing it first.
+  function choose(title, rows, current) {
+    const scrim = document.createElement('div'); scrim.className = 'scrim';
+    const sheet = document.createElement('div'); sheet.className = 'psheet';
+    sheet.innerHTML = `<div class="grab"></div>${title ? `<h2>${esc(title)}</h2>` : ''}` + rows.map(([l], k) => `<button class="prow${current === k ? ' on' : ''}" data-k="${k}"><span>${esc(l)}</span>${ic('check')}</button>`).join('');
+    const close = () => { sheet.classList.add('closing'); scrim.classList.add('closing'); setTimeout(() => { sheet.remove(); scrim.remove(); }, 300); };
+    scrim.onclick = close;
+    sheet.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; close(); rows[Number(b.dataset.k)][1](); };
+    document.body.append(scrim, sheet);
+  }
+  // Where a bookmark goes: the top level or any folder (by its path), the one it is in ticked.
+  function pickFolder(url) {
+    const folders = data.folders || [], b = data.bookmarks.find(x => x.url === url);
+    const path = f => { const names = []; for (let x = f, guard = 0; x && guard < 20; x = folders.find(p => p.id === x.parent), guard++) names.unshift(x.title); return names.join(' / '); };
+    const targets = [['', 'Bookmarks (no folder)'], ...folders.map(f => [f.id, path(f)]).sort((a, c) => a[1].localeCompare(c[1]))];
+    choose('Move to folder', targets.map(([id, label]) => [label, () => wv && wv.postMessage({ t: 'lib-move', url, folder: id })]), targets.findIndex(t => t[0] === ((b && b.folder) || '')));
+  }
   // How far back to clear: a sheet of choices; the app asks once more before anything goes.
   $('clear').onclick = () => {
     const scrim = document.createElement('div'); scrim.className = 'scrim';

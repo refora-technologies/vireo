@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,"><!-- no favicon.ico request (it is not there) -->
 <title>Page Grabber</title>
 <style>
 @font-face { font-family: "Geist"; src: url(fonts/Geist-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
@@ -26,6 +27,28 @@
   --sig: #3DDBB9; --sigtext: #3DDBB9; --ink: #04241D; --warn: #F5B83D; --danger: #FF5C7A; --chartoff: #2A3550; --charttoday: #3DDBB9;
   --on: #8FB8FF; --onink: #0B0F1A; --scrim: rgba(0,0,0,.48);
 }
+/* The "Windows" colour theme (from Spectra): the host adds class "win". */
+:root.win, :root.win[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #202020; --surface: #2B2B2B; --surface2: #323232; --pressed: #3A3A3A; --outline: #6E6E6E; --text: #FFFFFF; --muted: #C5C5C5;
+  --sig: #60CDFF; --sigtext: #60CDFF; --ink: #003354; --warn: #F5B83D; --danger: #FF5C7A; --chartoff: #3A3A3A; --charttoday: #60CDFF;
+  --on: #FFFFFF; --onink: #202020; --scrim: rgba(0,0,0,.48);
+}
+:root.win[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F3F3F3; --surface: #FFFFFF; --surface2: #EBEBEB; --pressed: #E0E0E0; --outline: #8A8A8A; --text: #1A1A1A; --muted: #5C5C5C;
+  --sig: #60CDFF; --sigtext: #005FB8; --ink: #003354; --warn: #8A5A00; --danger: #C21A3A; --chartoff: #D1D1D1; --charttoday: #005FB8;
+  --on: #1A1A1A; --onink: #F3F3F3; --scrim: rgba(0,0,0,.32);
+}
+:root.win[data-theme="private"] {
+  color-scheme: dark;
+  --bg: #0B0F1A; --surface: #141B2B; --surface2: #1C2538; --pressed: #26304A; --outline: #5E6A86; --text: #EEF2FA; --muted: #A3A9B8;
+  --sig: #60CDFF; --sigtext: #60CDFF; --ink: #003354; --warn: #F5B83D; --danger: #FF5C7A; --chartoff: #2A3550; --charttoday: #60CDFF;
+  --on: #8FB8FF; --onink: #0B0F1A; --scrim: rgba(0,0,0,.48);
+}
+/* Black (Vireo's look): pure black behind everything, the surfaces only just lifted. */
+:root.black { --bg: #000000; --surface: #0D100F; --surface2: #161A19; --pressed: #1F2422; --onink: #000000; --scrim: rgba(0,0,0,.6); }
+:root.win.black { --bg: #000000; --surface: #121212; --surface2: #1A1A1A; --pressed: #242424; --onink: #000000; }
 /* Springs as curves (no bounce): fast 1.0/800, default 1.0/400, fades 1.0/1600. */
 :root { --ease: cubic-bezier(.22,.9,.3,1); --fast: 300ms; --default: 430ms; --fade: 215ms; }
 
@@ -135,6 +158,8 @@
   <div class="foot"><button class="go" id="go" disabled><span>Download</span><span class="roll" id="roll"><span>0</span></span><small id="size"></small></button></div>
 </div>
 <div class="peek" id="peek"><img alt=""><small></small></div>
+<script src="motion.js"></script>
+<script src="prism/ripple.js" data-ripple=".th, .vid, .file, .chip, .go, .tabs button, .sect button, .shut"></script>
 <script>
   const wv = window.chrome && window.chrome.webview;
   // The phone's Material Symbols Sharp drawings (Apache 2.0) for what this page shows.
@@ -150,6 +175,7 @@
   if (look.includes('desk')) document.documentElement.classList.add('desk');
   if (look.includes('light')) document.documentElement.dataset.theme = 'light';
   if (look.includes('private')) document.documentElement.dataset.theme = 'private';
+  if (look.includes('black')) document.documentElement.classList.add('black');
   const desk = look.includes('desk');
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -185,8 +211,10 @@
     }
     $('body').innerHTML = html;
     if (first) {
-      // The previews rise in, a few at a time.
-      document.querySelectorAll('.th, .vid, .file').forEach((t, n) => t.animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: 120 + Math.min(n, 18) * 16, easing: 'cubic-bezier(.22,.9,.3,1)', fill: 'both' }));
+      // Flow (motion.js): the previews come in one after another, 20 ms apart and rising 7 px, the whole stagger capped at
+      // 250 ms; only those that can be seen move. Off with reduced motion.
+      const seen = [...document.querySelectorAll('.sect, .th, .vid, .file')].filter(t => t.getBoundingClientRect().top < innerHeight);
+      if (window.VireoMotion) VireoMotion.flow(seen, { delay: 100, step: 20, cap: 250, drift: 7, duration: 340 });
       first = false;
     }
     count();

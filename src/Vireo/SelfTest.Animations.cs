@@ -88,6 +88,15 @@ internal sealed partial class SelfTest
             await Measure("tab opens", () => { _ = w.OpenTabAsync(null).ContinueWith(t => added = t.Result, TaskScheduler.FromCurrentSynchronizationContext()); }, 400);
             if (added is not null) await Measure("tab closes", () => _ = w.CloseTabAsync(added), 380);
         }
+        // The small popups that settle open (surface tension): the address bar's list, the find bar, the zoom note.
+        for (var round = 0; round < Math.Min(rounds, 3); round++)
+        {
+            await Measure("suggestions open", () => w.TypeInAddress("file"), 360, () => w.TypeInAddress(""));
+            await Measure("find bar opens", () => w.ShowFind(), 360, () => w.CloseFind());
+            await Measure("zoom note opens", () => w.HandleShortcut(System.Windows.Input.Key.OemPlus, System.Windows.Input.ModifierKeys.Control), 360,
+                () => w.HandleShortcut(System.Windows.Input.Key.D0, System.Windows.Input.ModifierKeys.Control));
+            await WaitFor(() => !w.ZoomNoteShowing, 4000);
+        }
         w.SetTabSide(TabSide.Left);
         await Task.Delay(800);
         for (var round = 0; round < rounds; round++)

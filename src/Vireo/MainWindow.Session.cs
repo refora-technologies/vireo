@@ -17,13 +17,17 @@ public partial class MainWindow
 
     /// <summary>The tabs as they are now (also used by the self-test).</summary>
     internal SessionState CurrentSession() =>
-        SessionStore.Snapshot(_tabs.Select(t => (t.Url, t.Title, t.IsPinned)), Active is null ? -1 : _tabs.IndexOf(Active));
+        SessionStore.Snapshot(_tabs.Select(TabMemory), Active is null ? -1 : _tabs.IndexOf(Active)) with { Place = CurrentPlace(), Look = CurrentLook() };
 
     private void StartSession()
     {
         if (_private) return;
         _sessionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-        _sessionTimer.Tick += (_, _) => SaveSession(inBackground: true); // the timer's saves write off the window's thread
+        _sessionTimer.Tick += (_, _) =>
+        {
+            SaveSession(inBackground: true); // the timer's saves write off the window's thread
+            if (s_places is { } places) _ = Task.Run(places.SaveIfChanged);
+        };
         _sessionTimer.Start();
         Closed += (_, _) => _sessionTimer?.Stop();
     }
@@ -43,9 +47,21 @@ public partial class MainWindow
     internal void SaveSession(bool inBackground = false)
     {
         using var _crumb = Breadcrumbs.Scope("saving the session");
-        if (_private || SelfTesting || _noSessionSave || !_settings.RestoreTabs || !IsFirstWindow) return;
-        var others = s_windows.Skip(1).Select(w => w.CurrentSession()).Where(s => s.Tabs.Count > 0).Select(s => new SessionWindow(s.Tabs, s.Active)).ToList();
-        var state = CurrentSession() with { More = others.Count > 0 ? others : null };
+        if (_private || SelfTesting || _noSessionSave || !IsFirstWindow) return;
+        var others = s_windows.Skip(1).Select(w => w.CurrentSession()).Where(s => s.Tabs.Count > 0).Select(s => new SessionWindow(s.Tabs, s.Active, s.Place, s.Look)).ToList();
+        var state = CurrentSession() with
+        {
+            More = others.Count > 0 ? others : null,
+            Mini = InMiniMode,
+            Tray = InTray && !s_leaving, // Quit Vireo from the tray: the next start is not in the tray
+            Closed = _recentlyClosed.Count > 0 ? _recentlyClosed.Take(SessionStore.MaxClosed).Select(c => new ClosedEntry(c.Url, c.Title)).ToList() : null,
+        };
+        // "Start fresh", or the last tab closed (the visit ended): no tabs come back, but the window's place and the rest do.
+        if (!_settings.RestoreTabs || _visitEnded) state = state with { Tabs = [], Active = 0, More = null, Mini = false };
+        // The browser opened again while Vireo keeps running (closed to the clock, with Apps, a call or downloads) brings back
+        // these tabs, not the ones Vireo started with.
+        s_startSession = state;
+        s_startSessionRead = true;
         var json = SessionStore.ToJson(state);
         if (json == _lastSession) return;
         _lastSession = json;
@@ -63,19 +79,25 @@ public partial class MainWindow
     internal async Task<bool> RestoreSessionAsync(SessionState? state = null)
     {
         state ??= SessionStore.Load(SessionPath);
-        if (state is null || state.Tabs.Count == 0) return false;
-        // The other windows of the last visit come back as windows of their own.
+        if (state is null) return false;
+        // Recently closed tabs survive a restart (Ctrl+Shift+T still works).
+        if (IsFirstWindow && _recentlyClosed.Count == 0 && state.Closed is { } closed)
+            _recentlyClosed.AddRange(closed.Select(c => new ClosedTab(c.Url, c.Title)));
+        if (state.Tabs.Count == 0) return false;
+        // The other windows of the last visit come back as windows of their own, where they were.
         foreach (var more in state.More ?? [])
         {
             var tabs = more;
-            OpenWindow(w => w.RestoreSessionAsync(new SessionState(tabs.Tabs, tabs.Active)));
+            OpenWindow(w => w.RestoreSessionAsync(new SessionState(tabs.Tabs, tabs.Active, Look: tabs.Look)), place: tabs.Place);
         }
+        // Smart order: the tab you were on loads now; the others wait asleep (no memory) and load when clicked.
         for (var i = 0; i < state.Tabs.Count; i++)
         {
             var t = state.Tabs[i];
             var current = i == state.Active;
-            await OpenTabAsync(t.Url, activate: current, lazy: !current, title: t.Title, pinned: t.Pinned);
+            await OpenTabAsync(t.Url, activate: current, lazy: !current, title: t.Title, pinned: t.Pinned, prepare: tab => PrepareMemory(tab, t));
         }
+        RestoreLook(state.Look);
         return true;
     }
 
@@ -85,7 +107,9 @@ public partial class MainWindow
     internal async void OpenFromOutside(string link)
     {
         await _ready.Task;
-        if (base.WindowState == System.Windows.WindowState.Minimized) base.WindowState = System.Windows.WindowState.Normal;
+        ComeBack();
+        if (IsApp && !IsVisible) Show(); // an app window hidden in the tray while it played comes back as it was
+        UnminimizeAsItWas();
         // Windows will not let a program take the foreground by itself; a brief "topmost" moves it in front.
         var top = Topmost;
         Topmost = true;

@@ -55,6 +55,12 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                 case "blob-dl":
                     BlobFiles.OnMessage(owner, tab, root);
                     return;
+                case "mem":
+                    if (isMainFrame) owner.OnPageMemory(tab, root);
+                    return;
+                case "readerable":
+                    if (isMainFrame) tab.Readable = root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True;
+                    return;
                 case "playing":
                     tab.Playing = root.TryGetProperty("on", out var on) && on.GetBoolean();
                     owner.PlayingChanged(tab);
@@ -74,6 +80,12 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
             {
                 case "home-hello":
                     Reply(owner.HomeData());
+                    return;
+                case "reader-hello":
+                    if (BrowserActivity.IsReaderUrl(tab.Url) && owner.ReaderArticleFor(tab) is { } article) Reply(article);
+                    return;
+                case "reader-close":
+                    owner.CloseReader(tab);
                     return;
                 case "search":
                     owner.Navigate(root.GetProperty("q").GetString() ?? "");
@@ -160,6 +172,40 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                     if (which == "bookmarks") app.Library.RemoveBookmark(url); else app.Library.RemoveHistory(url);
                     Reply(LibraryData());
                     return;
+                // Bookmark folders (the same store as desktop's): new, rename, delete (with Undo), and moving a bookmark.
+                case "lib-folder-new":
+                    var parent = root.TryGetProperty("parent", out var pa) ? pa.GetString() ?? "" : "";
+                    owner.RunOnUiThread(() => owner.Dialogs.Prompt("New folder", "", "", name =>
+                    {
+                        if (string.IsNullOrWhiteSpace(name)) return;
+                        app.Library.AddFolder(name.Trim(), parent);
+                        Reply(LibraryData());
+                    }));
+                    return;
+                case "lib-folder-rename":
+                    var rid = root.GetProperty("id").GetString() ?? "";
+                    var old = root.TryGetProperty("title", out var ot) ? ot.GetString() ?? "" : "";
+                    owner.RunOnUiThread(() => owner.Dialogs.Prompt("Rename folder", "", old, name =>
+                    {
+                        if (string.IsNullOrWhiteSpace(name)) return;
+                        app.Library.RenameFolder(rid, name.Trim());
+                        Reply(LibraryData());
+                    }));
+                    return;
+                case "lib-folder-remove":
+                    var did = root.GetProperty("id").GetString() ?? "";
+                    var dname = root.TryGetProperty("title", out var dt) ? dt.GetString() ?? "" : "";
+                    owner.RunOnUiThread(() => owner.Dialogs.Confirm($"Delete \"{dname}\"?", "The bookmarks and folders in it go too.", "Delete", ok =>
+                    {
+                        if (!ok || app.Library.RemoveFolder(did) is not { } removed) return;
+                        Reply(LibraryData());
+                        owner.Say("Folder deleted", "Undo", () => { app.Library.Restore(removed); Reply(LibraryData()); });
+                    }));
+                    return;
+                case "lib-move":
+                    app.Library.MoveBookmark(root.GetProperty("url").GetString() ?? "", root.TryGetProperty("folder", out var mf) ? mf.GetString() ?? "" : "");
+                    Reply(LibraryData());
+                    return;
                 case "lib-clear":
                     // How far back: the last hour, today, 7 days, 4 weeks, or everything (asked once more first).
                     var range = root.TryGetProperty("range", out var rg) ? rg.GetString() ?? "all" : "all";
@@ -175,7 +221,7 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                         what.Length == 0 ? "Every page you visited goes from History. Bookmarks stay." : "Pages you visited in that time go from History. Bookmarks stay.", "Clear", ok =>
                     {
                         if (!ok) return;
-                        if (what.Length == 0) { app.Library.ClearHistory(); SiteIcons.Clear(); }
+                        if (what.Length == 0) { app.Library.ClearHistory(); BrowserActivity.ForgetLearned(); SiteIcons.Clear(); }
                         else app.Library.RemoveHistorySince(since);
                         Reply(LibraryData());
                     }));
@@ -194,7 +240,8 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
         return new
         {
             t = "lib",
-            bookmarks = lib.Bookmarks.Take(500).Select(b => new { url = b.Url, title = b.Title.Length > 0 ? b.Title : b.Url, when = Format.When(b.AddedAt) }),
+            bookmarks = lib.Bookmarks.Take(2000).Select(b => new { url = b.Url, title = b.Title.Length > 0 ? b.Title : b.Url, when = Format.When(b.AddedAt), folder = b.Folder }),
+            folders = lib.Folders.OrderBy(f => f.Title, StringComparer.CurrentCultureIgnoreCase).Select(f => new { id = f.Id, title = f.Title, parent = f.Parent }),
             history = lib.History.Take(3000).Select(h => new { url = h.Url, title = h.Title.Length > 0 ? h.Title : h.Url, at = new DateTimeOffset(h.LastVisit).ToUnixTimeMilliseconds(), visits = h.Visits }),
         };
     }

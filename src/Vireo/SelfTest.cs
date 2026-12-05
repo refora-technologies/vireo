@@ -65,6 +65,9 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         var testDownloads = Path.GetFullPath(Path.Combine(outDir, "test-downloads"));
         Directory.CreateDirectory(testDownloads);
         w.Settings.DownloadFolder = testDownloads;
+        // The Download button on pages starts off (people turn it on in Settings); the steps that test it turn it on here.
+        Check("the Download buttons on pages start off", !w.Settings.PageDownloadButtons);
+        w.Settings.PageDownloadButtons = true;
         w.Settings.Commit();
         // Nor does "start with Windows" ever touch Windows' real Run key, and the notification area's messages stay silent.
         MainWindow.AutoStartKey = TestRunKey;
@@ -81,6 +84,10 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
     {
         w.Topmost = true; // so screenshots show the browser, not whatever is in front of it
         w.Left = 60; w.Top = 40; w.Width = 1280; w.Height = 820;
+        // With a second monitor connected, every window of the test opens there: the main screen stays free for the person.
+        Native.TestScreenWork = Native.Screens().FirstOrDefault(s => !s.Primary)?.Work;
+        Native.KeepOnTestScreen(w);
+        if (Native.TestScreenWork is not null) Console.WriteLine("SCREEN  test windows on the second monitor");
         await w.Ready;
 
         // 1. Start page
@@ -185,6 +192,9 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("streams", RunStreamStepsAsync);
         await Step("hidden", RunHiddenStreamStepsAsync);
         await Step("gestures", RunGestureStepsAsync);
+        await Step("smoothscroll", RunSmoothScrollStepsAsync);
+        await Step("appsmooth", RunAppSmoothStepsAsync);
+        await Step("tabswitch", RunTabSwitchStepsAsync);
         await Step("windows", RunWindowStepsAsync);
         await Step("profiles", RunProfileStepsAsync);
         await Step("media", RunMediaStepsAsync);
@@ -193,6 +203,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("stress", RunStressStepsAsync);
         if (Only?.Contains("adtest") == true) await Step("adtest", RunAdTestStepsAsync);
         if (Only?.Contains("icons") == true) await Step("icons", RunIconStepsAsync);
+        if (Only?.Contains("intel") == true) await Step("intel", RunIntelligenceStepsAsync);
         if (Only?.Contains("sites") == true) await Step("sites", RunSiteSurveyAsync);
         if (Only?.Contains("freezes") == true) await Step("freezes", RunFreezeStepsAsync);
         if (Only?.Contains("animations") == true) await Step("animations", RunAnimationStepsAsync);
@@ -202,9 +213,14 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("manager", RunDownloadManagerStepsAsync);
         await Step("settingslook", RunSettingsLookStepsAsync);
         await Step("pagetools", RunPageToolStepsAsync);
+        await Step("features", RunFeatureStepsAsync);
+        await Step("installoffer", RunInstallOfferStepsAsync);
+        await Step("appwindows", RunAppWindowStepsAsync);
         await Step("updates", RunUpdateStepsAsync);
         await Step("shred", RunShredStepsAsync);
         await Step("keys", RunKeyStepsAsync);
+        await Step("shortcuts", RunShortcutStepsAsync);
+        await Step("sound", RunSoundStepsAsync);
 
         // 8. Many tabs share the width
         for (var i = 0; i < 9; i++) await w.OpenTabAsync(null, activate: false);
@@ -223,5 +239,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
 
         // 11. Last of all: it closes the test's window (the browser goes, only the downloader stays, then the browser comes back).
         await Step("background", RunBackgroundStepsAsync);
+        // Then the Apps popup with the browser closed for real (after the background steps, which close the test's window).
+        await Step("appspopup", RunAppsPopupStepsAsync);
     }
 }

@@ -62,7 +62,7 @@ public partial class MainWindow
         var on = url.StartsWith("http", StringComparison.OrdinalIgnoreCase) && _library.IsBookmarked(url);
         BookmarkButton.Content = on ? Glyph.StarFilled : Glyph.Star;
         BookmarkButton.Foreground = on ? UiKit.Brush("Accent") : UiKit.Brush("Text2");
-        BookmarkButton.ToolTip = on ? "Remove bookmark (Ctrl+D)" : "Bookmark this page (Ctrl+D)";
+        BookmarkButton.ToolTip = Shortcuts.Tip(on ? "Remove bookmark" : "Bookmark this page", "bookmark");
     }
 
     /// <summary>Remembers a page once it has loaded.</summary>
@@ -71,6 +71,8 @@ public partial class MainWindow
         if (_private || tab.IsStartPage || IsSettingsUrl(core.Source) || IsReaderUrl(core.Source) || !core.Source.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
         using var _crumb = Breadcrumbs.Scope("history");
         _library.Visit(core.Source, core.DocumentTitle);
+        LearnHabit(core.Source, core.DocumentTitle);
+        MaybeOfferApp(tab, core.Source);
     }
 
     // ---- Suggestions under the address bar ----
@@ -106,6 +108,8 @@ public partial class MainWindow
 
     private void UpdateSuggestions()
     {
+        if (_inlineFilling) return; // Vireo finishing a site's name is not typing
+        _inlineTyped = null;
         if (!_suggesting || (!Address.IsKeyboardFocused && !SelfTesting)) { CloseSuggestions(); return; }
         var text = Address.Text.Trim();
         if (text.Length == 0) { CloseSuggestions(); return; }
@@ -120,11 +124,16 @@ public partial class MainWindow
         var asSearch = UrlInput.Resolve(text, _settings.SearchTemplate);
         var typed = asSearch is not null && asSearch.StartsWith(_settings.SearchTemplate[.._settings.SearchTemplate.IndexOf("{0}", StringComparison.Ordinal)], StringComparison.OrdinalIgnoreCase)
             ? new Suggestion(asSearch, text, false, IsSearch: true) : null;
+        // A sum's answer comes first ("12*4" → "= 48"); an app whose name was typed comes after your best page.
+        var sum = SumSuggestion(text);
+        var app = AppSuggestion(text);
         List<Suggestion> With(List<Suggestion> mine)
         {
-            var l = new List<Suggestion>(mine);
+            var l = MarkOpenTabs(mine);
+            if (app is not null) l.Insert(Math.Min(l.Count, 1), app);
             if (keyword is not null) l.Insert(0, keyword);
             if (typed is not null) l.Insert(Math.Min(l.Count, 3), typed); // after the best of your own pages
+            if (sum is not null) l.Insert(0, sum);
             return l;
         }
         _suggestions = With([]);
@@ -138,9 +147,10 @@ public partial class MainWindow
                 var mine = await localTask;
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || Address.Text.Trim() != text) return;
+                    if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || QueryText() != text) return;
                     _suggestions = With(mine);
                     RenderSuggestions();
+                    if (sum is null) TryInlineComplete(text, mine);
                 });
             }
             catch { /* typed on: a newer search took over */ }
@@ -155,12 +165,12 @@ public partial class MainWindow
                     await Task.Delay(90, ct);
                     var engineQueries = await (SuggestSource?.Invoke(text, ct) ?? FetchEngineSuggestionsAsync(text, ct));
                     if (ct.IsCancellationRequested || engineQueries.Count == 0) return;
-                    var local = With(await localTask);
+                    var mine = await localTask;
 
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || Address.Text.Trim() != text) return;
-                        var combined = new List<Suggestion>(local);
+                        if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || QueryText() != text) return;
+                        var combined = With(mine); // on the window's thread: it looks at the open tabs
                         foreach (var q in engineQueries)
                         {
                             if (!combined.Any(s => s.Title.Equals(q, StringComparison.OrdinalIgnoreCase)))
@@ -190,27 +200,33 @@ public partial class MainWindow
         {
             _suggest.IsOpen = true;
             Native.KeepJustAbove(_suggest, this);
+            // Surface tension from the address bar's corner, and the rows flow in under it (20 ms apart).
             var card = (Border)_suggest.Child;
-            card.Opacity = 0;
-            card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
+            Motion.SettleCard(card, new Point(0, 0), 240);
+            Motion.FlowChildren(_suggestList, stepMs: 20, capMs: 160, drift: 6, durMs: 260, delayMs: 20);
         }
     }
 
     private UIElement SuggestionRow(Suggestion s, int index)
     {
         var isSearch = s.IsSearch;
-        var host = isSearch
-            ? $"Search with {s.Engine ?? GetEngineName()}"
-            : (Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : s.Url);
+        var address = Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : s.Url;
+        var host = isSearch ? $"Search with {s.Engine ?? GetEngineName()}"
+            : s.Answer is not null ? "Calculator · Enter copies the answer"
+            : s.AppId is not null ? $"Open in app window · {(u?.Host ?? s.Url).Replace("www.", "")}"
+            : s.OpenTab ? $"Switch to tab · {address}"
+            : address;
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = s.Title, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 13, Foreground = UiKit.Brush("Text"), TextTrimming = TextTrimming.CharacterEllipsis });
         text.Children.Add(new TextBlock { Text = host, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 11.5, Foreground = UiKit.Brush("Text3"), TextTrimming = TextTrimming.CharacterEllipsis });
 
-        var iconCode = isSearch ? 0xE721 : s.IsBookmark ? 0xE735 : 0xE81C;
+        var iconCode = isSearch ? 0xE721 : s.Answer is not null ? 0xE8EF : s.AppId is not null ? 0xE8A7 : s.OpenTab ? 0xE8A7 : s.IsBookmark ? 0xE735 : 0xE81C;
         var iconFg = s.IsBookmark ? "Accent" : "Text3";
-        // A page Vireo has an icon for shows that icon; searches and the rest show a glyph.
-        UIElement mark = !isSearch && Services.SiteIcons.For(s.Url) is { } img ? new Image { Source = img, Width = 16, Height = 16 } : UiKit.Icon(iconCode, 13, iconFg);
+        // A page Vireo has an icon for shows that icon (an app its own); searches, sums and the rest show a glyph.
+        UIElement mark = s.AppId is { } appId && Controls.PrismWidget.CatalogIcon(appId) is { } appIcon ? new Image { Source = new System.Windows.Media.Imaging.BitmapImage(new Uri(appIcon)), Width = 18, Height = 18 }
+            : s.AppId is null && s.Answer is null && !isSearch && Services.SiteIcons.For(s.Url) is { } img ? new Image { Source = img, Width = 16, Height = 16 }
+            : UiKit.Icon(iconCode, 13, iconFg);
         var icon = new Border { Width = 28, Height = 28, Margin = new Thickness(0, 0, 10, 0), Child = mark };
 
         var row = new Grid();
@@ -219,15 +235,13 @@ public partial class MainWindow
         Grid.SetColumn(text, 1);
         row.Children.Add(icon);
         row.Children.Add(text);
-        var card = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 5, 8, 5), Child = row, Background = Brushes.Transparent, Cursor = Cursors.Hand, Tag = index };
+        var card = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 5, 8, 5), Child = row, Background = new SolidColorBrush(Colors.Transparent), Cursor = Cursors.Hand, Tag = index };
         card.MouseEnter += (_, _) => Highlight(index);
         card.MouseLeftButtonDown += (_, e) =>
         {
             e.Handled = true;
             _suggesting = false;
-            CloseSuggestions();
-            OpenInActive(s.Url);
-            Active?.View?.Focus();
+            PickSuggestion(s);
             _suggesting = true;
         };
         return card;
@@ -237,8 +251,11 @@ public partial class MainWindow
     {
         _suggestIndex = index;
         if (_suggestList is null) return;
+        // Liquid: the highlight eases in under the row and drains from the one left.
+        var on = ((SolidColorBrush)UiKit.Brush("Surface3")).Color;
         foreach (var b in _suggestList.Children.OfType<Border>())
-            b.Background = (int)b.Tag == index ? UiKit.Brush("Surface3") : Brushes.Transparent;
+            if (b.Background is SolidColorBrush fill && !fill.IsFrozen) Motion.Liquid(fill, (int)b.Tag == index ? on : Color.FromArgb(0, on.R, on.G, on.B));
+            else b.Background = (int)b.Tag == index ? UiKit.Brush("Surface3") : Brushes.Transparent;
     }
 
     /// <summary>Closes the list and stops any request for ideas that is still on its way.</summary>
@@ -264,12 +281,13 @@ public partial class MainWindow
             case Key.Down: Highlight((_suggestIndex + 1) % _suggestions.Count); return true;
             case Key.Up: Highlight(_suggestIndex <= 0 ? _suggestions.Count - 1 : _suggestIndex - 1); return true;
             case Key.Enter when _suggestIndex >= 0:
-                var url = _suggestions[_suggestIndex].Url;
-                CloseSuggestions();
-                OpenInActive(url);
-                Active?.View?.Focus();
+                PickSuggestion(_suggestions[_suggestIndex]);
                 return true;
-            case Key.Delete when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && _suggestIndex >= 0 && !_suggestions[_suggestIndex].IsSearch:
+            case Key.Enter when _suggestions[0].Answer is not null && QueryText() == Address.Text.Trim():
+                // A sum: Enter copies its answer (as the row says), rather than searching for the sum.
+                PickSuggestion(_suggestions[0]);
+                return true;
+            case Key.Delete when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && _suggestIndex >= 0 && _suggestions[_suggestIndex] is { IsSearch: false, AppId: null, Answer: null }:
                 // Shift+Delete: forget this page, as other browsers do.
                 _library.RemoveHistory(_suggestions[_suggestIndex].Url);
                 UpdateSuggestions();
@@ -297,11 +315,12 @@ public partial class MainWindow
         _findPopup!.PlacementTarget = Pages;
         UpdateFindPosition();
         _findPopup.VerticalOffset = 6;
+        var wasOpen = _findPopup.IsOpen;
         _findPopup.IsOpen = true;
         Native.KeepJustAbove(_findPopup, this);
-        var card = UiKit.CardOf<Border>(_findPopup)!;
-        card.Opacity = 0;
-        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
+        // Surface tension, growing out of its top-right corner (where it sits); Ctrl+F again while it is open only
+        // selects the text, it does not open it a second time.
+        if (!wasOpen) Motion.SettleCard(UiKit.CardOf<Border>(_findPopup)!, new Point(1, 0), 260);
         _findBox!.Focus();
         _findBox.SelectAll();
         if (_findBox.Text.Length > 0) _ = StartFindAsync(core);
@@ -310,6 +329,7 @@ public partial class MainWindow
     private void BuildFind()
     {
         _findBox = new TextBox { Width = 190, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = UiKit.Brush("Text"), CaretBrush = UiKit.Brush("Accent"), FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = (FontFamily)FindResource("UiFont"), Margin = new Thickness(12, 0, 6, 0) };
+        if (!_private) _findBox.Text = _settings.FindText; // the last search, as other browsers keep it
         _findCount = new TextBlock { FontFamily = (FontFamily)FindResource("MonoFont"), FontSize = 11.5, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, MinWidth = 42, TextAlignment = TextAlignment.Center };
         Button Make(int glyph, string tip, Action click)
         {
@@ -381,6 +401,7 @@ public partial class MainWindow
     {
         _findWaiting = false;
         if (_findPopup is { IsOpen: true }) _findPopup.IsOpen = false;
+        if (!_private && _findBox is not null && _findBox.Text != _settings.FindText && _findBox.Text.Length <= 200) { _settings.FindText = _findBox.Text; _settings.Commit(); }
         Active?.View?.CoreWebView2?.Find.Stop();
         Active?.View?.Focus();
     }

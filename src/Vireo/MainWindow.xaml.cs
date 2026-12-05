@@ -384,6 +384,13 @@ public partial class MainWindow : Window
     private static bool s_startLinkUsed;
 
     private int _activateRun;
+    private int _closedAt = -1; // where the tab being closed was in the row (it is out of it by the time the next one shows)
+
+    /// <summary>The tab whose page is on screen (during a switch, still the one being left until the new page takes over).</summary>
+    private BrowserTab? _onScreen;
+
+    /// <summary>How the last switch went, stage by stage (for the self-test).</summary>
+    internal static string LastSwitch = "";
 
     public async Task ActivateAsync(BrowserTab tab)
     {
@@ -392,46 +399,22 @@ public partial class MainWindow : Window
         if (Active == tab || !_tabs.Contains(tab)) return;
         var previous = Active;
         var run = ++_activateRun;
-        // Zen Glide: a picture of the page being left, to fade from (none with reduced motion, or if it is slow to take).
-        var outgoing = await BeginGlideAsync(previous);
-        // The newest switch wins (an older one asked for while this picture was taken gives way), and is never dropped.
-        if (run != _activateRun || !_tabs.Contains(tab) || Active == tab) return;
-        if (Active != previous) { previous = Active; outgoing = null; } // the page shown changed meanwhile: no fade from the old picture
+
+        // The tab is the active one at once: its header, the address bar, the keys (a second Ctrl+Tab or Ctrl+W goes on from
+        // it). Its page takes the screen a moment later, once it has drawn (ShowPageAsync).
         if (previous is not null)
         {
-            if (previous.View is { } pv)
-            {
-                pv.Visibility = Visibility.Collapsed;
-                if (pv.CoreWebView2 is { } pc) TrySetMemory(pc, CoreWebView2MemoryUsageTargetLevel.Low);
-            }
             previous.HiddenSince = DateTime.UtcNow;
             previous.LastShown = DateTime.UtcNow;
             previous.Life = TabLife.Background;
             // Background play off: what played in the tab you left stops (on, it goes on, as before).
             if (!_settings.BackgroundPlay && previous.IsPlayingAudio) PauseMedia(previous);
-            _headers[previous].SetActive(false);
+            if (_headers.TryGetValue(previous, out var left)) left.SetActive(false);
         }
-
+        var wasSuspended = tab.Life == TabLife.Suspended;
         Active = tab;
         tab.HiddenSince = null;
         tab.LastShown = DateTime.UtcNow;
-        var wasFreed = tab.View is null;
-        if (wasFreed) await EnsureViewAsync(tab);
-        if (tab.View?.CoreWebView2 is { } core)
-        {
-            if (tab.Life == TabLife.Suspended)
-            {
-                if (tab.View is not null && ControllerOf(tab.View) is { } controller) controller.IsVisible = true;
-                core.Resume();
-            }
-            TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Normal);
-        }
-        if (wasFreed && !string.IsNullOrEmpty(tab.Url)) Navigate(tab, tab.Url);
-        if (tab.View is { } view) view.Visibility = Visibility.Visible;
-        if (outgoing is not null && !OverviewShowing && tab.View is not null) _ = GlideAsync(outgoing, tab);
-        UpdateSettingsHost(tab);
-        UpdateBookmarksBar();
-        if (OverviewShowing && tab.View is { } under) under.Visibility = Visibility.Collapsed; // the grid is still over it
         tab.Life = TabLife.Active;
         _headers[tab].SetActive(true);
         Tabs.KeepInView(_headers[tab]); // with more tabs than room, the row scrolls to the one shown
@@ -439,10 +422,81 @@ public partial class MainWindow : Window
         RefreshToolbar();
         UpdateShield();
         UpdateMediaButton();
+        UpdateBookmarksBar();
+
+        var wasFreed = tab.View is null;
+        if (wasFreed)
+        {
+            await EnsureViewAsync(tab);
+            if (!string.IsNullOrEmpty(tab.Url)) Navigate(tab, tab.Url);
+        }
+        if (run != _activateRun || !await ShowPageAsync(tab, run, wasSuspended)) return; // a newer switch took over
         if (IsSettingsUrl(tab.Url)) _settingsPage?.Focus();
         else if ((tab.IsStartPage || string.IsNullOrEmpty(tab.Url)) && !tab.OpenedByPage) Address.Focus();
-        // During the tab glide the page waits hidden under its picture and cannot take the focus yet: it takes it as it shows.
-        else if (tab.View is { } shown) { if (shown.Visibility == Visibility.Visible) shown.Focus(); else _focusAfterGlide = shown; }
+        else if (tab.View is { } shown && shown.IsVisible) shown.Focus();
+    }
+
+    /// <summary>
+    /// The active tab's page takes the screen from the one on it: it draws out of sight first (so it never comes up empty),
+    /// then glides in over a picture of the old one (Zen Glide), or shows at once (reduced motion, or a picture was slow to
+    /// take). False: a newer switch took over meanwhile.
+    /// </summary>
+    private async Task<bool> ShowPageAsync(BrowserTab tab, int run, bool wasSuspended)
+    {
+        var leaving = _onScreen;
+        var settings = IsSettingsUrl(tab.Url);
+        var canPrepare = leaving is not null && leaving != tab && leaving.View is not null && !settings;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var ready = canPrepare ? PrepareAsync(tab, picture: !Motion.Reduced) : Task.FromResult((false, (BitmapSource?)null));
+        var outgoing = canPrepare ? await BeginGlideAsync(leaving) : null;
+        var tOut = clock.ElapsedMilliseconds;
+        // The pictures go on screen first, under the old page; only then does it go (nothing else shows in between).
+        var glideRun = outgoing is not null && run == _activateRun && !OverviewShowing ? LayGlide(outgoing) : -1;
+        var (drawn, incoming) = await ready;
+        var tIn = clock.ElapsedMilliseconds;
+        var kept = drawn && incoming is null && KeptShotOf(tab) is { } k ? k : null;
+        incoming ??= kept;
+        var glide = glideRun >= 0 && glideRun == _glideRun && incoming is not null && drawn && !OverviewShowing;
+        if (glide) await ReadyGlideAsync(incoming!);
+        LastSwitch = $"old picture {(outgoing is null ? "none" : "taken")} at {tOut} ms, new page {(drawn ? "drawn" : "not drawn")}{(kept is not null ? ", kept picture" : incoming is null ? "" : ", pictured")} at {tIn} ms, {(glide ? "glide" : "at once")} from {clock.ElapsedMilliseconds} ms";
+        if (run != _activateRun)
+        {
+            if (glideRun >= 0 && glideRun == _glideRun) EndGlide();
+            if (Active != tab) PutAway(tab);
+            return false;
+        }
+        if (!glide) EndGlide();
+
+        if (leaving is not null && leaving != tab && leaving.View is { } pv)
+        {
+            pv.Visibility = Visibility.Collapsed;
+            s_heldOut.Remove(pv);
+            if (pv.CoreWebView2 is { } pc) TrySetMemory(pc, CoreWebView2MemoryUsageTargetLevel.Low);
+        }
+        if (tab.View?.CoreWebView2 is { } core)
+        {
+            if (wasSuspended && !drawn)
+            {
+                if (tab.View is not null && ControllerOf(tab.View) is { } controller) controller.IsVisible = true;
+                try { core.Resume(); } catch { /* resumes as it shows */ }
+            }
+            TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Normal);
+        }
+        _onScreen = tab;
+        if (tab.View is { } view)
+        {
+            view.Visibility = Visibility.Visible;
+            if (glide)
+            {
+                var vertical = _settings.TabSide is TabSide.Left or TabSide.Right;
+                var from = leaving is not null && _tabs.Contains(leaving) ? _tabs.IndexOf(leaving) : _closedAt;
+                _ = GlideAsync(tab, _tabs.IndexOf(tab) >= from ? 1 : -1, vertical);
+            }
+            else LetIn(view); // drawn already (or not in time): it shows at once
+        }
+        UpdateSettingsHost(tab);
+        if (OverviewShowing && tab.View is { } under) under.Visibility = Visibility.Collapsed; // the grid is still over it
+        return true;
     }
 
     public async Task CloseTabAsync(BrowserTab tab, bool remember = true)
@@ -466,7 +520,9 @@ public partial class MainWindow : Window
         foreach (var t in _tabs) if (t.OpenedFrom == tab) t.OpenedFrom = null; // nothing holds on to a closed tab
         if (Active == tab)
         {
+            // The closing page stays on screen until the next one glides in over it (see ShowPageAsync).
             Active = null;
+            _closedAt = index;
             await ActivateAsync(_tabs[Math.Min(index, _tabs.Count - 1)]);
         }
 
@@ -516,6 +572,7 @@ public partial class MainWindow : Window
     private void DisposeView(BrowserTab tab)
     {
         if (tab.View is not { } view) return;
+        s_heldOut.Remove(view);
         tab.View = null;
         tab.YouTubeAdsText = null; // a new engine for this tab starts without the script
         tab.YouTubeAdsScript = null;
@@ -529,6 +586,7 @@ public partial class MainWindow : Window
     /// <summary>The page's corners follow its card (square in full screen). The web page is a window of its own, so it is cut to shape.</summary>
     private void RoundPage(WebView2 view)
     {
+        if (s_heldOut.Contains(view)) { if (view.Handle != IntPtr.Zero) Native.ShowNothingOf(view.Handle); return; } // drawing out of sight, see PrepareAsync
         if (!view.IsVisible || view.ActualWidth < 2) return;
         var dpi = VisualTreeHelper.GetDpi(view);
         Native.RoundWindow(view.Handle, (int)Math.Ceiling(view.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(view.ActualHeight * dpi.DpiScaleY),

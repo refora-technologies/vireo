@@ -100,7 +100,7 @@ public static class SettingsPage
             case "import": owner.ImportBookmarks(); break;
             case "update": _ = Updater.CheckAsync(owner, now: true); if (!Updater.Enabled(owner)) owner.Say(owner.PackageName == "com.reforatech.vireo" ? "Turn on Check for updates first" : "This test build does not update itself"); break;
             case "update-download": _ = Updater.DownloadAsync(owner); break;
-            case "release-notes": owner.NewTab(Updater.ReleasesPage); break;
+            case "release-notes": owner.ShowReleaseNotes(); break; // this version's, the phone's part only (GitHub's page has both)
             case "welcome-done": owner.Navigate(PageAssets.Start); break;
             case "share-log": owner.ShareLog(); break;
             case "licenses": owner.Open("https://github.com/refora-technologies/vireo/blob/main/THIRD-PARTY-NOTICES.txt"); break;

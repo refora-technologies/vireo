@@ -241,7 +241,7 @@ public partial class MainWindow
             if (withNotes && latest!.Notes != shownNotes)
             {
                 shownNotes = latest.Notes;
-                FillNotes(notesBody, ReleaseNotes.Parse(latest.Notes));
+                FillNotes(notesBody, ReleaseNotes.Parse(latest.Notes, ReleaseNotes.Platform.Desktop));
             }
         }
         button.Click += (_, _) =>

@@ -36,6 +36,13 @@ internal sealed partial class SelfTest
         var shown = await w.EvalAsync(tab, "!document.getElementById('whatsNew').hidden && document.querySelectorAll('#whatsNew li').length");
         await Shot("93-whats-new");
         Check("after an update the start page says what is new", shown is "3" or "2" or "1", shown);
+        // All notes opens in the card: this computer's notes, without the phone's (GitHub's release page has both).
+        await w.EvalAsync(tab, "document.getElementById('wnAll').click()");
+        await Task.Delay(300);
+        var full = await w.EvalAsync(tab, "(() => { const f = document.getElementById('wnFull'); return f.hidden ? '' : f.textContent; })()");
+        await Shot("93b-whats-new-all");
+        Check("All notes opens in the card, the computer's notes only", full.Length > 200 && !full.Contains(ReleaseNotes.PhoneSection),
+            full.Length > 80 ? full[..80] : full);
         await w.EvalAsync(tab, "document.getElementById('wnClose').click()");
         await WaitFor(() => w.Settings.WhatsNewSeen == Updater.Label(Updater.Current), 3000);
         Check("and once closed it does not come back", w.Settings.WhatsNewSeen == Updater.Label(Updater.Current), w.Settings.WhatsNewSeen);

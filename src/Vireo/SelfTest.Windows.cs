@@ -19,6 +19,22 @@ internal sealed partial class SelfTest
         var bar = second.TitleBarForTest();
         Check("the empty tab strip drags the window", bar.Empty == 2, $"hit {bar.Empty}");
         Check("tabs and + take their clicks", bar.Tab == 1 && bar.Plus == 1, $"tab {bar.Tab}, + {bar.Plus}");
+        // The window's top edge resizes it, over a tab and over the window buttons too (they reach the very top).
+        var edges = second.EdgesForTest();
+        Check("the top edge resizes the window, over a tab and the close button", edges.OverTab == 12 && edges.OverClose is 12 or 14,
+            $"tab {edges.OverTab}, close {edges.OverClose}");
+        Check("and just outside its other edges, beside the page", edges.Left == 10 && edges.Right == 11 && edges.Bottom == 15,
+            $"left {edges.Left}, right {edges.Right}, bottom {edges.Bottom}; {edges.Frame}");
+        // More tabs than the row has room for: each new one shows whole once it has grown in, never half under "+".
+        var cut = new List<string>();
+        for (var i = 0; i < 16; i++)
+        {
+            await second.OpenTabAsync(null);
+            await Task.Delay(450);
+            var row = second.ActiveTabInRowForTest();
+            if (row.Left < -0.5 || row.Right > row.Shown + 0.5) cut.Add($"#{i + 2}: {row.Left:0}..{row.Right:0} of {row.Shown:0}");
+        }
+        Check("a new tab shows whole at the end of a full row", cut.Count == 0, string.Join("; ", cut.Take(4)));
         second.Close();
         await WaitFor(() => MainWindow.NormalWindows.Count == 1);
         Check("and closing it leaves the first", MainWindow.NormalWindows.Count == 1 && w.AllTabs.Count > 0);

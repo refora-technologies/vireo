@@ -427,7 +427,42 @@ public partial class MainWindow
 
     private void HookCaptionButtons()
     {
-        if (HwndSource.FromHwnd(new WindowInteropHelper(this).Handle) is { } source) source.AddHook(CaptionHook);
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (HwndSource.FromHwnd(hwnd) is not { } source) return;
+        source.AddHook(CaptionHook);
+        Native.RefreshFrame(hwnd); // the frame is worked out again, now with Windows' resize border at the sides and bottom
+    }
+
+    /// <summary>
+    /// WM_NCCALCSIZE: the window's inside is all of it but Windows' own resize border at the left, right and bottom, as in
+    /// other browsers. That border is invisible: the window still looks edge to edge, and can be resized from just outside
+    /// it, even where the page (a window of its own, which takes the mouse right to its edge) meets the window's edge. A
+    /// maximized window's border falls off the screen. The top stays Vireo's (its tabs reach the top; see TopEdge).
+    /// </summary>
+    private static void FitClientArea(IntPtr hwnd, IntPtr lParam)
+    {
+        var r = System.Runtime.InteropServices.Marshal.PtrToStructure<Native.Rect>(lParam); // the first rectangle either way
+        var (x, y) = Native.ResizeFrame(hwnd);
+        r.Left += x; r.Right -= x; r.Bottom -= y;
+        if (r.Right < r.Left) r.Right = r.Left;
+        if (r.Bottom < r.Top) r.Bottom = r.Top;
+        System.Runtime.InteropServices.Marshal.StructureToPtr(r, lParam, false);
+    }
+
+    /// <summary>Over Windows' resize border (outside the inside): which edge or corner, as Windows numbers them; 0 elsewhere.</summary>
+    private int SideEdge(IntPtr hwnd, IntPtr lParam)
+    {
+        if (WindowState != WindowState.Normal) return 0;
+        var l = lParam.ToInt64();
+        int px = (short)(l & 0xFFFF), py = (short)((l >> 16) & 0xFFFF);
+        if (!Native.TryWindowRect(hwnd, out var w)) return 0;
+        var (x, y) = Native.ResizeFrame(hwnd);
+        var left = px < w.Left + x; var right = px >= w.Right - x; var bottom = py >= w.Bottom - y;
+        // The corners are generous (a frame's width up the side), as Windows' own are.
+        var low = py >= w.Bottom - 2 * y;
+        if (bottom || (low && (left || right)))
+            return left ? 16 /* HTBOTTOMLEFT */ : right ? 17 /* HTBOTTOMRIGHT */ : 15 /* HTBOTTOM */;
+        return left ? 10 /* HTLEFT */ : right ? 11 /* HTRIGHT */ : 0;
     }
 
     private IntPtr CaptionHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -435,7 +470,15 @@ public partial class MainWindow
         const int HtMaxButton = 9;
         switch (msg)
         {
+            case 0x0083: // WM_NCCALCSIZE
+                if (!_fullscreen) { FitClientArea(hwnd, lParam); handled = true; return IntPtr.Zero; }
+                break;
             case 0x0084: // WM_NCHITTEST
+                // The window's top edge resizes it, over the tabs and the window buttons too (they reach the very top), and
+                // Windows' border beside its other edges.
+                var edge = TopEdge(lParam);
+                if (edge == 0) edge = SideEdge(hwnd, lParam);
+                if (edge > 0) { handled = true; return edge; }
                 // The bar's maximize button, or the floating pill's (which steps aside for this window over it).
                 if (OverMaxButton(lParam) || OverPillMax(lParam)) { handled = true; return HtMaxButton; }
                 break;
@@ -462,6 +505,22 @@ public partial class MainWindow
                 break;
         }
         return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// The resize band along the window's top (HTTOP, or a top corner), where WindowChrome's own band loses to the tabs and
+    /// window buttons that take clicks right up to the edge. 0 elsewhere, and when the window is maximized or full screen.
+    /// </summary>
+    private int TopEdge(IntPtr lParam)
+    {
+        if (WindowState != WindowState.Normal || _fullscreen || ResizeMode is ResizeMode.NoResize or ResizeMode.CanMinimize) return 0;
+        var l = lParam.ToInt64();
+        Point p;
+        try { p = PointFromScreen(new Point((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))); }
+        catch (InvalidOperationException) { return 0; }
+        const double Band = 5, Corner = 12;
+        if (p.Y < 0 || p.Y >= Band || p.X < 0 || p.X >= ActualWidth) return 0;
+        return p.X < Corner ? 13 /* HTTOPLEFT */ : p.X >= ActualWidth - Corner ? 14 /* HTTOPRIGHT */ : 12 /* HTTOP */;
     }
 
     private bool OverMaxButton(IntPtr lParam)

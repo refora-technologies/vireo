@@ -9,7 +9,11 @@ published by hand. Installed copies of Vireo only ever see published releases.
 2. Set the version in `src/Vireo/Vireo.csproj` (`<Version>1.2.0</Version>`). Versions are `major.minor.patch`:
    patch for fixes, minor for new features, major for changes that break something people rely on. The Android app takes
    the same version from there (and its build number, 1.2.0 = 10200): every release carries both apps.
-3. Write `release-notes/1.2.0.md`: what changed, in plain words, for the people using Vireo.
+3. Write `release-notes/1.2.0.md`: what changed, in plain words, for the people using Vireo. One file covers both
+   apps (GitHub's release page shows it all), but each app shows only its own part: a line `<!-- for: desktop -->`,
+   `<!-- for: phone -->` or `<!-- for: both -->` (hidden on GitHub) says whose the text after it is, until the next
+   such line; with none, text is for both. A section headed `### On the phone` is always the phone's alone. Give
+   each app an opening paragraph of its own, as `release-notes/1.3.0.md` does.
 4. Run everything on a Windows machine:
 
    ```

@@ -23,16 +23,43 @@ public static partial class ReleaseNotes
         public string Text => string.Concat(Spans.Select(s => s.Text));
     }
 
-    public static List<Block> Parse(string? markdown)
+    /// <summary>Which app reads the notes: each shows only its own parts (GitHub's release page shows them all).</summary>
+    public enum Platform { Any, Desktop, Phone }
+
+    /// <summary>The section that is the phone's alone, whatever the marks say.</summary>
+    public const string PhoneSection = "On the phone";
+
+    /// <summary>
+    /// Reads the notes. One release's notes cover the desktop and the phone together, and a line
+    /// <c>&lt;!-- for: desktop --&gt;</c>, <c>&lt;!-- for: phone --&gt;</c> or <c>&lt;!-- for: both --&gt;</c> (hidden on
+    /// GitHub) says whose the text after it is, up to the next such line; before any, it is both. A section headed
+    /// "On the phone" is the phone's whatever the marks say (on the phone it shows without that heading). A heading shows
+    /// only when something under it does. <paramref name="platform"/> Any keeps everything.
+    /// </summary>
+    public static List<Block> Parse(string? markdown, Platform platform = Platform.Any)
     {
         var blocks = new List<Block>();
         if (string.IsNullOrWhiteSpace(markdown)) return blocks;
         var lines = markdown.Replace("\r\n", "\n").Split('\n');
         var paragraph = new StringBuilder();
         Kind? open = null;
+        var mode = Platform.Any; // both
+        var phoneSection = false;
+        Block? heading = null; // shown with the first thing under it that shows
+        bool Wanted()
+        {
+            var whose = phoneSection ? Platform.Phone : mode;
+            return platform == Platform.Any || whose == Platform.Any || whose == platform;
+        }
+        void Add(Block b)
+        {
+            if (!Wanted()) return;
+            if (heading is not null) { blocks.Add(heading); heading = null; }
+            blocks.Add(b);
+        }
         void Flush()
         {
-            if (paragraph.Length > 0 && open is { } k) blocks.Add(new Block(k, Inline(paragraph.ToString().Trim())));
+            if (paragraph.Length > 0 && open is { } k) Add(new Block(k, Inline(paragraph.ToString().Trim())));
             paragraph.Clear();
             open = null;
         }
@@ -44,12 +71,22 @@ public static partial class ReleaseNotes
             if (first && trimmed.Length == 0) continue;
             if (first && trimmed.StartsWith("# ", StringComparison.Ordinal)) { first = false; continue; } // the title
             first = false;
+            if (trimmed.StartsWith("<!--", StringComparison.Ordinal))
+            {
+                // A comment: never shown. "for: ..." says whose the text after it is.
+                Flush();
+                if (ForLine().Match(trimmed) is { Success: true } f)
+                    mode = f.Groups[1].Value.ToLowerInvariant() switch { "desktop" => Platform.Desktop, "phone" => Platform.Phone, _ => Platform.Any };
+                continue;
+            }
             if (HeadingLine().Match(trimmed) is { Success: true } h)
             {
                 Flush();
                 var text = h.Groups[1].Value.Trim();
                 if (text.StartsWith("Installation", StringComparison.OrdinalIgnoreCase) || text.StartsWith("Install", StringComparison.OrdinalIgnoreCase)) break;
-                blocks.Add(new Block(Kind.Heading, Inline(text)));
+                phoneSection = text.Equals(PhoneSection, StringComparison.OrdinalIgnoreCase);
+                // On the phone, "On the phone" says nothing: its points show without it.
+                heading = platform == Platform.Phone && phoneSection ? null : new Block(Kind.Heading, Inline(text));
                 continue;
             }
             if (trimmed.Length == 0) { Flush(); continue; }
@@ -69,26 +106,21 @@ public static partial class ReleaseNotes
     }
 
     /// <summary>The words of a few points (for "What's new").</summary>
-    /// The first point of each section first (so they cover different things), then the rest in order.
-    /// <paramref name="first"/>: sections whose points come before all others (the phone's own, on the phone);
-    /// <paramref name="skip"/>: sections left out (the phone's, on the desktop).
-    public static List<string> Highlights(IEnumerable<Block> blocks, int count, IReadOnlyCollection<string>? first = null, IReadOnlyCollection<string>? skip = null)
+    /// The first point of each section first (so they cover different things), then the rest in order. Give it the notes
+    /// as one app reads them (<see cref="Parse"/> with its platform), so each shows only its own.
+    public static List<string> Highlights(IEnumerable<Block> blocks, int count)
     {
-        var preferred = new List<string>();
         var firsts = new List<string>();
         var others = new List<string>();
         var fresh = true;
-        var section = "";
         foreach (var b in blocks)
         {
-            if (b.Kind == Kind.Heading) { fresh = true; section = b.Text.Trim(); continue; }
+            if (b.Kind == Kind.Heading) { fresh = true; continue; }
             if (b.Kind != Kind.Point) continue;
-            if (skip?.Contains(section, StringComparer.OrdinalIgnoreCase) == true) continue;
-            if (first?.Contains(section, StringComparer.OrdinalIgnoreCase) == true) { preferred.Add(b.Text); continue; }
             (fresh ? firsts : others).Add(b.Text);
             fresh = false;
         }
-        return preferred.Concat(firsts).Concat(others).Take(count).ToList();
+        return firsts.Concat(others).Take(count).ToList();
     }
 
     /// <summary>The notes as plain, safe HTML (h4, ul/li, p, b, code) for Vireo's own pages.</summary>
@@ -156,6 +188,9 @@ public static partial class ReleaseNotes
         }
         catch { return null; }
     }
+
+    [GeneratedRegex(@"^<!--\s*for:\s*(desktop|phone|both)\s*-->$", RegexOptions.IgnoreCase)]
+    private static partial Regex ForLine();
 
     [GeneratedRegex(@"^#{1,4}\s+(.+)$")]
     private static partial Regex HeadingLine();

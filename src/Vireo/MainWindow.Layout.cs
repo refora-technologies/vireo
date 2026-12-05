@@ -292,6 +292,33 @@ public partial class MainWindow
         return (Native.HitTest(this, empty), Native.HitTest(this, Mid(header)), Native.HitTest(this, Mid(_newTabButton)), off);
     }
 
+    /// <summary>For the self-test: the shown tab's two ends in the tab row, and how much of the row shows beside "+".</summary>
+    internal (double Left, double Right, double Shown) ActiveTabInRowForTest()
+    {
+        if (Active is null || !_headers.TryGetValue(Active, out var h)) return (0, 0, 0);
+        var left = h.TranslatePoint(new Point(0, 0), Tabs).X;
+        return (left, left + h.ActualWidth, Tabs.Viewport);
+    }
+
+    /// <summary>
+    /// For the self-test: what Windows makes of the window's top two pixels over a tab and over the close button (12 = the
+    /// top edge, which resizes), and just outside its left, right and bottom edges beside the page (10, 11 and 15 resize).
+    /// </summary>
+    internal (int OverTab, int OverClose, int Left, int Right, int Bottom, string Frame) EdgesForTest()
+    {
+        var header = Tabs.Children.OfType<Controls.TabHeader>().First();
+        var close = CaptionButtons.Children.OfType<FrameworkElement>().Last();
+        var top = PointToScreen(new Point(0, 0)).Y + 1;
+        Point TopOf(FrameworkElement e) => new(e.PointToScreen(new Point(e.ActualWidth / 2, 0)).X, top);
+        var page = Pages.PointToScreen(new Point(0, 0));
+        var end = Pages.PointToScreen(new Point(Pages.ActualWidth, Pages.ActualHeight));
+        var mid = (page.Y + end.Y) / 2;
+        return (Native.HitTest(this, TopOf(header)), Native.HitTest(this, TopOf(close)),
+            Native.HitTestUnder(new Point(page.X - 3, mid)), Native.HitTestUnder(new Point(end.X + 2, mid)),
+            Native.HitTestUnder(new Point((page.X + end.X) / 2, end.Y + 2)),
+            $"frame {Native.FrameExtra(new System.Windows.Interop.WindowInteropHelper(this).Handle)}, page {page.X:0},{page.Y:0}..{end.X:0},{end.Y:0}");
+    }
+
     /// <summary>For tests: buttons in the window and the open menu that a screen reader could not name (their kind and place).</summary>
     internal List<string> NamelessButtonsForTest()
     {

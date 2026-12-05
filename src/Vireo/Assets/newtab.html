@@ -197,6 +197,13 @@
   .wn ul { margin: 4px 24px 4px 0; padding-left: 18px; font-size: 13px; line-height: 19px; }
   .wn li::marker { color: var(--muted); }
   .wn-all { color: var(--sigtext, var(--accent)); font-weight: 600; font-size: 13px; padding: 4px 0; }
+  /* All notes: the rest of this version's notes for this computer, opened in the card (no trip to a web page). */
+  .wn-full { max-height: 46vh; overflow: auto; margin: 4px 0; padding-right: 16px; font-size: 13px; line-height: 19px; }
+  .wn-full h4 { margin: 12px 0 2px; font-size: 13px; font-weight: 600; }
+  .wn-full h4:first-child { margin-top: 4px; }
+  .wn-full p { margin: 6px 0 0; color: var(--muted); }
+  .wn-full ul { margin: 2px 0 4px; padding-left: 18px; }
+  .wn-full code { font: 12px "Geist Mono", monospace; }
 </style>
 </head>
 <body>
@@ -440,9 +447,16 @@
       box.hidden = !w;
       if (w) {
         box.innerHTML = `<div class="wn-h"><b>What's new</b><span class="wn-v">${esc(w.version)}</span><button class="wn-x" id="wnClose" aria-label="Close">${ic('close')}</button></div>`
-          + `<ul>${w.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul><button class="wn-all" id="wnAll">All notes</button>`;
+          + `<ul>${w.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul><div class="wn-full" id="wnFull" hidden></div>`
+          + (w.all ? `<button class="wn-all" id="wnAll">All notes</button>` : '');
         $('wnClose').onclick = () => { post({ t: 'whatsnew-seen' }); box.classList.add('going'); setTimeout(() => box.hidden = true, 220); };
-        $('wnAll').onclick = () => { post({ t: 'whatsnew-all' }); box.hidden = true; };
+        // w.all is Vireo's own HTML of the notes (headings, points, paragraphs; every word escaped by Vireo).
+        if (w.all) $('wnAll').onclick = () => {
+          const full = $('wnFull'), list = box.querySelector('ul'), open = full.hidden;
+          if (open && !full.innerHTML) full.innerHTML = w.all;
+          full.hidden = !open; list.hidden = open;
+          $('wnAll').textContent = open ? 'Fewer notes' : 'All notes';
+        };
       }
     }
   }

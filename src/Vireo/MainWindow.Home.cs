@@ -79,11 +79,6 @@ public partial class MainWindow
                 _settings.WhatsNewSeen = Updater.Label(Updater.Current);
                 _settings.Commit();
                 return true;
-            case "whatsnew-all":
-                _settings.WhatsNewSeen = Updater.Label(Updater.Current);
-                _settings.Commit();
-                _ = OpenTabAsync($"{Updater.ReleasesPage}/tag/v{Updater.Label(Updater.Current)}");
-                return true;
             case "home-hello":
                 SendHome(core);
                 return true;
@@ -264,8 +259,10 @@ public partial class MainWindow
         if (_private || _settings.WhatsNewSeen == version) return null;
         var updatedInTest = SelfTesting && _settings.WhatsNewSeen.Length > 0; // the self-test plays an update by naming an older version
         if (!updatedInTest && (_settings.IsNew || _settings.WhatsNewSeen.Length == 0 && WelcomeIsDue)) { _settings.WhatsNewSeen = version; _settings.Commit(); return null; }
-        var points = ReleaseNotes.Highlights(ReleaseNotes.Parse(ReleaseNotes.Bundled()), 3, skip: ["On the phone"]);
-        return points.Count == 0 ? null : new { version, points };
+        // This computer's part of the notes only (the phone's is on the phone; GitHub's release page has both).
+        var notes = ReleaseNotes.Parse(ReleaseNotes.Bundled(), ReleaseNotes.Platform.Desktop);
+        var points = ReleaseNotes.Highlights(notes, 3);
+        return points.Count == 0 ? null : new { version, points, all = ReleaseNotes.ToHtml(notes) };
     }
 
     private static string SiteName(HistoryEntry h)

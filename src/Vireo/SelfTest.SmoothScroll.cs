@@ -166,6 +166,19 @@ internal sealed partial class SelfTest
         await Task.Delay(500);
         page = await WheelSteps(core, "document.scrollingElement", 900, 600);
         Check("and its next page", page.Steps >= 15, $"{page.End}, {page.Steps} steps");
+        // A turn the browser has already scrolled for (not cancelable) is left to it: gliding as well would move the page twice.
+        // (Made-up turns, in lines: the browser does not scroll for them, so only a glide moves the page.)
+        async Task<double> MadeUpTurn(bool cancelable)
+        {
+            await core.ExecuteScriptAsync("document.scrollingElement.scrollTop = 0");
+            await Task.Delay(200);
+            await core.ExecuteScriptAsync($"document.body.dispatchEvent(new WheelEvent('wheel', {{ deltaY: 2.5, deltaMode: 1, cancelable: {(cancelable ? "true" : "false")}, bubbles: true }}))");
+            await Task.Delay(1200);
+            return double.Parse(await core.ExecuteScriptAsync("document.scrollingElement.scrollTop"), System.Globalization.CultureInfo.InvariantCulture);
+        }
+        var taken = await MadeUpTurn(true);
+        var leftAlone = await MadeUpTurn(false);
+        Check("a turn the browser scrolls for itself is not glided on top", taken == 100 && leftAlone == 0, $"cancelable {taken}, not cancelable {leftAlone}");
         // A site whose body is the box that scrolls (html and body both 100% high with overflow-x hidden, as many sites have
         // it): the page itself never moves there, the body does, and it glides too.
         win.NavigateActive(site.Base + "/bodyscroll.html");

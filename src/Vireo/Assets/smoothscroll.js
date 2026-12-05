@@ -88,10 +88,22 @@
     return now > padUntil;
   }
 
-  addEventListener('wheel', (e) => {
+  // A wheel event the browser has already scrolled for (not cancelable: it did not wait for the page) is left alone: a glide
+  // on top of it would move the page twice. The browser does that within one turn of the wheel the page did not take at its
+  // start, and has been seen doing it for every turn on a page that had been open a while (as if it had lost track of this
+  // listener: a fresh load of the page was fine). So the listener is also put in again, in case that is what happened.
+  let relisten = 0;
+  const onWheel = (e) => {
     const p = STYLES[style];
     if (!p || reduce.matches || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
     const now = performance.now();
+    if (!e.cancelable) {
+      if (e.isTrusted && now > relisten) {
+        relisten = now + 1000;
+        setTimeout(() => { removeEventListener('wheel', onWheel, { passive: false }); addEventListener('wheel', onWheel, { passive: false }); }, 0);
+      }
+      return;
+    }
     if (!fromWheel(e, now)) return;
     let dx = e.deltaX, dy = e.deltaY;
     if (e.deltaMode === 1) { dx *= 40; dy *= 40; }
@@ -108,7 +120,8 @@
     run.tx = Math.min(maxX(el), Math.max(0, run.tx + dx * p.step));
     run.ty = Math.min(maxY(el), Math.max(0, run.ty + dy * p.step));
     if (!frame) frame = requestAnimationFrame(tick);
-  }, { passive: false });
+  };
+  addEventListener('wheel', onWheel, { passive: false });
 
   function tick(now) {
     frame = 0;

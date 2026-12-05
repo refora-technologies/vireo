@@ -338,7 +338,7 @@ public sealed partial class BrowserActivity
     }
 
     private static string InternalName(string url) =>
-        url.Contains("downloads.html") ? "Downloads" : url.Contains("settings.html") ? "Settings" : url.Contains("#bookmarks") ? "Bookmarks" : url.Contains("library.html") ? "History" : url.Contains("welcome") ? "Welcome" : "Vireo";
+        url.Contains("downloads.html") ? "Downloads" : url.Contains("settings.html") ? "Settings" : url.Contains("#bookmarks") ? "Bookmarks" : url.Contains("library.html") ? "History" : url.Contains("welcome") ? "Welcome" : url.Contains("reader.html") ? "Reader" : url.Contains("grabber.html") ? "Page Grabber" : "Vireo";
 
     public void ProgressChanged(Tab tab)
     {

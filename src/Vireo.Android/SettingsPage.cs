@@ -19,7 +19,7 @@ public static class SettingsPage
             httpsOnly = s.HttpsOnly, stripTracking = s.StripTrackingParams, clearOnExit = s.ClearDataOnExit,
             search = s.SearchTemplate, suggestions = s.SearchSuggestions, restoreTabs = s.RestoreTabs,
             connections = s.DownloadConnections, maxActive = s.MaxActiveDownloads, sortByType = s.SortByType, speedLimit = s.SpeedLimitKBps, wifiOnly = s.WifiOnly,
-            downloadButtons = s.ShowDownloadButtons, sleepTabs = s.SleepHiddenTabs, bgPlay = s.BackgroundPlay,
+            downloadButtons = s.PageDownloadButtons, sleepTabs = s.SleepHiddenTabs, bgPlay = s.BackgroundPlay,
             cookieNotices = s.HideCookieNotices, annoyances = s.HideAnnoyances, darkPages = s.DarkPages, look = s.Look, shredMotion = s.ShredMotion, startWith = !s.RestoreTabs ? "fresh" : s.OpenWith == "new" ? "new" : "last", textZoom = s.TextZoom,
             allowSites = s.AdAllowSites,
             engines = SearchEngines.All.Select(e => new { name = e.Name, template = e.Template }),
@@ -55,14 +55,14 @@ public static class SettingsPage
                 break;
             case "look":
                 var look = v.GetString() ?? "system";
-                if (look is "system" or "light" or "dark") { s.Look = look; s.Commit(); Ui.TellSystem(owner); owner.ApplyLook(); }
+                if (look is "system" or "light" or "dark" or "black") { s.Look = look; s.Commit(); Ui.TellSystem(owner); owner.ApplyLook(); }
                 break;
             case "shredMotion":
                 var motion = v.GetString() ?? "bubble";
                 if (ShredMotion.Kinds.Contains(motion)) { s.ShredMotion = motion; s.Commit(); }
                 break;
             case "textZoom": s.TextZoom = I(60, 200); s.Commit(); owner.ApplyPageLook(); break;
-            case "downloadButtons": s.ShowDownloadButtons = B(); break;
+            case "downloadButtons": s.PageDownloadButtons = B(); break;
             case "autoUpdate": s.AutoUpdate = B(); s.Commit(); if (s.AutoUpdate) _ = Updater.CheckAsync(owner, now: true); break;
             case "sleepTabs": s.SleepHiddenTabs = B(); break;
             case "bgPlay": s.BackgroundPlay = B(); s.Commit(); owner.BackgroundPlayChanged(); break;

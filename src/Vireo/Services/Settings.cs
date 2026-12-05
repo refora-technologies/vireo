@@ -235,8 +235,10 @@ public sealed class Settings
             s.DownloadFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         s.DownloadConnections = Math.Clamp(s.DownloadConnections, 0, 32);
         s.MaxActiveDownloads = Math.Clamp(s.MaxActiveDownloads, 1, 10);
+#if !ANDROID // keyboard shortcuts are the desktop's (the phone shares this file)
         s.ShortcutKeys = Vireo.Services.Shortcuts.Tidy(s.ShortcutKeys ?? []);
         Vireo.Services.Shortcuts.Use(s.ShortcutKeys);
+#endif
         return s;
     }
 

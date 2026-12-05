@@ -82,6 +82,7 @@ public sealed partial class BrowserActivity
                 tiles.AddView(cell, new GridLayout.LayoutParams(GridLayout.InvokeSpec(GridLayout.Undefined), GridLayout.InvokeSpec(GridLayout.Undefined, 1f)) { Width = 0 });
             }
             Tile(Icons.Find, "Find", false, StartFind);
+            Tile(Icons.Reader, "Reader", false, () => ToggleReader(tab!));
             Tile(Icons.Desktop, "Desktop site", tab!.DesktopSite, () => { ToggleDesktop(tab); Say(tab.DesktopSite ? "Desktop site" : "Mobile site"); });
             Tile(Icons.Dark, "Dark pages", App.Settings.DarkPages, () =>
             {
@@ -100,6 +101,7 @@ public sealed partial class BrowserActivity
             Tile(Icons.TextSize, $"Text {App.Settings.TextZoom}%", App.Settings.TextZoom != 100, ShowTextSize);
             var blocking = App.Settings.BlockAds && !Sites.AdsAllowed(tab.Url);
             Tile(Icons.Shield, "Block ads here", blocking, () => { SetSiteBlocking(tab, !blocking); Say(!blocking ? "Blocking on for this site" : $"Ads allowed on {Sites.Short(tab.Url)}"); });
+            Tile(Icons.Print, "Print or PDF", false, () => PrintPage(tab));
             sheet.Add(tiles);
         }
 

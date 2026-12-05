@@ -366,13 +366,12 @@ public sealed partial class BrowserActivity : Activity
         }
     }
 
-    /// <summary>The look Vireo's pages take: "light", "dark" or "private".</summary>
     /// <summary>The text size for a page: the one chosen for web pages, but Vireo's own pages follow only the phone's font size.</summary>
     public static int TextZoomFor(string url) =>
         url.StartsWith("https://" + PageAssets.Host + "/", StringComparison.Ordinal) || url.Length == 0
             ? (int)Math.Round(100 * (VireoApp.Instance.Resources?.Configuration?.FontScale ?? 1f)) : App.Settings.TextZoom;
 
-    private static string TabTheme(Tab tab) => tab.Private ? "private" : Ui.Base.Light ? "light" : "dark";
+    private static string TabTheme(Tab tab) => tab.Private ? "private" : Ui.Base.Light ? "light" : Ui.Base.Black ? "black" : "dark";
 
     /// <summary>
     /// The look changed (in Settings, or the phone switched while Vireo follows it): everything on screen takes it at once,
@@ -408,7 +407,7 @@ public sealed partial class BrowserActivity : Activity
         if (App.Settings.Look == "system") ApplyLook();
     }
 
-    public static string ThemeName() => Ui.P.Private ? "private" : Ui.P.Light ? "light" : "dark";
+    public static string ThemeName() => Ui.P.Private ? "private" : Ui.P.Light ? "light" : Ui.P.Black ? "black" : "dark";
     public static string ThemeScript(string theme) => $"document.documentElement.dataset.theme='{theme}';";
     /// <summary>The colour behind one of Vireo's pages before it draws, in its tab's look.</summary>
     public static Android.Graphics.Color PageBg(Tab tab) => tab.Private ? Palette.PrivateLook.Bg : Ui.Base.Bg;

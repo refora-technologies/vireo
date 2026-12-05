@@ -662,7 +662,7 @@ public partial class MainWindow : Vireo.Host.Surface
         catch (InvalidOperationException) { return null; } // the engine went: its crash handler brings the tab back
     }
 
-    private void Navigate(BrowserTab tab, string? url)
+    internal void Navigate(BrowserTab tab, string? url)
     {
         if (CoreOf(tab) is not { } core)
         {

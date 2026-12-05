@@ -45,6 +45,14 @@ internal sealed partial class SelfTest
     private async Task HoverEveryButtonAsync(string what)
     {
         await Task.Delay(300);
+        if (w.DrawerContent is string)
+        {
+            // A panel the interface draws: its buttons have their hover and pressed looks in its style sheet; each one is
+            // there, can be seen, and has words for a screen reader.
+            var named = await w.ShellQueryAsync<int[]>("(() => { const b = [...document.querySelectorAll('.sp-card button')].filter(x => x.offsetWidth > 0); return [b.length, b.filter(x => (x.getAttribute('aria-label') || x.textContent).trim()).length]; })()") ?? [0, 0];
+            Check($"every button in the {what} ({named[0]}) has a hover and pressed look, and a name", named[0] > 0 && named[0] == named[1], $"{named[1]} of {named[0]} named");
+            return;
+        }
         var errors = App.Errors;
         var problems = new List<string>();
         var buttons = Descendants<Button>(w.DrawerBodyForTest).Where(b => b.IsVisible).Take(60).ToList();

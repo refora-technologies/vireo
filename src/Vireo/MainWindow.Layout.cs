@@ -55,6 +55,7 @@ public partial class MainWindow
             _drawer.CloseRequested += CloseDrawer;
             _drawer.Closed += (_, _) => _drawer = null;
         }
+        if (_panelTitle is not null) { Shell.Post("panel-close", new { id = _panelId, quick = true }); _panelTitle = null; _panelBody = null; _panelUi = null; _panelClosing = false; }
         _drawer.Show(title, body);
         FlowDrawerList(body);
         if (_drawerOpen) return;
@@ -118,6 +119,12 @@ public partial class MainWindow
     {
         if (!_drawerOpen) return;
         _drawerOpen = false;
+        if (_panelTitle is not null)
+        {
+            CloseHtmlPanel();
+            FocusPage(Active?.View);
+            return;
+        }
         var drawer = _drawer;
         if (drawer is null) { Shell.Post("drawer", new { open = false }); return; }
         drawer.SlideOut(() =>
@@ -131,9 +138,9 @@ public partial class MainWindow
     }
 
     /// <summary>What the side panel shows (for tests); nothing while it is closed.</summary>
-    internal object? DrawerContent => _drawerOpen ? _drawer?.Body : null;
+    internal object? DrawerContent => !_drawerOpen ? null : _panelTitle is { } html ? html : _drawer?.Body;
 
-    internal bool IsDrawerShowing(string title) => _drawerOpen && _drawer?.Title == title;
+    internal bool IsDrawerShowing(string title) => _drawerOpen && (_panelTitle is { } html ? html == title : _drawer?.Title == title);
 
     private void ToggleDrawer(string title, Action show)
     {
@@ -147,7 +154,97 @@ public partial class MainWindow
     private void OnMenuBookmarks(object sender, RoutedEventArgs e) => ShowBookmarks();
     private void OnMenuExtensions(object sender, RoutedEventArgs e) => ShowExtensions();
     private void OnMenuImport(object sender, RoutedEventArgs e) => ShowImport();
-    internal void ShowImport() => OpenDrawer("Import", new Controls.ImportPanel(this));
+    /// <summary>Bring bookmarks and history from another browser on this computer, or from a file browsers export.</summary>
+    internal void ShowImport()
+    {
+        _importChoices.Clear();
+        _importBusy.Clear();
+        _importResults.Clear();
+        OpenPanel("Import", ImportPanelBody);
+    }
+
+    private readonly Dictionary<string, (bool Bookmarks, bool History)> _importChoices = [];
+    private readonly HashSet<string> _importBusy = [];
+    private readonly List<(string What, Vireo.Services.Import.ImportReport Report)> _importResults = [];
+
+    private IEnumerable<UiNode?> ImportPanelBody(Ui ui)
+    {
+        UiNode Note(string text) => ui.Text(text, 12, color: "Text3", lineHeight: 17).Margin(2, 0, 2, 10);
+        void Done(string what, Vireo.Services.Import.ImportReport report)
+        {
+            _importResults.Insert(0, (what, report));
+            RefreshPanel("Import");
+            ShowToast("Import finished", report.Summary, null);
+        }
+        static Vireo.Services.Import.ImportReport Try(Func<Vireo.Services.Import.ImportReport> work)
+        {
+            try { return work(); }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+            {
+                var r = new Vireo.Services.Import.ImportReport();
+                r.Notes.Add("The file could not be read: " + e.Message);
+                return r;
+            }
+        }
+
+        var page = new List<UiNode?>
+        {
+            Note("Nothing leaves this computer. Close the other browser first if it is open, or its files may be locked."),
+            ui.Heading("Browsers on this computer"),
+        };
+        var sources = Vireo.Services.Import.OtherBrowsers.Detect();
+        if (sources.Count == 0) page.Add(ui.Empty(0xE774, "No other browser found", "Chrome, Edge, Brave, Vivaldi, Opera and Firefox are looked for. You can still import from a file below."));
+        foreach (var source in sources)
+        {
+            // Its first letter on a 32 px tile, its kind (13.5 semibold) and profile (11.5), what to bring, Import.
+            var key = source.Kind + "|" + source.Name;
+            var (bookmarks, history) = _importChoices.TryGetValue(key, out var c) ? c : (true, true);
+            var busy = _importBusy.Contains(key);
+            var kind = source.Kind.ToString();
+            page.Add(ui.Frame(ui.Stack(
+                ui.Across(
+                    ui.Frame(ui.Text(kind[..1], 14, 600, "Text2", wrap: false).With("self", "center"), "Line2", 6, "Surface2").With("w", 32).With("h", 32).With("align", "center").With("justify", "center").Margin(0, 0, 12, 0),
+                    ui.Stack(ui.Text(kind, 13.5, 600, wrap: false), ui.Text(source.Name, 11.5, color: "Text3", wrap: false))),
+                ui.Across(
+                    ui.Check("Bookmarks", bookmarks, on => _importChoices[key] = (on, _importChoices.GetValueOrDefault(key, (Bookmarks: true, History: true)).History)).Margin(0, 0, 16, 6),
+                    ui.Check("History", history, on => _importChoices[key] = (_importChoices.GetValueOrDefault(key, (Bookmarks: true, History: true)).Bookmarks, on)).Margin(0, 0, 16, 6)).With("wrap", true).Margin(0, 12, 0, 0),
+                ui.Button(busy ? "Importing\u2026" : "Import", async () =>
+                {
+                    if (!_importBusy.Add(key)) return;
+                    RefreshPanel("Import");
+                    var (b, h) = _importChoices.GetValueOrDefault(key, (true, true));
+                    var report = await Task.Run(() =>
+                    {
+                        // Passwords: the report says how to bring them (the engine offers to save each at the next sign-in).
+                        try { return Vireo.Services.Import.OtherBrowsers.Import(source, b, h, true, Library); }
+                        catch (Vireo.Services.Import.ImportException e) { var r = new Vireo.Services.Import.ImportReport(); r.Notes.Add(e.Message); return r; }
+                    });
+                    _importBusy.Remove(key);
+                    Done(source.Title, report);
+                }, "primary", disabled: busy).Padding(18, 6, 18, 6).With("self", "flex-start").Margin(0, 6, 0, 0)), "Line", 8).Padding(14, 14, 14, 14).Margin(0, 0, 0, 8));
+        }
+
+        page.Add(ui.Heading("From a file"));
+        page.Add(ui.Across(ui.Button("Bookmarks (.html)\u2026", () =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Bookmark files (*.html;*.htm)|*.html;*.htm" };
+            if (dialog.ShowDialog(DialogOwner) != true) return;
+            Done("Bookmarks", Try(() =>
+            {
+                var r = new Vireo.Services.Import.ImportReport();
+                r.Bookmarks = Library.Import(Vireo.Services.Import.OtherBrowsers.BookmarksFromHtml(System.IO.File.ReadAllText(dialog.FileName)), []).Bookmarks;
+                return r;
+            }));
+        }).Margin(0, 0, 8, 6)).With("wrap", true).Margin(0, 0, 0, 6));
+        page.Add(Note("Saved passwords are not copied: Vireo's engine (the same one Microsoft Edge uses) offers to save each one the first time you sign in to a site."));
+        // What each import did, the newest first: a soft card with an Info edge on its left.
+        page.Add(ui.Stack([.. _importResults.Select(x => ui.Frame(ui.Stack(
+            ui.Text(x.What, 11, color: "Text3"),
+            ui.Text(x.Report.Summary, 13.5, 600).Margin(0, 4, 0, 0),
+            ui.Stack([.. x.Report.Notes.Select(n => ui.Text(n, 12, color: "Text2").Margin(0, 8, 0, 0))])), "Info", 4, "Surface2", [3, 0, 0, 0]).Padding(14, 12, 14, 12).Margin(0, 0, 0, 8))]).Margin(0, 8, 0, 0));
+
+        yield return ui.Scroll([.. page]).Padding(20, 0, 20, 24);
+    }
     private void OnMenuHistory(object sender, RoutedEventArgs e) => ShowHistory();
     private void OnMenuSettings(object sender, RoutedEventArgs e) => ShowSettings();
     private void OnMenuPrivate(object sender, RoutedEventArgs e) { HideMenu(); OpenPrivateWindow(); }

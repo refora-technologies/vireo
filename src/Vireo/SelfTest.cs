@@ -230,6 +230,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("appzoom", RunAppZoomStepsAsync);
         await Step("topbarpush", RunTopBarPushStepsAsync);
         await Step("fullscreen", RunFullscreenStepsAsync);
+        await Step("panels", RunPanelStepsAsync);
         await Step("updates", RunUpdateStepsAsync);
         await Step("shred", RunShredStepsAsync);
         await Step("keys", RunKeyStepsAsync);

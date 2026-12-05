@@ -27,7 +27,76 @@ public partial class MainWindow
     internal ExtensionInfo? ExtensionStripFirst => _extensionButtons.FirstOrDefault();
     internal bool ExtensionsAvailable => !_private && CurrentProfile is not null;
 
-    internal void ShowExtensions() => OpenDrawer("Extensions", new ExtensionsPanel(this));
+    /// <summary>
+    /// The Extensions panel: how to add one (from a folder, or a downloaded .zip or .crx), what an install said, and every
+    /// installed extension with its switch, Options and Remove. Drawn by the interface (Shell/panel.js).
+    /// </summary>
+    internal void ShowExtensions()
+    {
+        _extensionsSaid = "";
+        OpenPanel("Extensions", ExtensionsPanelBody);
+        _ = RefillExtensionsPanelAsync();
+    }
+
+    /// <summary>What the last install said (shown in red under the buttons until the panel opens again).</summary>
+    private string _extensionsSaid = "";
+
+    private async Task RefillExtensionsPanelAsync()
+    {
+        await RefreshExtensionsAsync();
+        RefreshPanel("Extensions");
+    }
+
+    private IEnumerable<UiNode?> ExtensionsPanelBody(Ui ui)
+    {
+        async void Install(Func<Task<string>> install)
+        {
+            try { _extensionsSaid = await install(); await RefillExtensionsPanelAsync(); }
+            catch (Exception e) { App.Log("extensions panel", e); }
+        }
+        async void Act(Func<Task> what)
+        {
+            try { await what(); await RefillExtensionsPanelAsync(); }
+            catch (Exception e) { App.Log("extensions panel", e); }
+        }
+
+        yield return ui.Text("Add an extension from a folder or a downloaded .zip or .crx file. Store pages cannot install into Vireo directly: download the extension's file first.", 12, color: "Text3", lineHeight: 17).Margin(20, 0, 20, 0);
+        yield return ui.Across(
+            ui.Button("Load unpacked…", () => Install(InstallExtensionFolderAsync), "primary").Margin(0, 0, 8, 6),
+            ui.Button("Install from a file…", () => Install(InstallExtensionFileAsync)).Margin(0, 0, 8, 6)).With("wrap", true).Margin(20, 10, 20, 10);
+        if (_extensionsSaid.Length > 0) yield return ui.Text(_extensionsSaid, 12, color: "Danger").Margin(20, 0, 20, 8);
+
+        var rows = new List<UiNode>();
+        if (!ExtensionsAvailable) rows.Add(ui.Empty(0xEA86, "Not in a private window", "Extensions only run in normal windows."));
+        else if (InstalledExtensions.Count == 0) rows.Add(ui.Empty(0xEA86, "No extensions yet", "Load one to see its button next to the address bar."));
+        else
+            foreach (var ext in InstalledExtensions)
+            {
+                if (rows.Count > 0) rows.Add(ui.Rule());
+                // Its picture (36), its name (13.5 semibold), version (11 mono), what it does (12/17, at most 3 lines), Options
+                // and Remove under them; its switch on the right. 14 above, 12 below, 10 at the sides.
+                var name = ext.Manifest.Name;
+                var url = ExtensionIconUrl(ext);
+                var picture = url is not null ? ui.Image(url, 36) : ui.LetterTile(name.Length > 0 ? name[..1] : "?", Math.Abs(name.GetHashCode()) % 360, 36);
+                var id = ext.Id;
+                var actions = ui.Across(
+                    ext.OptionsUrl is { } options ? ui.Button("Options", () => _ = OpenTabAsync(options), "ghost").Margin(0, 0, 2, 0) : null,
+                    ui.Button("Remove", () => Act(() => CurrentProfile is { } p ? Extensions.RemoveAsync(p, id) : Task.CompletedTask), "ghost")).Margin(-9, 6, 0, 0);
+                rows.Add(ui.Columns("auto minmax(0, 1fr) auto",
+                    picture.Margin(0, 2, 12, 0).With("self", "start"),
+                    ui.Stack(
+                        ui.Text(name, 13.5, 600, trim: true),
+                        ext.Manifest.Version.Length > 0 ? ui.Number(ext.Manifest.Version, 11).Margin(0, 1, 0, 0) : null,
+                        ext.Manifest.Description.Length > 0 ? ui.Text(ext.Manifest.Description, 12, color: "Text2", lineHeight: 17).With("maxh", 52).Margin(0, 5, 0, 0) : null,
+                        actions),
+                    ui.Switch(ext.Enabled, on => Act(async () =>
+                    {
+                        if (CurrentProfile is not { } p) return;
+                        await Extensions.SetEnabledAsync(p, id, on);
+                    })).With("self", "start")).Padding(10, 14, 10, 12).With("align", "start"));
+            }
+        yield return ui.List(rows).Padding(10, 4, 10, 20);
+    }
 
     /// <summary>Reads what is installed and redraws the buttons next to the address bar.</summary>
     internal async Task RefreshExtensionsAsync()

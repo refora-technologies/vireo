@@ -98,7 +98,7 @@ internal sealed partial class SelfTest
         await FocusPage();
         Press(Key.LeftCtrl, Key.J);
         await WaitFor(() => w.DrawerContent is not null, 2500);
-        Check("keys moved to another command start that one (Ctrl+J: History)", w.DrawerContent is Controls.LibraryPanel, w.DrawerContent?.GetType().Name ?? "nothing");
+        Check("keys moved to another command start that one (Ctrl+J: History)", w.IsDrawerShowing("History"), w.DrawerContent?.ToString() ?? "nothing");
         if (w.DrawerContent is not null) w.CloseDrawerForTest();
 
         // 6. Reset all: every key as it was.

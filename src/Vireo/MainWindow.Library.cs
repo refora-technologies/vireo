@@ -37,8 +37,105 @@ public partial class MainWindow
         Closed += (_, _) => { _library.Changed -= Changed; if (_private) _library.Dispose(); };
     }
 
-    internal void ShowHistory() => OpenDrawer("History", new LibraryPanel(_library, history: true, OpenInActive));
-    internal void ShowBookmarks() => OpenDrawer("Bookmarks", new LibraryPanel(_library, history: false, OpenInActive));
+    internal void ShowHistory() => ShowLibrary(history: true);
+    internal void ShowBookmarks() => ShowLibrary(history: false);
+
+    private string _libraryQuery = "";
+    private bool _libraryWatching;
+
+    /// <summary>
+    /// The History and Bookmarks panels: a search box above a list (grouped by day for history); a click opens a page, the
+    /// cross on hover removes it, a right-click on a visit offers removing it or its whole site. History has Clear at the top.
+    /// </summary>
+    private void ShowLibrary(bool history)
+    {
+        _libraryQuery = "";
+        var title = history ? "History" : "Bookmarks";
+        OpenPanel(title, ui => LibraryPanelBody(ui, history));
+        if (_libraryWatching) return;
+        // The list follows the library while its panel is open (a visit, a bookmark added elsewhere).
+        _libraryWatching = true;
+        void Changed() => Dispatcher.BeginInvoke(() =>
+        {
+            if (IsDrawerShowing("History")) RedrawPanel("History", "list");
+            else if (IsDrawerShowing("Bookmarks")) RedrawPanel("Bookmarks", "list");
+        });
+        var lib = _library;
+        lib.Changed += Changed;
+        Closed += (_, _) => lib.Changed -= Changed;
+    }
+
+    private IEnumerable<UiNode?> LibraryPanelBody(Ui ui, bool history)
+    {
+        var title = history ? "History" : "Bookmarks";
+        var search = ui.Search(history ? "Search history" : "Search bookmarks", _libraryQuery, q => { _libraryQuery = q; RedrawPanel(title, "list"); }, focus: true);
+        // Clear, always at the top: how far back (the choice in its list is the confirmation; bookmarks stay).
+        var clear = history ? ui.MenuButton("Clear\u2026",
+        [
+            ("Clear the last hour", () => _library.RemoveHistorySince(DateTime.Now.AddHours(-1))),
+            ("Clear today", () => _library.RemoveHistorySince(DateTime.Today)),
+            ("Clear the last 7 days", () => _library.RemoveHistorySince(DateTime.Now.AddDays(-7))),
+            ("Clear the last 4 weeks", () => _library.RemoveHistorySince(DateTime.Now.AddDays(-28))),
+            ("Clear all history", () => { _library.ClearHistory(); BlockDays.Clear(); }),
+        ], hint: "Clear history from a time you choose").With("h", 40).Margin(8, 0, 0, 0) : null;
+        yield return ui.Columns(history ? "minmax(0, 1fr) auto" : "minmax(0, 1fr)", search, clear).Margin(12, 0, 12, 8);
+        yield return ui.Slot("list", u => LibraryList(u, history));
+    }
+
+    /// <summary>The group a visit is under: Today, Yesterday, the days of this week by name, then whole months.</summary>
+    private static string LibraryDay(DateTime t)
+    {
+        var today = DateTime.Now.Date;
+        if (t.Date == today) return "Today";
+        if (t.Date == today.AddDays(-1)) return "Yesterday";
+        if (t.Date > today.AddDays(-7)) return t.ToString("dddd, d MMMM");
+        return t.ToString("MMMM yyyy");
+    }
+
+    private UiNode LibraryList(Ui ui, bool history)
+    {
+        var lib = _library;
+        var query = _libraryQuery.Trim();
+        var visits = new Dictionary<string, int>();
+        if (history) foreach (var h in lib.History) visits[h.Url] = h.Visits;
+        var rows = new List<(string Url, string Title, DateTime? When)>();
+        if (query.Length > 0)
+        {
+            rows.AddRange(lib.Search(query, 80).Select(h => (h.Url, h.Title, (DateTime?)null)));
+            if (!history) rows = rows.Where(r => lib.IsBookmarked(r.Url)).ToList();
+        }
+        else if (history) rows.AddRange(lib.History.Take(800).Select(h => (h.Url, h.Title, (DateTime?)h.LastVisit)));
+        else rows.AddRange(lib.Bookmarks.Select(b => (b.Url, b.Title, (DateTime?)b.AddedAt)));
+
+        if (rows.Count == 0)
+            return ui.List(history
+                ? ui.Empty(0xE81C, query.Length > 0 ? "No matches" : "No history yet", query.Length > 0 ? "Try different words." : "Pages you visit show up here. Private windows leave nothing.")
+                : ui.Empty(0xE734, query.Length > 0 ? "No matches" : "No bookmarks yet", query.Length > 0 ? "Try different words." : "Press the star in the address bar (Ctrl+D) to keep a page.")).Padding(10, 0, 10, 20);
+
+        var list = new List<UiNode>();
+        string? day = null;
+        foreach (var (url, title, when) in rows)
+        {
+            if (history && when is { } w && query.Length == 0 && LibraryDay(w) != day)
+            {
+                day = LibraryDay(w);
+                list.Add(ui.Text(day, 13, 600, "Text2").Margin(10, 20, 0, 6));
+            }
+            var u = Uri.TryCreate(url, UriKind.Absolute, out var parsed) ? parsed : null;
+            var host = u is not null ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : url;
+            // The site, not the whole address (that is in the row's tip), as in the Classic layout.
+            var site = u is not null && u.Host.Length > 0 ? (u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host) : host;
+            var count = history && when is not null && visits.TryGetValue(url, out var v) ? v : 0;
+            string? time = history && when is { } t ? (t.Date > DateTime.Now.Date.AddDays(-7) ? t.ToString("HH:mm") : t.ToString("d MMM HH:mm")) : null;
+            var target = url;
+            List<(string, Action)>? menu = history && u is not null && u.Host.Length > 0
+                ? [("Remove from history", () => lib.RemoveHistory(target)), ($"Remove everything from {u.Host.Replace("www.", "")}", () => lib.RemoveHistoryOfSite(u.Host))]
+                : null;
+            list.Add(ui.Entry(url, string.IsNullOrWhiteSpace(title) ? host : title, site + (count > 1 ? $" \u00b7 {count} visits" : ""),
+                () => OpenInActive(target), () => { if (history) lib.RemoveHistory(target); else lib.RemoveBookmark(target); }, time, menu));
+        }
+        return ui.List(list).Padding(10, 0, 10, 20);
+    }
 
     private void OpenInActive(string url)
     {

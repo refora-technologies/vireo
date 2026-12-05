@@ -363,6 +363,7 @@ public partial class MainWindow
             case "zoom-note": OnShellZoomNote(Str(m, "a")); break;
             case "find": OnShellFind(Str(m, "a"), m); break;
             case "card": OnShellCard(Str(m, "id"), Str(m, "a"), m); break;
+            case "panel": OnShellPanel(Str(m, "id"), Str(m, "a"), m); break;
             case "palette": OnShellPalette(Str(m, "a"), m); break;
             case "push":
             {

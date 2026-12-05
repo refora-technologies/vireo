@@ -448,3 +448,33 @@
   transition: translate 180ms cubic-bezier(.215,.61,.355,1), background-color 150ms cubic-bezier(.215,.61,.355,1); }
 .switch.on { background: var(--TextColor); border-color: var(--TextColor); }
 .switch.on .knob { translate: 16px 0; background: var(--KnobOnColor); }
+
+/* ---- Ctrl+K (palette.js): the old box's measures ---- */
+#palette {
+  position: fixed; z-index: 47; width: 640px; box-sizing: border-box; display: flex; flex-direction: column; max-height: calc(100vh - 120px);
+  background: var(--Surface1Color); border: 1px solid var(--Line2Color); border-radius: 14px; box-shadow: 0 12px 28px rgba(0, 0, 0, .4);
+  color: var(--TextColor); font: 400 14px var(--ui);
+}
+.p-field { position: relative; height: 56px; flex: none; display: flex; align-items: center; }
+.p-glass { position: absolute; left: 16px; font: 20px/1 var(--icons); color: var(--Text2Color); }
+.p-input { flex: 1; margin: 0 12px 0 44px; padding: 0; border: 0; outline: none; background: transparent; color: var(--TextColor); caret-color: var(--AccentColor); font: 400 16px var(--ui); }
+.p-input::placeholder { color: var(--Text2Color); opacity: 1; }
+.p-rule { height: 1px; flex: none; background: var(--LineColor); }
+.p-list { margin: 4px 8px 8px; overflow-y: auto; scrollbar-width: thin; }
+.p-group { margin: 12px 0 4px 10px; font: 400 12px var(--ui); color: var(--Text2Color); }
+.p-group.first { margin-top: 6px; }
+.p-row { height: 36px; display: flex; align-items: center; padding: 0 8px 0 4px; border-radius: 8px; cursor: pointer; }
+.p-row.picked { background: var(--Surface3Color); }
+.p-row.picked .p-title { font-weight: 600; }
+.p-mark { width: 32px; flex: none; display: grid; place-items: center; }
+.p-mark img { width: 16px; height: 16px; }
+.p-mark .glyph { font: 18px/1 var(--icons); color: var(--Text2Color); }
+.p-title { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-note { margin: 0 4px 0 12px; font: 400 12px var(--mono); color: var(--Text2Color); white-space: nowrap; }
+.p-empty { margin: 10px 0 8px 10px; font: 400 13px var(--ui); color: var(--Text2Color); }
+#palette-hint {
+  position: fixed; z-index: 47; width: 280px; box-sizing: border-box; padding: 12px 14px; border-radius: 12px; cursor: pointer;
+  background: var(--TextColor); color: var(--BgColor); box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+}
+#palette-hint .h-title { margin-bottom: 2px; font: 600 14px var(--ui); }
+#palette-hint .h-text { font: 400 13px/18px var(--ui); }

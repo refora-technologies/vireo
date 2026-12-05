@@ -81,15 +81,17 @@ public partial class MainWindow
         var top = PointToScreen(new Point(0, 0)).Y + 1;
         Point TopAt(double cssX) => new(PointToScreen(new Point(cssX, 0)).X, top);
         var page = _frame.PageArea;
+        // Asked of this window itself (the test's main window stays on top of the others and may lie over this one).
         var a = new Win32.POINT(page.Left, page.Top);
         var b = new Win32.POINT(page.Right, page.Bottom);
         Win32.ClientToScreen(Handle, ref a);
         Win32.ClientToScreen(Handle, ref b);
         var mid = (a.Y + b.Y) / 2.0;
-        return (x[0] < 0 ? 0 : Native.HitTestUnder(TopAt(x[0])), x[1] < 0 ? 0 : Native.HitTestUnder(TopAt(x[1])),
-            Native.HitTestUnder(new Point(a.X - 3, mid)), Native.HitTestUnder(new Point(b.X + 2, mid)),
-            Native.HitTestUnder(new Point((a.X + b.X) / 2.0, b.Y + 2)),
-            $"page {a.X},{a.Y}..{b.X},{b.Y}");
+        return (x[0] < 0 ? 0 : Native.HitTest(Handle, TopAt(x[0])), x[1] < 0 ? 0 : Native.HitTest(Handle, TopAt(x[1])),
+            Native.HitTest(Handle, new Point(a.X - 3, mid)), Native.HitTest(Handle, new Point(b.X + 2, mid)),
+            Native.HitTest(Handle, new Point((a.X + b.X) / 2.0, b.Y + 2)),
+            $"page {a.X},{a.Y}..{b.X},{b.Y}; top {top:0}; window {(Native.TryWindowRect(Handle, out var wr) ? $"{wr.Left},{wr.Top}..{wr.Right},{wr.Bottom}" : "?")}; scale {Scale}; under top {Native.WindowAtForTest(TopAt(x[0]))}; children: " +
+            string.Join(" | ", Native.ChildWindowsForTest(Handle).Select(c => $"{c.Class} {(c.Visible ? "shown" : "hidden")} {c.Place.Left},{c.Place.Top}..{c.Place.Right},{c.Place.Bottom}")));
     }
 
     /// <summary>Where a popup's card sits against a rectangle of the screen (device-independent units): the four gaps.</summary>
@@ -111,6 +113,11 @@ public partial class MainWindow
         return r is { Length: 2 } ? (r[0], r[1]) : (double.NaN, double.NaN);
     }
 
-    /// <summary>The Ctrl+K box against the page.</summary>
-    internal (double Left, double Top, double Right, double Bottom) PalettePlace => CardAgainst(_palette, PageScreenRect());
+    /// <summary>The Ctrl+K box against the page: left, top and right gaps (NaN: not shown).</summary>
+    internal async Task<(double Left, double Top, double Right)> PalettePlaceAsync()
+    {
+        var r = await ShellQueryAsync<double[]>(
+            "(() => { const c = document.getElementById('palette'), p = document.getElementById('page'); if (!c || !p) return null; const a = c.getBoundingClientRect(), b = p.getBoundingClientRect(); return [a.left - b.left, a.top - b.top, b.right - a.right]; })()");
+        return r is { Length: 3 } ? (r[0], r[1], r[2]) : (double.NaN, double.NaN, double.NaN);
+    }
 }

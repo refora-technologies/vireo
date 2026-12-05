@@ -51,6 +51,9 @@ public sealed class InputRouter(Surface surface)
         try
         {
             _drop = new DropTarget(this);
+            // Drag and drop needs OLE on this thread, not only COM (without it Windows answers E_OUTOFMEMORY). Calling it
+            // again on a thread that has it is harmless (S_FALSE).
+            _ = OleInitialize(IntPtr.Zero);
             var hr = RegisterDragDrop(surface.Handle, _drop);
             if (hr != 0) App.Log($"Taking dragged files and links: 0x{hr:X8}", null);
         }
@@ -262,6 +265,7 @@ public sealed class InputRouter(Surface surface)
     // ---- Dragging files and links in ----
 
     [DllImport("ole32.dll")] private static extern int RegisterDragDrop(IntPtr hwnd, IDropTarget target);
+    [DllImport("ole32.dll")] private static extern int OleInitialize(IntPtr reserved);
     [DllImport("ole32.dll")] private static extern int RevokeDragDrop(IntPtr hwnd);
 
     /// <summary>Something is being dragged over Vireo's interface (not a page): it says what it does with it.</summary>

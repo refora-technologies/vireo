@@ -238,6 +238,23 @@ internal static class Native
     internal static void PostWheelForTest(IntPtr hwnd, int delta, int screenX, int screenY) =>
         PostMessage(hwnd, 0x020A, (IntPtr)((delta & 0xFFFF) << 16), (IntPtr)((screenY << 16) | (screenX & 0xFFFF)));
 
+    /// <summary>What a given window makes of a screen point (WM_NCHITTEST), for the self-test.</summary>
+    public static int HitTest(IntPtr hwnd, Point screenPixels)
+    {
+        var l = ((int)screenPixels.Y << 16) | ((int)screenPixels.X & 0xFFFF);
+        return (int)SendMessage(hwnd, 0x0084 /* WM_NCHITTEST */, IntPtr.Zero, l);
+    }
+
+    /// <summary>Which window is under a point (class, and whose), for the self-test.</summary>
+    public static string WindowAtForTest(Point screenPixels)
+    {
+        var hwnd = WindowFromPoint(new POINT { X = (int)screenPixels.X, Y = (int)screenPixels.Y });
+        var cls = new System.Text.StringBuilder(64);
+        _ = GetClassName(hwnd, cls, cls.Capacity);
+        GetWindowThreadProcessId(hwnd, out var pid);
+        return $"{cls} ({(pid == Environment.ProcessId ? "Vireo" : "other")})";
+    }
+
     /// <summary>The same, asked of whichever window is under the point (a page's own window, over the page), for the self-test.</summary>
     public static int HitTestUnder(Point screenPixels)
     {
@@ -293,6 +310,17 @@ internal static class Native
                 using (layered) g.DrawImage(layered, r.Left - x, r.Top - y);
                 continue;
             }
+            // A window drawn by Windows' compositor (a browser window on the new frame: its interface and pages are layers
+            // PrintWindow cannot see) is read the compositor's way; it covers the window's visible frame.
+            if (IsCompositedWindow(hwnd) && Host.WindowCapture.Take(hwnd) is { } composed)
+            {
+                using (composed)
+                {
+                    var at = VisibleBounds(hwnd, r);
+                    g.DrawImage(composed, at.Left - x, at.Top - y, composed.Width, composed.Height);
+                }
+                continue;
+            }
             using var part = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using (var pg = System.Drawing.Graphics.FromImage(part))
             {
@@ -307,6 +335,21 @@ internal static class Native
 
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+    /// <summary>Whether the window is one of the new frame's (Host.Surface): its content lives in compositor layers.</summary>
+    private static bool IsCompositedWindow(IntPtr hwnd)
+    {
+        var cls = new System.Text.StringBuilder(64);
+        _ = GetClassName(hwnd, cls, cls.Capacity);
+        return cls.ToString() == "VireoWindow";
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out Rect value, int size);
+
+    /// <summary>The window's visible frame on the screen (without Windows' invisible resize border).</summary>
+    private static Rect VisibleBounds(IntPtr hwnd, Rect fallback) =>
+        DwmGetWindowAttribute(hwnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out var r, Marshal.SizeOf<Rect>()) == 0 ? r : fallback;
 
     /// <summary>
     /// A see-through popup of Vireo's own (a notice, a card with its shadow) drawn by WPF with its transparency, as it is on

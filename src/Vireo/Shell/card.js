@@ -104,9 +104,13 @@ on('card', d => {
   if (d.width) card.style.width = `${d.width}px`;
   card.style.visibility = 'hidden';
   $('#layer').append(card);
-  card.style.maxHeight = `${Math.max(200, innerHeight - (d.y ?? 0) - 12)}px`;
-  const left = Math.max(6, Math.min(d.x ?? 0, innerWidth - card.offsetWidth - 6));
-  Object.assign(card.style, { left: `${left}px`, top: `${d.y ?? 0}px`, visibility: '' });
+  // Hung from a part of the interface ({ anchor, dx, dy }: under it, dy below its bottom), or at a point.
+  const a = d.anchor ? $(d.anchor)?.getBoundingClientRect() : null;
+  const x = a ? a.left + (d.dx ?? 0) : d.x ?? 0;
+  const y = a ? a.bottom + (d.dy ?? 0) : d.y ?? 0;
+  card.style.maxHeight = `${Math.max(200, innerHeight - y - 12)}px`;
+  const left = Math.max(6, Math.min(x, innerWidth - card.offsetWidth - 6));
+  Object.assign(card.style, { left: `${left}px`, top: `${y}px`, visibility: '' });
   open = { id: d.id, card, list: null };
   // It grows out of what opened it (its top left corner): a fade over 140 ms, from 96% over 220 ms.
   if (!reduced()) {

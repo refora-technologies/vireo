@@ -1019,6 +1019,8 @@ public partial class MainWindow : Vireo.Host.Surface
             case Key.Escape when mods == ModifierKeys.None && _fullscreenFromPage: SetFullscreen(false); return true;
             case Key.Escape when mods == ModifierKeys.None && OverviewShowing && !_shredding: _ = ToggleOverviewAsync(); return true;
             case Key.Escape when mods == ModifierKeys.None && _extensionPopup is not null: CloseExtensionPopup(); return true;
+            case Key.Escape when mods == ModifierKeys.None && _paletteOpen: ClosePalette(); return true;
+            case Key.Escape when mods == ModifierKeys.None && _pageInfoOpen: ClosePageInfo(); return true;
             case Key.Escape when mods == ModifierKeys.None && _findOpen: CloseFind(); return true;
             case Key.Escape when mods == ModifierKeys.None && _drawerOpen && _drawer?.IsKeyboardFocusWithin == true: CloseDrawer(); return true;
             case Key.Escape when mods == ModifierKeys.None && Active?.IsLoading == true: Active.View?.CoreWebView2?.Stop(); return true;

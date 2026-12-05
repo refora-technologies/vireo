@@ -356,6 +356,8 @@ public partial class MainWindow
             case "zoom-note": OnShellZoomNote(Str(m, "a")); break;
             case "find": OnShellFind(Str(m, "a"), m); break;
             case "card": OnShellCard(Str(m, "id"), Str(m, "a"), m); break;
+            case "palette": OnShellPalette(Str(m, "a"), m); break;
+            case "key": if (Str(m, "k") == "Escape") HandleShortcut(System.Windows.Input.Key.Escape, System.Windows.Input.ModifierKeys.None); break;
             case "toast": OnShellToast(Str(m, "a"), Index(m, "id") ?? 0, Index(m, "i") ?? -1); break;
         }
     }

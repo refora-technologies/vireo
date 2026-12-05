@@ -58,7 +58,7 @@ public partial class MainWindow
             OverviewHost.Focus();
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded); // laid out, so the cards have places
             if (Active?.View is { } view) view.IsVisible = false; // the page steps aside: its picture is in its place now
-            if (_overviewRoot is { } grid) Keyboard.Focus(grid); // keys (Esc) come here now, not to the hidden page
+            Shell.Focus(); // keys (Esc) come to the window through its interface now, not to the hidden page
             await ZoomOutAsync();
         }
         finally { _overviewMoving = false; }

@@ -126,7 +126,7 @@ internal sealed partial class SelfTest
         await WaitFor(() => w.PaletteResults > 0, 3000);
         await Task.Delay(200);
         await Shot("49-ctrl-k");
-        var box = w.PalettePlace;
+        var box = await w.PalettePlaceAsync();
         Check("the box is centred over the page, 16 px under the toolbar", Math.Abs(box.Left - box.Right) < 2 && Math.Abs(box.Top - 16) < 1.5, $"left {box.Left:0}, right {box.Right:0}, top {box.Top:0}");
         Check("and Vireo's own commands", w.PaletteResults > 0, $"{w.PaletteResults} found");
         w.TogglePalette();

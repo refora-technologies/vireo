@@ -157,7 +157,7 @@ public partial class MainWindow
             _ = ReadEnginePermissionsAsync(tab, origin, () => Refresh());
         }
         // Under the address field, on its left edge, 6 px below it (the shield's command says where the field is).
-        Shell.Post("card", new { id = "page#" + _pageInfoRun, update, label = $"About {host}", x = _cmdAnchor.X, y = _cmdAnchor.Y + 6, width = 360, rows = rows.ToArray() });
+        Shell.Post("card", new { id = "page#" + _pageInfoRun, update, label = $"About {host}", anchor = "#omnibox", dx = 0, dy = 6, width = 360, rows = rows.ToArray() });
 
         void Refresh() { if (_pageInfoOpen && Active == tab) ShowPageInfo(update: true); }
         void SetPrefs(Func<SitePrefs, SitePrefs> change) { SiteSettings.Change(_settings, url, change); _settings.Commit(); Refresh(); }

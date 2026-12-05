@@ -10,6 +10,7 @@ import './toast.js';
 import './zoomnote.js';
 import './find.js';
 import './card.js';
+import './palette.js';
 
 const root = document.documentElement;
 const bar = $('#bar');
@@ -218,6 +219,11 @@ on('edit', d => {
     a.setRangeText(text, a.selectionStart, a.selectionEnd, 'end');
     a.dispatchEvent(new Event('input'));
   } else if (d.a === 'select-all') a.select();
+});
+// Esc that nothing in the interface used (no menu, card, box or bar open) is the window's: it closes what Vireo still
+// draws itself over the page (All tabs, a side panel), or stops a loading page.
+addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && !ev.defaultPrevented && !ev.repeat) send('key', { k: 'Escape' });
 });
 // Nothing else in the interface has a context menu of its own.
 addEventListener('contextmenu', ev => ev.preventDefault());

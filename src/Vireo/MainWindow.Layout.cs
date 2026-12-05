@@ -171,8 +171,8 @@ public partial class MainWindow
         int At(Host.Win32.RECT r) => r.Width > 0 ? Shell.HitTest(r.Left + r.Width / 2, r.Top + r.Height / 2) : 0;
         var tab = l.Interactive.FirstOrDefault();
         var plus = l.Interactive.Skip(1).FirstOrDefault(r => r.Top == tab.Top || Math.Abs(r.Top - tab.Top) < 20 * l.Scale);
-        var caption = l.Caption.FirstOrDefault();
-        var empty = caption.Width > 0 ? Shell.HitTest(caption.Right - 80, caption.Top + caption.Height / 2) : 0;
+        // The strip's empty space: past "+" (the test asks in a window with one tab, so there is plenty).
+        var empty = plus.Width > 0 ? Shell.HitTest(plus.Right + (int)(60 * l.Scale), plus.Top + plus.Height / 2) : 0;
         var off = (plus.Top + plus.Height / 2.0 - (tab.Top + tab.Height / 2.0)) / l.Scale;
         return (empty, At(tab), At(plus), off);
     }

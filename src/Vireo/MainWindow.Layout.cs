@@ -204,7 +204,7 @@ public partial class MainWindow
             page.Add(ui.Frame(ui.Stack(
                 ui.Across(
                     ui.Frame(ui.Text(kind[..1], 14, 600, "Text2", wrap: false).With("self", "center"), "Line2", 6, "Surface2").With("w", 32).With("h", 32).With("align", "center").With("justify", "center").Margin(0, 0, 12, 0),
-                    ui.Stack(ui.Text(kind, 13.5, 600, wrap: false), ui.Text(source.Name, 11.5, color: "Text3", wrap: false))),
+                    ui.Stack(ui.Text(kind, 13.5, 600, wrap: false), ui.Text(source.Name, 11.5, color: "Text3", wrap: false)).With("self", "center")),
                 ui.Across(
                     ui.Check("Bookmarks", bookmarks, on => _importChoices[key] = (on, _importChoices.GetValueOrDefault(key, (Bookmarks: true, History: true)).History)).Margin(0, 0, 16, 6),
                     ui.Check("History", history, on => _importChoices[key] = (_importChoices.GetValueOrDefault(key, (Bookmarks: true, History: true)).Bookmarks, on)).Margin(0, 0, 16, 6)).With("wrap", true).Margin(0, 12, 0, 0),

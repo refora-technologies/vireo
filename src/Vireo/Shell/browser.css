@@ -482,12 +482,12 @@
 /* ---- The side panel (panel.js): the old card's measures ---- */
 #drawer { position: relative; overflow: hidden; }
 .sp-card {
-  position: absolute; inset: 0; display: grid; grid-template-rows: 56px minmax(0, 1fr);
+  position: absolute; inset: 0; display: grid; grid-template-rows: 56px minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);
   background: var(--Surface1Color); border-left: 1px solid var(--LineColor); color: var(--TextColor);
 }
 .sp-head { display: flex; align-items: center; justify-content: space-between; margin: 0 10px 0 20px; min-width: 0; }
 .sp-name { font: 600 20px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sp-body { display: flex; flex-direction: column; min-height: 0; margin-bottom: 6px; }
+.sp-body { display: flex; flex-direction: column; min-height: 0; min-width: 0; margin-bottom: 6px; }
 
 /* Buttons: primary (accent, 12.5 semibold, 6/14, 9 px corners), secondary (outlined, 12 medium, 5/12), ghost (12 medium, 5/9).
    The hover tone eases in over 140 ms and drains over 220 ms. */
@@ -521,7 +521,7 @@
 .k-cols { display: grid; align-items: center; min-width: 0; }
 .k-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .k-scroll::-webkit-scrollbar { display: none; }
-.k-card-row { background: var(--Surface2Color); }
+.k-card-row { display: flow-root; background: var(--Surface2Color); }
 .k-row { display: grid; grid-template-columns: minmax(150px, 1fr) auto; align-items: center; min-height: 28px; margin: 12px 14px 12px 16px; }
 .k-words { margin-right: 14px; min-width: 0; }
 .k-label { font: 500 14px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -597,3 +597,5 @@
 .k-share-sub { color: var(--Text2Color); }
 .k-share-site { font-weight: 500; }
 .k-share-n { position: absolute; right: 16px; font: 600 12px var(--ui); font-variant-numeric: tabular-nums; }
+/* The side panels and their lists drew Windows' own icons (Segoe Fluent), as the toolbar's right side does. */
+.sp-card, .k-list { --icons: var(--caption-icons); }

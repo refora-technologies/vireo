@@ -67,7 +67,7 @@ public partial class MainWindow
                             if (text.Trim().Length == 0 || text.Trim() == me.Name) return;
                             Profiles.Update(me with { Name = text });
                             Again();
-                        }, max: 30, label: "Profile name")).Margin(14, 12, 14, 6),
+                        }, max: 30, label: "Profile name")).With("align", "stretch").Margin(14, 12, 14, 6),
                     ui.Swatches(Profiles.Colors, me.Color, c => { Profiles.Update(me with { Color = c }); Again(); }).Margin(14, 2, 14, 12)),
                 ui.Row("Desktop shortcut", "Opens this profile directly.", Shortcut(me, icon: false))),
         };
@@ -81,7 +81,7 @@ public partial class MainWindow
                 var confirming = _confirmRemoveProfile == p.Id;
                 return ui.Columns("auto minmax(0, 1fr) auto",
                     ui.Badge(Letter(p), p.Color, 30).Margin(0, 0, 12, 0),
-                    ui.Text(p.Name, 13.5, 500, trim: true),
+                    ui.Text(p.Name, 13.5, 500, trim: true).With("self", "center"),
                     ui.Across(
                         ui.Button("Open", () => Profiles.Launch(p.Id)).Margin(0, 0, 4, 0),
                         Shortcut(p, icon: true),

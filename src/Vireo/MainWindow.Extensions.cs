@@ -93,7 +93,7 @@ public partial class MainWindow
                     {
                         if (CurrentProfile is not { } p) return;
                         await Extensions.SetEnabledAsync(p, id, on);
-                    })).With("self", "start")).Padding(10, 14, 10, 12).With("align", "start"));
+                    }), name).With("self", "start")).Padding(10, 14, 10, 12).With("align", "start"));
             }
         yield return ui.List(rows).Padding(10, 4, 10, 20);
     }

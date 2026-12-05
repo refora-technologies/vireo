@@ -156,9 +156,12 @@ internal sealed class Ui
 
     // ---- Layout ----
 
-    /// <summary>Things one under the other (or side by side), with a gap between them.</summary>
+    /// <summary>
+    /// Things one under the other, or side by side (as WPF's StackPanel: side by side, each is as tall as the tallest unless
+    /// told where to sit with "self").
+    /// </summary>
     public UiNode Stack(params UiNode?[] kids) => Node("stack", kids);
-    public UiNode Across(params UiNode?[] kids) => Node("stack", kids).With("dir", "h").With("align", "center");
+    public UiNode Across(params UiNode?[] kids) => Node("stack", kids).With("dir", "h");
 
     /// <summary>Columns, as a CSS grid template ("auto 1fr auto"): each kid in its own column.</summary>
     public UiNode Columns(string template, params UiNode?[] kids) => Node("cols", kids).With("cols", template);
@@ -188,8 +191,9 @@ internal sealed class Ui
 
     // ---- Controls ----
 
-    public UiNode Switch(bool on, Action<bool> changed) =>
-        Node("switch").With("on", on).With("id", Bind(v => changed(v.ValueKind == JsonValueKind.True)));
+    /// <summary>An on/off switch; <paramref name="label"/> names it for a screen reader (a row names its own).</summary>
+    public UiNode Switch(bool on, Action<bool> changed, string? label = null) =>
+        Node("switch").With("on", on).With("label", label).With("id", Bind(v => changed(v.ValueKind == JsonValueKind.True)));
 
     /// <summary>A button: "primary" (the accent), "secondary" (outlined), "ghost" (text only), "danger" (ghost, in red).</summary>
     public UiNode Button(string text, Action click, string style = "secondary", bool disabled = false, string? hint = null) =>

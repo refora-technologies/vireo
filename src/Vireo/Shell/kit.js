@@ -67,7 +67,7 @@ function iconButton(n, act) {
 }
 
 function switchOf(n, act) {
-  const sw = el('button', { class: 'switch' + (n.on ? ' on' : ''), role: 'switch', 'aria-checked': String(!!n.on), 'data-id': n.id, onclick: ev => {
+  const sw = el('button', { class: 'switch' + (n.on ? ' on' : ''), role: 'switch', 'aria-checked': String(!!n.on), 'aria-label': n.label || null, 'data-id': n.id, onclick: ev => {
     ev.stopPropagation();
     const v = !sw.classList.contains('on');
     sw.classList.toggle('on', v);
@@ -206,7 +206,7 @@ function card(n, act) {
 function labelled(cls, n, act) {
   return el('div', { class: cls },
     el('div', { class: 'k-words' }, el('div', { class: 'k-label', text: n.label || '' }), n.hint ? el('div', { class: 'k-hint', text: n.hint }) : null),
-    ...(n.kids || []).map(k => render(k, act)));
+    ...(n.kids || []).map(k => render(k.label || !n.label ? k : { ...k, label: n.label }, act)));
 }
 
 /** A tick box: checking fills it like a drop landing (from 30%, a hair past full, settled) and the tick appears. */

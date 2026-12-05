@@ -35,6 +35,7 @@ public partial class MainWindow
         Shell.Message += OnShellMessage;
         Shell.Ready += OnShellReady;
         _frame.PageAreaChanged += () => PageAreaChanged?.Invoke();
+        Shell.LayoutChanged += PlaceDrawer;
     }
 
     /// <summary>The page's place in the window changed (pages follow it; the overview and the side panels too).</summary>
@@ -117,7 +118,7 @@ public partial class MainWindow
             side = _settings.TabSide.ToString().ToLowerInvariant(),
             compact = Compact,
             bookmarksBar = BookmarksBarShown,
-            fullscreen = _fullscreen ? (_pageFullscreen ? "page" : "window") : "",
+            fullscreen = _fullscreen ? (_fullscreenFromPage ? "page" : "window") : "",
             barHidden = BarFolded,
         });
     }
@@ -217,7 +218,8 @@ public partial class MainWindow
             web = b.Web,
             shieldOff = b.ShieldOff,
             blocked = b.Blocked,
-            address = new { text = Address.ShownText, before = b.AddressBefore, site = b.AddressSite, rest = b.AddressRest },
+            address = new { text = Address.ShownText, parts = b.AddressParts },
+            icon = b.Icon,
             media = new { hidden = b.MediaHidden, count = b.MediaCount, text = b.MediaText, quality = b.MediaQuality, found = b.MediaFound, glyph = b.MediaGlyph },
             downloads = new { active = b.DownloadsActive, progress = b.DownloadsProgress, badge = b.DownloadsBadge },
             update = b.Update,
@@ -369,7 +371,8 @@ internal sealed class ToolbarState
 {
     public bool CanBack, CanForward, Loading, Bookmarked, Reader, Install, Web, ShieldOff, Update, AppOffSite;
     public int Blocked;
-    public string AddressBefore = "", AddressSite = "", AddressRest = "";
+    public object[] AddressParts = [];
+    public string Icon = "";
     public bool MediaHidden = true, MediaFound;
     public int MediaCount;
     public string MediaText = "", MediaQuality = "", MediaGlyph = "";

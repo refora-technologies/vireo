@@ -562,10 +562,11 @@ internal static class Native
         SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height, 0x0004 /* NOZORDER */ | 0x0010 /* NOACTIVATE */);
 
     /// <summary>Self-tests only: a window that opened off the test's screen is moved onto it (its size kept).</summary>
-    internal static void KeepOnTestScreen(System.Windows.Window window)
+    internal static void KeepOnTestScreen(System.Windows.Window window) => KeepOnTestScreen(new System.Windows.Interop.WindowInteropHelper(window).Handle);
+
+    internal static void KeepOnTestScreen(IntPtr hwnd)
     {
         if (TestScreenWork is not { } area) return;
-        var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
         if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var r)) return;
         var cx = (r.Left + r.Right) / 2;
         var cy = (r.Top + r.Bottom) / 2;

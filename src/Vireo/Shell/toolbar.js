@@ -42,7 +42,8 @@ export function show(s) {
   $('#install-offer').hidden = !s.install;
   const shield = $('#shield');
   shield.hidden = !s.web;
-  $('#omni-icon').hidden = !!s.web;
+  $('#omni-icon').hidden = !!s.web || !s.icon;
+  $('#omni-icon').textContent = s.icon || '';
   shield.classList.toggle('off', s.shieldOff);
   $('#shield-count').textContent = s.blocked ? String(s.blocked) : '';
   if (!editing) showAddress();
@@ -64,9 +65,9 @@ export function show(s) {
 function showAddress() {
   const a = state.address || {};
   address.value = a.text || '';
-  // While not editing: the site's name stands out, the rest of the address steps back.
-  if (a.site) {
-    view.replaceChildren(el('span', { class: 'before', text: a.before || '' }), el('span', { class: 'site', text: a.site }), el('span', { class: 'rest', text: a.rest || '' }));
+  // While not editing: the site's name stands out, the rest of the address steps back (a warning for a plain connection).
+  if (a.parts?.length) {
+    view.replaceChildren(...a.parts.map(p => el('span', { class: p.k || 'dim', text: p.t || '', title: p.tip || null })));
     view.hidden = false; address.classList.add('has-view');
   } else { view.hidden = true; address.classList.remove('has-view'); }
   hint.hidden = !!address.value;
@@ -94,12 +95,19 @@ function showDownloads(d) {
 }
 
 // ---- The address box ----
+// The window keeps what is in it (MainWindow.Omnibox.cs): what is typed, the selection and the keys it answers (Enter,
+// Escape, the arrows, Tab, Delete) go there; the text and selection it sets (a site's name finished as it is typed, the
+// page's address put back) come here.
+
+const sel = () => ({ start: address.selectionStart ?? address.value.length, end: address.selectionEnd ?? address.value.length });
+const mods = ev => ({ ctrl: ev.ctrlKey, shift: ev.shiftKey, alt: ev.altKey });
+let pasting = false;
 
 address.addEventListener('focus', () => {
   omni.classList.add('focused');
   editing = true;
   typed = address.value;
-  requestAnimationFrame(() => address.select());
+  requestAnimationFrame(() => { address.select(); send('omni', { a: 'select', ...sel() }); });
   send('omni', { a: 'focus' });
 });
 address.addEventListener('blur', () => {
@@ -109,64 +117,90 @@ address.addEventListener('blur', () => {
   showAddress();
   send('omni', { a: 'blur' });
 });
-address.addEventListener('input', () => {
+address.addEventListener('paste', () => { pasting = true; });
+address.addEventListener('input', ev => {
   typed = address.value;
   hint.hidden = !!typed;
   hint.classList.toggle('typed', !!typed);
-  send('omni', { a: 'type', text: typed });
+  const paste = pasting || ev.inputType === 'insertFromPaste' || ev.inputType === 'insertFromDrop';
+  pasting = false;
+  send('omni', { a: 'type', text: address.value, paste, ...sel() });
 });
+// The selection moves (clicks, Shift+arrows, Home and End): the window keeps it, for completing a site's name.
+for (const type of ['keyup', 'mouseup', 'select']) address.addEventListener(type, () => { if (editing) send('omni', { a: 'select', ...sel() }); });
+
+const windowKeys = new Set(['Enter', 'Escape', 'ArrowUp', 'ArrowDown', 'Tab', 'PageUp', 'PageDown']);
 address.addEventListener('keydown', ev => {
-  const list = $('#suggest');
-  if (ev.key === 'Enter') {
+  if (windowKeys.has(ev.key) && !(ev.key === 'Tab' && !$('#suggest:not([hidden])'))) {
     ev.preventDefault();
-    const pick = list?.querySelector('.row.sel');
-    send('omni', { a: 'go', text: address.value, pick: pick?.dataset.i != null ? Number(pick.dataset.i) : null, alt: ev.altKey, ctrl: ev.ctrlKey, shift: ev.shiftKey });
-    address.blur();
-    send('cmd', { id: 'focus-page' });
-  } else if (ev.key === 'Escape') {
-    ev.preventDefault();
-    if (list && !list.hidden) { closeSuggest(); address.value = typed; return; }
-    editing = false; showAddress(); address.select();
-    if (!address.value) { address.blur(); send('cmd', { id: 'focus-page' }); }
-  } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-    if (!list || list.hidden) return;
-    ev.preventDefault();
-    const rows = [...list.querySelectorAll('.row')];
-    let i = rows.findIndex(r => r.classList.contains('sel'));
-    i = ev.key === 'ArrowDown' ? Math.min(rows.length - 1, i + 1) : Math.max(-1, i - 1);
-    rows.forEach((r, j) => r.classList.toggle('sel', j === i));
-    address.value = i >= 0 ? rows[i].dataset.fill || typed : typed;
+    send('omni', { a: 'key', key: ev.key, ...mods(ev), ...sel() });
+  } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
+    // Said first (deleting never brings a finished name back); the text that results follows as typing.
+    send('omni', { a: 'key', key: ev.key, ...mods(ev), ...sel() });
   }
 });
-
-/** Focuses the address box (Ctrl+L, F6, a new tab), with everything in it selected. */
-on('focus-address', d => {
-  address.focus();
-  if (d?.text != null) { address.value = d.text; typed = d.text; }
-  address.select();
+address.addEventListener('contextmenu', ev => {
+  ev.preventDefault();
+  send('omni', { a: 'menu', x: ev.clientX, y: ev.clientY, ...sel() });
 });
 
-// ---- Suggestions under the address box ----
+/** The window set the text or the selection (it is not typing: nothing is sent back). */
+on('omni-set', d => {
+  if (d.text != null && address.value !== d.text) address.value = d.text;
+  if (document.activeElement === address) {
+    const n = address.value.length;
+    const start = Math.max(0, Math.min(n, d.start ?? n)), end = Math.max(start, Math.min(n, start + (d.length ?? 0)));
+    address.setSelectionRange(start, end);
+  }
+  if (!editing) showAddress();
+  hint.hidden = !!address.value;
+});
+
+/** Focuses the address box (Ctrl+L, F6, a new tab), with what the window has in it and selected. */
+on('focus-address', d => {
+  if (d?.text != null) { address.value = d.text; typed = d.text; }
+  address.focus();
+  const n = address.value.length;
+  const start = Math.max(0, Math.min(n, d?.start ?? 0)), end = Math.max(start, Math.min(n, start + (d?.length ?? n)));
+  address.setSelectionRange(start, end);
+});
+
+// ---- Suggestions under the address box (the window chooses them; Shell draws them) ----
 
 on('suggest', d => {
   let list = $('#suggest');
   if (!d.items?.length || document.activeElement !== address) { closeSuggest(); return; }
-  if (!list) { list = el('div', { id: 'suggest', class: 'card', role: 'listbox', 'data-over': '' }); $('#layer').append(list); }
+  const opening = !list || list.hidden;
+  if (!list) { list = el('div', { id: 'suggest', role: 'listbox', 'data-over': '' }); $('#layer').append(list); }
   const r = omni.getBoundingClientRect();
-  Object.assign(list.style, { left: `${r.left}px`, top: `${r.bottom + 4}px`, width: `${r.width}px` });
-  list.replaceChildren(...d.items.map((s, i) => el('div', { class: 'row' + (i === 0 && d.selectFirst ? ' sel' : ''), role: 'option', 'data-i': i, 'data-fill': s.fill || '' },
-    el('span', { class: 'glyph sicon', text: s.glyph || '' }),
-    el('span', { class: 'stitle', text: s.title || '' }),
-    s.detail ? el('span', { class: 'sdetail', text: s.detail }) : null,
-    s.action ? el('span', { class: 'saction', text: s.action }) : null)));
+  Object.assign(list.style, { left: `${r.left + 12}px`, top: `${r.bottom + 12}px`, width: `${Math.max(300, r.width + 24)}px` });
+  list.replaceChildren(...d.items.map((s, i) => el('div', { class: 'row' + (i === d.sel ? ' sel' : ''), role: 'option', 'data-i': i },
+    el('span', { class: 'smark' + (s.accent ? ' accent' : '') },
+      s.img ? el('img', { src: s.img, alt: '', width: s.imgSize || 16, height: s.imgSize || 16 }) : el('span', { class: 'glyph', text: s.glyph || '' })),
+    el('span', { class: 'stext' },
+      el('span', { class: 'stitle', text: s.title || '' }),
+      el('span', { class: 'sdetail', text: s.detail || '' })))));
   for (const row of list.querySelectorAll('.row')) {
+    const i = Number(row.dataset.i);
     row.addEventListener('pointerdown', ev => ev.preventDefault()); // the address box keeps the keyboard
-    row.addEventListener('click', () => { send('omni', { a: 'go', text: address.value, pick: Number(row.dataset.i) }); address.blur(); send('cmd', { id: 'focus-page' }); });
+    row.addEventListener('pointerenter', () => { light(i); send('omni', { a: 'hover', index: i }); });
+    row.addEventListener('click', ev => send('omni', { a: 'pick', index: i, ...mods(ev) }));
   }
   list.hidden = false;
   omni.setAttribute('aria-expanded', 'true');
+  // Opening: the card settles from the address box's corner and the rows flow in under it (20 ms apart).
+  if (opening && !d.reduced) {
+    list.animate([{ opacity: 0, transform: 'translateY(-4px) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.9,.25,1)' });
+    [...list.children].forEach((row, i) => row.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 260, delay: 20 + Math.min(160, i * 20), easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'backwards' }));
+  }
   soon();
 });
+
+function light(i) {
+  for (const row of $$('#suggest .row')) row.classList.toggle('sel', Number(row.dataset.i) === i);
+}
+on('suggest-sel', d => light(d.sel));
 
 function closeSuggest() {
   const list = $('#suggest');

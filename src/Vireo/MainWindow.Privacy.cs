@@ -56,6 +56,7 @@ public partial class MainWindow
     private System.Windows.Controls.Border? _privateLook;
 
     /// <summary>A colour or brush of this window's look (a private window's own, else Vireo's).</summary>
+    internal FrameworkElement? PrivateLook => _privateLook;
     internal object Look(string key) => _privateLook?.TryFindResource(key) ?? Application.Current.FindResource(key);
 
     internal void OpenPrivateWindow()

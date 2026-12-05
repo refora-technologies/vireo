@@ -6,6 +6,9 @@
 :root.mica #bar { background: transparent; }
 #body { flex: 1; display: flex; min-height: 0; position: relative; }
 #page { flex: 1; min-width: 0; }
+/* Room beside the page for the side panel (the window puts the panel itself there). Made once, no sliding: the page resizes once. */
+#drawer { flex: none; width: 0; order: 4; }
+:root.drawer-open #drawer { width: var(--drawer-w, 400px); }
 
 /* ---- The tab row (40 px): tabs from the left, then room to grab the window, then the window buttons. ---- */
 #tabrow { height: 40px; display: flex; align-items: stretch; }
@@ -106,7 +109,8 @@
 }
 #hint { color: var(--Text2Color); left: 0; }
 #address-view .site { color: var(--TextColor); }
-#address-view .rest { color: var(--Text3Color); }
+#address-view .dim { color: var(--Text3Color); }
+#address-view .warn { color: var(--WarnColor); font-family: var(--icons); }
 #omnibox:not(.focused) #address.has-view { color: transparent; }
 #omnibox.focused #address-view, #omnibox.focused #hint.typed { display: none; }
 .omni-end { display: flex; align-items: center; margin-right: 4px; flex: none; }
@@ -151,6 +155,8 @@
 /* ---- Full screen and the hidden top bar: the bar comes down over the page from the top edge. ---- */
 :root.bar-hidden #bar { position: absolute; left: 0; right: 0; top: 0; transform: translateY(-100%); }
 :root.bar-hidden.bar-shown #bar { transform: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+:root.bar-hidden.bar-pushed #bar { box-shadow: none; }
+:root.bar-pushed #body { margin-top: var(--bar-h, 0px); }
 :root.fullscreen #captions { display: flex; }
 #exit-full {
   position: fixed; top: 10px; left: 50%; transform: translate(-50%, -60px); z-index: 50; height: 36px; padding: 0 14px 0 10px;
@@ -248,13 +254,20 @@
 .menu .footer:hover { background: none; }
 .pill { height: 26px; padding: 0 12px; border-radius: 13px; background: var(--AccentColor); color: var(--AccentInkColor); font: 600 12px var(--ui); flex: none; }
 
-#suggest { padding: 6px; }
-#suggest .row { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 13.5px; white-space: nowrap; }
-#suggest .row:hover { background: var(--HoverColor); }
-#suggest .row.sel { background: var(--AccentSoftColor); }
-#suggest .sicon { width: 18px; flex: none; text-align: center; font-size: 16px; color: var(--Text2Color); }
-#suggest .stitle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--TextColor); }
-#suggest .sdetail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--Text3Color); font-size: 12.5px; }
+/* The address box's suggestions: as the old list (Surface2 card, radius 10, 5 px inside; rows 6,5,8,5 with a 28 px mark). */
+#suggest {
+  padding: 5px; background: var(--Surface2Color); border: 1px solid var(--Line2Color); border-radius: 10px;
+  box-shadow: 5.7px 5.7px 28px rgba(0, 0, 0, .5); transform-origin: 0 0;
+}
+#suggest .row { display: flex; align-items: center; padding: 5px 8px 5px 6px; border-radius: 6px; cursor: pointer; transition: background-color 180ms var(--out); }
+#suggest .row.sel { background: var(--Surface3Color); }
+#suggest .smark { width: 28px; height: 28px; margin-right: 10px; flex: none; display: flex; align-items: center; justify-content: center; }
+#suggest .smark .glyph { font: 13px/1 var(--caption-icons); color: var(--Text3Color); }
+#suggest .smark.accent .glyph { color: var(--AccentColor); }
+#suggest .stext { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#suggest .stitle, #suggest .sdetail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#suggest .stitle { font: 400 13px var(--ui); color: var(--TextColor); }
+#suggest .sdetail { font: 400 11.5px var(--ui); color: var(--Text3Color); }
 #suggest .saction { flex: none; margin-left: auto; padding: 2px 8px; border-radius: 6px; background: var(--Surface3Color); color: var(--Text2Color); font-size: 11.5px; }
 #exit-full kbd { font: 500 11px var(--mono); color: var(--Text2Color); padding: 1px 5px; border: 1px solid var(--Line2Color); border-radius: 4px; }
 

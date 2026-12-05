@@ -127,6 +127,12 @@ public sealed record ShellLayout(RECT Page, RECT[] Over, RECT[] Caption, RECT[] 
 {
     public static readonly ShellLayout Empty = new(default, [], [], [], default, default, default, false, 1);
 
+    /// <summary>The room the interface keeps beside the page for the side panel (empty while it is closed).</summary>
+    public RECT Drawer { get; init; }
+
+    /// <summary>The whole top bar (tab row, toolbar, bookmarks), where it is laid out now (above the window while folded away).</summary>
+    public RECT Bar { get; init; }
+
     /// <summary>Reads the interface's layout message: rectangles in its own units (CSS pixels), with its pixel ratio.</summary>
     public static ShellLayout Parse(JsonElement m, RECT shellBounds)
     {
@@ -154,6 +160,6 @@ public sealed record ShellLayout(RECT Page, RECT[] Over, RECT[] Caption, RECT[] 
             return [.. list];
         }
         var modal = m.TryGetProperty("modal", out var mo) && mo.ValueKind == JsonValueKind.True;
-        return new ShellLayout(One("page"), Many("over"), Many("caption"), Many("interactive"), One("min"), One("max"), One("close"), modal, scale);
+        return new ShellLayout(One("page"), Many("over"), Many("caption"), Many("interactive"), One("min"), One("max"), One("close"), modal, scale) { Drawer = One("drawer"), Bar = One("bar") };
     }
 }

@@ -19,8 +19,6 @@ namespace Vireo;
 public partial class MainWindow
 {
     private Library _library = new(null);
-    private Popup? _suggest;
-    private StackPanel? _suggestList;
     private List<Suggestion> _suggestions = [];
     private int _suggestIndex = -1;
     private bool _suggesting = true;
@@ -76,19 +74,6 @@ public partial class MainWindow
     }
 
     // ---- Suggestions under the address bar ----
-
-    private void EnsureSuggest()
-    {
-        if (_suggest is not null) return;
-        _suggestList = new StackPanel { Margin = new Thickness(5) };
-        var card = new Border
-        {
-            Background = UiKit.Brush("Surface2"), CornerRadius = new CornerRadius(10), Child = _suggestList, Margin = new Thickness(12),
-            BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 28, ShadowDepth = 8, Opacity = 0.5, Color = Colors.Black },
-        };
-        _suggest = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Bottom, PlacementTarget = OmniBox, PopupAnimation = PopupAnimation.None, Child = card, Focusable = false };
-    }
 
     private string GetEngineName() => SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search";
 
@@ -188,74 +173,55 @@ public partial class MainWindow
         }
     }
 
+    private bool _suggestShown;
+
+    /// <summary>The list under the address box, drawn by the interface (Shell/toolbar.js) from what is sent here.</summary>
     private void RenderSuggestions()
     {
         if (_suggestions.Count == 0) { HideSuggestions(); return; }
-        EnsureSuggest();
-        _suggestList!.Children.Clear();
         _suggestIndex = -1;
-        for (var i = 0; i < _suggestions.Count; i++) _suggestList.Children.Add(SuggestionRow(_suggestions[i], i));
-        ((Border)_suggest!.Child).Width = Math.Max(300, OmniBox.ActualWidth + 24);
-        if (!_suggest.IsOpen)
-        {
-            _suggest.IsOpen = true;
-            Native.KeepJustAbove(_suggest, this);
-            // Surface tension from the address bar's corner, and the rows flow in under it (20 ms apart).
-            var card = (Border)_suggest.Child;
-            Motion.SettleCard(card, new Point(0, 0), 240);
-            Motion.FlowChildren(_suggestList, stepMs: 20, capMs: 160, drift: 6, durMs: 260, delayMs: 20);
-        }
+        Shell.Post("suggest", new { items = _suggestions.Select(SuggestionItem).ToArray(), sel = _suggestIndex, reduced = Motion.Reduced });
+        _suggestShown = true;
     }
 
-    private UIElement SuggestionRow(Suggestion s, int index)
+    private object SuggestionItem(Suggestion s)
     {
         var isSearch = s.IsSearch;
         var address = Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : s.Url;
-        var host = isSearch ? $"Search with {s.Engine ?? GetEngineName()}"
+        var detail = isSearch ? $"Search with {s.Engine ?? GetEngineName()}"
             : s.Answer is not null ? "Calculator · Enter copies the answer"
             : s.AppId is not null ? $"Open in app window · {(u?.Host ?? s.Url).Replace("www.", "")}"
             : s.OpenTab ? $"Switch to tab · {address}"
             : address;
-
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = s.Title, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 13, Foreground = UiKit.Brush("Text"), TextTrimming = TextTrimming.CharacterEllipsis });
-        text.Children.Add(new TextBlock { Text = host, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 11.5, Foreground = UiKit.Brush("Text3"), TextTrimming = TextTrimming.CharacterEllipsis });
-
-        var iconCode = isSearch ? 0xE721 : s.Answer is not null ? 0xE8EF : s.AppId is not null ? 0xE8A7 : s.OpenTab ? 0xE8A7 : s.IsBookmark ? 0xE735 : 0xE81C;
-        var iconFg = s.IsBookmark ? "Accent" : "Text3";
+        var glyph = isSearch ? "" : s.Answer is not null ? "" : s.AppId is not null ? "" : s.OpenTab ? "" : s.IsBookmark ? "" : "";
         // A page Vireo has an icon for shows that icon (an app its own); searches, sums and the rest show a glyph.
-        UIElement mark = s.AppId is { } appId && Controls.PrismWidget.CatalogIcon(appId) is { } appIcon ? new Image { Source = new System.Windows.Media.Imaging.BitmapImage(new Uri(appIcon)), Width = 18, Height = 18 }
-            : s.AppId is null && s.Answer is null && !isSearch && Services.SiteIcons.For(s.Url) is { } img ? new Image { Source = img, Width = 16, Height = 16 }
-            : UiKit.Icon(iconCode, 13, iconFg);
-        var icon = new Border { Width = 28, Height = 28, Margin = new Thickness(0, 0, 10, 0), Child = mark };
-
-        var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(text, 1);
-        row.Children.Add(icon);
-        row.Children.Add(text);
-        var card = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 5, 8, 5), Child = row, Background = new SolidColorBrush(Colors.Transparent), Cursor = Cursors.Hand, Tag = index };
-        card.MouseEnter += (_, _) => Highlight(index);
-        card.MouseLeftButtonDown += (_, e) =>
+        string? img = null;
+        var imgSize = 16;
+        if (s.AppId is { } appId && Controls.PrismWidget.CatalogIcon(appId) is { } appIcon)
         {
-            e.Handled = true;
-            _suggesting = false;
-            PickSuggestion(s);
-            _suggesting = true;
-        };
-        return card;
+            img = IconUrl(new System.Windows.Media.Imaging.BitmapImage(new Uri(appIcon)));
+            imgSize = 18;
+        }
+        else if (s.AppId is null && s.Answer is null && !isSearch && SiteIcons.For(s.Url) is { } site) img = IconUrl(site);
+        return new { title = s.Title, detail, glyph, accent = s.IsBookmark, img, imgSize };
     }
 
     private void Highlight(int index)
     {
         _suggestIndex = index;
-        if (_suggestList is null) return;
-        // Liquid: the highlight eases in under the row and drains from the one left.
-        var on = ((SolidColorBrush)UiKit.Brush("Surface3")).Color;
-        foreach (var b in _suggestList.Children.OfType<Border>())
-            if (b.Background is SolidColorBrush fill && !fill.IsFrozen) Motion.Liquid(fill, (int)b.Tag == index ? on : Color.FromArgb(0, on.R, on.G, on.B));
-            else b.Background = (int)b.Tag == index ? UiKit.Brush("Surface3") : Brushes.Transparent;
+        Shell.Post("suggest-sel", new { sel = index });
+    }
+
+    /// <summary>The interface's row under the pointer (it lights it itself; Enter then picks it).</summary>
+    private void OnSuggestionHovered(int index) => _suggestIndex = index >= 0 && index < _suggestions.Count ? index : -1;
+
+    /// <summary>A row clicked.</summary>
+    private void OnSuggestionPicked(int index, ModifierKeys mods)
+    {
+        if (index < 0 || index >= _suggestions.Count) return;
+        _suggesting = false;
+        PickSuggestion(_suggestions[index]);
+        _suggesting = true;
     }
 
     /// <summary>Closes the list and stops any request for ideas that is still on its way.</summary>
@@ -268,14 +234,14 @@ public partial class MainWindow
     /// <summary>Closes the list only. (The request for the engine's ideas must survive this: it is what fills the list again.)</summary>
     private void HideSuggestions()
     {
-        if (_suggest is { IsOpen: true }) _suggest.IsOpen = false;
+        if (_suggestShown) { _suggestShown = false; Shell.Post("suggest", new { items = Array.Empty<object>() }); }
         _suggestIndex = -1;
     }
 
     /// <summary>Arrow keys move through suggestions; Enter on a highlighted one opens it. Returns true when the key was used.</summary>
     private bool SuggestionKey(Key key)
     {
-        if (_suggest is not { IsOpen: true } || _suggestions.Count == 0) return false;
+        if (!_suggestShown || _suggestions.Count == 0) return false;
         switch (key)
         {
             case Key.Down: Highlight((_suggestIndex + 1) % _suggestions.Count); return true;

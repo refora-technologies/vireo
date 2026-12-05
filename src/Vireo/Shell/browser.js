@@ -110,8 +110,26 @@ function setReveal(on, quiet) {
   reveal = on;
   if (root.classList.contains('page-fullscreen')) pill(on);
   else {
-    root.classList.toggle('bar-shown', on);
-    bar.toggleAttribute('data-over', on); // while down, the bar takes the pointer and lies over the page
+    // The auto-hiding bar (not full screen) pushes the page down: it comes down over the page, and once it is down the
+    // page takes its place below it (one resize, never one per frame); going up, the page takes the room back first.
+    const push = !root.classList.contains('fullscreen');
+    root.style.setProperty('--bar-h', `${bar.offsetHeight}px`);
+    if (on) {
+      root.classList.add('bar-shown');
+      bar.setAttribute('data-over', '');
+      if (push) {
+        const settle = () => { if (reveal) { root.classList.add('bar-pushed'); bar.removeAttribute('data-over'); soon(); } };
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('reduced')) settle();
+        else bar.addEventListener('transitionend', settle, { once: true });
+      }
+    } else {
+      root.classList.remove('bar-pushed');
+      bar.setAttribute('data-over', '');
+      requestAnimationFrame(() => { if (!reveal) { root.classList.remove('bar-shown'); } });
+      const gone = () => { if (!reveal) { bar.removeAttribute('data-over'); soon(); } };
+      bar.addEventListener('transitionend', gone, { once: true });
+      setTimeout(gone, 500);
+    }
   }
   if (!quiet) send('reveal', { on });
   follow(400);
@@ -133,7 +151,11 @@ function pill(on) {
 $('#exit-full').addEventListener('click', () => send('cmd', { id: 'exit-fullscreen' }));
 
 /** The window saw the pointer reach the top edge (or Ctrl+L, or a menu key) while the bar is hidden. */
-on('reveal', d => { if (root.classList.contains('bar-hidden')) setReveal(!!d.on); });
+on('reveal', d => {
+  if (!root.classList.contains('bar-hidden')) return;
+  if (!d.on && busy()) return; // in use (typing in the address box, a menu open): it stays
+  setReveal(!!d.on);
+});
 
 // The bar goes back up a moment after the pointer leaves it, unless something in it is still in use.
 const busy = () => menu.isOpen() || document.activeElement === $('#address') || bar.matches(':hover') || $('#exit-full').matches(':hover');
@@ -210,6 +232,13 @@ let tips = {};
 let tipFor = null;
 let tipTimer = 0;
 const tip = $('#tip');
+on('drawer', d => {
+  const w = Number(d?.width);
+  if (Number.isFinite(w) && w > 0) root.style.setProperty('--drawer-w', `${Math.round(w)}px`);
+  root.classList.toggle('drawer-open', !!d?.open);
+  report();
+});
+
 on('tips', d => { tips = d || {}; });
 document.addEventListener('pointerover', ev => {
   const t = ev.target.closest?.('[data-tip]');

@@ -59,7 +59,7 @@ public partial class MainWindow
 
     internal bool BookmarkFilled => (string?)BookmarkButton.Content == Glyph.StarFilled;
     internal int SuggestionCount => _suggestions.Count;
-    internal bool SuggestionsOpen => _suggest is { IsOpen: true };
+    internal bool SuggestionsOpen => _suggestShown;
     internal List<Suggestion> Suggestions => [.. _suggestions];
     internal string FirstSuggestionUrl => _suggestions.FirstOrDefault()?.Url ?? "";
     internal bool FirstSuggestionIsBookmark => _suggestions.FirstOrDefault()?.IsBookmark ?? false;

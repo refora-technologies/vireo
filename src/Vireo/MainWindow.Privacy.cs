@@ -23,23 +23,25 @@ public partial class MainWindow
     {
         _private = isPrivate;
         _app = app;
+        Address = new OmniboxModel(this);
         var outer = UiKit.Scope;
         if (isPrivate)
         {
-            // Navy, whatever the look: the theme is loaded again on the private colours (its StaticResources find them here).
-            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(App.WindowsTheme ? "Windows" : "")}Private.xaml") });
-            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
-            UiKit.Scope = this;
-            Activated += (_, _) => UiKit.Scope = this;
-            Closed += (_, _) => { if (UiKit.Scope == this) UiKit.Scope = null; };
+            // Navy, whatever the look: the theme is loaded again on the private colours (its StaticResources find them in the
+            // scope's own resources), for this window's interface and for what Vireo still draws itself for it.
+            _privateLook = new System.Windows.Controls.Border();
+            _privateLook.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(App.WindowsTheme ? "Windows" : "")}Private.xaml") });
+            _privateLook.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
+            UiKit.Scope = _privateLook;
+            Activated += (_, _) => UiKit.Scope = _privateLook;
+            Closed += (_, _) => { if (UiKit.Scope == _privateLook) UiKit.Scope = null; };
         }
         else Activated += (_, _) => UiKit.Scope = null;
         // The grey colour theme wears its black-and-white mark on the taskbar too (the exe's own icon is the teal one).
-        if (App.GreyMark && System.IO.File.Exists(App.IconPath))
-            try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(App.IconPath)); } catch { /* the exe's icon */ }
+        if (App.GreyMark && System.IO.File.Exists(App.IconPath)) SetIcon(App.IconPath);
         try
         {
-            InitializeComponent();
+            BuildFrame();
             Construct();
             JoinWindows();
             InitTopBar();
@@ -49,6 +51,12 @@ public partial class MainWindow
     }
 
     internal bool IsPrivate => _private;
+
+    /// <summary>A private window's colours (null: the application's own look).</summary>
+    private System.Windows.Controls.Border? _privateLook;
+
+    /// <summary>A colour or brush of this window's look (a private window's own, else Vireo's).</summary>
+    internal object Look(string key) => _privateLook?.TryFindResource(key) ?? Application.Current.FindResource(key);
 
     internal void OpenPrivateWindow()
     {

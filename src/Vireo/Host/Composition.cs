@@ -12,7 +12,7 @@ namespace Vireo.Host;
 /// of those visuals run inside the compositor, so they stay smooth even while the window's thread is busy.
 /// One compositor serves every window of the window thread.
 /// </summary>
-internal static class Composition
+public static class Composition
 {
     private static object? s_queue; // the window thread's DispatcherQueueController, held for as long as Vireo runs
     private static Compositor? s_compositor;

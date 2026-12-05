@@ -94,7 +94,7 @@ internal static unsafe class EngineCom
 }
 
 /// <summary>A drag from another program passed on to a web page (the page decides what a drop does).</summary>
-internal static class EngineDrag
+public static class EngineDrag
 {
     public static int Enter(IInputTarget? t, IntPtr data, int keys, POINT p) =>
         t?.Composition is { } c && data != IntPtr.Zero ? Safe(() => EngineCom.DragEnter(c, data, keys, p)) : 0;
@@ -114,7 +114,7 @@ internal static class EngineDrag
 }
 
 /// <summary>Touch and pen input, described to the engine the way Windows describes it to Vireo (every detail it has).</summary>
-internal static class PointerInput
+public static class PointerInput
 {
     [StructLayout(LayoutKind.Sequential)]
     private struct POINTER_INFO

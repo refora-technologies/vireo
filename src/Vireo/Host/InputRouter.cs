@@ -9,7 +9,7 @@ namespace Vireo.Host;
 /// "composition controller"). It gets the mouse, touch and pen from the window (they are passed on to it here, at points
 /// relative to its own top left), and the keyboard while it has the focus.
 /// </summary>
-internal interface IInputTarget
+public interface IInputTarget
 {
     CoreWebView2CompositionController? Composition { get; }
     /// <summary>Where it is in the window's inside, in pixels.</summary>
@@ -28,7 +28,7 @@ internal interface IInputTarget
 /// <item>files and links dragged in from other programs go to the web view under them.</item>
 /// </list>
 /// </summary>
-internal sealed class InputRouter(Surface surface)
+public sealed class InputRouter(Surface surface)
 {
     /// <summary>The window whose input this is.</summary>
     public Surface Window => surface;

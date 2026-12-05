@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace Vireo;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Vireo.Host.Surface
 {
     private const string StartHost = "vireo.test";
 

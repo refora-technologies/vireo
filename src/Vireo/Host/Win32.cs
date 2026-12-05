@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Vireo.Host;
 
 /// <summary>The Windows calls Vireo's own windows (<see cref="Surface"/>) are made of.</summary>
-internal static partial class Win32
+public static partial class Win32
 {
     public const int WM_CREATE = 0x0001, WM_DESTROY = 0x0002, WM_MOVE = 0x0003, WM_SIZE = 0x0005, WM_ACTIVATE = 0x0006,
         WM_SETFOCUS = 0x0007, WM_KILLFOCUS = 0x0008, WM_PAINT = 0x000F, WM_CLOSE = 0x0010, WM_ERASEBKGND = 0x0014,

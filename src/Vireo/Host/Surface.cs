@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
@@ -19,7 +20,7 @@ namespace Vireo.Host;
 /// every monitor as the window moves between monitors with different scaling.
 /// </para>
 /// </summary>
-internal class Surface
+public class Surface
 {
     private const string ClassName = "VireoWindow";
     private static readonly WndProc s_proc = StaticProc; // held for as long as Vireo runs: Windows calls it
@@ -90,6 +91,9 @@ internal class Surface
 
     public event EventHandler? SourceInitialized, Loaded, Activated, Deactivated, StateChanged, LocationChanged, Closed, IsVisibleChanged;
     public event EventHandler<CancelEventArgs>? Closing;
+
+    /// <summary>The window is asked to close; setting Cancel keeps it (a subclass's say comes first, then <see cref="Closing"/>).</summary>
+    protected virtual void OnClosing(CancelEventArgs e) => Closing?.Invoke(this, e);
     /// <summary>The window's size changed (its inside, in device-independent units).</summary>
     public event EventHandler? SizeChanged;
     /// <summary>The window moved to a monitor with other scaling.</summary>
@@ -216,6 +220,7 @@ internal class Surface
         _target = Composition.CreateTarget(Handle);
         _target.Root = Root;
         ApplyFrame();
+        ApplyIcon();
         Input.Attach();
         SourceInitialized?.Invoke(this, EventArgs.Empty);
     }
@@ -295,6 +300,36 @@ internal class Surface
     public void CloseNow()
     {
         if (Handle != IntPtr.Zero) SendMessage(Handle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    // ---- The icon (taskbar, Alt+Tab) ----
+
+    private System.Windows.Media.ImageSource? _icon;
+    private IntPtr _bigIcon, _smallIconHandle;
+
+    /// <summary>The window's own icon (an app window's, the grey look's mark); null: Vireo's.</summary>
+    public System.Windows.Media.ImageSource? Icon
+    {
+        get => _icon;
+        set { _icon = value; ApplyIcon(); }
+    }
+
+    public void SetIcon(string path)
+    {
+        try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(path), System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad); }
+        catch (Exception e) when (e is IOException or NotSupportedException or ArgumentException or UriFormatException) { /* Vireo's own */ }
+    }
+
+    private void ApplyIcon()
+    {
+        if (Handle == IntPtr.Zero || _icon is null) return;
+        var big = IconHandle.From(_icon, GetSystemMetricsForDpi(11 /* SM_CXICON */, _dpi));
+        var small = IconHandle.From(_icon, GetSystemMetricsForDpi(49 /* SM_CXSMICON */, _dpi));
+        if (big != IntPtr.Zero) SendMessage(Handle, 0x0080 /* WM_SETICON */, (IntPtr)1, big);
+        if (small != IntPtr.Zero) SendMessage(Handle, 0x0080, IntPtr.Zero, small);
+        IconHandle.Destroy(_bigIcon);
+        IconHandle.Destroy(_smallIconHandle);
+        (_bigIcon, _smallIconHandle) = (big, small);
     }
 
     // ---- The frame ----
@@ -501,7 +536,7 @@ internal class Surface
                 handled = true;
                 if (_closing) return IntPtr.Zero;
                 var e = new CancelEventArgs();
-                Closing?.Invoke(this, e);
+                OnClosing(e);
                 if (e.Cancel) return IntPtr.Zero;
                 _closing = true;
                 DestroyWindow(Handle);

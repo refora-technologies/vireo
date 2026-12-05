@@ -15,7 +15,7 @@ namespace Vireo.Host;
 /// <item>Window buttons, the area that drags the window, snap layouts: from the interface's layout.</item>
 /// </list>
 /// </summary>
-internal sealed class BrowserFrame
+public sealed class BrowserFrame
 {
     private readonly ContainerVisual _pages;
     private readonly List<WebLayer> _layers = [];

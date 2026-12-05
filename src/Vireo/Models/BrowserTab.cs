@@ -26,7 +26,7 @@ public sealed class BrowserTab : INotifyPropertyChanged
     public Guid Id { get; } = Guid.NewGuid();
 
     /// <summary>The page. Null once the tab has been freed to save memory.</summary>
-    public WebView2? View { get; set; }
+    public Vireo.Host.PageView? View { get; set; }
 
     /// <summary>When the tab was last shown; used to decide how long it has been hidden.</summary>
     public DateTime? HiddenSince { get; set; } = DateTime.UtcNow;

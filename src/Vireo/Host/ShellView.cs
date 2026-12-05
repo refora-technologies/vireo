@@ -12,7 +12,7 @@ namespace Vireo.Host;
 /// messages only: the window sends what to show (<see cref="Post"/>), the interface sends what was asked (<see cref="Message"/>)
 /// and where its parts are (<see cref="Layout"/>).
 /// </summary>
-internal sealed class ShellView : WebLayer
+public sealed class ShellView : WebLayer
 {
     public const string Host = "shell.vireo";
     public const string Origin = "https://" + Host + "/";
@@ -123,7 +123,7 @@ internal sealed class ShellView : WebLayer
 /// Where Vireo's interface has put its parts, in the window's pixels: the page's place, what lies over the page (menus,
 /// suggestions, dialogs), the areas that drag the window, the clickable things inside those, and the window buttons.
 /// </summary>
-internal sealed record ShellLayout(RECT Page, RECT[] Over, RECT[] Caption, RECT[] Interactive, RECT Min, RECT Max, RECT Close, bool Modal, double Scale)
+public sealed record ShellLayout(RECT Page, RECT[] Over, RECT[] Caption, RECT[] Interactive, RECT Min, RECT Max, RECT Close, bool Modal, double Scale)
 {
     public static readonly ShellLayout Empty = new(default, [], [], [], default, default, default, false, 1);
 

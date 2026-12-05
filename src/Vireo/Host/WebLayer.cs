@@ -12,7 +12,7 @@ namespace Vireo.Host;
 /// window (pixels), can be shown or hidden, takes the input passed to it (<see cref="InputRouter"/>), and can move to
 /// another window of Vireo's without reloading.
 /// </summary>
-internal class WebLayer : IInputTarget, IDisposable
+public class WebLayer : IInputTarget, IDisposable
 {
     public WebLayer(Surface owner)
     {

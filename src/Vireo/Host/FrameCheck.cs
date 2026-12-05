@@ -9,7 +9,7 @@ namespace Vireo.Host;
 /// for checking the drawing path on a PC by itself: if this window draws right and takes the mouse and keyboard, the frame
 /// works there. It keeps nothing (the profile folder is VIREO_DATA's, as in the self-test).
 /// </summary>
-internal static class FrameCheck
+public static class FrameCheck
 {
     public static async Task RunAsync(string address)
     {

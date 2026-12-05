@@ -88,7 +88,7 @@ public sealed class MediaHub(BrowserActivity owner, Tab tab)
         {
             case "dl-hello":
                 var s = VireoApp.Instance.Settings;
-                Send(reply, new { t = "dl-config", mode = s.ShowDownloadButtons ? s.DownloadButtonMode : "off" });
+                Send(reply, new { t = "dl-config", mode = s.PageDownloadButtons ? s.DownloadButtonMode : "off" });
                 return true;
             case "els":
                 foreach (var el in root.GetProperty("items").EnumerateArray())

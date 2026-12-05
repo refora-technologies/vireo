@@ -39,6 +39,8 @@ public sealed class Tab
     }
     /// <summary>The page whose found video the bar has already announced (it says so once per page).</summary>
     public string FoundFor { get; set; } = "";
+    /// <summary>The article last opened in the reader (JSON from reader.js), handed to the reader page when it asks.</summary>
+    public string? ReaderArticle { get; set; }
     /// <summary>The script that gives Vireo's own pages in this tab their look (swapped when the look changes).</summary>
     public IScriptHandler? ThemeScript { get; set; }
     public int Progress { get; set; } = 100;

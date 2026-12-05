@@ -75,6 +75,12 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                 case "home-hello":
                     Reply(owner.HomeData());
                     return;
+                case "reader-hello":
+                    if (BrowserActivity.IsReaderUrl(tab.Url) && owner.ReaderArticleFor(tab) is { } article) Reply(article);
+                    return;
+                case "reader-close":
+                    owner.CloseReader(tab);
+                    return;
                 case "search":
                     owner.Navigate(root.GetProperty("q").GetString() ?? "");
                     return;

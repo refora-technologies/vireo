@@ -108,7 +108,7 @@ public partial class MainWindow
                 // fit the popup to what it shows, as other browsers do
                 try
                 {
-                    var json = await core.ExecuteScriptAsync("JSON.stringify([Math.ceil(Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0)), Math.ceil(Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0))])");
+                    var json = await EvaluateQuietlyAsync(core, "JSON.stringify([Math.ceil(Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0)), Math.ceil(Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0))])");
                     var sizes = System.Text.Json.JsonSerializer.Deserialize<int[]>(System.Text.Json.JsonSerializer.Deserialize<string>(json)!);
                     if (sizes is { Length: 2 } && popup.IsOpen)
                     {

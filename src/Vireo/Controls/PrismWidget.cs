@@ -572,7 +572,7 @@ internal sealed partial class PrismWidget : Window
     internal static void ApplyScrollbars()
     {
         if (s_one?._view?.CoreWebView2 is not { } core) return;
-        _ = core.ExecuteScriptAsync(Vireo.MainWindow.ScrollbarsHidden ? Vireo.MainWindow.NoScrollbarsScript : Vireo.MainWindow.ShowScrollbarsNow);
+        Vireo.MainWindow.RunQuietly(core, Vireo.MainWindow.ScrollbarsHidden ? Vireo.MainWindow.NoScrollbarsScript : Vireo.MainWindow.ShowScrollbarsNow);
     }
 
     /// <summary>Installs a Google app: Start menu shortcut with its up-to-date icon; it opens in its own window from there and when pinned.</summary>

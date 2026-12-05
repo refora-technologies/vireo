@@ -88,6 +88,63 @@
     return now > padUntil;
   }
 
+  // A page that is busy (its own scripts hold it for long stretches, as on heavy sites with ads) cannot glide evenly: the glide
+  // is drawn by the page, and its frames come late, so it moves in jumps. The browser's own scrolling (it glides too, a shorter
+  // glide) runs beside the page and stays even. So while a page is busy the wheel is left to the browser, and the listener
+  // becomes passive, so the browser does not even wait for the page before it scrolls. When the page is calm again the glide
+  // comes back, from the next turn of the wheel.
+  let frameMs = 16.7;      // the screen's frame time, as seen in glides (the shortest frame)
+  let busyUntil = 0;       // the browser scrolls until then
+  let passive = false;
+  let probing = false;
+  let lateSeen = 0;        // late glide frames so far (for Vireo's own checks)
+  const BUSY_FOR = 4000;
+  const markBusy = (now) => { busyUntil = Math.max(busyUntil, now + BUSY_FOR); };
+  // Long tasks while a page loads are what loading is (nearly every page has them): only those after it has settled count.
+  // During the load, a glide that falls behind is still seen (late frames, in tick).
+  let settledAt = Infinity;
+  const settle = () => { settledAt = performance.now() + 1000; };
+  if (document.readyState === 'complete') settle(); else addEventListener('load', settle, { once: true });
+  try {
+    new PerformanceObserver(() => { const now = performance.now(); if (now > settledAt) markBusy(now); }).observe({ type: 'longtask' });
+  } catch { /* older engine */ }
+  let timer = 0;
+  const listen = (asPassive) => {
+    if (asPassive === passive) return;
+    removeEventListener('wheel', onWheel, { passive });
+    passive = asPassive;
+    addEventListener('wheel', onWheel, { passive });
+    if (passive) later();
+  };
+  /** Frames late enough to see: two frames missed at 60 Hz, three at higher rates. */
+  const isLate = (dt) => dt > Math.max(1.8 * frameMs, 22);
+  /** While the browser scrolls: once the busy time is over, a look at the page's frames, so the glide is back for the next turn. */
+  function later() {
+    clearTimeout(timer);
+    timer = setTimeout(() => { timer = 0; if (passive && STYLES[style]) probe(); }, Math.max(0, busyUntil - performance.now()) + 50);
+  }
+  /** A short look (24 frames) at the page's frames: calm again, the glide comes back; still late, the browser goes on scrolling. */
+  function probe() {
+    if (probing) return;
+    probing = true;
+    let last = 0;
+    const gaps = [];
+    const f = () => {
+      const t = performance.now(); // when the frame really ran
+      if (last) gaps.push(t - last);
+      last = t;
+      if (gaps.length < 24) { requestAnimationFrame(f); return; }
+      probing = false;
+      frameMs = Math.min(frameMs, Math.max(4, Math.min(...gaps)));
+      const now = performance.now();
+      if (!STYLES[style]) return;
+      if (gaps.some(isLate)) { markBusy(now); later(); }
+      else if (now >= busyUntil) listen(false);
+      else later();
+    };
+    requestAnimationFrame(f);
+  }
+
   // A wheel event the browser has already scrolled for (not cancelable: it did not wait for the page) is left alone: a glide
   // on top of it would move the page twice. The browser does that within one turn of the wheel the page did not take at its
   // start, and has been seen doing it for every turn on a page that had been open a while (as if it had lost track of this
@@ -97,14 +154,17 @@
     const p = STYLES[style];
     if (!p || reduce.matches || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
     const now = performance.now();
+    if (passive) { if (now >= busyUntil) probe(); return; }
     if (!e.cancelable) {
       if (e.isTrusted && now > relisten) {
         relisten = now + 1000;
-        setTimeout(() => { removeEventListener('wheel', onWheel, { passive: false }); addEventListener('wheel', onWheel, { passive: false }); }, 0);
+        setTimeout(() => { removeEventListener('wheel', onWheel, { passive }); addEventListener('wheel', onWheel, { passive }); }, 0);
       }
       return;
     }
     if (!fromWheel(e, now)) return;
+    // A new turn on a busy page (one with long tasks): the browser scrolls it (a glide already under way finishes first).
+    if (now < busyUntil && runs.size === 0) { listen(true); return; }
     let dx = e.deltaX, dy = e.deltaY;
     if (e.deltaMode === 1) { dx *= 40; dy *= 40; }
     else if (e.deltaMode === 2) { dx *= innerWidth; dy *= innerHeight; }
@@ -114,39 +174,62 @@
     e.preventDefault();
     let run = runs.get(el);
     if (!run) {
-      run = { px: el.scrollLeft, py: el.scrollTop, mx: el.scrollLeft, my: el.scrollTop, tx: el.scrollLeft, ty: el.scrollTop, sx: el.scrollLeft, sy: el.scrollTop, last: now };
+      const x = el.scrollLeft, y = el.scrollTop;
+      run = { px: x, py: y, mx: x, my: y, tx: x, ty: y, sx: x, sy: y, last: now, late: 0 };
       runs.set(el, run);
     }
     run.tx = Math.min(maxX(el), Math.max(0, run.tx + dx * p.step));
     run.ty = Math.min(maxY(el), Math.max(0, run.ty + dy * p.step));
     if (!frame) frame = requestAnimationFrame(tick);
   };
-  addEventListener('wheel', onWheel, { passive: false });
+  // Off: the listener never holds the browser back (it only waits to be told a style).
+  passive = !STYLES[style];
+  addEventListener('wheel', onWheel, { passive });
 
   function tick(now) {
     frame = 0;
     const p = STYLES[style];
     for (const [el, run] of runs) {
-      // Something else moved it meanwhile (the scrollbar dragged, the page jumped to an anchor, a key): that wins.
-      if (!p || !el.isConnected || Math.abs(el.scrollTop - run.sy) > 3 || Math.abs(el.scrollLeft - run.sx) > 3) { runs.delete(el); continue; }
-      const dt = Math.min(64, Math.max(1, now - run.last));
+      // Where it is, read at the start of the frame (the page is laid out then: a read after the move below would make the
+      // page lay itself out again, every frame). Off from where the last frame put it: something else moved it meanwhile
+      // (the scrollbar dragged, the page jumped to an anchor, a key), or it stopped short (the page got shorter, or its end).
+      // Either way the glide ends where it is.
+      if (!p || !el.isConnected) { runs.delete(el); continue; }
+      const sx = el.scrollLeft, sy = el.scrollTop;
+      if (Math.abs(sy - run.sy) > 3 || Math.abs(sx - run.sx) > 3) { runs.delete(el); continue; }
+      const raw = now - run.last;
+      // Late: by the clock when this frame really ran (the frame's own time can be from before the page let it run).
+      const at = performance.now(), ran = at - (run.at || at);
+      run.at = at;
+      if (raw >= 1 && raw < frameMs) frameMs = Math.max(4, raw);
+      if (isLate(Math.max(raw, ran))) { lateSeen++; if (++run.late >= 3) markBusy(now); } // this page cannot keep up: the next turn goes to the browser
+      const dt = Math.min(64, Math.max(1, raw));
       run.last = now;
       const k1 = 1 - Math.exp(-dt / p.rise), k2 = 1 - Math.exp(-dt / p.tau);
       run.mx += (run.tx - run.mx) * k1;
       run.my += (run.ty - run.my) * k1;
       run.px += (run.mx - run.px) * k2;
       run.py += (run.my - run.py) * k2;
-      if (Math.abs(run.tx - run.px) < 0.5 && Math.abs(run.tx - run.mx) < 0.5) run.px = run.mx = run.tx;
-      if (Math.abs(run.ty - run.py) < 0.5 && Math.abs(run.ty - run.my) < 0.5) run.py = run.my = run.ty;
+      // The last pixel is not crept over a frame at a time: it is there.
+      if (Math.abs(run.tx - run.px) < 1 && Math.abs(run.tx - run.mx) < 1) run.px = run.mx = run.tx;
+      if (Math.abs(run.ty - run.py) < 1 && Math.abs(run.ty - run.my) < 1) run.py = run.my = run.ty;
       el.scrollTo({ left: run.px, top: run.py, behavior: 'instant' });
-      run.sx = el.scrollLeft; run.sy = el.scrollTop;
-      // Stopped short (the page got shorter, or its end): the glide ends where it is.
-      if (Math.abs(run.sy - run.py) > 2) run.ty = run.my = run.py = run.sy;
-      if (Math.abs(run.sx - run.px) > 2) run.tx = run.mx = run.px = run.sx;
+      run.sx = run.px; run.sy = run.py;
       if (run.px === run.tx && run.py === run.ty) runs.delete(el);
     }
     if (runs.size) frame = requestAnimationFrame(tick);
+    // A glide that could not keep up has ended: from now on the browser scrolls, until the page is seen calm again (probe).
+    else if (now < busyUntil) listen(true);
   }
 
-  window.__vireoSmooth = { set(s) { style = s; if (!STYLES[s]) runs.clear(); } };
+  window.__vireoSmooth = {
+    set(s) {
+      style = s;
+      if (!STYLES[s]) { runs.clear(); clearTimeout(timer); listen(true); }
+      else if (passive && performance.now() >= busyUntil) listen(false);
+    },
+    /** For Vireo's own checks: who scrolls the next turn ("glide" or "browser"). */
+    get who() { return !STYLES[style] || passive || performance.now() < busyUntil ? 'browser' : 'glide'; },
+    get why() { return `passive ${passive}, busy for ${Math.round(busyUntil - performance.now())} ms, frame ${frameMs.toFixed(1)} ms, late ${lateSeen}`; },
+  };
 })();

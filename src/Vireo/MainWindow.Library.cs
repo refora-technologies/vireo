@@ -403,7 +403,7 @@ public partial class MainWindow
         if (_findPopup is { IsOpen: true }) _findPopup.IsOpen = false;
         if (!_private && _findBox is not null && _findBox.Text != _settings.FindText && _findBox.Text.Length <= 200) { _settings.FindText = _findBox.Text; _settings.Commit(); }
         Active?.View?.CoreWebView2?.Find.Stop();
-        Active?.View?.Focus();
+        FocusPage(Active?.View);
     }
 
     internal bool FindOpen => _findPopup is { IsOpen: true };

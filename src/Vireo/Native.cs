@@ -53,6 +53,144 @@ internal static class Native
     /// <summary>Sends a message and waits for it to be handled (the self-test's way of making the window's thread wait).</summary>
     internal static void SendForTest(IntPtr hwnd, int msg) => SendMessage(hwnd, msg, IntPtr.Zero, IntPtr.Zero);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeoutMs, out IntPtr result);
+
+    /// <summary>
+    /// Whether the window inside <paramref name="host"/> (a page's, which belongs to the page engine) answers a message that
+    /// does nothing within <paramref name="ms"/>: false while the engine is too busy to take one. Call it off the window's
+    /// thread (it waits). True when there is no such window.
+    /// </summary>
+    internal static bool InnerWindowAnswers(IntPtr host, int ms)
+    {
+        var inner = EngineWindowIn(host);
+        if (inner == IntPtr.Zero) return true;
+        const uint AbortIfHung = 0x0002, ErrorOnExit = 0x0020;
+        return SendMessageTimeout(inner, 0 /* WM_NULL */, IntPtr.Zero, IntPtr.Zero, AbortIfHung | ErrorOnExit, (uint)ms, out _) != IntPtr.Zero
+            || Marshal.GetLastWin32Error() == 1400 /* ERROR_INVALID_WINDOW_HANDLE: gone, nothing to wait for */;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
+
+    /// <summary>Whether a Ctrl key is held down now (whichever window has the keyboard).</summary>
+    internal static bool CtrlIsDown() => (GetAsyncKeyState(0x11 /* VK_CONTROL */) & 0x8000) != 0;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetFocus();
+
+    [DllImport("user32.dll")]
+    private static extern bool IsChild(IntPtr parent, IntPtr child);
+
+    /// <summary>The window with the keyboard, when it belongs to another process (a page's, the engine's); else zero.</summary>
+    internal static IntPtr FocusInOtherProcess()
+    {
+        var focus = GetFocus();
+        if (focus == IntPtr.Zero) return IntPtr.Zero;
+        GetWindowThreadProcessId(focus, out var pid);
+        return pid == (uint)Environment.ProcessId ? IntPtr.Zero : focus;
+    }
+
+    internal static bool IsInside(IntPtr host, IntPtr window) => host != IntPtr.Zero && IsChild(host, window);
+
+    /// <summary>
+    /// The first window inside a page's host that belongs to another process (the page engine's: the host's own child is
+    /// Vireo's, made by the engine's library in this process). Zero: none yet.
+    /// </summary>
+    private static IntPtr EngineWindowIn(IntPtr host)
+    {
+        var found = IntPtr.Zero;
+        var self = (uint)Environment.ProcessId;
+        EnumChildWindows(host, (h, _) =>
+        {
+            GetWindowThreadProcessId(h, out var pid);
+            if (pid == self) return true;
+            found = h;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    /// <summary>The engine's window inside a host: its class and whose it is (for the self-test).</summary>
+    internal static string InnerWindowForTest(IntPtr host)
+    {
+        var inner = EngineWindowIn(host);
+        if (inner == IntPtr.Zero) return "none";
+        var cls = new System.Text.StringBuilder(128);
+        _ = GetClassName(inner, cls, cls.Capacity);
+        GetWindowThreadProcessId(inner, out var pid);
+        string who;
+        try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); who = p.ProcessName; } catch { who = "?"; }
+        return $"{cls} of {who}";
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr parent, EnumProc callback, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    /// <summary>The windows inside a window (a page's own windows among them), with their class and place, for the self-test.</summary>
+    internal static List<(IntPtr Hwnd, string Class, Rect Place, bool Visible)> ChildWindowsForTest(IntPtr parent)
+    {
+        var found = new List<(IntPtr, string, Rect, bool)>();
+        EnumChildWindows(parent, (h, _) =>
+        {
+            var cls = new System.Text.StringBuilder(128);
+            _ = GetClassName(h, cls, cls.Capacity);
+            GetWindowRect(h, out var r);
+            found.Add((h, cls.ToString(), r, IsWindowVisible(h)));
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
+    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int rop);
+    [DllImport("gdi32.dll")] private static extern uint GetPixel(IntPtr dc, int x, int y);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+
+    /// <summary>
+    /// What the screen shows at one point, read again and again on a thread of its own until <paramref name="ms"/> have
+    /// passed: (time in ms, colour as 0xBBGGRR). What a person sees, frame by frame, for the self-test.
+    /// </summary>
+    internal static List<(double Ms, uint Colour)> WatchScreenPointForTest(int x, int y, int ms)
+    {
+        var seen = new List<(double, uint)>();
+        var screen = GetDC(IntPtr.Zero);
+        var mem = CreateCompatibleDC(screen);
+        var bmp = CreateCompatibleBitmap(screen, 1, 1);
+        var old = SelectObject(mem, bmp);
+        try
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < ms)
+            {
+                BitBlt(mem, 0, 0, 1, 1, screen, x, y, 0x00CC0020 /* SRCCOPY */);
+                seen.Add((clock.Elapsed.TotalMilliseconds, GetPixel(mem, 0, 0)));
+            }
+        }
+        finally
+        {
+            SelectObject(mem, old);
+            DeleteObject(bmp);
+            DeleteDC(mem);
+            ReleaseDC(IntPtr.Zero, screen);
+        }
+        return seen;
+    }
+
+    /// <summary>
+    /// One notch of a real mouse wheel (WM_MOUSEWHEEL, 120 a notch), posted straight to a page's window at a point of the
+    /// screen: the page takes it as it takes a wheel's, while the mouse itself is never touched. For the self-test.
+    /// </summary>
+    internal static void PostWheelForTest(IntPtr hwnd, int delta, int screenX, int screenY) =>
+        PostMessage(hwnd, 0x020A, (IntPtr)((delta & 0xFFFF) << 16), (IntPtr)((screenY << 16) | (screenX & 0xFFFF)));
+
     /// <summary>The same, asked of whichever window is under the point (a page's own window, over the page), for the self-test.</summary>
     public static int HitTestUnder(Point screenPixels)
     {

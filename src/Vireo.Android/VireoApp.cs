@@ -93,6 +93,7 @@ public sealed class VireoApp : AApplication
         _ = _settings.ContinueWith(t => t.Result.Changed += ApplyDownloadOptions, TaskScheduler.Default);
         Startup.Mark("started readers");
         WatchNetwork();
+        NoteLastExit();
 
         Notices.CreateChannels(this);
         Filters.Start(this);
@@ -121,6 +122,39 @@ public sealed class VireoApp : AApplication
             cm.RegisterDefaultNetworkCallback(_network);
         }
         catch (Exception e) { Online = true; Crash.Log("watching the network", e); }
+    }
+
+    /// <summary>
+    /// Why the app's last run ended, as Android tells it (a crash, "not responding", low memory, the person swiping it away,
+    /// the system), written to the problem log when it was not the person or an update: so a report of "the browser
+    /// restarted" (one came after the internet dropped and came back) can be traced. Android 11 and later.
+    /// </summary>
+    private void NoteLastExit()
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(30)) return;
+        try
+        {
+            var am = (Android.App.ActivityManager)GetSystemService(ActivityService)!;
+            if (am.GetHistoricalProcessExitReasons(PackageName, 0, 1) is not { Count: > 0 } list) return;
+            var last = list[0];
+            // Each end is written once (the list keeps it for many runs).
+            var seen = Path.Combine(FilesDir!.AbsolutePath, "last-exit.txt");
+            var stamp = last.Timestamp.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (File.Exists(seen) && File.ReadAllText(seen) == stamp) return;
+            File.WriteAllText(seen, stamp);
+            // Android's reasons (ApplicationExitInfo.REASON_*): only the ones worth looking into are written.
+            var reason = last.Reason switch
+            {
+                2 => "stopped by a signal", 3 => "low memory", 4 => "crash", 5 => "native crash", 6 => "not responding (ANR)",
+                7 => "failed to start", 8 => "permission change", 9 => "too much resource use", 11 => "stopped from Settings",
+                12 => "something it needs stopped", 13 => "other", 14 => "frozen by the system", 15 => "app state change",
+                _ => null, // 1 itself, 10 the person, 16 an update: nothing to look into
+            };
+            if (reason is null) return;
+            var when = DateTimeOffset.FromUnixTimeMilliseconds(last.Timestamp).LocalDateTime;
+            Crash.Log($"the last run ended ({when:yyyy-MM-dd HH:mm:ss}): {reason}, {last.Description}, status {last.Status}, online now {Online}", null);
+        }
+        catch (Exception e) { Crash.Log("reading why the last run ended", e); }
     }
 
     private void ForEachEngine(Action<DownloadEngine> act)

@@ -589,7 +589,7 @@ public partial class MainWindow
         try
         {
             if (s_noScrollbarIds.TryGetValue(core, out var id)) { core.RemoveScriptToExecuteOnDocumentCreated(id); s_noScrollbarIds.Remove(core); }
-            _ = core.ExecuteScriptAsync(ShowScrollbarsNow);
+            RunQuietly(core, ShowScrollbarsNow);
         }
         catch { /* the page closed meanwhile */ }
     }
@@ -602,7 +602,7 @@ public partial class MainWindow
             foreach (var t in w._tabs)
                 if (t.View?.CoreWebView2 is { } core)
                 {
-                    if (ScrollbarsHidden) { HideScrollbarsIn(core); _ = core.ExecuteScriptAsync(NoScrollbarsScript); }
+                    if (ScrollbarsHidden) { HideScrollbarsIn(core); RunQuietly(core, NoScrollbarsScript); }
                     else ShowScrollbarsIn(core);
                 }
         Controls.PrismWidget.ApplyScrollbars();

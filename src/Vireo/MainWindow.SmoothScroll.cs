@@ -27,21 +27,22 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// The script, in place before the tab's first page loads (awaited: a window opened while the engine is busy starting,
-    /// such as an app window brought back at start, could load its first page before an unawaited script was in). And should
-    /// a page still come without it, it is given the script once its document is there (the script runs only once a page).
+    /// The script, in place before the tab's first page loads (EnsureViewAsync waits, at its end, until every script added
+    /// so far is in). And should a page still come without it, it is given the script once its document is there (the
+    /// script runs only once a page).
     /// </summary>
-    private async Task AttachSmoothScrollAsync(CoreWebView2 core)
+    private void AttachSmoothScroll(CoreWebView2 core)
     {
-        await InjectSmoothScrollAsync(core, SmoothStyle(_settings));
+        _ = InjectSmoothScrollAsync(core, SmoothStyle(_settings));
         core.DOMContentLoaded += async (_, _) =>
         {
             var style = SmoothStyle(_settings);
             if (style == "off") return;
             try
             {
-                if (await core.ExecuteScriptAsync("!!window.__vireoSmooth") != "true")
-                    await core.ExecuteScriptAsync(SmoothScriptFor(style));
+                // Quietly: ExecuteScriptAsync would count as a click on every page (letting it open windows and redirect).
+                if (await EvaluateQuietlyAsync(core, "!!window.__vireoSmooth") != "true")
+                    await EvaluateQuietlyAsync(core, SmoothScriptFor(style));
             }
             catch { /* the page went meanwhile */ }
         };
@@ -73,14 +74,14 @@ public partial class MainWindow
                 if (t.View?.CoreWebView2 is { } core)
                 {
                     _ = InjectSmoothScrollAsync(core, style);
-                    _ = core.ExecuteScriptAsync($"window.__vireoSmooth && window.__vireoSmooth.set('{style}')");
+                    RunQuietly(core, $"window.__vireoSmooth && window.__vireoSmooth.set('{style}')");
                 }
         }
         if (Controls.PrismWidget.Page is { } apps && s_settings is { } settings)
         {
             var style = SmoothStyle(settings);
             _ = InjectSmoothScrollAsync(apps, style);
-            _ = apps.ExecuteScriptAsync($"window.__vireoSmooth && window.__vireoSmooth.set('{style}')");
+            RunQuietly(apps, $"window.__vireoSmooth && window.__vireoSmooth.set('{style}')");
         }
     }
 }

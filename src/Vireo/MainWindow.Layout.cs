@@ -244,7 +244,7 @@ public partial class MainWindow
             Drawer.Width = 0; // the page takes the room back once, at the end
             DrawerBody.Content = null;
         });
-        Active?.View?.Focus();
+        FocusPage(Active?.View);
     }
 
     /// <summary>What the side panel shows (for tests); nothing while it is closed.</summary>

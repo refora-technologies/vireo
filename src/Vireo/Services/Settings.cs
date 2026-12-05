@@ -189,6 +189,11 @@ public sealed class Settings
     // Pages
     /// <summary>Zoom chosen for a site (1.0 is not stored). Remembered like other browsers do, per site.</summary>
     public Dictionary<string, double> SiteZoom { get; set; } = [];
+    /// <summary>
+    /// Zoom chosen in an app window, by app (1.0 is not stored): it stays whichever of the app's sites it is on (a mail app
+    /// goes through a sign-in site and back), and is never pushed out by other sites' zooms.
+    /// </summary>
+    public Dictionary<string, double> AppZoom { get; set; } = [];
     /// <summary>What the person chose for each site: permissions, pop-ups, text size, desktop site (see <see cref="SiteSettings"/>).</summary>
     public Dictionary<string, SitePrefs> Sites { get; set; } = [];
     /// <summary>Keyboard shortcuts the person changed (Settings, Shortcuts): a command's keys, only where they differ from its defaults.</summary>

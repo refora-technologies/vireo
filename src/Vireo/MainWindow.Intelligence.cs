@@ -214,13 +214,13 @@ public partial class MainWindow
             return;
         }
         OpenInActive(s.Url);
-        Active?.View?.Focus();
+        FocusPage(Active?.View);
     }
 
     /// <summary>Back to the page, with its own address in the box.</summary>
     private void LeaveAddress()
     {
-        Active?.View?.Focus();
+        FocusPage(Active?.View);
         if (Active is { } tab) Address.Text = UrlInput.Display(tab.Url);
         RefreshToolbar();
     }

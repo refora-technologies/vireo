@@ -134,10 +134,13 @@ public sealed class UiWatchdog : IDisposable
     /// With VIREO_STALL_STACKS set to the path of dotnet-stack.exe, a stall writes every thread's stack (taken while it is still
     /// stuck) to stalls.log beside the crash log. Never on for people using Vireo: the variable is only set by a developer.
     /// </summary>
+    /// <summary>The least time between two stack captures (each one pauses Vireo for a moment). A test of stalls makes it shorter.</summary>
+    internal static TimeSpan StacksGap { get; set; } = TimeSpan.FromSeconds(20);
+
     private void CaptureStacksIfAsked(string? doing, double msSoFar)
     {
         if (doing is null || Environment.GetEnvironmentVariable("VIREO_STALL_STACKS") is not { Length: > 0 } tool || !File.Exists(tool)) return;
-        if (_capture is { HasExited: false } || DateTime.Now - _lastCapture < TimeSpan.FromSeconds(20)) return;
+        if (_capture is { HasExited: false } || DateTime.Now - _lastCapture < StacksGap) return;
         _lastCapture = DateTime.Now;
         try
         {

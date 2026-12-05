@@ -82,7 +82,7 @@ public partial class MainWindow
             c.WebMessageReceived += (_, e) => OnGrabberMessage(view, e.WebMessageAsJson);
             var look = "desk" + (_private ? ",private" : App.LightLook ? ",light" : App.BlackLook ? ",black" : "");
             c.Navigate($"https://{StartHost}/grabber.html#{look}");
-            view.Focus();
+            FocusPage(view);
         }
         catch { CloseGrabber(); }
     }
@@ -124,7 +124,7 @@ public partial class MainWindow
         popup.IsOpen = false;
         popup.Child = null;
         view?.Dispose();
-        Active?.View?.Focus();
+        FocusPage(Active?.View);
     }
 
     private void GrabberGone(object? sender, EventArgs e) => CloseGrabber();

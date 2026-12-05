@@ -39,6 +39,8 @@ internal sealed partial class SelfTest
         await Task.Delay(800);
         var core = tab.View!.CoreWebView2;
         var before = w.Settings.SmoothScroll;
+        var who = JsonSerializer.Deserialize<string>(await w.EvalAsync(tab, "window.__vireoSmooth ? window.__vireoSmooth.who + ' (' + window.__vireoSmooth.why + ')' : 'none'"));
+        Check("the page is shown, to the engine too", tab.View.IsVisible && MainWindow.EngineSeesShownForTest(tab) == true, $"WPF {tab.View.IsVisible}, engine {MainWindow.EngineSeesShownForTest(tab)}, scroll by {who}");
 
         // One turn of the wheel (or a few) over a box, then where it went, frame by frame.
         async Task<(double End, int Steps, int SettledMs, double Page, int MapGot)> Turn(string box, int x, int y, int notches = 1, string setup = "", bool sideways = false)
@@ -265,6 +267,162 @@ internal sealed partial class SelfTest
         var text = JsonSerializer.Deserialize<string>(moved) ?? moved;
         Check("the wheel glides on the site", text.Contains("steps") && !text.Contains(": 1 steps"), text);
         win.Close();
+    }
+
+    /// <summary>
+    /// How the wheel feels, with real wheel notches (posted to the page's own window, as a mouse sends them; the mouse itself
+    /// is not touched): a steady turn of 8 notches on a quiet page and on a busy one (its scripts hold the page for 30 ms of
+    /// every 50, as heavy sites with ads do), in each style. Frame by frame: how far it went, how long it took, and the
+    /// hitches (a frame that should have moved and did not, or came late). VIREO_STEPS=wheelfeel.
+    /// </summary>
+    private async Task RunWheelFeelAsync()
+    {
+        using var site = new PageSite();
+        site.Html("/feel.html", """
+            <!doctype html><title>Feel</title><body style="margin:0;background:#000">
+            <canvas id="c" width="64" height="30000" style="display:block;margin:0 auto;width:64px;height:30000px;image-rendering:pixelated"></canvas>
+            <script>
+              // Every row its own colour (red: the row / 256, green: the row % 256), so the screen tells where the page is.
+              const g = document.getElementById('c').getContext('2d');
+              for (let y = 0; y < 30000; y++) { g.fillStyle = `rgb(${y >> 8},${y & 255},0)`; g.fillRect(0, y, 64, 1); }
+              window.__busy = 0;
+              setInterval(() => { const t = performance.now(); while (performance.now() - t < window.__busy) {} }, 50);
+            </script>
+            """);
+        var tab = await w.OpenTabAsync(site.Base + "/feel.html");
+        await WaitFor(() => !tab.IsLoading && tab.Title == "Feel");
+        await Task.Delay(800);
+        var before = w.Settings.SmoothScroll;
+        var view = tab.View!;
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+        var centre = view.PointToScreen(new System.Windows.Point(view.ActualWidth / 2, view.ActualHeight / 2));
+        var (cx, cy) = ((int)centre.X, (int)centre.Y);
+        var page = Native.ChildWindowsForTest(hwnd)
+            .Where(c => c.Visible && c.Class == "Chrome_RenderWidgetHostHWND" && c.Place.Left <= cx && cx < c.Place.Right && c.Place.Top <= cy && cy < c.Place.Bottom)
+            .Select(c => c.Hwnd).FirstOrDefault();
+        Check("the page's own window is found", page != IntPtr.Zero, string.Join(", ", Native.ChildWindowsForTest(hwnd).Select(c => c.Class).Distinct()));
+        if (page == IntPtr.Zero) return;
+
+        // One turn: the notches given (negative: down, as a wheel turned towards you), 70 ms apart, from the top of the page;
+        // who was to scroll it (the glide or the browser) and how it went, frame by frame.
+        async Task<(string Who, List<(double T, double P)> S, string Feel)> TurnOf(int busy, params int[] notches)
+        {
+            await w.EvalAsync(tab, "window.__busy = 0; document.scrollingElement.scrollTop = 0");
+            await Task.Delay(300);
+            var who = JsonSerializer.Deserialize<string>(await w.EvalAsync(tab, "window.__vireoSmooth ? window.__vireoSmooth.who + ' (' + window.__vireoSmooth.why + ')' : 'none'")) ?? "";
+            await w.EvalAsync(tab, $"(() => {{ const el = document.scrollingElement, t0 = performance.now(); window.__s = []; const f = () => {{ __s.push([performance.now() - t0, el.scrollTop]); if (performance.now() - t0 < 2600) requestAnimationFrame(f); }}; requestAnimationFrame(f); window.__busy = {busy}; }})()");
+            var screen = Task.Run(() => Native.WatchScreenPointForTest(cx, cy, 2200));
+            var start = Environment.TickCount64;
+            for (var i = 0; i < notches.Length; i++)
+            {
+                Native.PostWheelForTest(page, notches[i], cx, cy);
+                var due = start + (i + 1) * 70 - Environment.TickCount64;
+                if (due > 0) await Task.Delay((int)due);
+            }
+            await Task.Delay(2400);
+            await w.EvalAsync(tab, "window.__busy = 0");
+            var json = JsonSerializer.Deserialize<string>(await w.EvalAsync(tab, "JSON.stringify(__s)"))!;
+            using var doc = JsonDocument.Parse(json);
+            var s = doc.RootElement.EnumerateArray().Select(r => (T: r[0].GetDouble(), P: r[1].GetDouble())).ToList();
+            var seen = (await screen).Select(v => (T: v.Ms, P: (double)((v.Colour & 0xFF) * 256 + ((v.Colour >> 8) & 0xFF)))).ToList();
+            return (who, s, FeelOf(s) + " || on screen: " + SeenOf(seen));
+        }
+        async Task<string> Who() => JsonSerializer.Deserialize<string>(await w.EvalAsync(tab, "window.__vireoSmooth ? window.__vireoSmooth.who : ''")) ?? "";
+        static double Moved(List<(double T, double P)> s) => s.Count == 0 ? 0 : s[^1].P;
+        static double Took(List<(double T, double P)> s)
+        {
+            if (s.Count == 0 || s[^1].P <= 0) return 0;
+            var end = s[^1].P;
+            return s.First(r => Math.Abs(r.P - end) < 0.5).T - s.First(r => r.P > 0).T;
+        }
+        var down = Enumerable.Repeat(-120, 8).ToArray();
+
+        var full = Only?.Contains("wheelfeel") == true;
+        foreach (var style in full ? new[] { "zen", "quick", "off" } : ["zen"])
+        {
+            w.Settings.SmoothScroll = style;
+            MainWindow.ApplySmoothScrollEverywhere();
+            await Task.Delay(300);
+            // A page just loaded is busy for a moment (its long tasks): the browser scrolls it until it is calm.
+            for (var i = 0; i < 40 && style != "off" && await Who() != "glide"; i++) await Task.Delay(200);
+            var turns = new List<(int Busy, string Who, List<(double T, double P)> S)>();
+            var calmAfter = 0;
+            foreach (var busy in new[] { 0, 30, 30, 0 })
+            {
+                if (turns.Count == 3) // calm again: the glide comes back by itself within a few seconds
+                    for (; calmAfter < 8000 && style != "off" && await Who() != "glide"; calmAfter += 200) await Task.Delay(200);
+                var (who, s, feel) = await TurnOf(busy, down);
+                turns.Add((busy, who, s));
+                Console.WriteLine($"FEEL  {style,-5} busy {busy,2} ms, {who}: {feel}");
+            }
+            if (style != "zen") continue;
+            Check("a real wheel turned on a calm page glides (Soft)", turns[0].Who.StartsWith("glide") && Moved(turns[0].S) >= 1500 && Took(turns[0].S) > 900, $"{Moved(turns[0].S):0} px in {Took(turns[0].S):0} ms");
+            Check("a page too busy to glide evenly is scrolled by the browser from its next turn", turns[2].Who.StartsWith("browser") && Moved(turns[2].S) >= 1500, turns[2].Who);
+            Check("and once it is calm again, it glides again within a few seconds", turns[3].Who.StartsWith("glide") && Took(turns[3].S) > 900 && calmAfter <= 6000, $"{turns[3].Who} {calmAfter} ms later, {Took(turns[3].S):0} ms");
+        }
+        w.Settings.SmoothScroll = before;
+        MainWindow.ApplySmoothScrollEverywhere();
+        await w.CloseTabAsync(tab, remember: false);
+    }
+
+    /// <summary>
+    /// What the screen showed at one point, read as fast as it can be: how many times it changed while the page moved, the
+    /// longest it stood still in between (a hitch a person sees), and the biggest jump.
+    /// </summary>
+    internal static string SeenOf(List<(double T, double P)> seen)
+    {
+        if (seen.Count < 2) return "nothing read";
+        var changes = new List<(double T, double P)>();
+        for (var i = 1; i < seen.Count; i++) if (seen[i].P != seen[i - 1].P) changes.Add(seen[i]);
+        var rate = seen.Count / (seen[^1].T / 1000);
+        if (changes.Count < 2) return $"{changes.Count} changes ({rate:0} reads a second)";
+        var stills = changes.Zip(changes.Skip(1), (a, b) => b.T - a.T).ToList();
+        var jumps = changes.Zip(changes.Skip(1), (a, b) => Math.Abs(b.P - a.P)).ToList();
+        return $"{changes.Count} changes over {changes[^1].T - changes[0].T:0} ms, longest still {stills.Max():0} ms, {HitchesSeen(seen)} hitches, biggest jump {jumps.Max():0} px ({rate:0} reads a second)";
+    }
+
+    /// <summary>
+    /// The hitches a person sees: while the page moves fast, it stands still on screen for over 25 ms (seen in readings that
+    /// came steadily, under 16 ms apart, so a slow reading is not taken for a still page) and then jumps on by over 40 px. The
+    /// last, slow pixels of a glide settling are not hitches.
+    /// </summary>
+    internal static int HitchesSeen(List<(double T, double P)> seen)
+    {
+        var n = 0;
+        var i = 1;
+        while (i < seen.Count)
+        {
+            if (seen[i].P != seen[i - 1].P) { i++; continue; }
+            // A still stretch from i - 1: as long as the readings stay the same and come steadily.
+            var from = i - 1;
+            var steady = true;
+            while (i < seen.Count && seen[i].P == seen[from].P) { if (seen[i].T - seen[i - 1].T > 16) steady = false; i++; }
+            if (i >= seen.Count) break;
+            if (seen[i].T - seen[i - 1].T > 16) steady = false;
+            var still = seen[i].T - seen[from].T;
+            if (steady && still > 25 && Math.Abs(seen[i].P - seen[from].P) > 40) n++;
+        }
+        return n;
+    }
+
+    /// <summary>A scroll recorded frame by frame, in a line: where it ended, how long it moved, its frames and its hitches.</summary>
+    internal static string FeelOf(List<(double T, double P)> s)
+    {
+        var first = s.FindIndex(r => r.P > 0);
+        if (first < 0) return "did not move";
+        var end = s[^1].P;
+        var last = s.FindIndex(r => Math.Abs(r.P - end) < 0.5);
+        var moving = s.Skip(Math.Max(0, first - 1)).Take(last - first + 2).ToList();
+        var gaps = moving.Zip(moving.Skip(1), (a, b) => b.T - a.T).ToList();
+        var steps = moving.Zip(moving.Skip(1), (a, b) => b.P - a.P).ToList();
+        // A hitch: a frame of the glide where the page stood still between frames that moved, or a frame over 25 ms late.
+        var still = 0;
+        var where = new List<string>();
+        for (var i = 1; i < steps.Count - 1; i++)
+            if (steps[i] == 0 && steps[i - 1] > 0 && steps.Skip(i + 1).Any(v => v > 0)) { still++; if (where.Count < 8) where.Add($"{moving[i + 1].T:0}ms@{moving[i + 1].P:0}(gap {gaps[i]:0})"); }
+        var late = gaps.Count(g => g > 25);
+        var biggest = steps.Count == 0 ? 0 : steps.Max();
+        return $"to {end:0} px, from {s[first].T:0} to {s[last].T:0} ms, {moving.Count} frames, biggest step {biggest:0} px, longest frame {(gaps.Count == 0 ? 0 : gaps.Max()):0} ms, still frames {still}{(where.Count > 0 ? " [" + string.Join(" ", where) + "]" : "")}, late frames {late}";
     }
 
     /// <summary>

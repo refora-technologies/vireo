@@ -132,6 +132,20 @@ public partial class MainWindow
 
     private void OnProcessFailed(BrowserTab tab, CoreWebView2 core, CoreWebView2ProcessFailedEventArgs e)
     {
+        // Not one of the tabs (the start page made ahead, MainWindow.Spare.cs): it only goes. Its word that the engine went
+        // can come after the tabs' own, and must not start the recovery again (that freed every tab a second time).
+        if (!_tabs.Contains(tab)) { SpareFailed(tab); return; }
+        // Every engine process that goes is written down (which, how, and whether the computer was online), so a report of
+        // "the browser restarted" can be traced (one came after the internet dropped and came back).
+        if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+        {
+            string detail;
+            try { detail = $"{e.ProcessFailedKind}, reason {e.Reason}, exit code {e.ExitCode}, {e.ProcessDescription}"; }
+            catch { detail = e.ProcessFailedKind.ToString(); }
+            var online = false;
+            try { online = System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable(); } catch { /* unknown */ }
+            App.Log($"A page engine process went: {detail}; online {online}", null);
+        }
         switch (e.ProcessFailedKind)
         {
             case CoreWebView2ProcessFailedKind.BrowserProcessExited:
@@ -170,6 +184,8 @@ public partial class MainWindow
         try
         {
             var active = Active;
+            DropSpare(); // it went with the engine; another is made later
+            ScheduleSpare(8000);
             foreach (var t in _tabs.ToList())
             {
                 DisposeView(t);

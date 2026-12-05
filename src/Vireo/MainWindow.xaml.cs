@@ -62,6 +62,9 @@ public partial class MainWindow : Window
     public Task Ready => _ready.Task;
     private readonly TaskCompletionSource _ready = new();
 
+    /// <summary>The "+" beside the tabs, clicked (for the self-test).</summary>
+    internal void ClickNewTabForTest() => _newTabButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
     private void Construct()
     {
         _newTabButton = new Button { Style = (Style)FindResource("IconButton"), Content = Glyph.Add, ToolTip = Shortcuts.Tip("New tab", "newtab") };
@@ -215,6 +218,7 @@ public partial class MainWindow : Window
         _settings.Changed += () => Dispatcher.BeginInvoke(ApplyEngineSettings);
         ApplyStartFullscreen();
         _ready.TrySetResult();
+        ScheduleSpare(4000); // the next new tab's start page, made ahead once the start has settled
         if (IsFirstWindow && !selfTest) ReopenApps(); // the apps that were open when Vireo closed come back (Prism's memory)
         // Once per run: a browser opened again later (from the tray or Apps) is the first window again, but not a new test.
         if (selfTest && IsFirstWindow && !s_selfTestStarted) { s_selfTestStarted = true; _ = new SelfTest(this, outDir, baseUrl).RunAsync(); }
@@ -231,6 +235,21 @@ public partial class MainWindow : Window
     {
         // An app window keeps its one tab: anything more (links to new windows, Ctrl+T, pop-ups) goes to the browser.
         if (IsApp && _tabs.Count > 0) return await (await BrowserForAppsAsync()).OpenTabAsync(url, activate, popup, lazy, title, pinned, prepare);
+        var newStart = url is null && popup is null && !lazy;
+        if (newStart && activate && TakeSpare() is { } spare)
+        {
+            // The start page made ahead (MainWindow.Spare.cs): on screen at once.
+            spare.IsPinned = pinned;
+            prepare?.Invoke(spare);
+            _tabs.Add(spare);
+            AttachHeader(spare);
+            PlaceBeside(spare, from);
+            var showing = ActivateAsync(spare); // the new tab is the active one from here
+            if (spare.View?.CoreWebView2 is { } home) SendHome(home); // what it shows, as of now (it was made a while ago)
+            await showing;
+            ScheduleSpare(400); // the next one is made as soon as the window is calm again
+            return spare;
+        }
         var tab = new BrowserTab { IsStartPage = url is null && popup is null, Url = url ?? "", OpenedByPage = popup is not null, IsPinned = pinned, Owner = this, CountsDays = !_private };
         // Its icon from the start (the site's, kept from an earlier visit; Settings wears Vireo's mark), so a sleeping tab
         // brought back with the session is not a row of grey globes.
@@ -251,6 +270,14 @@ public partial class MainWindow : Window
             tab.Life = TabLife.Discarded;
             // A tab waiting from last time shows the site's icon from before (it has no page yet to ask).
             if (!_private && url is not null) tab.Favicon = SiteIcons.For(url);
+            return tab;
+        }
+        // A tab opened in front is selected at once (its header lit, the address bar ready for typing), and its page is made
+        // while it shows: making a page can take the engine a moment (more when it is busy), and a click must answer at once.
+        if (activate && popup is null)
+        {
+            await ActivateAsync(tab);
+            if (newStart) ScheduleSpare(400); // none was ready: the next one will be
             return tab;
         }
         await EnsureViewAsync(tab);
@@ -434,13 +461,26 @@ public partial class MainWindow : Window
         var wasFreed = tab.View is null;
         if (wasFreed)
         {
-            await EnsureViewAsync(tab);
-            if (!string.IsNullOrEmpty(tab.Url)) Navigate(tab, tab.Url);
+            // A start page being made: typing can begin now (what is typed and entered meanwhile is opened once it is made).
+            if (tab.IsStartPage && !tab.OpenedByPage && run == _activateRun) FocusAddressBar();
+            // The click is answered first (the tab lit and drawn, the address field ready); making its page, which can hold
+            // the window a moment when many pages are busy, comes in the next turn.
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            if (!_tabs.Contains(tab)) return; // closed meanwhile
+            if (tab.View is null)
+            {
+                await EnsureViewAsync(tab);
+                if (!string.IsNullOrEmpty(tab.Url) || tab.IsStartPage) Navigate(tab, tab.Url);
+            }
         }
+        // Waking a sleeping page and showing it are calls the engine is waited on: they wait (without holding the window) until
+        // it answers. Almost always at once (MainWindow.EngineCalls.cs).
+        if (tab.View is { } waking && !await EngineAnswersAsync(waking)) return;
         if (run != _activateRun || !await ShowPageAsync(tab, run, wasSuspended)) return; // a newer switch took over
+        ApplySiteZoom(tab); // its site's (or app's) zoom, also when it was changed in another tab meanwhile
         if (IsSettingsUrl(tab.Url)) _settingsPage?.Focus();
-        else if ((tab.IsStartPage || string.IsNullOrEmpty(tab.Url)) && !tab.OpenedByPage) Address.Focus();
-        else if (tab.View is { } shown && shown.IsVisible) shown.Focus();
+        else if ((tab.IsStartPage || string.IsNullOrEmpty(tab.Url)) && !tab.OpenedByPage) FocusAddressBar();
+        else if (tab.View is { } shown && shown.IsVisible) FocusPage(shown);
     }
 
     /// <summary>
@@ -480,7 +520,7 @@ public partial class MainWindow : Window
             s_heldOut.Remove(pv);
             if (pv.CoreWebView2 is { } pc) TrySetMemory(pc, CoreWebView2MemoryUsageTargetLevel.Low);
         }
-        if (tab.View?.CoreWebView2 is { } core)
+        if (CoreOf(tab) is { } core)
         {
             if (wasSuspended && !drawn)
             {
@@ -602,7 +642,7 @@ public partial class MainWindow : Window
             BarCutIn(view)); // the hidden top bar come down over the page's top, see ApplyReveal
     }
 
-    private async Task EnsureViewAsync(BrowserTab tab)
+    private async Task EnsureViewAsync(BrowserTab tab, bool quiet = false)
     {
         if (tab.View is not null || _env is null) return;
         CoreWebView2ControllerOptions? controllerOptions = null;
@@ -632,11 +672,12 @@ public partial class MainWindow : Window
             }
             catch
             {
-                ShowToast("Browser engine", "Could not start. Close other Vireo windows and try again.", null, isError: true);
+                if (!quiet) ShowToast("Browser engine", "Could not start. Close other Vireo windows and try again.", null, isError: true);
                 throw;
             }
         }
         var core = view.CoreWebView2;
+        TellVisibilityWhenAnswering(view); // shown and hidden without waiting on a busy engine (MainWindow.EngineCalls.cs)
         NoteEngineProcess(core);
         // The start page's files are for the start page: other sites may not load or frame them.
         core.SetVirtualHostNameToFolderMapping(StartHost, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
@@ -648,10 +689,12 @@ public partial class MainWindow : Window
         // Every event of the page goes to the window the tab is in *now*: a tab can be dragged to another window.
         MainWindow O() => tab.Owner ?? this;
         AttachBlocking(tab, core);
-        await UpdateYouTubeAdsAsync(tab, core); // before the first page loads, so YouTube's first page is covered too
+        // Page scripts: added without waiting for each in turn (every wait is a round trip to the engine, and a new tab waits
+        // on them). They are in place before the first page loads all the same: see the last line.
+        _ = UpdateYouTubeAdsAsync(tab, core); // YouTube's first page is covered too
         AttachMedia(tab, core);
         AttachMemory(tab, core);
-        await AttachSmoothScrollAsync(core);
+        AttachSmoothScroll(core);
         AttachFeatures(core);
         AttachSound(tab, core);
         core.NavigationStarting += (_, e) => O().OnPrivacyNavigation(tab, core, e);
@@ -662,7 +705,11 @@ public partial class MainWindow : Window
         core.ContextMenuRequested += (_, e) => O().OnContextMenuRequested(tab, core, e);
         core.ProcessFailed += (_, e) => O().OnProcessFailed(tab, core, e);
         core.NavigationCompleted += (_, _) => O().ApplySiteZoom(tab);
+        core.ContentLoading += (_, _) => O().ApplySiteZoom(tab); // before the page shows, not after it has loaded
+        O().ApplySiteZoom(tab); // an app window's zoom, from its very first page
         view.ZoomFactorChanged += (_, _) => O().OnZoomChanged(tab);
+        // The engine's own word too: a zoom it changes by itself does not always reach the control (ZoomOf).
+        if (ControllerOf(view) is { } zoomController) zoomController.ZoomFactorChanged += (_, _) => O().OnZoomChanged(tab);
         view.GotFocus += (_, _) => O().CloseExtensionPopup(); // a click into the page
         core.DownloadStarting += (_, e) => O().OnDownloadStarting(tab, core, e);
         core.NewWindowRequested += (_, e) => O().OnNewWindowRequested(tab, core, e);
@@ -687,16 +734,8 @@ public partial class MainWindow : Window
         core.ContainsFullScreenElementChanged += (_, _) => O().SetFullscreen(core.ContainsFullScreenElement, fromPage: true);
         view.CoreWebView2InitializationCompleted += (_, _) => { };
 
-        // Shortcuts must work while the page has the keyboard too.
-        if (ControllerOf(view) is { } controller)
-        {
-            controller.AcceleratorKeyPressed += (_, e) =>
-            {
-                if (e.KeyEventKind is not (CoreWebView2KeyEventKind.KeyDown or CoreWebView2KeyEventKind.SystemKeyDown)) return;
-                var key = KeyInterop.KeyFromVirtualKey((int)e.VirtualKey);
-                if (O().HandleShortcut(key, Keyboard.Modifiers)) e.Handled = true;
-            };
-        }
+        // Shortcuts while the page has the keyboard: the WPF control hands the page's shortcut keys on to the window as
+        // ordinary key presses, where the window's own key handling takes them (a second handler here ran each one twice).
 
         // The page scripts above are added without waiting. A page loaded at once (an app window loads its site straight
         // away) could start before they are in place, and a site that never reloads (a call, a mail app) would go on without
@@ -706,16 +745,60 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The WPF control keeps its controller internal; read it so keys pressed inside a page still reach us.</summary>
+    /// <remarks>
+    /// Newer versions of the control keep it on an inner helper (WebView2Base, held in one of the control's fields), older
+    /// ones on the control itself: both are looked for, once. A miss is logged (keys in pages, showing and waking pages need it).
+    /// </remarks>
     private static CoreWebView2Controller? ControllerOf(WebView2 view)
     {
-        const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-        try { return view.GetType().GetProperty("CoreWebView2Controller", any)?.GetValue(view) as CoreWebView2Controller; }
+        try
+        {
+            s_controllerPath ??= FindControllerPath();
+            var (holderField, member) = s_controllerPath.Value;
+            if (member is null) return null;
+            var holder = holderField is null ? view : holderField.GetValue(view);
+            return holder is null ? null : (member is System.Reflection.PropertyInfo p ? p.GetValue(holder) : ((System.Reflection.FieldInfo)member).GetValue(holder)) as CoreWebView2Controller;
+        }
         catch { return null; }
+    }
+
+    private static (System.Reflection.FieldInfo? Holder, System.Reflection.MemberInfo? Member)? s_controllerPath;
+
+    private static (System.Reflection.FieldInfo?, System.Reflection.MemberInfo?) FindControllerPath()
+    {
+        const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        static System.Reflection.MemberInfo? On(Type type)
+        {
+            for (var t = type; t is not null; t = t.BaseType)
+            {
+                if (t.GetProperty("CoreWebView2Controller", any | System.Reflection.BindingFlags.DeclaredOnly) is { } p && typeof(CoreWebView2Controller).IsAssignableFrom(p.PropertyType)) return p;
+                if (t.GetFields(any | System.Reflection.BindingFlags.DeclaredOnly).FirstOrDefault(f => f.FieldType == typeof(CoreWebView2Controller)) is { } f) return f;
+            }
+            return null;
+        }
+        if (On(typeof(WebView2)) is { } direct) return (null, direct);
+        for (var t = typeof(WebView2); t is not null; t = t.BaseType)
+            foreach (var field in t.GetFields(any | System.Reflection.BindingFlags.DeclaredOnly))
+                if (!field.FieldType.IsValueType && field.FieldType != typeof(object) && On(field.FieldType) is { } inner) return (field, inner);
+        App.Log("The page view's controller was not found", null);
+        return (null, null);
+    }
+
+    /// <summary>The tab's engine, or null when it has none yet, or its engine has gone (the control throws then).</summary>
+    private static CoreWebView2? CoreOf(BrowserTab tab)
+    {
+        try { return tab.View?.CoreWebView2; }
+        catch (InvalidOperationException) { return null; } // the engine went: its crash handler brings the tab back
     }
 
     private void Navigate(BrowserTab tab, string? url)
     {
-        if (tab.View?.CoreWebView2 is not { } core) return;
+        if (CoreOf(tab) is not { } core)
+        {
+            // Its page is still being made (a new tab, typed into at once): it opens this when it is made (ActivateAsync).
+            if (!string.IsNullOrEmpty(url) && url != StartPageUrl) { tab.Url = url; tab.IsStartPage = false; }
+            return;
+        }
         var target = string.IsNullOrEmpty(url) ? StartPageUrl : url;
         try { core.Navigate(target); }
         catch (ArgumentException)
@@ -825,6 +908,7 @@ public partial class MainWindow : Window
     /// <summary>Puts every hidden tab to sleep now, except music, loading and pinned tabs.</summary>
     public async Task FreeNowAsync()
     {
+        DropSpare(); // made again when it is next needed
         foreach (var tab in _tabs.ToList())
         {
             if (tab == Active) continue;
@@ -991,7 +1075,7 @@ public partial class MainWindow : Window
         {
             var text = Clipboard.GetText().Trim();
             if (text.Length == 0 || Active is not { } tab) return;
-            if (TypedTarget(text) is { } target) { Navigate(tab, target); tab.View?.Focus(); }
+            if (TypedTarget(text) is { } target) { Navigate(tab, target); FocusPage(tab.View); }
         }, () => Clipboard.ContainsText());
         menu.Items.Add(new Separator());
         Item("Select all", "Ctrl+A", () => { Address.Focus(); Address.SelectAll(); });
@@ -1021,7 +1105,7 @@ public partial class MainWindow : Window
                 else
                 {
                     Navigate(tab, target);
-                    tab.View?.Focus();
+                    FocusPage(tab.View);
                 }
             }
             CloseSuggestions();
@@ -1030,7 +1114,7 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Escape)
         {
             if (Active is { } tab) Address.Text = tab.Url;
-            Active?.View?.Focus();
+            FocusPage(Active?.View);
             e.Handled = true;
         }
     }
@@ -1303,51 +1387,94 @@ public partial class MainWindow : Window
     public void ZoomActive(double factor)
     {
         if (Active?.View is not { } view) return;
-        view.ZoomFactor = Math.Clamp(Math.Round(view.ZoomFactor * factor, 2), 0.25, 5.0);
+        SetZoom(view, Math.Clamp(Math.Round(ZoomOf(view) * factor, 2), 0.25, 5.0));
         RememberZoom(Active!);
     }
 
     public void ResetZoomActive()
     {
         if (Active?.View is not { } view) return;
-        view.ZoomFactor = 1.0;
+        SetZoom(view, 1.0);
         RememberZoom(Active!);
     }
 
     private bool _applyingZoom;
 
+    /// <summary>
+    /// The zoom the page is really shown at: the engine's own. The control's copy of it can be left behind when the engine
+    /// changes it by itself (seen: the engine at 100% while the control still said 125%), and then a zoom put back by the
+    /// control would be taken as already there.
+    /// </summary>
+    private static double ZoomOf(WebView2 view)
+    {
+        try { if (ControllerOf(view) is { } c) return c.ZoomFactor; } catch { /* the engine went */ }
+        return view.ZoomFactor;
+    }
+
+    /// <summary>Sets the zoom on both the control and the engine (the control passes on only a change of its own copy).</summary>
+    private void SetZoom(WebView2 view, double zoom)
+    {
+        _applyingZoom = true;
+        try
+        {
+            view.ZoomFactor = zoom;
+            if (ControllerOf(view) is { } c && Math.Abs(c.ZoomFactor - zoom) > 0.001) c.ZoomFactor = zoom;
+        }
+        catch { /* the engine went */ }
+        finally { _applyingZoom = false; }
+    }
+
     private static string? ZoomKey(string? source) =>
         Uri.TryCreate(source, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? u.Host : null;
 
-    /// <summary>A page opens at the zoom the person last chose for its site.</summary>
+    /// <summary>Where a tab's zoom is kept: an app window's by its app (whichever of the app's sites it is on), a tab's by site.</summary>
+    private (Dictionary<string, double> Map, string Key, bool IsApp)? ZoomPlace(BrowserTab tab)
+    {
+        if (_app is { } app) return (_settings.AppZoom, app.Id, true);
+        return ZoomKey(CoreOf(tab)?.Source) is { } host ? (_settings.SiteZoom, host, false) : null;
+    }
+
+    /// <summary>
+    /// A page opens at the zoom the person last chose for its site (an app window: for the app). Put on as soon as the page
+    /// view is made (an app), as each page starts showing, when it has loaded, and whenever the engine changes it by itself.
+    /// </summary>
     private void ApplySiteZoom(BrowserTab tab)
     {
-        if (tab.View is not { } view || view.CoreWebView2 is null || ZoomKey(view.CoreWebView2.Source) is not { } host) return;
-        var wanted = _settings.SiteZoom.GetValueOrDefault(host, 1.0);
-        if (Math.Abs(view.ZoomFactor - wanted) < 0.001) return;
-        _applyingZoom = true;
-        try { view.ZoomFactor = wanted; }
-        finally { _applyingZoom = false; }
+        if (tab.View is not { } view || CoreOf(tab) is null || ZoomPlace(tab) is not { } place) return;
+        var wanted = place.Map.GetValueOrDefault(place.Key, 1.0);
+        if (Math.Abs(ZoomOf(view) - wanted) < 0.001 && Math.Abs(view.ZoomFactor - wanted) < 0.001) return;
+        SetZoom(view, wanted);
         if (tab == Active) UpdateMenuZoomText();
     }
 
+    /// <summary>
+    /// The zoom changed (the control's word or the engine's own). The person's doing (Ctrl + the wheel or keys over the page)
+    /// is remembered. Anything else (the engine setting it back by itself: a reload, another site, a crash of the page) is
+    /// not: the chosen zoom is put back.
+    /// </summary>
     private void OnZoomChanged(BrowserTab tab)
     {
-        if (!_applyingZoom) RememberZoom(tab);
+        if (_applyingZoom || tab.View is not { } view) return;
+        if (Native.CtrlIsDown()) { RememberZoom(tab); return; }
+        if (ZoomPlace(tab) is { } place && Math.Abs(ZoomOf(view) - place.Map.GetValueOrDefault(place.Key, 1.0)) > 0.001)
+            Dispatcher.BeginInvoke(() => ApplySiteZoom(tab));
     }
 
-    /// <summary>Zoom changed (menu, keys or Ctrl + wheel): remember it for the site.</summary>
+    internal static double EngineZoomForTest(BrowserTab tab) => tab.View is { } v ? ZoomOf(v) : 0;
+
+    /// <summary>Zoom changed (menu, keys or Ctrl + wheel): remember it for the site (an app window: for the app).</summary>
     private void RememberZoom(BrowserTab tab)
     {
-        if (tab.View is not { } view || view.CoreWebView2 is null) return;
+        if (tab.View is not { } view || CoreOf(tab) is null) return;
         if (tab == Active) { UpdateMenuZoomText(); ShowZoomNote(); }
-        if (ZoomKey(view.CoreWebView2.Source) is not { } host) return;
-        var zoom = Math.Round(view.ZoomFactor, 2);
-        if (Math.Abs(zoom - 1) < 0.005) _settings.SiteZoom.Remove(host);
+        if (ZoomPlace(tab) is not { } place) return;
+        var zoom = Math.Round(ZoomOf(view), 2);
+        if (Math.Abs(zoom - 1) < 0.005) place.Map.Remove(place.Key);
         else
         {
-            if (!_settings.SiteZoom.ContainsKey(host) && _settings.SiteZoom.Count >= Settings.MaxSiteZooms) _settings.SiteZoom.Remove(_settings.SiteZoom.Keys.First());
-            _settings.SiteZoom[host] = zoom;
+            // Sites' zooms are kept for the last few hundred sites; an app's always.
+            if (!place.IsApp && !place.Map.ContainsKey(place.Key) && place.Map.Count >= Settings.MaxSiteZooms) place.Map.Remove(place.Map.Keys.First());
+            place.Map[place.Key] = zoom;
         }
         _settings.Commit();
     }
@@ -1491,7 +1618,7 @@ public partial class MainWindow : Window
     private void UpdateMenuZoomText()
     {
         if (MenuZoomText is null) return;
-        var z = Active?.View is not null ? Active.View.ZoomFactor : 1.0;
+        var z = Active?.View is { } zoomed ? ZoomOf(zoomed) : 1.0;
         var text = $"{Math.Round(z * 100):0}%";
         var was = MenuZoomText.Text;
         MenuZoomText.Text = text;

@@ -202,7 +202,7 @@ public partial class MainWindow
     private void ShowZoomNote()
     {
         if (Active?.View is not { } view || !IsVisible) return;
-        var percent = $"{Math.Round(view.ZoomFactor * 100):0}%";
+        var percent = $"{Math.Round(ZoomOf(view) * 100):0}%";
         // The ⋯ menu already shows the figure (it ticks there): no second note beside it.
         if (MenuPopup.IsOpen) return;
         if (_zoomNote is { IsOpen: true } && _zoomNoteText is not null)

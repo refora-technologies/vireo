@@ -191,7 +191,7 @@ public partial class MainWindow
         {
             if (tab.View is { } view && !IsSettingsUrl(tab.Url)) view.Visibility = Visibility.Visible;
             UpdateSettingsHost(tab);
-            tab.View?.Focus();
+            FocusPage(tab.View);
         }
     }
 

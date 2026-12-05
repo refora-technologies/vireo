@@ -71,7 +71,7 @@ public partial class MainWindow
         Address.Text = text;
     }
 
-    internal void ClearAddressFocus() => Active?.View?.Focus();
+    internal void ClearAddressFocus() => FocusPage(Active?.View);
 
     internal string MediaBadge => MediaCount.Text;
 

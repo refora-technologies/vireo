@@ -227,7 +227,7 @@ public partial class MainWindow
             else if (e.Key == Key.Enter) { Go(); e.Handled = true; }
         };
         popup.Opened += (_, _) => input.Focus();
-        popup.Closed += (_, _) => { if (_palette == popup) _palette = null; Active?.View?.Focus(); };
+        popup.Closed += (_, _) => { if (_palette == popup) _palette = null; FocusPage(Active?.View); };
         popup.IsOpen = true;
         card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Motion.Ms(140)));
         var grow = new DoubleAnimation(1, Motion.Ms(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };

@@ -247,6 +247,16 @@ public partial class MainWindow
         return result.RootElement.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v) ? v.GetRawText() : "null";
     }
 
+    /// <summary>Runs one of Vireo's own scripts in a page (a setting changed, a script that came late) without it counting as a click there.</summary>
+    internal static void RunQuietly(CoreWebView2 core, string script)
+    {
+        _ = Run();
+        async Task Run()
+        {
+            try { await EvaluateQuietlyAsync(core, script); } catch { /* the page went meanwhile */ }
+        }
+    }
+
     private async Task ProbeAsync(BrowserTab tab, CoreWebView2 core, DetectedMedia m)
     {
         try

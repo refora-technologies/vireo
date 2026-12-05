@@ -194,7 +194,9 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("gestures", RunGestureStepsAsync);
         await Step("smoothscroll", RunSmoothScrollStepsAsync);
         await Step("appsmooth", RunAppSmoothStepsAsync);
+        await Step("wheelfeel", RunWheelFeelAsync);
         await Step("tabswitch", RunTabSwitchStepsAsync);
+        await Step("newtab", RunNewTabTimingAsync);
         await Step("windows", RunWindowStepsAsync);
         await Step("profiles", RunProfileStepsAsync);
         await Step("media", RunMediaStepsAsync);
@@ -208,6 +210,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         if (Only?.Contains("sites") == true) await Step("sites", RunSiteSurveyAsync);
         if (Only?.Contains("freezes") == true) await Step("freezes", RunFreezeStepsAsync);
         if (Only?.Contains("scrollprobe") == true) await Step("scrollprobe", RunScrollProbeAsync);
+        if (Only?.Contains("enginehang") == true) await Step("enginehang", RunEngineHangStepsAsync);
         if (Only?.Contains("animations") == true) await Step("animations", RunAnimationStepsAsync);
         if (Only?.Contains("showcase") == true) await Step("showcase", RunShowcaseStepsAsync);
         await Step("youtubeads", RunYouTubeAdStepsAsync);
@@ -218,6 +221,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("features", RunFeatureStepsAsync);
         await Step("installoffer", RunInstallOfferStepsAsync);
         await Step("appwindows", RunAppWindowStepsAsync);
+        await Step("appzoom", RunAppZoomStepsAsync);
         await Step("updates", RunUpdateStepsAsync);
         await Step("shred", RunShredStepsAsync);
         await Step("keys", RunKeyStepsAsync);

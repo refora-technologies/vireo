@@ -17,9 +17,9 @@
      private); dark otherwise. */
   :root { color-scheme: dark; --bg: #0A0D0C; --surface: #151918; --surface2: #1E2321; --pressed: #283029; --outline: #6B7572; --text: #EEF3F1; --muted: #9FAAA6;
           --sig: #3DDBB9; --sigtext: #3DDBB9; --ink: #04241D; --danger: #FF5C7A; --chartoff: #2E3533; --line: rgba(238,243,241,.08); --scrim: rgba(0,0,0,.48);
-  :root.win { color-scheme: dark; --bg: #202020; --surface: #2B2B2B; --surface2: #323232; --pressed: #3A3A3A; --outline: #6E6E6E; --text: #FFFFFF; --muted: #C5C5C5;
-          --sig: #60CDFF; --sigtext: #60CDFF; --ink: #003354; --danger: #FF5C7A; --chartoff: #3A3A3A; --line: rgba(255,255,255,.08); --scrim: rgba(0,0,0,.48);
           --ease: cubic-bezier(.22,.9,.3,1); }
+  :root.win { color-scheme: dark; --bg: #202020; --surface: #2B2B2B; --surface2: #323232; --pressed: #3A3A3A; --outline: #6E6E6E; --text: #FFFFFF; --muted: #C5C5C5;
+          --sig: #60CDFF; --sigtext: #60CDFF; --ink: #003354; --danger: #FF5C7A; --chartoff: #3A3A3A; --line: rgba(255,255,255,.08); --scrim: rgba(0,0,0,.48); }
   :root.light { color-scheme: light; --bg: #F1F4F2; --surface: #FFFFFF; --surface2: #E4EAE7; --pressed: #D6DEDA; --outline: #84908B; --text: #101614; --muted: #56625D;
           --sigtext: #08705C; --danger: #C21A3A; --chartoff: #C6CFCB; --line: rgba(16,22,20,.1); --scrim: rgba(0,0,0,.32); }
   :root.win.light { color-scheme: light; --bg: #F3F3F3; --surface: #FFFFFF; --surface2: #EBEBEB; --pressed: #E0E0E0; --outline: #8A8A8A; --text: #1A1A1A; --muted: #5C5C5C;
@@ -123,8 +123,9 @@
   .pnote { color: var(--muted); margin: 8px auto 0; max-width: 34em; }
 
   /* The whole week, in a card over the page. */
-  .scrim { position: fixed; inset: 0; background: var(--scrim); animation: fade 215ms var(--ease) both; }
-  .card { position: fixed; left: 50%; top: 96px; width: 480px; margin-left: -240px; background: var(--surface); border-radius: 16px; padding: 24px; box-shadow: 0 24px 60px rgba(0,0,0,.4); animation: pop 300ms var(--ease) both; }
+  /* Above everything on the page (the search box's Search and Download buttons sit on a layer of their own). */
+  .scrim { position: fixed; inset: 0; z-index: 10; background: var(--scrim); animation: fade 215ms var(--ease) both; }
+  .card { position: fixed; z-index: 11; left: 50%; top: 96px; width: 480px; margin-left: -240px; background: var(--surface); border-radius: 16px; padding: 24px; box-shadow: 0 24px 60px rgba(0,0,0,.4); animation: pop 300ms var(--ease) both; }
   @keyframes fade { from { opacity: 0; } } @keyframes pop { from { opacity: 0; transform: scale(.96) translateY(-8px); } }
   .card { --bar: 64; --dayoff: color-mix(in srgb, var(--text) 18%, var(--surface)); text-align: left; padding: 24px 20px 20px; }
   .wk-label { font-size: 14px; line-height: 20px; color: var(--muted); }

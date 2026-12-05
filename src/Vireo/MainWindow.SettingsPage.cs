@@ -19,7 +19,7 @@ public partial class MainWindow
 
     internal static bool IsSettingsUrl(string url) => url.StartsWith($"https://{StartHost}/settings.html", StringComparison.Ordinal);
 
-    internal bool SettingsShowing => SettingsHost.Visibility == Visibility.Visible;
+    internal bool SettingsShowing => _settingsHost is { IsVisible: true };
     internal ScrollViewer? SettingsScroll => SettingsShowing ? _settingsScroll : null;
 
     /// <summary>Closes the Settings tab (for tests and the panels that replace it).</summary>
@@ -59,11 +59,11 @@ public partial class MainWindow
     private void UpdateSettingsHost(BrowserTab? tab)
     {
         var settings = tab is not null && IsSettingsUrl(tab.Url);
-        if (!settings) { SettingsHost.Visibility = Visibility.Collapsed; return; }
+        if (!settings) { _settingsHost?.Hide(); return; }
         _settingsPage ??= BuildSettingsPage();
         SettingsHost.Child = _settingsPage;
         SettingsHost.Visibility = Visibility.Visible;
-        if (tab!.View is { } view) view.Visibility = Visibility.Collapsed;
+        if (tab!.View is { } view) view.IsVisible = false;
     }
 
     /// <summary>The sections, in the order of the list on the left.</summary>
@@ -190,7 +190,7 @@ public partial class MainWindow
             if (now == current) return;
             var first = current is null;
             current = now;
-            if (now is null || !rows.TryGetValue(now, out var target)) { glider.BeginAnimation(OpacityProperty, null); glider.Opacity = 0; return; }
+            if (now is null || !rows.TryGetValue(now, out var target)) { glider.BeginAnimation(UIElement.OpacityProperty, null); glider.Opacity = 0; return; }
             double to;
             try { to = target.TranslatePoint(new Point(0, 0), nav).Y; } catch (InvalidOperationException) { return; }
             var from = glideY.Y;
@@ -198,7 +198,7 @@ public partial class MainWindow
             {
                 glideY.BeginAnimation(TranslateTransform.YProperty, null);
                 glideY.Y = to;
-                glider.BeginAnimation(OpacityProperty, Motion.Reduced ? null : new System.Windows.Media.Animation.DoubleAnimation(1, Motion.Ms(200)));
+                glider.BeginAnimation(UIElement.OpacityProperty, Motion.Reduced ? null : new System.Windows.Media.Animation.DoubleAnimation(1, Motion.Ms(200)));
                 if (Motion.Reduced) glider.Opacity = 1;
                 return;
             }

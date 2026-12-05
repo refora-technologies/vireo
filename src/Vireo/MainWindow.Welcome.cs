@@ -111,9 +111,9 @@ public partial class MainWindow
             fadeOut.Completed += (_, _) =>
             {
                 image.Source = mark;
-                image.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(260)));
+                image.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(260)));
             };
-            image.BeginAnimation(OpacityProperty, fadeOut);
+            image.BeginAnimation(UIElement.OpacityProperty, fadeOut);
         }
     }
 

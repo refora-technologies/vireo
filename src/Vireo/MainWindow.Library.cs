@@ -50,7 +50,7 @@ public partial class MainWindow
     {
         if (Active is not { IsStartPage: false } tab || string.IsNullOrEmpty(tab.Url) || !tab.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
         var added = _library.ToggleBookmark(tab.Url, tab.Title);
-        PopIn(BookmarkButton);
+        Shell.Post("pop", new { id = "bookmark" }); // a droplet landing
         ShowToast(added ? "Bookmarked" : "Bookmark removed", tab.DisplayTitle, added ? ShowBookmarks : null);
     }
 
@@ -58,9 +58,9 @@ public partial class MainWindow
     {
         var url = Active?.Url ?? "";
         var on = url.StartsWith("http", StringComparison.OrdinalIgnoreCase) && _library.IsBookmarked(url);
-        BookmarkButton.Content = on ? Glyph.StarFilled : Glyph.Star;
-        BookmarkButton.Foreground = on ? UiKit.Brush("Accent") : UiKit.Brush("Text2");
-        BookmarkButton.ToolTip = Shortcuts.Tip(on ? "Remove bookmark" : "Bookmark this page", "bookmark");
+        _bar.Bookmarked = on;
+        _bar.BookmarkTip = Shortcuts.Tip(on ? "Remove bookmark" : "Bookmark this page", "bookmark");
+        QueueToolbar();
     }
 
     /// <summary>Remembers a page once it has loaded.</summary>

@@ -396,27 +396,24 @@ public partial class MainWindow
     {
         using var _crumb = Breadcrumbs.Scope("media button");
         var count = Active?.Media.Count(m => m.Showable) ?? 0;
-        MediaCount.Text = count > 0 ? count.ToString() : "";
-        MediaCountHost.Visibility = Visibility.Collapsed; // the pill says it in words
-        MediaIcon.Foreground = UiKit.Brush("Text");
-        MediaIcon.Text = ""; // the download icon, as the phone's Save chip
+        var b = _bar;
+        b.MediaCount = count; // the pill says it in words
+        b.MediaGlyph = ""; // the download icon, as the phone's Save chip
         var audioOnly = count > 0 && Active!.Media.Where(m => m.Showable).All(m => m.IsAudio);
-        MediaPillText.Text = count switch { 0 => "", 1 => audioOnly ? "Save audio" : "Save video", _ => $"{count} to save" };
-        MediaPillText.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        // A quiet outlined pill, in the toolbar's own weight: words and a hairline rather than a filled block.
-        MediaPill.BorderBrush = count > 0 ? UiKit.Brush("Line2") : System.Windows.Media.Brushes.Transparent;
+        b.MediaText = count switch { 0 => "", 1 => audioOnly ? "Save audio" : "Save video", _ => $"{count} to save" };
         // The best quality on offer, as a small label beside the words: "4K", "1080p".
         var best = count == 0 ? 0 : Active!.Media.Where(m => m.Showable).SelectMany(m => m.Choices.Select(c => QualityOf(c.Label)).Append(m.Height ?? 0)).DefaultIfEmpty(0).Max();
         var quality = best >= 2160 ? "4K" : best >= 1440 ? "2K" : best > 0 ? $"{best}p" : "";
         var one = count == 1 ? Active!.Media.First(m => m.Showable) : null;
         var size = one?.Choices.Where(c => !c.AudioOnly).OrderByDescending(c => QualityOf(c.Label)).FirstOrDefault()?.SizeBytes ?? one?.Choices.FirstOrDefault()?.SizeBytes;
-        MediaQualityText.Text = string.Join(" · ", new[] { quality, size is > 0 ? Format.Bytes(size.Value) : "" }.Where(x => x.Length > 0));
-        MediaQuality.Visibility = MediaQualityText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        // Save video stays in the top bar (one of Vireo's headline features), lighting up when a page plays something.
-        MediaButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        MediaButton.ToolTip = count > 0 ? $"{count} video or audio found on this page" : "Videos and audio on this page";
-        if (count > _mediaShown) PopIn(MediaPill);
+        b.MediaQuality = string.Join(" · ", new[] { quality, size is > 0 ? Format.Bytes(size.Value) : "" }.Where(x => x.Length > 0));
+        // Save video stays in the top bar (one of Vireo's headline features), lighting up when a page plays something; it
+        // lands like a droplet when more is found (the interface's own).
+        b.MediaHidden = count == 0;
+        b.MediaFound = count > _mediaShown;
+        b.MediaTip = count > 0 ? $"{count} video or audio found on this page" : "Videos and audio on this page";
         _mediaShown = count;
+        QueueToolbar();
     }
 
     internal void ShowMedia() => OpenDrawer("Media", new MediaPanel(this));

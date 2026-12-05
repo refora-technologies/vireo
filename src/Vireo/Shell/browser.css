@@ -348,3 +348,18 @@
 
 #capture-glyphs span { font: 16px/1 var(--icons); color: var(--TextColor); }
 #capture-glyphs span + span { margin-left: 6px; }
+
+/* ---- The zoom note at the page's top right ---- */
+#zoom-note {
+  position: fixed; z-index: 44; display: flex; align-items: center; padding: 6px 6px 6px 12px; border-radius: 10px;
+  background: var(--Surface1Color); border: 1px solid var(--Line2Color); color: var(--TextColor); box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
+  transform-origin: 100% 0; font: 400 13px var(--ui);
+}
+#zoom-note .zglyph { font: 14px/1 var(--caption-icons); color: var(--Text2Color); }
+#zoom-note .zfigure { min-width: 44px; margin: 0 10px 0 4px; font: 400 13px var(--mono); }
+#zoom-note .secondary, .secondary {
+  height: 28px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--Line2Color); color: var(--TextColor); font: 500 12px var(--ui);
+  background: transparent; transition: background-color 220ms cubic-bezier(.215,.61,.355,1);
+}
+#zoom-note .secondary:hover { background: var(--HoverColor); transition-duration: 140ms; }
+#zoom-note .secondary:active { background: var(--PressColor); }

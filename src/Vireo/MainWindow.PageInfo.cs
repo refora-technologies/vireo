@@ -159,7 +159,7 @@ public partial class MainWindow
         popup.IsOpen = true;
         // It grows out of the shield.
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Motion.Ms(140)));
+        card.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, Motion.Ms(140)));
         var grow = new DoubleAnimation(1, Motion.Ms(220)) { EasingFunction = ease };
         ((ScaleTransform)card.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, grow);
         ((ScaleTransform)card.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, grow);

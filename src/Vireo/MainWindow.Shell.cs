@@ -41,6 +41,15 @@ public partial class MainWindow
     /// <summary>The page's place in the window changed (pages follow it; the overview and the side panels too).</summary>
     internal event Action? PageAreaChanged;
 
+    /// <summary>The page's place in the window, in pixels.</summary>
+    internal Win32.RECT PageAreaPixels => _frame.PageArea;
+
+    private Controls.PageHost? _settingsHost, _overviewHost;
+    /// <summary>The Settings page's place over the page (Vireo still draws Settings itself).</summary>
+    internal Controls.PageHost SettingsHost => _settingsHost ??= new Controls.PageHost(this);
+    /// <summary>All tabs' place over the page.</summary>
+    internal Controls.PageHost OverviewHost => _overviewHost ??= new Controls.PageHost(this);
+
     /// <summary>The page's place in the window, in device-independent units.</summary>
     internal Rect PageRect
     {
@@ -313,6 +322,7 @@ public partial class MainWindow
             case "bookmark": OnShellBookmark(Str(m, "a"), Str(m, "id"), m); break;
             case "extension": OnShellExtension(Str(m, "a"), Str(m, "id"), m); break;
             case "reveal": OnShellReveal(Flag(m, "on")); break;
+            case "zoom-note": OnShellZoomNote(Str(m, "a")); break;
             case "toast": OnShellToast(Str(m, "a"), Index(m, "id") ?? 0, Index(m, "i") ?? -1); break;
         }
     }

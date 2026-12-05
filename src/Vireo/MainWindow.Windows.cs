@@ -176,7 +176,7 @@ public partial class MainWindow
     internal MainWindow OpenWindow(Func<MainWindow, Task>? fill = null, Point? at = null, WindowPlace? place = null)
     {
         var normal = NormalBounds;
-        var win = new MainWindow(false) { _fill = fill, _place = place, Width = normal.Width, Height = normal.Height, WindowStartupLocation = WindowStartupLocation.Manual };
+        var win = new MainWindow(false) { _fill = fill, _place = place, Width = normal.Width, Height = normal.Height };
         if (at is { } p) { win.Left = p.X; win.Top = p.Y; }
         else { win.Left = normal.Left + 36; win.Top = normal.Top + 36; }
         if (WindowState == WindowState.Maximized && at is null && place is null) win.WindowState = WindowState.Maximized;
@@ -192,7 +192,7 @@ public partial class MainWindow
     /// <summary>A window opened where a tab was dropped stays whole on that screen (near its right or bottom edge it moves in).</summary>
     private void KeepOnScreen()
     {
-        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        var hwnd = Handle;
         if (hwnd == IntPtr.Zero || WindowState != WindowState.Normal) return;
         var r = Native.PixelBounds(hwnd);
         var screens = Native.Screens();
@@ -218,8 +218,7 @@ public partial class MainWindow
         Point? at = null;
         if (screen is { } s)
         {
-            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-            at = new Point(s.X / dpi.DpiScaleX - 120, s.Y / dpi.DpiScaleY - 18); // the tab lands under the mouse
+            at = new Point(s.X / Scale - 120, s.Y / Scale - 18); // the tab lands under the mouse
         }
         var done = new TaskCompletionSource<MainWindow>();
         OpenWindow(async w => { await w.AdoptAsync(tab, this); done.TrySetResult(w); }, at);
@@ -233,7 +232,7 @@ public partial class MainWindow
         tab.Owner = this;
         _tabs.Add(tab);
         AttachHeader(tab);
-        if (tab.View is { } view) Pages.Children.Add(view);
+        if (tab.View is { } view) { _frame.Attach(view); view.IsVisible = false; }
         await ActivateAsync(tab);
         SaveAnySession();
     }
@@ -249,8 +248,8 @@ public partial class MainWindow
             await ActivateAsync(next);
         }
         _tabs.Remove(tab);
-        if (_headers.Remove(tab, out var header)) Tabs.Children.Remove(header);
-        if (tab.View is { } view) Pages.Children.Remove(view);
+        QueueTabs();
+        if (tab.View is { } view) _frame.Detach(view);
         if (Active == tab) Active = null;
         if (_onScreen == tab) _onScreen = null;
     }
@@ -261,15 +260,45 @@ public partial class MainWindow
     private System.Windows.Controls.Image? _ghostPicture;
     private BrowserTab? _ghostTab;
 
-    /// <summary>While a tab is dragged away from the strip, a small picture of it follows the mouse.</summary>
+    /// <summary>While a tab is dragged away from the strip, a small picture of it follows the mouse (screen pixels).</summary>
     private void OnTabDragMoving(BrowserTab tab, Point screen, bool outside)
     {
         if (!outside || _private) { HideGhost(); return; }
         if (_ghost is null || _ghostTab != tab) ShowGhost(tab);
-        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-        _ghost!.Left = screen.X / dpi.DpiScaleX - 24;
-        _ghost.Top = screen.Y / dpi.DpiScaleY - 18;
+        Host.Win32.SetWindowPos(new System.Windows.Interop.WindowInteropHelper(_ghost!).Handle, IntPtr.Zero,
+            (int)(screen.X - 24 * Scale), (int)(screen.Y - 18 * Scale), 0, 0, Host.Win32.SWP_NOACTIVATE | Host.Win32.SWP_NOZORDER | Host.Win32.SWP_NOSIZE);
     }
+
+    /// <summary>
+    /// The interface let go of a tab pulled out of the strip: the window follows the mouse from here (the picture of the tab
+    /// under it) until the button is let go, then drops the tab onto another window's tabs, or into a window of its own.
+    /// </summary>
+    private Task DetachTabAsync(BrowserTab tab, Point screen, double offset)
+    {
+        if (_private || _tabDragTimer is not null) return Task.CompletedTask;
+        var done = new TaskCompletionSource();
+        _tabDragTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(15) };
+        _tabDragTimer.Tick += async (_, _) =>
+        {
+            if (!Host.Win32.GetCursorPos(out var c)) return;
+            var at = new Point(c.X, c.Y);
+            var held = (Host.Win32.GetAsyncKeyState(0x01) & 0x8000) != 0;
+            var cancelled = (Host.Win32.GetAsyncKeyState(0x1B) & 0x8000) != 0; // Esc: the tab stays where it was
+            if (held && !cancelled) { OnTabDragMoving(tab, at, true); return; }
+            _tabDragTimer?.Stop();
+            _tabDragTimer = null;
+            if (cancelled) HideGhost();
+            else await OnTabDragEndedAsync(tab, at, true);
+            done.TrySetResult();
+        };
+        OnTabDragMoving(tab, CursorNow(), true);
+        _tabDragTimer.Start();
+        return done.Task;
+    }
+
+    private System.Windows.Threading.DispatcherTimer? _tabDragTimer;
+
+    private static Point CursorNow() => Host.Win32.GetCursorPos(out var c) ? new Point(c.X, c.Y) : default;
 
     private void ShowGhost(BrowserTab tab)
     {
@@ -283,13 +312,14 @@ public partial class MainWindow
         _ghost = new Window
         {
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = System.Windows.Media.Brushes.Transparent, ShowInTaskbar = false, Topmost = true,
-            ShowActivated = false, Focusable = false, IsHitTestVisible = false, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, Owner = this,
+            ShowActivated = false, Focusable = false, IsHitTestVisible = false, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize,
             Content = new System.Windows.Controls.Border
             {
                 Margin = new Thickness(16), CornerRadius = new CornerRadius(10), Background = UiKit.Brush("Surface2"), BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1),
                 Opacity = 0.94, Child = card, Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Opacity = 0.5 },
             },
         };
+        new System.Windows.Interop.WindowInteropHelper(_ghost).Owner = Handle;
         _ghost.Show();
         _ = PictureOfAsync(tab);
     }
@@ -352,11 +382,12 @@ public partial class MainWindow
     /// <summary>Where this window's tabs are on the screen, in pixels, with a little room around them.</summary>
     internal Rect? TabStripScreenRect()
     {
-        if (!Tabs.IsVisible || Tabs.ActualWidth < 1) return null;
-        var topLeft = Tabs.PointToScreen(new Point(0, 0));
-        var bottomRight = Tabs.PointToScreen(new Point(Tabs.ActualWidth, Tabs.ActualHeight));
-        var r = new Rect(topLeft, bottomRight);
-        r.Inflate(24, 24);
+        var t = Shell.Layout.Tabs;
+        if (t.Width < 1 || t.Height < 1 || Handle == IntPtr.Zero) return null;
+        var p = new Host.Win32.POINT(t.Left, t.Top);
+        Host.Win32.ClientToScreen(Handle, ref p);
+        var r = new Rect(p.X, p.Y, t.Width, t.Height);
+        r.Inflate(24 * Scale, 24 * Scale);
         return r;
     }
 
@@ -366,9 +397,13 @@ public partial class MainWindow
         if (target._private || !_tabs.Contains(tab)) return;
         var lastOne = _tabs.Count == 1;
         await target.AdoptAsync(tab, this);
-        // Its place among the target's tabs: where the mouse was.
-        var at = target.Tabs.PointFromScreen(screen);
-        target.DragTab(tab, at);
+        // Its place among the target's tabs: where the mouse was (the tabs share the strip evenly).
+        if (target.TabStripScreenRect() is { } strip && target._tabs.Count > 1)
+        {
+            var vertical = target._settings.TabSide is TabSide.Left or TabSide.Right;
+            var share = vertical ? (screen.Y - strip.Top) / Math.Max(1, strip.Height) : (screen.X - strip.Left) / Math.Max(1, strip.Width);
+            target.MoveTab(tab, (int)Math.Round(Math.Clamp(share, 0, 1) * (target._tabs.Count - 1)));
+        }
         target.Activate();
         if (lastOne) Close();
     }

@@ -42,10 +42,10 @@ public partial class MainWindow
             return false;
         }
         if (SettingsShowing) SettingsHost.UpdateLayout(); // a page just shown is laid out first
-        return (SettingsShowing && Find(SettingsHost)) || Find(DrawerBody);
+        return (SettingsShowing && Find(SettingsHost)) || (_drawer?.Body is { } body && Find(body));
     }
 
-    internal System.Windows.DependencyObject DrawerBodyForTest => DrawerBody;
+    internal System.Windows.DependencyObject? DrawerBodyForTest => _drawer?.Body;
 
 
     internal bool HttpAllowedFor(string host) => _httpAllowed.Contains(host);
@@ -57,7 +57,7 @@ public partial class MainWindow
         return win;
     }
 
-    internal bool BookmarkFilled => (string?)BookmarkButton.Content == Glyph.StarFilled;
+    internal bool BookmarkFilled => _bar.Bookmarked;
     internal int SuggestionCount => _suggestions.Count;
     internal bool SuggestionsOpen => _suggestShown;
     internal List<Suggestion> Suggestions => [.. _suggestions];
@@ -73,7 +73,7 @@ public partial class MainWindow
 
     internal void ClearAddressFocus() => FocusPage(Active?.View);
 
-    internal string MediaBadge => MediaCount.Text;
+    internal string MediaBadge => _bar.MediaCount > 0 ? _bar.MediaCount.ToString() : "";
 
     internal async Task ShowMediaAndWait()
     {

@@ -115,7 +115,7 @@ public partial class MainWindow
         _paletteHint.IsOpen = true;
         Native.KeepJustAbove(_paletteHint, this);
         Motion.CacheWhileMoving(card, 430);
-        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Motion.Ms(220)));
+        card.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, Motion.Ms(220)));
         card.RenderTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-6, 0, Motion.Ms(430)) { EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut } });
         _paletteHintTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
         _paletteHintTimer.Tick += (_, _) => HidePaletteHint();
@@ -229,7 +229,7 @@ public partial class MainWindow
         popup.Opened += (_, _) => input.Focus();
         popup.Closed += (_, _) => { if (_palette == popup) _palette = null; FocusPage(Active?.View); };
         popup.IsOpen = true;
-        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Motion.Ms(140)));
+        card.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, Motion.Ms(140)));
         var grow = new DoubleAnimation(1, Motion.Ms(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
         ((ScaleTransform)card.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, grow);
         ((ScaleTransform)card.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, grow);

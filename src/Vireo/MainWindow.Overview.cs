@@ -22,7 +22,7 @@ public partial class MainWindow
     private TextBlock? _overviewCount;
     private WrapPanel? _overviewGrid;
 
-    internal bool OverviewShowing => OverviewHost.Visibility == Visibility.Visible;
+    internal bool OverviewShowing => _overviewHost is { IsVisible: true };
     internal int OverviewCardCount => _overviewCards.Count;
 
     internal void ShowAllTabs() => _ = ToggleOverviewAsync();
@@ -54,10 +54,10 @@ public partial class MainWindow
             OverviewHost.Child = BuildOverview();
             OverviewHost.Opacity = 1;
             OverviewHost.Visibility = Visibility.Visible;
-            SettingsHost.Visibility = Visibility.Collapsed;
+            _settingsHost?.Hide();
             OverviewHost.Focus();
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded); // laid out, so the cards have places
-            if (Active?.View is { } view) view.Visibility = Visibility.Collapsed; // the page steps aside: its picture is in its place now
+            if (Active?.View is { } view) view.IsVisible = false; // the page steps aside: its picture is in its place now
             if (_overviewRoot is { } grid) Keyboard.Focus(grid); // keys (Esc) come here now, not to the hidden page
             await ZoomOutAsync();
         }
@@ -106,7 +106,7 @@ public partial class MainWindow
                 pic.Opacity = 0;
                 // The rest steps back as the picture grows.
                 foreach (var child in _overviewRoot.Children.OfType<UIElement>().Where(c => c != _overviewLayer))
-                    child.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Motion.Ms(200)));
+                    child.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, Motion.Ms(200)));
                 await Fly(fly, new Rect(from, new Size(pic.ActualWidth, pic.ActualHeight)), new Rect(0, 0, _overviewRoot.ActualWidth, _overviewRoot.ActualHeight), 340);
             }
             CloseOverview();
@@ -131,8 +131,8 @@ public partial class MainWindow
         x.Completed += (_, _) => done.TrySetResult();
         fly.BeginAnimation(Canvas.LeftProperty, x);
         fly.BeginAnimation(Canvas.TopProperty, new DoubleAnimation(from.Y, to.Y, d) { EasingFunction = ease });
-        fly.BeginAnimation(WidthProperty, new DoubleAnimation(from.Width, to.Width, d) { EasingFunction = ease });
-        fly.BeginAnimation(HeightProperty, new DoubleAnimation(from.Height, to.Height, d) { EasingFunction = ease });
+        fly.BeginAnimation(FrameworkElement.WidthProperty, new DoubleAnimation(from.Width, to.Width, d) { EasingFunction = ease });
+        fly.BeginAnimation(FrameworkElement.HeightProperty, new DoubleAnimation(from.Height, to.Height, d) { EasingFunction = ease });
         return done.Task;
     }
 
@@ -178,8 +178,8 @@ public partial class MainWindow
     internal void CloseOverview()
     {
         if (!OverviewShowing) return;
-        OverviewHost.Visibility = Visibility.Collapsed;
-        OverviewHost.Child = null;
+        _overviewHost?.Hide();
+        if (_overviewHost is not null) _overviewHost.Child = null;
         _overviewCards.Clear();
         _overviewPictures.Clear();
         _overviewRoot = null;
@@ -189,7 +189,7 @@ public partial class MainWindow
         _shot = null;
         if (Active is { } tab)
         {
-            if (tab.View is { } view && !IsSettingsUrl(tab.Url)) view.Visibility = Visibility.Visible;
+            if (tab.View is { } view && !IsSettingsUrl(tab.Url)) view.IsVisible = true;
             UpdateSettingsHost(tab);
             FocusPage(tab.View);
         }
@@ -271,7 +271,7 @@ public partial class MainWindow
             var delay = TimeSpan.FromMilliseconds(80 + Math.Min(n++, 16) * 18);
             card.Opacity = 0;
             card.RenderTransform = new TranslateTransform(0, 12);
-            card.BeginAnimation(OpacityProperty, new DoubleAnimation(tab.Life is TabLife.Suspended or TabLife.Discarded && tab != Active ? 0.55 : 1, Motion.Ms(260)) { BeginTime = delay });
+            card.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(tab.Life is TabLife.Suspended or TabLife.Discarded && tab != Active ? 0.55 : 1, Motion.Ms(260)) { BeginTime = delay });
             ((TranslateTransform)card.RenderTransform).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, Motion.Ms(320)) { BeginTime = delay, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         }
         // A new tab, last.
@@ -334,10 +334,10 @@ public partial class MainWindow
         {
             if (_tabs.Count == 1) { CloseOverview(); await CloseTabAsync(tab); return; }
             await CloseTabAsync(tab);
-            if (Active?.View is { } v) v.Visibility = Visibility.Collapsed; // still over the page
+            if (Active?.View is { } v) v.IsVisible = false; // still over the page
             var fade = new DoubleAnimation(0, Motion.Ms(160));
             fade.Completed += (_, _) => { _overviewGrid?.Children.Remove(card); _overviewCards.Remove(tab); UpdateOverviewCount(); };
-            card.BeginAnimation(OpacityProperty, fade);
+            card.BeginAnimation(UIElement.OpacityProperty, fade);
         };
         return card;
 

@@ -20,10 +20,17 @@ for (const b of $$('[data-cmd]')) {
 }
 // Middle click on back, forward and reload: in a new tab, as in other browsers.
 for (const id of ['back', 'forward', 'reload']) $('#' + id).addEventListener('auxclick', ev => { if (ev.button === 1) send('cmd', { id, newTab: true }); });
-// Right click on back or forward: the history list.
-for (const id of ['back', 'forward']) $('#' + id).addEventListener('contextmenu', ev => {
-  ev.preventDefault(); const r = ev.currentTarget.getBoundingClientRect(); send('cmd', { id: id + '-list', x: r.left, y: r.bottom });
-});
+// Right click, or press and hold, on back or forward: the history list (as every browser does).
+for (const id of ['back', 'forward']) {
+  const b = $('#' + id);
+  const list = () => { const r = b.getBoundingClientRect(); send('cmd', { id: id + '-list', x: r.left, y: r.bottom }); };
+  let hold = 0, held = false;
+  b.addEventListener('contextmenu', ev => { ev.preventDefault(); list(); });
+  b.addEventListener('pointerdown', ev => { if (ev.button !== 0) return; held = false; clearTimeout(hold); hold = setTimeout(() => { held = true; list(); }, 500); });
+  for (const t of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(t, () => clearTimeout(hold));
+  // A press held open the list: letting go is not also a click.
+  b.addEventListener('click', ev => { if (held) { held = false; ev.stopImmediatePropagation(); } }, true);
+}
 
 /** The toolbar as the shown tab has it. */
 export function show(s) {
@@ -92,13 +99,21 @@ function showMedia(m) {
   b.hidden = !m || m.hidden;
   if (!m) return;
   b.classList.toggle('found', (m.count || 0) > 0);
-  $('#media-count').hidden = !(m.count > 1);
-  $('#media-count').textContent = m.count > 99 ? '99+' : String(m.count || '');
+  $('#media-count').hidden = true; // the pill says it in words
+  if (m.glyph) $('#media-icon').textContent = m.glyph;
   $('#media-text').hidden = !m.text;
   $('#media-text').textContent = m.text || '';
   $('#media-quality').hidden = !m.quality;
   $('#media-quality').textContent = m.quality || '';
+  if (m.found) pop(b); // more found: it lands like a droplet
 }
+
+/** A droplet landing: from 60%, a hair past full size, settled (no bounce). */
+export function pop(e) {
+  if (!e || e.hidden || document.documentElement.classList.contains('reduced')) return;
+  e.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.04)', opacity: 1, offset: .7 }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+on('pop', d => pop($('#' + d.id)));
 
 function showDownloads(d) {
   const ring = $('#download-ring');

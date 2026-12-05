@@ -100,7 +100,7 @@ public partial class MainWindow
                 if (!_overviewCards.TryGetValue(tab, out var el) || el.ActualWidth < 1) continue;
                 var at = el.TransformToAncestor(root).Transform(new Point(0, 0));
                 if (at.Y + el.ActualHeight < top || at.Y > bottom) continue;
-                el.BeginAnimation(OpacityProperty, null);
+                el.BeginAnimation(UIElement.OpacityProperty, null);
                 el.Opacity = 1;
                 var rtb = new RenderTargetBitmap((int)Math.Ceiling(el.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(el.ActualHeight * dpi.DpiScaleY), 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32);
                 var holder = new DrawingVisual();
@@ -226,7 +226,7 @@ public partial class MainWindow
             card.RenderTransformOrigin = new Point(.5, .5);
             card.RenderTransform = new ScaleTransform(.92, .92);
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Motion.Ms(260)));
+            card.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, Motion.Ms(260)));
             ((ScaleTransform)card.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, Motion.Ms(360)) { EasingFunction = ease });
             ((ScaleTransform)card.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, Motion.Ms(360)) { EasingFunction = ease });
         }

@@ -21,7 +21,7 @@ export function report() {
   const interactive = $$(interactiveIn).filter(e => shown(e) && !e.closest('[data-hit=min],[data-hit=max],[data-hit=close]')).map(box);
   const btn = id => { const e = $(`[data-hit=${id}]`); return e && shown(e) ? box(e) : [0, 0, 0, 0]; };
   const drawer = $('#drawer');
-  const m = { page: page ? box(page) : [0, 0, 0, 0], drawer: drawer && drawer.offsetWidth > 0 ? box(drawer) : [0, 0, 0, 0], bar: $('#bar') ? box($('#bar')) : [0, 0, 0, 0], over, caption, interactive, min: btn('min'), max: btn('max'), close: btn('close'), modal, dpr: devicePixelRatio };
+  const m = { page: page ? box(page) : [0, 0, 0, 0], drawer: drawer && drawer.offsetWidth > 0 ? box(drawer) : [0, 0, 0, 0], bar: $('#bar') ? box($('#bar')) : [0, 0, 0, 0], tabs: $('#tabs') && shown($('#tabs')) ? box($('#tabs')) : [0, 0, 0, 0], over, caption, interactive, min: btn('min'), max: btn('max'), close: btn('close'), modal, dpr: devicePixelRatio };
   const json = JSON.stringify(m);
   if (json === last) return;
   last = json;

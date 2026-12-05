@@ -241,12 +241,12 @@ public partial class MainWindow
             {
                 var based = Application.Current.TryFindResource(typeof(System.Windows.Controls.Primitives.ScrollBar)) as Style; // the theme's slim one
                 s_noScrollBarStyle = new Style(typeof(System.Windows.Controls.Primitives.ScrollBar), based);
-                s_noScrollBarStyle.Setters.Add(new Setter(WidthProperty, 0.0));
-                s_noScrollBarStyle.Setters.Add(new Setter(HeightProperty, 0.0));
-                s_noScrollBarStyle.Setters.Add(new Setter(MinWidthProperty, 0.0));
-                s_noScrollBarStyle.Setters.Add(new Setter(MinHeightProperty, 0.0));
-                s_noScrollBarStyle.Setters.Add(new Setter(OpacityProperty, 0.0));
-                s_noScrollBarStyle.Setters.Add(new Setter(IsHitTestVisibleProperty, false));
+                s_noScrollBarStyle.Setters.Add(new Setter(FrameworkElement.WidthProperty, 0.0));
+                s_noScrollBarStyle.Setters.Add(new Setter(FrameworkElement.HeightProperty, 0.0));
+                s_noScrollBarStyle.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 0.0));
+                s_noScrollBarStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0.0));
+                s_noScrollBarStyle.Setters.Add(new Setter(UIElement.OpacityProperty, 0.0));
+                s_noScrollBarStyle.Setters.Add(new Setter(UIElement.IsHitTestVisibleProperty, false));
                 s_noScrollBarStyle.Seal();
             }
             resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = s_noScrollBarStyle;

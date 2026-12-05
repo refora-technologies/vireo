@@ -46,29 +46,8 @@ public partial class MainWindow
 
     // ---- Back and forward lists ----
 
-    private DispatcherTimer? _holdTimer;
-    private bool _heldOpen;
-
     /// <summary>Right-click, or press and hold, on back or forward shows the pages that way (as every browser does).</summary>
-    private void WireHistoryMenus()
-    {
-        foreach (var (button, back) in new[] { (BackButton, true), (ForwardButton, false), (MenuBackButton, true), (MenuForwardButton, false) })
-        {
-            var b = button;
-            var isBack = back;
-            b.MouseRightButtonUp += (_, e) => { e.Handled = true; _ = ShowHistoryMenuAsync(b, isBack); };
-            b.PreviewMouseLeftButtonDown += (_, _) =>
-            {
-                _heldOpen = false;
-                _holdTimer?.Stop();
-                _holdTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-                _holdTimer.Tick += (_, _) => { _holdTimer?.Stop(); _heldOpen = true; _ = ShowHistoryMenuAsync(b, isBack); };
-                _holdTimer.Start();
-            };
-            b.PreviewMouseLeftButtonUp += (_, e) => { _holdTimer?.Stop(); if (_heldOpen) { _heldOpen = false; e.Handled = true; } };
-            b.MouseLeave += (_, _) => _holdTimer?.Stop();
-        }
-    }
+    private void WireHistoryMenus() { /* the interface's back and forward buttons say so (Shell/toolbar.js) */ }
 
     internal async Task<List<HistoryStep>> HistoryStepsAsync(bool back)
     {
@@ -77,33 +56,45 @@ public partial class MainWindow
         catch { return []; }
     }
 
-    internal ContextMenu? HistoryMenu { get; private set; }
-    internal Task ShowHistoryMenuForTest() => ShowHistoryMenuAsync(BackButton, back: true);
+    /// <summary>The last history list shown (for the self-test): its lines.</summary>
+    internal List<MenuEntry>? HistoryMenu { get; private set; }
+    internal Task ShowHistoryMenuForTest() => ShowHistoryListAsync(back: true, 0, 48);
 
-    private async Task ShowHistoryMenuAsync(FrameworkElement anchor, bool back)
+    private void ShowHistoryList(bool back, double x, double y) => _ = ShowHistoryListAsync(back, x, y);
+
+    /// <summary>The pages back (or forward) from this one, newest first, under the button; and "Show full history".</summary>
+    private async Task ShowHistoryListAsync(bool back, double x, double y)
     {
         var tab = Active;
         var steps = await HistoryStepsAsync(back);
         if (steps.Count == 0 || Active != tab || tab?.View?.CoreWebView2 is not { } core) return;
-        var menu = new ContextMenu { PlacementTarget = anchor, Placement = anchor == BackButton || anchor == ForwardButton ? PlacementMode.Bottom : PlacementMode.Left };
+        var items = new List<MenuEntry>();
+        var i = 0;
         foreach (var step in steps)
         {
             var title = step.Title.Length > 60 ? step.Title[..60] + "…" : step.Title;
-            var item = new MenuItem { Header = title, ToolTip = UrlInput.Display(step.Url) };
-            var id = step.Id;
-            item.Click += async (_, _) =>
-            {
-                HideMenu();
-                try { await core.CallDevToolsProtocolMethodAsync("Page.navigateToHistoryEntry", JsonSerializer.Serialize(new { entryId = id })); } catch { /* the page went away */ }
-            };
-            menu.Items.Add(item);
+            items.Add(new MenuEntry($"step:{i++}", title.Length > 0 ? title : UrlInput.Display(step.Url), Hint: UrlInput.Display(step.Url), Kind: "tip-only", Img: IconUrl(SiteIcons.For(step.Url))));
         }
-        menu.Items.Add(new Separator());
-        var all = new MenuItem { Header = "Show full history", InputGestureText = Shortcuts.Label("history") };
-        all.Click += (_, _) => { HideMenu(); ToggleDrawer("History", ShowHistory); };
-        menu.Items.Add(all);
-        HistoryMenu = menu;
-        menu.IsOpen = true;
+        items.Add(MenuEntry.Line);
+        items.Add(new MenuEntry("all", "Show full history", Key: Shortcuts.Label("history")));
+        HistoryMenu = items;
+        ShowShellMenu("history", x, y + 4, items, async item =>
+        {
+            if (item == "all") { ToggleDrawer("History", ShowHistory); return; }
+            if (!item.StartsWith("step:", StringComparison.Ordinal) || !int.TryParse(item[5..], out var n) || n >= steps.Count) return;
+            try { await core.CallDevToolsProtocolMethodAsync("Page.navigateToHistoryEntry", JsonSerializer.Serialize(new { entryId = steps[n].Id })); } catch { /* the page went away */ }
+        });
+    }
+
+    /// <summary>The page one step back (-1) or forward (+1), for opening it in a new tab (a middle click on the button).</summary>
+    private async Task<string?> HistoryNeighbourAsync(CoreWebView2 core, int step)
+    {
+        try
+        {
+            var steps = NavigationHistory.Steps(await core.CallDevToolsProtocolMethodAsync("Page.getNavigationHistory", "{}"), step < 0);
+            return steps.FirstOrDefault()?.Url;
+        }
+        catch { return null; }
     }
 
     // ---- Page commands ----
@@ -192,83 +183,30 @@ public partial class MainWindow
 
     // ---- The zoom note ----
 
-    private Popup? _zoomNote;
-    private DispatcherTimer? _zoomNoteTimer;
-    private TextBlock? _zoomNoteText;
-    internal bool ZoomNoteShowing => _zoomNote?.IsOpen == true;
-    internal string ZoomNoteText => _zoomNoteText?.Text ?? "";
+    private bool _zoomNoteShown;
+    private string _zoomNoteText = "";
+    internal bool ZoomNoteShowing => _zoomNoteShown;
+    internal string ZoomNoteText => _zoomNoteText;
 
     /// <summary>After a zoom (keys, menu or Ctrl + wheel) a small note at the page's top right says the size, with Reset; it goes by itself.</summary>
     private void ShowZoomNote()
     {
         if (Active?.View is not { } view || !IsVisible) return;
         var percent = $"{Math.Round(ZoomOf(view) * 100):0}%";
-        // The ⋯ menu already shows the figure (it ticks there): no second note beside it.
-        if (MenuPopup.IsOpen) return;
-        if (_zoomNote is { IsOpen: true } && _zoomNoteText is not null)
-        {
-            _zoomNoteText.Text = percent;
-            // Zoomed again while it was fading away: it stays, fully shown (the fade no longer closes it).
-            if (UiKit.CardOf<Border>(_zoomNote) is { } shown && (shown.HasAnimatedProperties || shown.Opacity < 1))
-            {
-                shown.BeginAnimation(OpacityProperty, null);
-                shown.Opacity = 1;
-            }
-        }
-        else
-        {
-            _zoomNoteText = new TextBlock { Text = percent, FontSize = 13, FontFamily = UiKit.Mono, VerticalAlignment = VerticalAlignment.Center, MinWidth = 44, Margin = new Thickness(4, 0, 10, 0) };
-            var reset = new Button { Style = (Style)Look("SecondaryButton"), Content = "Reset", Height = 28, FontSize = 12, Padding = new Thickness(12, 0, 12, 0) };
-            reset.Click += (_, _) => ResetZoomActive();
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(UiKit.Icon(0xE71E, 14, "Text2"));
-            row.Children.Add(_zoomNoteText);
-            row.Children.Add(reset);
-            var card = new Border
-            {
-                Background = UiKit.Brush("Surface1"), BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(12, 6, 6, 6), Child = row, Margin = new Thickness(16, 8, 16, 24), Opacity = 0,
-                Effect = new DropShadowEffect { BlurRadius = 20, ShadowDepth = 6, Direction = 270, Opacity = 0.3, Color = Colors.Black },
-            };
-            System.Windows.Documents.TextElement.SetForeground(card, UiKit.Brush("Text"));
-            System.Windows.Documents.TextElement.SetFontFamily(card, (FontFamily)Look("UiFont"));
-            System.Windows.Automation.AutomationProperties.SetName(card, "Zoom");
-            card.MouseEnter += (_, _) => _zoomNoteTimer?.Stop();
-            card.MouseLeave += (_, _) => _zoomNoteTimer?.Start();
-            _zoomNote?.SetCurrentValue(Popup.IsOpenProperty, false);
-            var frame = UiKit.Room(card);
-            frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            _zoomNote = new Popup
-            {
-                PlacementTarget = Pages, Placement = PlacementMode.Relative, HorizontalOffset = Math.Max(0, Pages.ActualWidth - frame.DesiredSize.Width), VerticalOffset = 0,
-                StaysOpen = true, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = frame,
-            };
-            _zoomNote.IsOpen = true;
-            Native.KeepJustAbove(_zoomNote, this);
-            // Surface tension out of its top-right corner, like the find bar beside it (instant when reduced).
-            Motion.SettleCard(card, new Point(1, 0), 240);
-        }
-        _zoomNoteTimer?.Stop();
-        _zoomNoteTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
-        _zoomNoteTimer.Tick -= HideZoomNote;
-        _zoomNoteTimer.Tick += HideZoomNote;
-        _zoomNoteTimer.Start();
+        // The menu already shows the figure (it ticks there): no second note beside it.
+        if (MenuOpen) return;
+        _zoomNoteText = percent;
+        _zoomNoteShown = true;
+        Shell.Post("zoom-note", new { text = percent });
     }
 
     /// <summary>For the self-test: the note starts fading away now (as when its time is up).</summary>
-    internal void FadeZoomNoteForTest() => HideZoomNote(null, EventArgs.Empty);
+    internal void FadeZoomNoteForTest() { _zoomNoteShown = false; Shell.Post("zoom-note", new { hide = true }); }
 
-    private void HideZoomNote(object? sender, EventArgs e)
+    /// <summary>The note went (its time was up), or Reset was pressed on it.</summary>
+    private void OnShellZoomNote(string action)
     {
-        _zoomNoteTimer?.Stop();
-        if (_zoomNote is { } note && UiKit.CardOf<Border>(note) is { } card)
-        {
-            void Close() { note.IsOpen = false; if (_zoomNote == note) _zoomNote = null; }
-            if (Motion.Reduced) { Close(); return; }
-            // It goes quicker than it came (ease in); a zoom meanwhile keeps it (ShowZoomNote stops this fade).
-            var fade = new DoubleAnimation(0, Motion.Ms(150)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
-            fade.Completed += (_, _) => { if (card.Opacity < 0.05) Close(); };
-            card.BeginAnimation(OpacityProperty, fade);
-        }
+        if (action == "reset") ResetZoomActive();
+        else _zoomNoteShown = false;
     }
 }

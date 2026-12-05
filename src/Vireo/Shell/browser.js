@@ -7,6 +7,7 @@ import * as tabs from './tabs.js';
 import * as toolbar from './toolbar.js';
 import * as menu from './menu.js';
 import './toast.js';
+import './zoomnote.js';
 
 const root = document.documentElement;
 const bar = $('#bar');

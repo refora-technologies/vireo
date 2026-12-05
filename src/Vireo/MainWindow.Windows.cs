@@ -113,6 +113,12 @@ public partial class MainWindow
     /// needs it first, so the popup works with no browser window open; dropped when none of them is left (see
     /// <see cref="DropEngineIfUnused"/>), and started again when one opens.
     /// </summary>
+    /// <summary>The engine <paramref name="dead"/> stopped: the next page to ask starts a new one (unless that already happened).</summary>
+    internal static void ForgetEngine(CoreWebView2Environment? dead)
+    {
+        if (dead is not null && s_env is { IsCompletedSuccessfully: true } env && env.Result == dead) s_env = null;
+    }
+
     internal static Task<CoreWebView2Environment> SharedEnvironmentAsync()
     {
         return s_env ??= Create();

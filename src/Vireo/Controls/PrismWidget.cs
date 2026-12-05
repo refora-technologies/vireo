@@ -201,7 +201,9 @@ internal sealed partial class PrismWidget : Window
 
     /// <summary>For tests: the popup window and its page.</summary>
     internal static Window? WindowForTest => s_one;
-    internal static Microsoft.Web.WebView2.Core.CoreWebView2? PageForTest => s_one?._view.CoreWebView2;
+    internal static Microsoft.Web.WebView2.Core.CoreWebView2? PageForTest => Page;
+    /// <summary>The popup's page, once it has one (Settings changes reach it: smooth scrolling).</summary>
+    internal static Microsoft.Web.WebView2.Core.CoreWebView2? Page => s_one?._view.CoreWebView2;
     internal static bool PageReadyForTest => s_one?._pageReady.Task.IsCompleted == true;
 
     /// <summary>The popup exists (open or hidden): it holds the page engine.</summary>
@@ -236,6 +238,24 @@ internal sealed partial class PrismWidget : Window
         w.Close();
         // The page view goes with the window (WPF does not dispose it): its process ends and the memory goes back.
         try { w._view.Dispose(); } catch { /* already gone */ }
+    }
+
+    /// <summary>
+    /// The page engine failed. Its page alone: it loads again. The whole engine (it crashed, or was ended): this popup can
+    /// never draw again, so it goes, and comes back on the new engine if it was showing (otherwise the next Alt+G makes it).
+    /// </summary>
+    private void OnProcessFailed(CoreWebView2ProcessFailedKind kind)
+    {
+        if (_closing || s_one != this) return;
+        if (kind is CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+        {
+            try { _view.CoreWebView2?.Reload(); return; } catch { /* the engine went with it: as below */ }
+        }
+        else if (kind != CoreWebView2ProcessFailedKind.BrowserProcessExited) return; // a frame or a helper: the page goes on
+        var showing = IsVisible && !_hiding;
+        Vireo.MainWindow.ForgetEngine(_engine);
+        CloseForGood();
+        if (showing) Dispatcher.BeginInvoke(() => ShowWidget(quiet: true), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     /// <summary>What the grid shows: "all" (every app, the default) or "favs" (favourites and installed sites).</summary>
@@ -305,21 +325,26 @@ internal sealed partial class PrismWidget : Window
         Top = area.Top + 16;
     }
 
+    private CoreWebView2Environment? _engine;
+
     private async Task StartAsync()
     {
         // The engine the browser shares, started now if nothing else has (the popup works with no browser window open).
-        var env = await Vireo.MainWindow.SharedEnvironmentAsync();
+        var env = _engine = await Vireo.MainWindow.SharedEnvironmentAsync();
         if (_closing) return;
         await _view.EnsureCoreWebView2Async(env);
         Vireo.MainWindow.NoteEngineProcess(_view.CoreWebView2);
         if (Vireo.MainWindow.ScrollbarsHidden) _ = _view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Vireo.MainWindow.NoScrollbarsScript);
         var core = _view.CoreWebView2;
         core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
+        await Vireo.MainWindow.SmoothScrollInAsync(core); // its list of apps glides with the wheel, as pages do
+        if (_closing) return;
         core.Settings.AreDefaultContextMenusEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.IsZoomControlEnabled = false;
         core.Settings.AreBrowserAcceleratorKeysEnabled = false;
         core.WebMessageReceived += OnMessage;
+        core.ProcessFailed += (_, e) => Dispatcher.InvokeAsync(() => OnProcessFailed(e.ProcessFailedKind));
         // A link that tries to open inside the widget goes to the browser instead.
         core.NewWindowRequested += (_, e) => { e.Handled = true; OpenInBrowser(e.Uri); };
         core.NavigationStarting += (_, e) =>

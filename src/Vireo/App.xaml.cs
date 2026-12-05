@@ -185,6 +185,8 @@ public partial class App : Application
                 Vireo.MainWindow.OpenBrowserFromOutside(link);
             });
         }
+        // Vireo's own page engine must be there (a damaged install says so once, instead of failing page by page).
+        if (!Services.Engine.EnsurePresent()) { Instance?.Dispose(); Shutdown(1); return; }
         // A steady 30 frames a second on machines that draw without a graphics card (see Motion).
         Motion.TuneForThisMachine();
         Motion.SettleContextMenus();

@@ -57,16 +57,16 @@ VersionInfoCopyright=Copyright (C) 2026 Refora Technologies
 
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; Windows 10 1809 or later: what the WebView2 engine supports.
-MinVersion=10.0.17763
+; Windows 10 2004 or later: Vireo draws through Windows' compositor API for desktop windows.
+MinVersion=10.0.19041
 
-; A running Vireo (any profile) is closed through the Restart Manager, which lets it save its tabs first. Only Vireo itself:
-; the browser engine's own processes belong to Windows' WebView2 runtime, not to this install.
+; A running Vireo (any profile) is closed through the Restart Manager, which lets it save its tabs first, with the page
+; engine it ships (Engine\, its processes run from this install).
 ; Tell Windows the program's icon may have changed, so Explorer, the Start menu and the taskbar stop showing a cached one.
 ChangesAssociations=yes
 
 CloseApplications=force
-CloseApplicationsFilter=Vireo.exe
+CloseApplicationsFilter=Vireo.exe,msedgewebview2.exe,msedge.dll
 RestartApplications=no
 
 [Languages]
@@ -84,8 +84,10 @@ Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
-; Files an older version had that this one does not (assets are replaced whole), and what the early copy-install left.
+; Files an older version had that this one does not (assets and the engine are replaced whole), and what the early
+; copy-install left.
 Type: filesandordirs; Name: "{app}\Assets"
+Type: filesandordirs; Name: "{app}\Engine"
 Type: filesandordirs; Name: "{app}\runtimes"
 Type: files; Name: "{app}\*.xml"
 Type: files; Name: "{app}\*.pdb"
@@ -97,6 +99,10 @@ Name: "{autoprograms}\Vireo Downloads"; Filename: "{app}\Vireo.exe"; Parameters:
 Name: "{autodesktop}\Vireo"; Filename: "{app}\Vireo.exe"; IconFilename: "{app}\Vireo.exe"; Comment: "Browse the web with Vireo"; Tasks: desktopicon
 
 [Run]
+; The engine's page processes run in an app container: on Windows 10 they need these to read the engine's files (Microsoft's
+; instructions for an engine shipped with an app; harmless on Windows 11).
+Filename: "{sys}\icacls.exe"; Parameters: """{app}\Engine"" /grant *S-1-15-2-2:(OI)(CI)(RX) /T /Q"; Flags: runhidden waituntilterminated; StatusMsg: "Setting up the page engine..."
+Filename: "{sys}\icacls.exe"; Parameters: """{app}\Engine"" /grant *S-1-15-2-1:(OI)(CI)(RX) /T /Q"; Flags: runhidden waituntilterminated
 ; Lists Vireo among the browsers Windows offers (the person still chooses the default in Windows Settings).
 Filename: "{app}\Vireo.exe"; Parameters: "--register"; Flags: runhidden waituntilterminated; StatusMsg: "Adding Vireo to Windows' list of browsers..."
 ; Windows keeps shortcut and taskbar icons in a cache; this refreshes it so a new icon shows at once.
@@ -110,6 +116,7 @@ Filename: "{app}\Vireo.exe"; Parameters: "--unregister"; Flags: runhidden waitun
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\Assets"
+Type: filesandordirs; Name: "{app}\Engine"
 ; The app windows' taskbar icons (Services/WebApps.cs keeps them outside AppData, where the taskbar can draw them).
 Type: filesandordirs; Name: "{%USERPROFILE}\.vireo\app-icons"
 Type: dirifempty; Name: "{%USERPROFILE}\.vireo"
@@ -119,60 +126,16 @@ Type: files; Name: "{autoprograms}\Vireo Apps.lnk"
 Type: filesandordirs; Name: "{autoprograms}\Vireo installed apps"
 
 [Code]
-const
-  WebView2Client = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
-  WebView2Bootstrapper = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703';
-
 function ReopenAfterUpdate: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:REOPEN|0}') = '1');
 end;
 
-{ The Evergreen WebView2 runtime, wherever Microsoft's installer put it (for the machine, or for this user). }
-function WebView2Installed: Boolean;
-var
-  Version: String;
-begin
-  Result :=
-    (RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\' + WebView2Client, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0')) or
-    (RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\' + WebView2Client, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0')) or
-    (RegQueryStringValue(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\' + WebView2Client, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
-end;
-
-{ Windows 11 and up-to-date Windows 10 already have it. Otherwise Microsoft's own small installer fetches it. }
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  Page: TDownloadWizardPage;
-  Code: Integer;
-begin
-  Result := '';
-  if WebView2Installed then Exit;
-  try
-    if not WizardSilent then
-    begin
-      Page := CreateDownloadPage('Getting the browser engine', 'Vireo uses Microsoft''s WebView2 engine, which this computer does not have yet.', nil);
-      Page.Clear;
-      Page.Add(WebView2Bootstrapper, 'MicrosoftEdgeWebview2Setup.exe', '');
-      Page.Show;
-      try
-        Page.Download;
-      finally
-        Page.Hide;
-      end;
-    end
-    else
-      DownloadTemporaryFile(WebView2Bootstrapper, 'MicrosoftEdgeWebview2Setup.exe', '', nil);
-    if not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'), '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, Code) or not WebView2Installed then
-      Result := 'Microsoft''s WebView2 engine could not be installed. Connect to the internet and run Setup again, or install it from https://developer.microsoft.com/microsoft-edge/webview2/';
-  except
-    Result := 'Microsoft''s WebView2 engine could not be downloaded. Connect to the internet and run Setup again.';
-  end;
-end;
-
 { Closing Vireo first (CloseApplications above) asks it to close and waits for it. A Vireo that did not answer in time,
   such as one left only as the icon by the clock, would still hold its files and the copy would stop with "Access is
-  denied". Whatever still runs from the install folder is ended here, just before the files are replaced: by then it has
-  saved its tabs, and unfinished downloads carry on next time. Only this install's Vireo, never another program. }
+  denied". Whatever still runs from the install folder (Vireo and its engine's processes) is ended here, just before the
+  files are replaced: by then it has saved its tabs, and unfinished downloads carry on next time. Only this install's
+  Vireo, never another program. }
 procedure EndVireoStillRunning;
 var
   Folder: String;
@@ -182,7 +145,7 @@ begin
   StringChangeEx(Folder, '''', '''''', True);
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$d = ''' + Folder + '\''; ' +
-    'Get-Process Vireo -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } | ' +
+    'Get-Process Vireo, msedgewebview2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } | ' +
     'ForEach-Object { $_.Kill(); [void]$_.WaitForExit(5000) }"',
     '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;

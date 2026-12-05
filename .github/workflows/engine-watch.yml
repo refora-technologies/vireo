@@ -1,0 +1,65 @@
+# Watches for a new stable page engine. Vireo ships its own copy of the engine (engine/engine.json, Microsoft's WebView2
+# Fixed Version runtime); it never updates by itself, so each new stable engine (security fixes included) reaches people as a
+# Vireo update. Once a day this compares engine.json with the newest Fixed Version Microsoft publishes and, when there is a
+# newer one, opens a pull request that moves engine.json to it. That pull request is tested and released as usual
+# (docs/RELEASING.md); nothing is released from here.
+name: Engine watch
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  watch:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Find the newest stable engine
+        id: find
+        shell: pwsh
+        run: |
+          $spec = Get-Content engine/engine.json -Raw | ConvertFrom-Json
+          # Microsoft's download page lists each Fixed Version package with its address.
+          $page = (Invoke-WebRequest 'https://developer.microsoft.com/en-us/microsoft-edge/webview2/' -UseBasicParsing).Content -replace '\\u002F', '/'
+          $found = [regex]::Matches($page, 'https://msedge\.sf\.dl\.delivery\.mp\.microsoft\.com/[^"]*?Microsoft\.WebView2\.FixedVersionRuntime\.([\d.]+)\.x64\.cab') |
+            ForEach-Object { [pscustomobject]@{ Url = $_.Value; Version = [version]$_.Groups[1].Value } } |
+            Sort-Object Version -Descending | Select-Object -First 1
+          if (-not $found) { throw 'No Fixed Version package found on the download page.' }
+          "Newest: $($found.Version); Vireo ships $($spec.version)"
+          if ($found.Version -le [version]$spec.version) { "new=false" >> $env:GITHUB_OUTPUT; return }
+          $file = "Microsoft.WebView2.FixedVersionRuntime.$($found.Version).x64.cab"
+          Invoke-WebRequest $found.Url -OutFile $file -UseBasicParsing
+          $sig = Get-AuthenticodeSignature $file
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "$file is not signed by Microsoft." }
+          $spec.version = "$($found.Version)"
+          $spec.file = $file
+          $spec.sha256 = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+          $spec.sources = @($found.Url)
+          $spec | ConvertTo-Json | Set-Content engine/engine.json -Encoding utf8
+          Remove-Item $file
+          "new=true" >> $env:GITHUB_OUTPUT
+          "version=$($found.Version)" >> $env:GITHUB_OUTPUT
+
+      - name: Open a pull request
+        if: steps.find.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.find.outputs.version }}
+        shell: pwsh
+        run: |
+          $branch = "engine/$env:VERSION"
+          if (git ls-remote --heads origin $branch) { "A pull request for engine $env:VERSION is already open."; return }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c $branch
+          git add engine/engine.json
+          git commit -m "engine: $env:VERSION"
+          git push origin $branch
+          gh pr create --base main --head $branch --title "engine: $env:VERSION" --body "Microsoft published page engine $env:VERSION (WebView2 Fixed Version). Test it with the self-test, then release it as a Vireo update (docs/RELEASING.md)."

@@ -23,6 +23,10 @@ if (-not $SkipTests) {
     if ($LASTEXITCODE -ne 0) { throw 'The tests failed.' }
 }
 
+# Vireo's page engine (engine\engine.json): fetched once, checked against its SHA-256 and Microsoft's signature.
+& (Join-Path $PSScriptRoot 'scripts\get-engine.ps1')
+if (-not (Test-Path 'out\engine\msedgewebview2.exe')) { throw 'The page engine is not ready in out\engine.' }
+
 Write-Output "Publishing Vireo $version..."
 Remove-Item -Recurse -Force out\publish -ErrorAction SilentlyContinue
 dotnet publish src\Vireo -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishReadyToRun=true -o out\publish --nologo
@@ -31,6 +35,10 @@ if ($LASTEXITCODE -ne 0) { throw 'The publish failed.' }
 Remove-Item out\publish\*.pdb, out\publish\*.xml -ErrorAction SilentlyContinue
 # WebView2Loader.dll is already beside Vireo.exe; the copy under runtimes\ is the package's, never loaded.
 Remove-Item -Recurse -Force out\publish\runtimes -ErrorAction SilentlyContinue
+# The page engine ships beside Vireo.exe, unchanged.
+& robocopy out\engine out\publish\Engine /E /NFL /NDL /NJH /NJS /NP /XF .version | Out-Null
+if ($LASTEXITCODE -ge 8) { throw 'Copying the page engine failed.' }
+$global:LASTEXITCODE = 0
 
 Write-Output 'Building the installer...'
 New-Item -ItemType Directory -Force out\installer | Out-Null

@@ -94,6 +94,11 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         var start = w.Active!;
         await WaitFor(() => start.IsStartPage && start.Title == "New tab");
         Check("start page opens", start.IsStartPage && start.Title == "New tab", $"title='{start.Title}'");
+        // Pages run on Vireo's own engine, never on Windows' shared one.
+        var engineExe = "";
+        try { engineExe = System.Diagnostics.Process.GetProcessById((int)start.View!.CoreWebView2.BrowserProcessId).MainModule?.FileName ?? ""; } catch (Exception e) { engineExe = e.Message; }
+        Check("pages run on Vireo's own engine", engineExe.StartsWith(Engine.Folder, StringComparison.OrdinalIgnoreCase) || (Directory.Exists(Engine.Folder) && new DirectoryInfo(Engine.Folder).LinkTarget is { } link && engineExe.StartsWith(link, StringComparison.OrdinalIgnoreCase)),
+            $"{Path.GetFileName(Path.GetDirectoryName(engineExe))} {Engine.Version}");
         await Shot("01-start-page");
 
         // 2. Real pages in tabs

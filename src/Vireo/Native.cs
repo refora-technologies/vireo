@@ -50,6 +50,15 @@ internal static class Native
         return (int)SendMessage(hwnd, 0x0084 /* WM_NCHITTEST */, IntPtr.Zero, l);
     }
 
+    /// <summary>The same, asked of whichever window is under the point (a page's own window, over the page), for the self-test.</summary>
+    public static int HitTestUnder(Point screenPixels)
+    {
+        var hwnd = WindowFromPoint(new POINT { X = (int)screenPixels.X, Y = (int)screenPixels.Y });
+        if (hwnd == IntPtr.Zero) return 0;
+        var l = ((int)screenPixels.Y << 16) | ((int)screenPixels.X & 0xFFFF);
+        return (int)SendMessage(hwnd, 0x0084 /* WM_NCHITTEST */, IntPtr.Zero, l);
+    }
+
     /// <summary>
     /// A picture of the window's area made only from Vireo's own windows (the window, its menus, notices and boxes, in
     /// their real order), each asked to draw itself: whatever else is on the screen (another program in front) is never
@@ -394,6 +403,16 @@ internal static class Native
         return (w.Right - w.Left - (c.Right - c.Left), w.Bottom - w.Top - (c.Bottom - c.Top));
     }
 
+    /// <summary>The window's place on the screen, in pixels.</summary>
+    internal static bool TryWindowRect(IntPtr hwnd, out Rect rect) => GetWindowRect(hwnd, out rect);
+
+    /// <summary>Has Windows work out the window's frame again (WM_NCCALCSIZE), keeping its place and size.</summary>
+    internal static void RefreshFrame(IntPtr hwnd)
+    {
+        if (hwnd != IntPtr.Zero)
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x0001 /* NOSIZE */ | 0x0002 /* NOMOVE */ | 0x0004 /* NOZORDER */ | 0x0010 /* NOACTIVATE */ | 0x0020 /* FRAMECHANGED */);
+    }
+
     /// <summary>Puts a window at a place and size in screen pixels, without activating it.</summary>
     internal static void PlaceWindow(IntPtr hwnd, int x, int y, int width, int height) =>
         SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height, 0x0004 /* NOZORDER */ | 0x0010 /* NOACTIVATE */);
@@ -523,6 +542,25 @@ internal static class Native
 
     [DllImport("user32.dll")]
     private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    /// <summary>Windows' own resize border beside a window (its frame plus padding: 8 px at 100%), in screen pixels.</summary>
+    public static (int X, int Y) ResizeFrame(IntPtr hwnd)
+    {
+        try
+        {
+            var d = GetDpiForWindow(hwnd);
+            if (d == 0) d = 96;
+            var pad = GetSystemMetricsForDpi(92 /* SM_CXPADDEDBORDER */, d);
+            var x = GetSystemMetricsForDpi(32 /* SM_CXSIZEFRAME */, d) + pad;
+            var y = GetSystemMetricsForDpi(33 /* SM_CYSIZEFRAME */, d) + pad;
+            if (x > 0 && y > 0) return (x, y);
+        }
+        catch { /* older Windows: the usual size */ }
+        return (8, 8);
+    }
 
     /// <summary>
     /// How far a maximized window with a custom frame hangs off the screen on each side: Windows' resize border plus its

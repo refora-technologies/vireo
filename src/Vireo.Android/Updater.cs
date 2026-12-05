@@ -163,7 +163,7 @@ public static class Updater
         state = State.ToString().ToLowerInvariant(),
         current = c.PackageManager!.GetPackageInfo(c.PackageName!, 0)!.VersionName,
         latest = LatestVersion is { } v ? Label(v) : null,
-        notes = Waiting ? Vireo.Services.ReleaseNotes.ToHtml(Vireo.Services.ReleaseNotes.Parse(Notes)) : "",
+        notes = Waiting ? Vireo.Services.ReleaseNotes.ToHtml(Vireo.Services.ReleaseNotes.Parse(Notes, Vireo.Services.ReleaseNotes.Platform.Phone)) : "", // the phone's part only
         size = Size > 0 ? Vireo.Services.Format.Bytes(Size) : "",
         progress = Progress,
         error = Error,

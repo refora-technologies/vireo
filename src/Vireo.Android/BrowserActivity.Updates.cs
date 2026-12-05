@@ -63,7 +63,8 @@ public sealed partial class BrowserActivity
         s.WhatsNewSeen = version;
         s.Commit();
         if (fresh) return;
-        var points = ReleaseNotes.Highlights(ReleaseNotes.Parse(ReleaseNotes.Bundled()), 3, first: ["On the phone", "Shred"]);
+        // The phone's part of the notes only (the computer's is on the computer; GitHub's release page has both).
+        var points = ReleaseNotes.Highlights(ReleaseNotes.Parse(ReleaseNotes.Bundled(), ReleaseNotes.Platform.Phone), 3);
         if (points.Count == 0) return;
         _root.PostDelayed(() =>
         {
@@ -90,9 +91,55 @@ public sealed partial class BrowserActivity
             all.Gravity = GravityFlags.Center;
             all.SetPadding(0, Ui.Dp(this, 14), 0, Ui.Dp(this, 6));
             all.Clickable = true;
-            all.Click += (_, _) => { sheet.Close(); NewTab($"{Updater.ReleasesPage}/tag/v{version}"); };
+            all.Click += (_, _) => { sheet.Close(); ShowReleaseNotes(); };
             sheet.Add(all);
             sheet.Show();
         }, 900);
+    }
+
+    /// <summary>
+    /// This version's notes, the phone's part only, in a sheet (Settings, Release notes, and "All notes" in What's new).
+    /// They are built into the app, so they show with no connection and say nothing about the computer's Vireo.
+    /// </summary>
+    public void ShowReleaseNotes()
+    {
+        var version = Updater.Label(Updater.Current(this));
+        var blocks = ReleaseNotes.Parse(ReleaseNotes.Bundled(), ReleaseNotes.Platform.Phone);
+        var sheet = new Sheet(this);
+        sheet.Add(Ui.Label(this, "What's new", 22, Ui.Text, Ui.SemiBold(this), 28));
+        var ver = Ui.Label(this, $"Vireo {version}", 12, Ui.Muted, Ui.MonoMedium(this), 16);
+        ver.SetPadding(0, Ui.Dp(this, 2), 0, Ui.Dp(this, 8));
+        sheet.Add(ver);
+        if (blocks.Count == 0) sheet.Add(Ui.Label(this, "Small fixes and improvements.", 14, Ui.Muted, null, 21));
+        foreach (var b in blocks)
+        {
+            switch (b.Kind)
+            {
+                case ReleaseNotes.Kind.Heading:
+                    var h = Ui.Label(this, b.Text, 15, Ui.Text, Ui.SemiBold(this), 22);
+                    h.SetPadding(0, Ui.Dp(this, 14), 0, Ui.Dp(this, 2));
+                    sheet.Add(h);
+                    break;
+                case ReleaseNotes.Kind.Paragraph:
+                    var para = Ui.Label(this, b.Text, 14, Ui.Muted, null, 21);
+                    para.SetPadding(0, Ui.Dp(this, 4), 0, Ui.Dp(this, 6));
+                    sheet.Add(para);
+                    break;
+                default:
+                    var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                    row.SetPadding(0, Ui.Dp(this, 5), 0, Ui.Dp(this, 5));
+                    row.AddView(Ui.Label(this, "\u2022", 14, Ui.Muted, null, 21), new LinearLayout.LayoutParams(Ui.Dp(this, 16), ViewGroup.LayoutParams.WrapContent));
+                    row.AddView(Ui.Label(this, b.Text, 14, Ui.Text, null, 21), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
+                    sheet.Add(row);
+                    break;
+            }
+        }
+        var done = Dialogs.Button(this, "Done", primary: true);
+        done.Click += (_, _) => sheet.Close();
+        var doneBox = new FrameLayout(this);
+        doneBox.SetPadding(0, Ui.Dp(this, 16), 0, 0);
+        doneBox.AddView(done, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, 48)));
+        sheet.Add(doneBox);
+        sheet.Show();
     }
 }

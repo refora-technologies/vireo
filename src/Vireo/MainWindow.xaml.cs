@@ -74,7 +74,9 @@ public partial class MainWindow : Window
         var wantMica = !_private && App.WindowsTheme && !App.BlackLook && Native.CanUseMica && Environment.GetEnvironmentVariable("VIREO_NOMICA") != "1";
         // Every window draws its own caption buttons, the bar's full height (see HookCaptionButtons): the glass then reaches
         // in from the sides and bottom only, so Windows does not draw its own a second time over them.
-        if (wantMica && System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome)
+        // Every window has it, Mica or not: Windows' resize border beside the window (see FitClientArea) is then drawn as
+        // nothing, rather than as an old grey frame.
+        if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome)
             chrome.GlassFrameThickness = new Thickness(Native.GlassReach, 0, Native.GlassReach, Native.GlassReach);
         SourceInitialized += (_, _) =>
         {
@@ -795,9 +797,11 @@ public partial class MainWindow : Window
 
     public async Task SuspendAsync(BrowserTab tab)
     {
-        if (tab.Life != TabLife.Background || tab.View?.CoreWebView2 is not { } core) return;
+        if (tab.Life != TabLife.Background || tab.View is null) return;
         try
         {
+            // A view whose engine has just crashed throws here; its crash handler brings the tab back.
+            if (tab.View.CoreWebView2 is not { } core) return;
             if (tab.View is not null && ControllerOf(tab.View) is { } controller) controller.IsVisible = false;
             TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Low);
             if (await core.TrySuspendAsync()) tab.Life = TabLife.Suspended;
@@ -1217,7 +1221,9 @@ public partial class MainWindow : Window
         UpdateCaptionOverlay();
         // A maximized window with a custom frame overhangs the screen by its invisible border.
         // (Measured from Windows at the window's own scaling: a fixed 8 px cut the bar's top off at 125-150%.)
-        Frame.Margin = WindowState == WindowState.Maximized && !_fullscreen ? Native.MaximizedOverhang(this) : new Thickness(0);
+        // Only at its top: the left, right and bottom edges are Windows' own frame (NonClientFrameEdges), which keeps the window
+        // resizable from just outside them, as other browsers are, and falls off the screen by itself when maximized.
+        Frame.Margin = WindowState == WindowState.Maximized && !_fullscreen ? new Thickness(0, Native.MaximizedOverhang(this).Top, 0, 0) : new Thickness(0);
     }
 
     private void SetFullscreen(bool on, bool fromPage = false)
@@ -1245,6 +1251,7 @@ public partial class MainWindow : Window
             ApplyTabSide(_settings.TabSide, animate: false);
             WindowState = _beforeFullscreen;
         }
+        Native.RefreshFrame(new System.Windows.Interop.WindowInteropHelper(this).Handle); // full screen has no resize border
         OnStateChanged();
         foreach (var t in _tabs) if (t.View is { } v) RoundPage(v);
     }

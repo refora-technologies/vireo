@@ -48,7 +48,8 @@ public sealed class TabStrip : Panel
     public double ScrollOffset { get => (double)GetValue(ScrollOffsetProperty); set => SetValue(ScrollOffsetProperty, value); }
 
     private double _target, _overflow, _viewport;
-    private UIElement? _keepInView;
+    private UIElement? _keepInView, _follow;
+    private DoubleAnimation? _glide;
 
     public TabStrip()
     {
@@ -263,7 +264,14 @@ public sealed class TabStrip : Panel
         for (var i = 0; i < count - 1; i++) total += Math.Max(0, width * GetPresence(InternalChildren[i])) + Gap;
         _viewport = Math.Max(0, finalSize.Width - trailing);
         _overflow = Math.Max(0, total - _viewport);
-        if (_keepInView is { } keep) { ScrollTo(keep, width); _keepInView = null; }
+        if (_keepInView is { } keep) { ScrollTo(keep, width); _keepInView = null; _follow = GetPresence(keep) < 1 ? keep : null; }
+        else if (_follow is { } growing)
+        {
+            // A new tab grows in from nothing: the row keeps it in view as it grows (once, at its start, it was too
+            // narrow to scroll for), so it never ends half under the new-tab button.
+            if (GetPresence(growing) >= 1 || !InternalChildren.Contains(growing)) _follow = null;
+            ScrollTo(growing, width, glide: false);
+        }
         var offset = Math.Clamp(ScrollOffset, 0, _overflow);
 
         double x = 0;
@@ -305,6 +313,9 @@ public sealed class TabStrip : Panel
         OpacityMask = brush;
     }
 
+    /// <summary>How much of the row shows beside the new-tab button (for the self-test).</summary>
+    internal double Viewport => _viewport;
+
     /// <summary>Brings a tab fully into view (called when it becomes the one shown).</summary>
     public void KeepInView(UIElement tab)
     {
@@ -312,9 +323,9 @@ public sealed class TabStrip : Panel
         InvalidateArrange();
     }
 
-    private void ScrollTo(UIElement tab, double width)
+    private void ScrollTo(UIElement tab, double width, bool glide = true)
     {
-        if (_overflow <= 0) { Glide(0); return; }
+        if (_overflow <= 0) { if (glide) Glide(0); return; }
         double x = 0;
         for (var i = 0; i < InternalChildren.Count - 1; i++)
         {
@@ -325,7 +336,14 @@ public sealed class TabStrip : Panel
                 var offset = _target;
                 if (x - Fade < offset) offset = x - Fade;
                 else if (x + w + Fade > offset + _viewport) offset = x + w + Fade - _viewport;
-                Glide(offset);
+                if (glide) Glide(offset);
+                else if (Math.Clamp(offset, 0, _overflow) > _target + 0.5)
+                {
+                    // Following a growing tab, never back: still gliding to it, the glide is aimed further; otherwise the
+                    // row moves with it frame by frame (its growth is the motion).
+                    if (_glide is not null) Glide(offset);
+                    else { _target = Math.Clamp(offset, 0, _overflow); ScrollOffset = _target; }
+                }
                 return;
             }
             x += w + Gap;
@@ -344,10 +362,17 @@ public sealed class TabStrip : Panel
     private void Glide(double offset)
     {
         _target = Math.Clamp(offset, 0, _overflow);
-        if (Math.Abs(_target - ScrollOffset) < 0.5) { BeginAnimation(ScrollOffsetProperty, null); ScrollOffset = _target; return; }
+        if (Math.Abs(_target - ScrollOffset) < 0.5) { _glide = null; BeginAnimation(ScrollOffsetProperty, null); ScrollOffset = _target; return; }
         var a = new DoubleAnimation(ScrollOffset, _target, new Duration(TimeSpan.FromMilliseconds(260)))
         { EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 6 } };
-        a.Completed += (_, _) => { BeginAnimation(ScrollOffsetProperty, null); ScrollOffset = _target; };
+        a.Completed += (_, _) =>
+        {
+            if (_glide != a) return; // a later glide took over
+            _glide = null;
+            BeginAnimation(ScrollOffsetProperty, null);
+            ScrollOffset = _target;
+        };
+        _glide = a;
         BeginAnimation(ScrollOffsetProperty, a, HandoffBehavior.SnapshotAndReplace);
     }
 

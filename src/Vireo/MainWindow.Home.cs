@@ -126,6 +126,10 @@ public partial class MainWindow
             case "home-tabs":
                 ShowAllTabs();
                 return true;
+            case "home-private":
+                // The mask at the top right of the start page (not in a private window, which has none).
+                if (!_private) OpenPrivateWindow();
+                return true;
             case "home-app":
                 // "Continue where you left off": an installed app opens in its own window.
                 if (root.TryGetProperty("id", out var ai) && ai.GetString() is { } appId && WebApps.Find(appId) is { Installed: true } app) _ = OpenAppAsync(app);

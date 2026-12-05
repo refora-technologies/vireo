@@ -200,6 +200,7 @@
   .split .side { flex: 1 1 0; min-width: 0; border: 0; margin: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px;
     padding: 0 0 110px; transition: flex-grow .8s var(--ease); overflow: hidden; font-family: Geist; }
   .split .side.dark { background: #0A0D0C; color: #EEF3F1; }
+  .split .side.black { background: #000000; color: #EEF3F1; }
   .split .side.light { background: #F1F4F2; color: #101614; }
   .split .side .big { font: 600 28px Geist; letter-spacing: -.02em; white-space: nowrap; }
   .split .side .small { font: 400 13px Geist; opacity: .6; white-space: nowrap; }
@@ -332,6 +333,8 @@
 
   <section class="sec look" data-i="5" aria-label="Your look">
     <div class="split">
+      <button class="side black" data-t="black"><span class="big">Black</span><span class="small">Pure black</span></button>
+      <div class="seam"></div>
       <button class="side dark" data-t="dark"><span class="big">Dark</span><span class="small">Always dark</span></button>
       <div class="seam"><button class="auto" data-t="system"><span>Automatic</span></button></div>
       <button class="side light" data-t="light"><span class="big">Light</span><span class="small">Always light</span></button>
@@ -358,11 +361,13 @@
   const touch = matchMedia('(pointer: coarse)').matches;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const secs = $$('.sec'), S = i => secs[i];
-  const startLight = () => root.dataset.theme === 'light';
-  const wasLight = startLight();
+  // The look it opened in: light, black (the computer says so after the #) or dark.
+  const wasLook = root.dataset.theme === 'light' ? 'light' : root.classList.contains('black') ? 'black' : 'dark';
   let sysLight = matchMedia('(prefers-color-scheme: light)').matches;
 
   if (phone) $('#lookText').textContent = 'Tap one. Automatic follows your phone. Change it any time in Settings.';
+  // Black is the computer's (the phone's app has light and dark): the phone shows two sides.
+  if (phone) { const b = $('.split .side.black'); b.nextElementSibling.remove(); b.remove(); }
 
   /* timers that one call stops (each section's demo runs only while it is on screen) */
   const ids = new Set();
@@ -453,11 +458,12 @@
     const real = t === 'system' ? (sysLight ? 'light' : 'dark') : t;
     $$('.side', look).forEach(s => s.classList.remove('hot'));
     look.classList.add('chosen'); $('.side.' + real, look).classList.add('win');
-    $('.side.' + (real === 'dark' ? 'light' : 'dark'), look).classList.add('gone');
+    $$('.side', look).forEach(s => { if (!s.classList.contains(real)) s.classList.add('gone'); });
     if (phone) send({ t: 'set', k: 'look', v: t }); else send({ t: 'welcome-look', look: t });
-    if (!phone && (real === 'light') !== wasLight) $('#doneText').textContent = 'Blocking is on and downloads go through Vireo. Vireo opens again once, in its new look.';
+    if (!phone && real !== wasLook) $('#doneText').textContent = 'Blocking is on and downloads go through Vireo. Vireo opens again once, in its new look.';
     sc.after(still ? 0 : 800, () => {
-      if (!phone || t !== 'system') root.dataset.theme = real; // for Automatic the phone's app sets the real one itself
+      // For Automatic the phone's app sets the real one itself. Black is the dark look on pure black.
+      if (!phone || t !== 'system') { root.dataset.theme = real === 'black' ? 'dark' : real; root.classList.toggle('black', real === 'black'); }
       look.classList.add('done');
       requestAnimationFrame(() => $('#done').focus({ preventScroll: true }));
     });
@@ -542,9 +548,9 @@
     () => {
       // A nudge that the halves answer: each leans in once, until the pointer is there.
       if (chosen || hinted || touch) return;
-      sc.after(1400, () => !hinted && $('.side.dark', look).classList.add('hot'));
-      sc.after(2400, () => { if (hinted) return; $('.side.dark', look).classList.remove('hot'); $('.side.light', look).classList.add('hot'); });
-      sc.after(3400, () => $('.side.light', look).classList.remove('hot'));
+      const order = $$('.side', look);
+      order.forEach((s, k) => sc.after(1400 + k * 1000, () => { if (hinted) return; if (k) order[k - 1].classList.remove('hot'); s.classList.add('hot'); }));
+      sc.after(1400 + order.length * 1000, () => order[order.length - 1].classList.remove('hot'));
     }
   ];
 

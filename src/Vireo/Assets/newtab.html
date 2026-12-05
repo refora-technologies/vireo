@@ -121,6 +121,10 @@
   .ci .bar i { display: block; height: 100%; border-radius: 1px; background: var(--muted); }
 
   /* The week, as one line (the number in teal, as live numbers are); it opens the week's card. */
+  /* A new private window, from the mask at the top right (as the phone's start page has it). */
+  .privbtn { position: fixed; top: 12px; right: 12px; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: var(--muted);
+             transition: background-color 160ms var(--ease), color 160ms var(--ease); }
+  .privbtn:hover { background: var(--surface); color: var(--text); } .privbtn svg { width: 22px; height: 22px; }
   .wk { width: auto !important; align-self: center; margin-top: 32px; color: var(--muted); font-size: 14px; line-height: 20px; border-radius: 8px; padding: 4px 8px; }
   .wk { transition: color 180ms var(--ease), background-color 180ms var(--ease); } .wk:hover { color: var(--text); background: var(--surface); }
   .wk b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--sigtext); }
@@ -196,6 +200,7 @@
 </style>
 </head>
 <body>
+<button class="privbtn" id="priv" title="New private window (Ctrl+Shift+N)" aria-label="New private window" hidden></button>
 <div class="col" id="col">
   <section id="normal" class="rise">
     <div class="greet" id="greet"></div>
@@ -233,6 +238,7 @@
     search: 'M796-121 533-384q-30 26-69.96 40.5Q423.08-329 378-329q-108.16 0-183.08-75Q120-479 120-585t75-181q75-75 181.5-75t181 75Q632-691 632-584.85 632-542 618-502q-14 40-42 75l264 262-44 44ZM377-389q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139.54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z',
     download: 'M480-313 287-506l43-43 120 120v-371h60v371l120-120 43 43-193 193ZM160-160v-203h60v143h520v-143h60v203H160Z',
     shield: 'M480-81q-140-35-230-162.5T160-523v-238l320-120 320 120v238q0 152-90 279.5T480-81Zm0-62q115-38 187.5-143.5T740-523v-196l-260-98-260 98v196q0 131 72.5 236.5T480-143Zm0-337Z',
+    private: 'M312-240q-51 0-97.5-18T131-311q-48-45-69.5-106.5T40-545q0-78 38-126.5T189-720q14 0 26.5 2.5T241-710l239 89 239-89q13-5 25.5-7.5T771-720q73 0 111 48.5T920-545q0 66-21.5 127.5T829-311q-37 35-83.5 53T648-240q-66 0-112-30l-46-30h-20l-46 30q-46 30-112 30Zm0-60q40 0 73.5-17t62.5-43h64q29 26 62.5 43t73.5 17q39 0 76.5-14.5T791-357q36-37 52.5-87T860-545q0-49-21.5-82T769-660q-9 0-29 6l-260 97-260-97q-7-3-14.5-4.5T190-660q-48 0-69 33t-21 82q0 52 16 101.5t54 87.5q29 28 65.5 42t76.5 14Zm49-80q37 0 58-16.5t21-45.5q0-49-64.5-93.5T239-580q-37 0-58 16.5T160-518q0 49 64.5 93.5T361-380Zm-6-55q-39 0-86-27.5T214-519q8-3 15-5t15-2q39 0 86.5 28t55.5 57q-8 3-15.5 4.5T355-435Zm244 56q72 0 136.5-45t64.5-94q0-29-20.5-46T721-581q-72 0-136.5 45T520-442q0 29 21 46t58 17Zm5-56q-8 0-14.5-1.5T575-441q9-29 55-56.5t86-27.5q8 0 15 1.5t15 4.5q-9 29-55.5 56.5T604-435Zm-124-45Z',
     chevron: 'M530-481 332-679l43-43 241 241-241 241-43-43 198-198Z',
     add: 'M450-450H200v-60h250v-250h60v250h250v60H510v250h-60v-250Z',
     globe: 'M480-80q-84 0-157-31.5T196-197q-54-54-85-127.5T80-482q0-84 31-156.5T196-765q54-54 127-84.5T480-880q84 0 157 30.5T764-765q54 54 85 126.5T880-482q0 84-31 157.5T764-197q-54 54-127 85.5T480-80Zm0-58q35-36 58.5-82.5T577-331H384q14 60 37.5 108t58.5 85Zm-85-12q-25-38-43-82t-30-99H172q38 71 88 111.5T395-150Zm171-1q72-23 129.5-69T788-331H639q-13 54-30.5 98T566-151ZM152-391h159q-3-27-3.5-48.5T307-482q0-25 1-44.5t4-43.5H152q-7 24-9.5 43t-2.5 45q0 26 2.5 46.5T152-391Zm221 0h215q4-31 5-50.5t1-40.5q0-20-1-38.5t-5-49.5H373q-4 31-5 49.5t-1 38.5q0 21 1 40.5t5 50.5Zm275 0h160q7-24 9.5-44.5T820-482q0-26-2.5-45t-9.5-43H649q3 35 4 53.5t1 34.5q0 22-1.5 41.5T648-391Zm-10-239h150q-33-69-90.5-115T565-810q25 37 42.5 80T638-630Zm-254 0h194q-11-53-37-102.5T480-820q-32 27-54 71t-42 119Zm-212 0h151q11-54 28-96.5t43-82.5q-75 19-131 64t-91 115Z',
@@ -256,6 +262,7 @@
   const priv = look === 'private';
   $('normal').hidden = priv; $('private').hidden = !priv; $('more').hidden = priv;
   $('si').outerHTML = ic('search');
+  if (!priv) { $('priv').innerHTML = ic('private'); $('priv').hidden = false; $('priv').onclick = () => post({ t: 'home-private' }); }
   $('modeSearch').innerHTML = ic('search') + 'Search'; $('modeDl').innerHTML = ic('download') + 'Download';
 
   function greet() {

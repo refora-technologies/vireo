@@ -43,6 +43,8 @@ public sealed class Tab
     public string? ReaderArticle { get; set; }
     /// <summary>The page says it is an article (the reader's quick check): its place is worth keeping.</summary>
     public bool Readable { get; set; }
+    /// <summary>This tab plays no sound (its site may be muted too: Page info).</summary>
+    public bool Muted { get; set; }
     /// <summary>Where you were in the page (memory.js): kept with the tabs, so it comes back after Vireo was closed.</summary>
     public string MemUrl { get; set; } = "";
     public double ScrollY { get; set; }

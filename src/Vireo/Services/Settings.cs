@@ -174,6 +174,8 @@ public sealed class Settings
     public string SmoothScroll { get; set; } = "zen";
     /// <summary>The widget's apps and the start page's sites in order of real use (how often and how lately), not your own order.</summary>
     public bool OrderByUse { get; set; }
+    /// <summary>The phone said once that translating sends the page's address to the translation service.</summary>
+    public bool TranslateNoticeSeen { get; set; }
     /// <summary>The section of Settings last looked at.</summary>
     public string SettingsSection { get; set; } = "";
     /// <summary>The find bar's last search (the find bar opens with it, as in other browsers).</summary>

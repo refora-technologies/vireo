@@ -112,4 +112,22 @@ public class WindowMotionTests
         }
         finally { try { System.IO.Directory.Delete(folder, true); } catch { } }
     }
+
+    [Fact]
+    public void Smooth_scrolling_is_off_unless_chosen()
+    {
+        Assert.Equal("off", new Settings().SmoothScroll);
+        var folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vireo-test-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(folder);
+        try
+        {
+            // Older settings saved "zen" only because it was the default: they move to off, once.
+            System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "settings.json"), "{\"Version\":4,\"SmoothScroll\":\"zen\"}");
+            Assert.Equal("off", Settings.Load(folder).SmoothScroll);
+            // Chosen after that, it stays.
+            System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "settings.json"), "{\"Version\":5,\"SmoothScroll\":\"zen\"}");
+            Assert.Equal("zen", Settings.Load(folder).SmoothScroll);
+        }
+        finally { try { System.IO.Directory.Delete(folder, true); } catch { } }
+    }
 }

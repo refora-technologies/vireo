@@ -83,7 +83,7 @@ public partial class MainWindow
             UiKit.Row("Hide the top bar", $"It slides away while you are in the page and comes back, moving the page down, when you rest the pointer near the top, or with Alt{(Shortcuts.Label("address") is { Length: > 0 } a ? " or " + a : "")}.", UiKit.Switch(s.HideTopBar, on => { s.HideTopBar = on; Save(); ApplyBarModeEverywhere(); })),
             UiKit.Row("Hide the top bar in app windows", "Installed sites and apps opened from Apps get the whole window.", UiKit.Switch(s.HideTopBarInApps, on => { s.HideTopBarInApps = on; Save(); ApplyBarModeEverywhere(); })),
             UiKit.Row("Smooth scrolling", "The mouse wheel glides and settles softly, in every tab and every box that scrolls (a touchpad keeps its own)",
-                UiKit.Choice<string>([("Soft", "zen"), ("Quick", "quick"), ("Off", "off")], s.SmoothScroll is "quick" or "off" ? s.SmoothScroll : "zen",
+                UiKit.Choice<string>([("Soft", "zen"), ("Quick", "quick"), ("Off", "off")], s.SmoothScroll is "zen" or "quick" ? s.SmoothScroll : "off",
                     v => { s.SmoothScroll = v; Save(); ApplySmoothScrollEverywhere(); })),
             UiKit.Row("Show scrollbars", "Off: pages and Vireo show none; the wheel, touchpad and touch still scroll.", UiKit.Switch(s.ShowScrollbars, on => { s.ShowScrollbars = on; Save(); ApplyScrollbarsEverywhere(); })),
             UiKit.Row("Bookmarks bar", "Under the toolbar, with your folders",

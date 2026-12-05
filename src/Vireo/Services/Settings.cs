@@ -170,8 +170,8 @@ public sealed class Settings
     public int MemoryBudgetMB { get; set; }
     /// <summary>"Save memory in mini mode": while the browser is put away (mini mode or the tray) its background tabs sleep. On by default, as GoogleAP did.</summary>
     public bool SaveRamInMini { get; set; } = true;
-    /// <summary>Smooth scrolling with the mouse wheel, as Zen has it: "zen" (soft glide), "quick", or "off" (the engine's own).</summary>
-    public string SmoothScroll { get; set; } = "zen";
+    /// <summary>Smooth scrolling with the mouse wheel: "off" (the engine's own, the default), "zen" (soft glide) or "quick".</summary>
+    public string SmoothScroll { get; set; } = "off";
     /// <summary>The widget's apps and the start page's sites in order of real use (how often and how lately), not your own order.</summary>
     public bool OrderByUse { get; set; }
     /// <summary>The phone said once that translating sends the page's address to the translation service.</summary>
@@ -234,6 +234,12 @@ public sealed class Settings
             // GoogleAP's system arrived: going to mini mode puts the background tabs to sleep (the switch stays in Settings).
             s.SaveRamInMini = true;
             s.Version = 4;
+        }
+        if (s.Version < 5)
+        {
+            // Smooth scrolling is off unless chosen (the engine's own scrolling): "zen" was only ever the old default.
+            if (s.SmoothScroll == "zen") s.SmoothScroll = "off";
+            s.Version = 5;
         }
         if (!s.SearchTemplate.Contains("{0}")) s.SearchTemplate = UrlInput.DefaultSearch;
         s.CustomEngines.RemoveAll(e => e is null || !e.Template.Contains("{0}") || !e.Template.StartsWith("http", StringComparison.OrdinalIgnoreCase));

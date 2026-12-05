@@ -13,7 +13,7 @@ public partial class MainWindow
     private static string? s_smoothScript;
     private static readonly ConditionalWeakTable<CoreWebView2, string> s_smoothScriptIds = new();
 
-    private static string SmoothStyle(Settings s) => s.SmoothScroll is "quick" or "off" ? s.SmoothScroll : "zen";
+    private static string SmoothStyle(Settings s) => s.SmoothScroll is "zen" or "quick" ? s.SmoothScroll : "off";
 
     private static string SmoothScriptFor(string style)
     {
@@ -49,7 +49,7 @@ public partial class MainWindow
     }
 
     /// <summary>A page outside the browser windows (the Apps popup): the style chosen in Settings, in place before it loads.</summary>
-    internal static Task SmoothScrollInAsync(CoreWebView2 core) => InjectSmoothScrollAsync(core, s_settings is { } s ? SmoothStyle(s) : "zen");
+    internal static Task SmoothScrollInAsync(CoreWebView2 core) => InjectSmoothScrollAsync(core, s_settings is { } s ? SmoothStyle(s) : "off");
 
     private static async Task InjectSmoothScrollAsync(CoreWebView2 core, string style)
     {

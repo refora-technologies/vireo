@@ -22,6 +22,26 @@ internal sealed partial class SelfTest
         Check("the start page gets its live numbers", placeholder.Contains("Search with Google") && (placeholder.Contains("ads and trackers") || placeholder.Contains("asleep")), placeholder);
         Check("it shows no downloads list", await w.EvalAsync(tab, "!document.getElementById('dls') && !document.getElementById('paste')") == "true");
 
+        // The mask at the top right (as on the phone) opens a private window.
+        var before = System.Windows.Application.Current.Windows.OfType<MainWindow>().Count(x => x.IsPrivate);
+        Check("the start page has the private mask at the top right", await w.EvalAsync(tab, "(() => { const b = document.getElementById('priv'), r = b.getBoundingClientRect(); return !b.hidden && r.right > innerWidth - 40 && r.top < 40; })()") == "true");
+        await w.EvalAsync(tab, "document.getElementById('priv').click()");
+        await WaitFor(() => System.Windows.Application.Current.Windows.OfType<MainWindow>().Count(x => x.IsPrivate) > before, 5000);
+        var priv = System.Windows.Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(x => x.IsPrivate);
+        Check("and it opens a private window", priv is not null, $"{before} private before");
+        if (priv is not null)
+        {
+            var ptab = priv.AllTabs.FirstOrDefault();
+            if (ptab is not null)
+            {
+                for (var i = 0; i < 40 && await priv.EvalAsync(ptab, "!!document.getElementById('priv')") != "true"; i++) await Task.Delay(200);
+                Check("which has no mask of its own", await priv.EvalAsync(ptab, "document.getElementById('priv').hidden") == "true");
+            }
+            priv.Close();
+            await Task.Delay(500);
+        }
+        await w.ActivateAsync(tab);
+
         // A link typed in Search mode offers to download it; Download mode takes it straight.
         await w.EvalAsync(tab, $"const q = document.getElementById('q'); q.value = '{baseUrl}/hls/720/index.m3u8'; q.dispatchEvent(new Event('input'))");
         Check("a link typed in the search field offers \"Download this link\"", (await w.EvalAsync(tab, "document.querySelector('.sugg') ? document.querySelector('.sugg').textContent : ''")).Contains("Download this link"));

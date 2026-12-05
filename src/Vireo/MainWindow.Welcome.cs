@@ -66,7 +66,7 @@ public partial class MainWindow
                 break;
             case "welcome-look":
                 var look = root.TryGetProperty("look", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;
-                if (look is "system" or "light" or "dark") { _settings.Look = look; _settings.Commit(); }
+                if (look is "system" or "light" or "dark" or "black") { _settings.Look = look; _settings.Commit(); }
                 break;
             case "welcome-done":
                 core.Navigate(StartPageUrl);

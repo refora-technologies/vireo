@@ -74,11 +74,14 @@ internal sealed partial class SelfTest
 
         var look = w.Settings.Look;
         await Section(5, 900);
-        await w.EvalAsync(tab, "document.querySelector('.side.light').click()");
-        await WaitFor(() => w.Settings.Look == "light", 5000);
-        Check("picking a side saves the look", w.Settings.Look == "light", w.Settings.Look);
+        var sides = await w.EvalAsync(tab, "[...document.querySelectorAll('.split .side')].map(s => s.dataset.t).join(',')");
+        Check("the look is three sides: black, dark and light", sides == "\"black,dark,light\"", sides);
+        await w.EvalAsync(tab, "document.querySelector('.side.black').click()");
+        await WaitFor(() => w.Settings.Look == "black", 5000);
+        Check("picking a side saves the look", w.Settings.Look == "black", w.Settings.Look);
+        Check("and the other two sides give way", await w.EvalAsync(tab, "document.querySelectorAll('.split .side.gone').length === 2 && !document.querySelector('.side.black').classList.contains('gone')") == "true");
         await Task.Delay(1400);
-        Check("then the page says it is set, in the new look", await w.EvalAsync(tab, "document.querySelector('.look').classList.contains('done') && document.documentElement.dataset.theme === 'light'") == "true");
+        Check("then the page says it is set, in the new look", await w.EvalAsync(tab, "document.querySelector('.look').classList.contains('done') && document.documentElement.dataset.theme === 'dark' && document.documentElement.classList.contains('black') && getComputedStyle(document.body).backgroundColor === 'rgb(0, 0, 0)'") == "true");
         await Shot("72-welcome-set");
 
         // Another page cannot change the look through the welcome's messages.
@@ -86,7 +89,7 @@ internal sealed partial class SelfTest
         await WaitFor(() => !other.IsLoading && other.Title.Length > 0);
         await w.EvalAsync(other, "chrome.webview.postMessage({ t: 'welcome-look', look: 'dark' })");
         await Task.Delay(800);
-        Check("a web page's message to the welcome is ignored", w.Settings.Look == "light", w.Settings.Look);
+        Check("a web page's message to the welcome is ignored", w.Settings.Look == "black", w.Settings.Look);
         await w.CloseTabAsync(other);
         await w.ActivateAsync(tab);
 

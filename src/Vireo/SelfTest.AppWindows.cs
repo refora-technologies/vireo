@@ -88,7 +88,7 @@ internal sealed partial class SelfTest
         await Task.Delay(500);
         await GestureEval(tab, "window.__w.close(); 1");
         await Task.Delay(1500);
-        Check("a page closing a window it opened closes that tab only, not the browser", w.IsVisible && w.AllTabs.Count == before && System.Windows.Application.Current.Windows.OfType<MainWindow>().Contains(w),
+        Check("a page closing a window it opened closes that tab only, not the browser", w.IsVisible && w.AllTabs.Count == before && MainWindow.EveryWindow.Contains(w),
             $"visible {w.IsVisible}, tabs {before} -> {w.AllTabs.Count}");
 
         // The menu: an app window is already an app.

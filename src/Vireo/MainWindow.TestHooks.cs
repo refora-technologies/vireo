@@ -45,6 +45,9 @@ public partial class MainWindow
         return r is { Length: 3 } ? (r[0], r[1], r[2]) : (0, 0, 0);
     }
 
+    /// <summary>The keys the main menu shows for a command (null: no such line).</summary>
+    internal string? MainMenuKeyForTest(string id) => MainMenuItems().FirstOrDefault(i => i.Id == id)?.Key;
+
     /// <summary>The open menu's height (CSS pixels; 0: none open).</summary>
     internal Task<double> MenuHeightAsync() => ShellQueryAsync<double>(
         "(() => { const m = document.querySelector('#layer .menu'); return m ? m.getBoundingClientRect().height : 0; })()");

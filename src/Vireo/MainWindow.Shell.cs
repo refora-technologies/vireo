@@ -36,6 +36,13 @@ public partial class MainWindow
         Shell.Ready += OnShellReady;
         _frame.PageAreaChanged += () => PageAreaChanged?.Invoke();
         Shell.LayoutChanged += PlaceDrawer;
+        // The window gone, its pages and its interface go with it: their engine processes end, and whatever belonged to a
+        // page (its picture in picture) closes. A tab moved to another window belongs to that one and stays.
+        Closed += (_, _) =>
+        {
+            foreach (var tab in _tabs.Where(t => t.Owner is null || t.Owner == this).ToList()) DisposeView(tab);
+            try { Shell.Dispose(); } catch { /* already gone */ }
+        };
     }
 
     /// <summary>The page's place in the window changed (pages follow it; the overview and the side panels too).</summary>
@@ -357,6 +364,14 @@ public partial class MainWindow
             case "find": OnShellFind(Str(m, "a"), m); break;
             case "card": OnShellCard(Str(m, "id"), Str(m, "a"), m); break;
             case "palette": OnShellPalette(Str(m, "a"), m); break;
+            case "push":
+            {
+                var e = m.TryGetProperty("ease", out var ez) && ez.ValueKind == JsonValueKind.Array && ez.GetArrayLength() == 4
+                    ? new System.Numerics.Vector4((float)ez[0].GetDouble(), (float)ez[1].GetDouble(), (float)ez[2].GetDouble(), (float)ez[3].GetDouble())
+                    : new System.Numerics.Vector4(0.215f, 0.61f, 0.355f, 1f);
+                _frame.Push(Flag(m, "down"), (float)(Num(m, "dy") * Scale), TimeSpan.FromMilliseconds(Num(m, "ms")), e, Flag(m, "cancel"));
+                break;
+            }
             case "key": if (Str(m, "k") == "Escape") HandleShortcut(System.Windows.Input.Key.Escape, System.Windows.Input.ModifierKeys.None); break;
             case "toast": OnShellToast(Str(m, "a"), Index(m, "id") ?? 0, Index(m, "i") ?? -1); break;
         }

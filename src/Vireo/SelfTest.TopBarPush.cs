@@ -23,50 +23,64 @@ internal sealed partial class SelfTest
         win.RevealBarForTest(false);
         await Task.Delay(1500);
         var view = tab.View!;
-        // Where the page sits on the screen (its top, in pixels) and how tall it is.
-        (int Top, int Height) PageAt()
+        // The page's height as laid out (it is resized only once per move), and the top of its red band on the screen as
+        // Windows' compositor shows the window, frame by frame (the live page layer is what moves).
+        int Height() => view.Bounds.Height;
+        var probeX = Math.Max(4, view.Bounds.Left + 12);
+        int? RedTop(System.Drawing.Bitmap bmp)
         {
-            var b = view.Bounds;
-            var p = new Host.Win32.POINT(b.Left, b.Top);
-            Host.Win32.ClientToScreen(win.Handle, ref p);
-            return (p.Y, b.Height);
+            var x = Math.Min(probeX, bmp.Width - 1);
+            for (var y = 0; y < bmp.Height; y++)
+            {
+                var c = bmp.GetPixel(x, y);
+                if (c.R > 60 && c.R > 2 * c.G && c.R > 2 * c.B) return y; // red, even under the bar's shadow
+            }
+            return null;
         }
 
-        // Where the page's window is, frame by frame, while the bar moves.
-        async Task<List<(int Top, int Height)>> Watch(bool down)
+        // Every frame while the bar moves: where the page's top is (screen pixels), and every height the page had meanwhile.
+        async Task<(List<int> Tops, List<int> Heights)> Watch(bool down)
         {
-            var seen = new List<(int, int)>();
+            var heights = new List<int> { Height() };
+            var (_, originTop) = Native.VisibleOrigin(win.Handle);
+            var watching = Host.WindowCapture.WatchAsync(win.Handle, 750, RedTop);
+            await Task.Delay(30);
             win.RevealBarForTest(down);
-            var until = Environment.TickCount64 + 700;
+            var until = Environment.TickCount64 + 720;
             while (Environment.TickCount64 < until)
             {
-                seen.Add(PageAt());
-                await Task.Delay(8);
+                var h = Height();
+                if (h != heights[^1]) heights.Add(h);
+                await Task.Delay(4);
             }
-            seen.Add(PageAt());
-            return seen;
+            var frames = await watching;
+            var tops = frames.Where(f => f.Seen is not null).Select(f => originTop + f.Seen!.Value).ToList();
+            return (tops, heights);
         }
 
         var (top, _) = win.BarEdgesForTest();
-        var folded = PageAt();
-        Check("with the bar folded away the page has the window from its top", Math.Abs(folded.Top - top) <= 1, $"page at {folded.Top}, window inside at {top:0}");
+        var folded = await Host.WindowCapture.WatchAsync(win.Handle, 150, RedTop);
+        var (_, originAtRest) = Native.VisibleOrigin(win.Handle);
+        var foldedTop = folded.LastOrDefault(f => f.Seen is not null).Seen is int ft ? originAtRest + ft : -1;
+        var foldedHeight = Height();
+        Check("with the bar folded away the page has the window from its top", Math.Abs(foldedTop - top) <= 1, $"page at {foldedTop}, window inside at {top:0}; {win.PushForTest}");
 
-        var downs = await Watch(true);
+        var (downs, downHeights) = await Watch(true);
         var (_, barBottom) = win.BarEdgesForTest();
-        var end = downs[^1];
-        var tops = downs.Select(d => d.Top).Distinct().Count();
-        var sizesWhileMoving = downs.Take(downs.Count - 1).Where(d => d.Top != end.Top).Select(d => d.Height).Distinct().Count();
-        Check("the bar pushes the page down: nothing of the page is under it", Math.Abs(end.Top - barBottom) <= 1, $"page at {end.Top}, bar ends at {barBottom:0}");
-        Check("the page moves down in many small steps", tops >= 8, $"{tops} places");
-        Check("and is not resized while it moves", sizesWhileMoving <= 1, string.Join(" ", downs.Select(d => $"{d.Top}/{d.Height}")));
-        Check("down, the page fits below the bar", end.Height == folded.Height - (end.Top - folded.Top), $"{end.Height} px tall, {folded.Height} with the bar away");
+        var end = downs.Count > 0 ? downs[^1] : -1;
+        var places = downs.Distinct().Count();
+        Check("the bar pushes the page down: nothing of the page is under it", Math.Abs(end - barBottom) <= 1, $"page at {end}, bar ends at {barBottom:0}");
+        Check("the page moves down in many small steps", places >= 8, $"{places} places: {string.Join(" ", downs.Distinct())}; {win.PushForTest}");
+        Check("the page only ever moves down on the way", downs.Zip(downs.Skip(1)).All(p => p.Second >= p.First - 1), string.Join(" ", downs));
+        Check("and is resized once, not while it moves", downHeights.Count <= 2, string.Join(" ", downHeights));
+        Check("down, the page fits below the bar", Height() == foldedHeight - (int)Math.Round(barBottom - top), $"{Height()} px tall, {foldedHeight} with the bar away");
 
-        var ups = await Watch(false);
-        var back = ups[^1];
-        var upTops = ups.Select(d => d.Top).Distinct().Count();
-        var upSizes = ups.Take(ups.Count - 1).Where(d => d.Top != back.Top && d.Top != end.Top).Select(d => d.Height).Distinct().Count();
-        Check("folding away gives the room back", back.Top == folded.Top && back.Height == folded.Height, $"{back.Top}/{back.Height}");
-        Check("the page moves up in many small steps, not resized on the way", upTops >= 8 && upSizes <= 1, string.Join(" ", ups.Select(d => $"{d.Top}/{d.Height}")));
+        var (ups, upHeights) = await Watch(false);
+        var back = ups.Count > 0 ? ups[^1] : -1;
+        var upPlaces = ups.Distinct().Count();
+        Check("folding away gives the room back", Math.Abs(back - foldedTop) <= 1 && Height() == foldedHeight, $"{back}/{Height()}");
+        Check("the page moves up in many small steps, resized once", upPlaces >= 8 && upHeights.Count <= 2, $"{string.Join(" ", ups.Distinct())} | {string.Join(" ", upHeights)}");
+        Check("the page only ever moves up on the way", ups.Zip(ups.Skip(1)).All(p => p.Second <= p.First + 1), string.Join(" ", ups));
 
         win.Settings.HideTopBarInApps = before;
         MainWindow.ApplyBarModeEverywhere();

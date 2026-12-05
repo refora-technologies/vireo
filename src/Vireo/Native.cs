@@ -347,6 +347,14 @@ internal static class Native
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out Rect value, int size);
 
+    /// <summary>The top left of the window's visible frame on the screen (where a picture of it starts).</summary>
+    internal static (int Left, int Top) VisibleOrigin(IntPtr hwnd)
+    {
+        GetWindowRect(hwnd, out var r);
+        var v = VisibleBounds(hwnd, r);
+        return (v.Left, v.Top);
+    }
+
     /// <summary>The window's visible frame on the screen (without Windows' invisible resize border).</summary>
     private static Rect VisibleBounds(IntPtr hwnd, Rect fallback) =>
         DwmGetWindowAttribute(hwnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out var r, Marshal.SizeOf<Rect>()) == 0 ? r : fallback;

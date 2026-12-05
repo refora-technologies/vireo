@@ -153,6 +153,7 @@ public partial class MainWindow
     internal (double Reveal, bool OverPage, double CutDip) BarForTest() => (_barDown || !BarFoldedNow ? 1 : 0, BarFoldedNow, 0);
     internal void RevealBarForTest(bool down) { if (down) HoldBar(2500); else { _holdUntil = default; AskBar(false); } }
     internal double BarPushForTest => _barDown ? PageRect.Top : 0;
+    internal string PushForTest => $"push {_frame.LastPush?.Dy:0.#} px over {_frame.LastPush?.Time.TotalMilliseconds:0} ms, page area top {_frame.PageArea.Top}, scale {Scale}/{Shell.Layout.Scale}";
     /// <summary>The window's inside top and the full bar's bottom, in screen pixels (for the self-test).</summary>
     internal (double Top, double BarBottom) BarEdgesForTest()
     {

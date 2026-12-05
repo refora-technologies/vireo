@@ -524,6 +524,8 @@ public partial class MainWindow : Vireo.Host.Surface
 
         _tabs.Remove(tab);
         foreach (var t in _tabs) if (t.OpenedFrom == tab) t.OpenedFrom = null; // nothing holds on to a closed tab
+        var wasShown = _onScreen == tab;
+        if (tab.View is { } quiet) { try { if (quiet.CoreWebView2 is { } c) c.IsMuted = true; } catch { /* not started */ } }
         if (Active == tab)
         {
             // The closing page stays on screen until the next one glides in over it (see ShowPageAsync).
@@ -532,15 +534,14 @@ public partial class MainWindow : Vireo.Host.Surface
             await ActivateAsync(_tabs[Math.Min(index, _tabs.Count - 1)]);
         }
 
-        // The page goes out of sight (and silent) at once; its engine is freed after the header has shrunk away in the strip,
-        // so the work of freeing it does not land in the middle of the animation.
-        if (tab.View is { } closing)
-        {
-            closing.IsVisible = false;
-            try { if (closing.CoreWebView2 is { } c) c.IsMuted = true; } catch { /* not started */ }
-        }
+        // A page not on screen goes out of sight at once; the one that was on screen goes when the next one covers it (the
+        // glide's end hides it: hiding it sooner would show the empty window through the page fading in). Its engine is
+        // freed after that and after the header has shrunk away in the strip, so the freeing does not land mid-animation.
+        if (tab.View is { } closing && !wasShown) closing.IsVisible = false;
         QueueTabs();
+        var until = Environment.TickCount64 + (Motion.Reduced ? 0 : 600);
         await Task.Delay(Motion.Reduced ? 0 : 220);
+        while (tab.View is { IsVisible: true } && Environment.TickCount64 < until) await Task.Delay(16);
         DisposeView(tab);
     }
 

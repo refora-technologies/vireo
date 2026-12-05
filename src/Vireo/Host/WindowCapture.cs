@@ -103,6 +103,61 @@ internal static unsafe class WindowCapture
         }
     }
 
+    /// <summary>
+    /// Watches the window for <paramref name="ms"/>: every frame the compositor makes of it is read by <paramref name="look"/>
+    /// (on a thread of its own, as it arrives) and what it says is kept, in order. Empty when pictures cannot be taken.
+    /// </summary>
+    public static Task<List<(double Ms, T Seen)>> WatchAsync<T>(IntPtr hwnd, int ms, Func<System.Drawing.Bitmap, T> look) =>
+        Task.Run(() => Watch(hwnd, ms, look));
+
+    private static List<(double Ms, T Seen)> Watch<T>(IntPtr hwnd, int ms, Func<System.Drawing.Bitmap, T> look)
+    {
+        var seen = new List<(double, T)>();
+        if (!Supported) return seen;
+        IntPtr device = IntPtr.Zero, context = IntPtr.Zero, dxgi = IntPtr.Zero, inspectable = IntPtr.Zero;
+        try
+        {
+            if (D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out device, out _, out context) < 0) return seen;
+            if (Marshal.QueryInterface(device, IidDxgiDevice, out dxgi) < 0) return seen;
+            if (CreateDirect3D11DeviceFromDXGIDevice(dxgi, out inspectable) < 0) return seen;
+            var d3d = MarshalInterface<IDirect3DDevice>.FromAbi(inspectable);
+            var interop = ActivationFactory.Get("Windows.Graphics.Capture.GraphicsCaptureItem").AsInterface<IGraphicsCaptureItemInterop>();
+            var itemAbi = interop.CreateForWindow(hwnd, IidGraphicsCaptureItem);
+            var item = GraphicsCaptureItem.FromAbi(itemAbi);
+            Marshal.Release(itemAbi);
+            using var pool = Direct3D11CaptureFramePool.CreateFreeThreaded(d3d, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, item.Size);
+            using var session = pool.CreateCaptureSession(item);
+            session.IsCursorCaptureEnabled = false;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var gate = new object();
+            var running = true;
+            pool.FrameArrived += (p, _) =>
+            {
+                using var frame = p.TryGetNextFrame();
+                if (frame is null) return;
+                lock (gate)
+                {
+                    if (!running) return;
+                    var at = clock.Elapsed.TotalMilliseconds;
+                    try { using var bmp = Read(device, context, frame.Surface); if (bmp is not null) seen.Add((at, look(bmp))); }
+                    catch { /* a frame that could not be read */ }
+                }
+            };
+            session.StartCapture();
+            Thread.Sleep(ms);
+            lock (gate) running = false;
+            return seen;
+        }
+        catch { return seen; }
+        finally
+        {
+            if (inspectable != IntPtr.Zero) Marshal.Release(inspectable);
+            if (dxgi != IntPtr.Zero) Marshal.Release(dxgi);
+            if (context != IntPtr.Zero) Marshal.Release(context);
+            if (device != IntPtr.Zero) Marshal.Release(device);
+        }
+    }
+
     /// <summary>The frame's pixels, copied through a texture the processor can read.</summary>
     private static System.Drawing.Bitmap? Read(IntPtr device, IntPtr context, IDirect3DSurface surface)
     {

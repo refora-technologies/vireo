@@ -332,6 +332,24 @@ internal sealed partial class SelfTest
             return s.First(r => Math.Abs(r.P - end) < 0.5).T - s.First(r => r.P > 0).T;
         }
         var down = Enumerable.Repeat(-120, 8).ToArray();
+        var lines = Math.Max(1, System.Windows.SystemParameters.WheelScrollLines);
+        var notchPx = lines * 100.0 / 3;
+        var turnPx = down.Length * notchPx * 0.95; // eight notches, all of them
+        {
+            // What one notch of a real wheel is to the page (as a mouse sends it): its deltaY, and the page's height beside it.
+            w.Settings.SmoothScroll = "off";
+            MainWindow.ApplySmoothScrollEverywhere();
+            await Task.Delay(300);
+            await w.EvalAsync(tab, "window.__d = []; addEventListener('wheel', e => __d.push([e.deltaY, e.deltaMode, e.wheelDeltaY]), { passive: true }); document.scrollingElement.scrollTop = 0");
+            Native.PostWheelForTest(page, -120, cx, cy);
+            await Task.Delay(600);
+            var one = JsonSerializer.Deserialize<string>(await w.EvalAsync(tab, "JSON.stringify({ d: __d, top: document.scrollingElement.scrollTop })")) ?? "";
+            using var got = JsonDocument.Parse(one);
+            var events = got.RootElement.GetProperty("d").GetArrayLength();
+            var dy = events > 0 ? got.RootElement.GetProperty("d")[0][0].GetDouble() : 0;
+            Check("one notch of a real wheel is one wheel event to the page, of the system's lines (100/3 px a line, as in other browsers)",
+                events == 1 && Math.Abs(dy - notchPx) < 1, $"{one}; {lines} lines");
+        }
 
         var full = Only?.Contains("wheelfeel") == true;
         foreach (var style in full ? new[] { "zen", "quick", "off" } : ["zen"])
@@ -352,8 +370,8 @@ internal sealed partial class SelfTest
                 Console.WriteLine($"FEEL  {style,-5} busy {busy,2} ms, {who}: {feel}");
             }
             if (style != "zen") continue;
-            Check("a real wheel turned on a calm page glides (Soft)", turns[0].Who.StartsWith("glide") && Moved(turns[0].S) >= 1500 && Took(turns[0].S) > 900, $"{Moved(turns[0].S):0} px in {Took(turns[0].S):0} ms");
-            Check("a page too busy to glide evenly is scrolled by the browser from its next turn", turns[2].Who.StartsWith("browser") && Moved(turns[2].S) >= 1500, turns[2].Who);
+            Check("a real wheel turned on a calm page glides (Soft)", turns[0].Who.StartsWith("glide") && Moved(turns[0].S) >= turnPx && Took(turns[0].S) > 900, $"{Moved(turns[0].S):0} px in {Took(turns[0].S):0} ms");
+            Check("a page too busy to glide evenly is scrolled by the browser from its next turn", turns[2].Who.StartsWith("browser") && Moved(turns[2].S) >= turnPx, turns[2].Who);
             Check("and once it is calm again, it glides again within a few seconds", turns[3].Who.StartsWith("glide") && Took(turns[3].S) > 900 && calmAfter <= 6000, $"{turns[3].Who} {calmAfter} ms later, {Took(turns[3].S):0} ms");
         }
         w.Settings.SmoothScroll = before;

@@ -24,7 +24,7 @@ internal sealed partial class SelfTest
         var managed = GC.GetTotalMemory(forceFullCollection: true);
         GC.WaitForPendingFinalizers();
         me.Refresh();
-        Console.WriteLine($"MEMLOG  {step,-14} in use {before / 1048576,5} MB  private {me.PrivateMemorySize64 / 1048576,5} MB  .NET objects {managed / 1048576,4} MB  windows {Application.Current.Windows.Count}  browser tabs {Application.Current.Windows.OfType<MainWindow>().Sum(w => w.AllTabs.Count)}");
+        Console.WriteLine($"MEMLOG  {step,-14} in use {before / 1048576,5} MB  private {me.PrivateMemorySize64 / 1048576,5} MB  .NET objects {managed / 1048576,4} MB  windows {Application.Current.Windows.Count}  browser tabs {MainWindow.EveryWindow.Sum(w => w.AllTabs.Count)}");
     }
 
     private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject

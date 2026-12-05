@@ -23,11 +23,11 @@ internal sealed partial class SelfTest
         Check("it shows no downloads list", await w.EvalAsync(tab, "!document.getElementById('dls') && !document.getElementById('paste')") == "true");
 
         // The mask at the top right (as on the phone) opens a private window.
-        var before = System.Windows.Application.Current.Windows.OfType<MainWindow>().Count(x => x.IsPrivate);
+        var before = MainWindow.EveryWindow.Count(x => x.IsPrivate);
         Check("the start page has the private mask at the top right", await w.EvalAsync(tab, "(() => { const b = document.getElementById('priv'), r = b.getBoundingClientRect(); return !b.hidden && r.right > innerWidth - 40 && r.top < 40; })()") == "true");
         await w.EvalAsync(tab, "document.getElementById('priv').click()");
-        await WaitFor(() => System.Windows.Application.Current.Windows.OfType<MainWindow>().Count(x => x.IsPrivate) > before, 5000);
-        var priv = System.Windows.Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(x => x.IsPrivate);
+        await WaitFor(() => MainWindow.EveryWindow.Count(x => x.IsPrivate) > before, 5000);
+        var priv = MainWindow.EveryWindow.FirstOrDefault(x => x.IsPrivate);
         Check("and it opens a private window", priv is not null, $"{before} private before");
         if (priv is not null)
         {

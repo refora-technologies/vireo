@@ -99,6 +99,52 @@ public sealed class BrowserFrame
         if (sender is WebLayer { IsVisible: true } l) l.Bounds = _pageArea;
     }
 
+    // ---- The page pushed by the bar ----
+
+    private (bool Down, float Dy, TimeSpan Time, System.Numerics.Vector4 Ease)? _push;
+
+    /// <summary>When the push began (for the self-test: the page's place is worked out from it while it moves).</summary>
+    public (DateTime Start, bool Down, float Dy, TimeSpan Time)? LastPush { get; private set; }
+
+    /// <summary>
+    /// The bar that comes down over the top of the page pushes it down as it comes (or gives the room back as it goes):
+    /// the pages' layer moves on the compositor, in step with the bar, and the page is resized once, at the end coming down
+    /// and at the start going up. <paramref name="dy"/> is in pixels.
+    /// </summary>
+    public void Push(bool down, float dy, TimeSpan time, System.Numerics.Vector4 ease, bool cancel = false)
+    {
+        if (cancel)
+        {
+            // The bar went back before it arrived: the page was never resized, so its layer just goes home from where it is.
+            _push = null;
+            if (time <= TimeSpan.Zero) SettlePush();
+            else Slide(null, 0, time, ease);
+            return;
+        }
+        if (time <= TimeSpan.Zero || dy <= 0) { _push = null; SettlePush(); return; }
+        _push = (down, dy, time, ease);
+        if (down) Slide(0, dy, time, ease); // the resize comes when the bar has arrived (the layout says so)
+    }
+
+    /// <summary>Moves the pages' layer from <paramref name="from"/> (null: from wherever it is now) to <paramref name="to"/>.</summary>
+    private void Slide(float? from, float to, TimeSpan time, System.Numerics.Vector4 ease)
+    {
+        var c = Window.Compositor;
+        var curve = c.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(ease.X, ease.Y), new System.Numerics.Vector2(ease.Z, ease.W));
+        var move = c.CreateVector3KeyFrameAnimation();
+        if (from is float f) move.InsertKeyFrame(0, new System.Numerics.Vector3(0, f, 0));
+        move.InsertKeyFrame(1, new System.Numerics.Vector3(0, to, 0), curve);
+        move.Duration = time;
+        _pages.StartAnimation("Offset", move);
+        LastPush = (DateTime.UtcNow, to > (from ?? 0), Math.Abs(to - (from ?? 0)), time);
+    }
+
+    private void SettlePush()
+    {
+        _pages.StopAnimation("Offset");
+        _pages.Offset = System.Numerics.Vector3.Zero;
+    }
+
     // ---- Layout ----
 
     private void Fit()
@@ -119,7 +165,17 @@ public sealed class BrowserFrame
         page = new RECT(Math.Clamp(page.Left, 0, c.Width), Math.Clamp(page.Top, 0, c.Height), Math.Clamp(page.Right, 0, c.Width), Math.Clamp(page.Bottom, 0, c.Height));
         if (!page.Equals(_pageArea))
         {
+            var was = _pageArea;
             _pageArea = page;
+            // The page moved down under the arrived bar: its layer is back in its place as the new size takes over. Going
+            // up, the room comes back first: the layer starts where the page was and moves up with the bar.
+            if (_push is { Down: true } && page.Top > was.Top) { _push = null; SettlePush(); }
+            else if (_push is { Down: false } up && page.Top < was.Top)
+            {
+                _push = null;
+                _pages.StopAnimation("Offset");
+                Slide(was.Top - page.Top, 0, up.Time, up.Ease);
+            }
             foreach (var layer in _layers) if (layer.IsVisible) layer.Bounds = page;
             PageAreaChanged?.Invoke();
         }

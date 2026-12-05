@@ -48,8 +48,8 @@ internal sealed partial class SelfTest
         await WaitFor(() => !w.CapturingKeys, 2000);
         Check("pressed keys become the shortcut", Shortcuts.KeysOf("newtab").SequenceEqual(["Ctrl+Shift+Y"]) && w.Settings.ShortcutKeys.ContainsKey("newtab"),
             string.Join(", ", Shortcuts.KeysOf("newtab")));
-        var menuKey = UiKit.FindTagged<TextBlock>(w, "key:newtab");
-        Check("the menu shows the new keys", menuKey?.Text == "Ctrl+Shift+Y", menuKey?.Text ?? "not found");
+        var menuKey = w.MainMenuKeyForTest("newtab");
+        Check("the menu shows the new keys", menuKey == "Ctrl+Shift+Y", menuKey ?? "not found");
 
         // 2. Keys another command has: they move here, and the row says so.
         var (historyKeys, historyNote, historyAdd) = w.ShortcutRowsForTest["history"];
@@ -104,7 +104,7 @@ internal sealed partial class SelfTest
         // 6. Reset all: every key as it was.
         w.ShowSettings();
         await WaitFor(() => w.SettingsShowing, 3000);
-        var resetAll = UiKit.FindTagged<Button>(w, "shortcuts-reset-all");
+        var resetAll = UiKit.FindTagged<Button>(w.SettingsHost, "shortcuts-reset-all");
         if (resetAll is not null) { await Click(resetAll); }
         Check("Reset all puts every key back", resetAll is not null && Shortcuts.All.All(c => !Shortcuts.IsChanged(c.Id)) && w.Settings.ShortcutKeys.Count == 0
             && Shortcuts.CommandFor("Ctrl+T") == "newtab" && Shortcuts.CommandFor("Ctrl+J") == "downloads", resetAll is null ? "no button" : $"{w.Settings.ShortcutKeys.Count} changed");

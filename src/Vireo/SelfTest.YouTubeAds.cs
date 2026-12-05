@@ -91,6 +91,8 @@ internal sealed partial class SelfTest
             Is(seen, "hidden", false) && seen.TryGetProperty("state", out var st) && st.GetString() == "visible" && seen.GetProperty("events").GetInt32() == 0, seen.ToString());
         Check("'Continue watching?' is answered by itself", seen.TryGetProperty("confirmed", out var cf) && cf.GetInt32() == 1 && Is(seen, "dialog", false), seen.ToString());
         await w.ActivateAsync(play);
+        await WaitFor(() => plain.View is { IsVisible: false }, 2000); // the page left goes out of sight once the glide is over
+        await Task.Delay(100);
         var other = await ReadIn(plain, "{ hidden: document.hidden }");
         Check("other sites are told the truth when hidden", Is(other, "hidden", true), other.ToString());
         await w.CloseTabAsync(play);

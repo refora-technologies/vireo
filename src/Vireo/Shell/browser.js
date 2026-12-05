@@ -123,11 +123,24 @@ function setReveal(on, quiet) {
       root.classList.add('bar-shown');
       bar.setAttribute('data-over', '');
       if (push) {
-        const settle = () => { if (reveal) { root.classList.add('bar-pushed'); bar.removeAttribute('data-over'); soon(); } };
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('reduced')) settle();
-        else bar.addEventListener('transitionend', settle, { once: true });
+        const ms = tellPush(true);
+        pushing = true;
+        // The bar has arrived when its own slide ends (not a button's or a tab's inside it), or when its time is up.
+        const settle = () => {
+          clearTimeout(arriveTimer);
+          bar.removeEventListener('transitionend', arrived);
+          if (reveal && pushing) { root.classList.add('bar-pushed'); bar.removeAttribute('data-over'); soon(); }
+        };
+        const arrived = ev => { if (ev.target === bar && ev.propertyName === 'transform') settle(); };
+        if (!ms) settle();
+        else { bar.addEventListener('transitionend', arrived); arriveTimer = setTimeout(settle, ms + 60); }
       }
     } else {
+      // Down: the page gives the room back with the bar. Still coming: the page goes back up from wherever it got to.
+      if (root.classList.contains('bar-pushed')) tellPush(false);
+      else if (pushing) tellPush(false, true);
+      pushing = false;
+      clearTimeout(arriveTimer);
       root.classList.remove('bar-pushed');
       bar.setAttribute('data-over', '');
       requestAnimationFrame(() => { if (!reveal) { root.classList.remove('bar-shown'); } });
@@ -139,6 +152,18 @@ function setReveal(on, quiet) {
   if (!quiet) send('reveal', { on });
   follow(400);
 }
+
+/** The page moves with the bar (the window moves its layer on the compositor, in step with the bar's own slide), so it is
+ *  never under the bar and is resized once, when the bar has arrived (down) or as it leaves (up). */
+function tellPush(down, cancel) {
+  const css = getComputedStyle(root);
+  const reduced = root.classList.contains('reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ms = reduced ? 0 : parseFloat(css.getPropertyValue('--calm')) * 1000 || 0;
+  const ease = (css.getPropertyValue('--out').match(/[\d.]+/g) || [.215, .61, .355, 1]).map(Number);
+  send('push', { down, cancel: !!cancel, dy: bar.offsetHeight, ms, ease });
+  return ms;
+}
+let pushing = false, arriveTimer = 0;
 
 function pill(on) {
   const p = $('#exit-full');

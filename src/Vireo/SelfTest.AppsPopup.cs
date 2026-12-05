@@ -14,12 +14,12 @@ internal sealed partial class SelfTest
     /// </summary>
     private async Task RunAppsPopupStepsAsync()
     {
-        var browser = Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(x => x.IsLoaded);
+        var browser = MainWindow.EveryWindow.FirstOrDefault(x => x.IsLoaded);
         if (browser is null)
         {
             MainWindow.OpenBrowserFromBackground(null);
-            await WaitFor(() => Application.Current.Windows.OfType<MainWindow>().Any(x => x.IsLoaded), 15000);
-            browser = Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(x => x.IsLoaded);
+            await WaitFor(() => MainWindow.EveryWindow.Any(x => x.IsLoaded), 15000);
+            browser = MainWindow.EveryWindow.FirstOrDefault(x => x.IsLoaded);
         }
         if (browser is null) { Check("a browser window to start the Apps steps from", false); return; }
         await browser.Ready;
@@ -70,9 +70,9 @@ internal sealed partial class SelfTest
 
             // The browser closes: Apps stays (it comes back), Vireo stays by the clock, the engine keeps running for Apps.
             browser.Close();
-            await WaitFor(() => PrismWidget.IsShowing && !Application.Current.Windows.OfType<MainWindow>().Any(), 6000);
-            Check("closing the browser leaves Apps open", PrismWidget.IsShowing && !Application.Current.Windows.OfType<MainWindow>().Any(),
-                $"apps {(PrismWidget.IsShowing ? "open" : "gone")}, {Application.Current.Windows.OfType<MainWindow>().Count()} browser windows");
+            await WaitFor(() => PrismWidget.IsShowing && !MainWindow.EveryWindow.Any(), 6000);
+            Check("closing the browser leaves Apps open", PrismWidget.IsShowing && !MainWindow.EveryWindow.Any(),
+                $"apps {(PrismWidget.IsShowing ? "open" : "gone")}, {MainWindow.EveryWindow.Count()} browser windows");
             Check("and Vireo stays by the clock", MainWindow.InBackground);
             Check("and the page engine keeps running for Apps", MainWindow.EngineRunning);
             await Task.Delay(600);
@@ -89,14 +89,14 @@ internal sealed partial class SelfTest
             PrismWidget.ShowWidget();
             await WaitFor(() => PrismWidget.IsShowing && PrismWidget.PageReadyForTest, 20000);
             Check("Apps opens again with only the icon by the clock, without the browser",
-                PrismWidget.IsShowing && !Application.Current.Windows.OfType<MainWindow>().Any());
+                PrismWidget.IsShowing && !MainWindow.EveryWindow.Any());
 
             // From Apps, "Open the full browser": the browser comes back.
             await AppsEval("document.getElementById('btnPrefs').click()");
             await Task.Delay(400);
             await AppsEval("document.getElementById('btnBrowser').click()");
-            await WaitFor(() => Application.Current.Windows.OfType<MainWindow>().Any(x => x.IsLoaded) && !MainWindow.InBackground, 15000);
-            Check("Open the full browser (in Apps' options) brings the browser back", Application.Current.Windows.OfType<MainWindow>().Any(x => x.IsLoaded) && !MainWindow.InBackground);
+            await WaitFor(() => MainWindow.EveryWindow.Any(x => x.IsLoaded) && !MainWindow.InBackground, 15000);
+            Check("Open the full browser (in Apps' options) brings the browser back", MainWindow.EveryWindow.Any(x => x.IsLoaded) && !MainWindow.InBackground);
             PrismWidget.WindowForTest?.Close();
             await WaitFor(() => !PrismWidget.IsAlive, 5000);
         }

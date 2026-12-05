@@ -21,7 +21,17 @@
   let padUntil = 0;       // a touchpad is being used (its small, fast steps): leave it to the browser for a moment
 
   const se = () => document.scrollingElement || document.documentElement;
-  const isDoc = (el) => el === se() || el === document.body || el === document.documentElement;
+  /**
+   * Whether the body is a box that scrolls by itself. Usually it is not: its overflow is handed to the page. But when the
+   * html element has an overflow of its own (html, body { height: 100%; overflow-x: hidden }, as many sites have it), the body
+   * keeps its own and, at the window's height, it is the body that scrolls while the page never moves.
+   */
+  const bodyIsBox = () => {
+    const b = document.body;
+    if (!b || b === se()) return false;
+    const h = styleOf(document.documentElement);
+    return h.overflowX !== 'visible' || h.overflowY !== 'visible';
+  };
   const maxY = (el) => Math.max(0, el.scrollHeight - el.clientHeight);
   const maxX = (el) => Math.max(0, el.scrollWidth - el.clientWidth);
   const scrollsY = (v) => v === 'auto' || v === 'scroll' || v === 'overlay';
@@ -43,7 +53,8 @@
   /** The nearest box that can still move this way (else the page), or null when nothing can: the browser decides then. */
   function target(start, dx, dy) {
     let el = start && start.nodeType === 1 ? start : start && start.parentElement;
-    while (el && !isDoc(el)) {
+    while (el && el !== se() && el !== document.documentElement) {
+      if (el === document.body && !bodyIsBox()) { el = el.parentElement; continue; } // the page: below
       const cs = styleOf(el);
       const run = runs.get(el);
       const y = run ? run.ty : el.scrollTop, x = run ? run.tx : el.scrollLeft;

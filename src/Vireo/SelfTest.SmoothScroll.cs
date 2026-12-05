@@ -143,6 +143,8 @@ internal sealed partial class SelfTest
     {
         using var site = new PageSite();
         site.Html("/scroll.html", ScrollPage);
+        site.Html("/bodyscroll.html", "<!doctype html><title>Body scroll</title><style>html, body { height: 100%; margin: 0; overflow-x: hidden; } .tall { height: 6000px; }</style><div class=tall></div>");
+        site.Html("/bodyplain.html", "<!doctype html><title>Body plain</title><style>html, body { height: 100%; margin: 0; } body { overflow-x: hidden; } .tall { height: 6000px; }</style><div class=tall></div>");
         var before = w.Settings.SmoothScroll;
         w.Settings.SmoothScroll = "zen";
         MainWindow.ApplySmoothScrollEverywhere();
@@ -164,6 +166,22 @@ internal sealed partial class SelfTest
         await Task.Delay(500);
         page = await WheelSteps(core, "document.scrollingElement", 900, 600);
         Check("and its next page", page.Steps >= 15, $"{page.End}, {page.Steps} steps");
+        // A site whose body is the box that scrolls (html and body both 100% high with overflow-x hidden, as many sites have
+        // it): the page itself never moves there, the body does, and it glides too.
+        win.NavigateActive(site.Base + "/bodyscroll.html");
+        await WaitFor(() => !tab.IsLoading && tab.Title == "Body scroll");
+        await Task.Delay(500);
+        var body = await WheelSteps(core, "document.body", 600, 400);
+        Check("a site whose body scrolls glides too", body.End == 100 && body.Steps >= 15, $"{body.End}, {body.Steps} steps");
+        // And where the body is not the box that scrolls (its overflow goes to the page), the page glides as before.
+        win.NavigateActive(site.Base + "/bodyplain.html");
+        await WaitFor(() => !tab.IsLoading && tab.Title == "Body plain");
+        await Task.Delay(500);
+        page = await WheelSteps(core, "document.scrollingElement", 600, 400);
+        Check("a site with overflow on its body alone still glides", page.End == 100 && page.Steps >= 15, $"{page.End}, {page.Steps} steps");
+        win.NavigateActive(site.Base + "/scroll.html");
+        await WaitFor(() => !tab.IsLoading && tab.Title == "Scroll");
+        await Task.Delay(500);
         w.Settings.SmoothScroll = "off";
         MainWindow.ApplySmoothScrollEverywhere();
         await Task.Delay(400);
@@ -193,6 +211,47 @@ internal sealed partial class SelfTest
         w.Settings.SmoothScroll = before;
         MainWindow.ApplySmoothScrollEverywhere();
         w.Activate();
+    }
+
+    /// <summary>
+    /// A real site in an app window (only on request: VIREO_STEPS=scrollprobe with VIREO_PROBE_URL; needs the internet): which
+    /// box the wheel moves there, and whether it glides. For a site where someone found the wheel not gliding.
+    /// </summary>
+    private async Task RunScrollProbeAsync()
+    {
+        var url = Environment.GetEnvironmentVariable("VIREO_PROBE_URL") ?? "";
+        if (url.Length == 0) { Check("a site to look at (VIREO_PROBE_URL)", false); return; }
+        w.Settings.SmoothScroll = "zen";
+        MainWindow.ApplySmoothScrollEverywhere();
+        var win = await MainWindow.OpenAppAsync(new Vireo.Services.WebApp("probe", "Probe", url));
+        await win.Ready;
+        var tab = win.Active!;
+        await WaitFor(() => !tab.IsLoading, 30000);
+        await Task.Delay(4000);
+        var core = tab.View!.CoreWebView2;
+        var about = await core.ExecuteScriptAsync("""
+            JSON.stringify((() => {
+              const h = document.documentElement, b = document.body, cs = e => getComputedStyle(e);
+              return { smooth: !!window.__vireoSmooth, mode: document.compatMode, se: document.scrollingElement && document.scrollingElement.tagName,
+                html: [cs(h).overflowX, cs(h).overflowY, h.scrollHeight, h.clientHeight], body: [cs(b).overflowX, cs(b).overflowY, b.scrollHeight, b.clientHeight] };
+            })())
+            """);
+        Check("what the site's page is made of", true, JsonSerializer.Deserialize<string>(about) ?? about);
+        // Whichever box moves with one notch of the wheel in the middle of the window, frame by frame.
+        await core.ExecuteScriptAsync("""
+            (() => { window.__moved = new Map(); const t0 = performance.now();
+              const f = () => { for (const el of [document.scrollingElement, document.body, ...document.querySelectorAll('*')]) { if (el && el.scrollTop > 0) { const k = el === document.scrollingElement ? 'page' : el.tagName + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : ''); const s = __moved.get(k) || new Set(); s.add(Math.round(el.scrollTop)); __moved.set(k, s); } }
+                if (performance.now() - t0 < 1500) requestAnimationFrame(f); };
+              requestAnimationFrame(f); })()
+            """);
+        await Task.Delay(100);
+        var size = win.PagesSize;
+        await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new { type = "mouseWheel", x = (int)(size.Width / 2), y = (int)(size.Height / 2), deltaX = 0, deltaY = 100 }));
+        await Task.Delay(1700);
+        var moved = await core.ExecuteScriptAsync("JSON.stringify([...__moved].map(([k, s]) => k + ': ' + s.size + ' steps to ' + Math.max(...s)))");
+        var text = JsonSerializer.Deserialize<string>(moved) ?? moved;
+        Check("the wheel glides on the site", text.Contains("steps") && !text.Contains(": 1 steps"), text);
+        win.Close();
     }
 
     /// <summary>

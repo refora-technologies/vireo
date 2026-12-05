@@ -26,7 +26,26 @@ public partial class MainWindow
         try { return File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "smoothscroll.js")); } catch { return ""; }
     }
 
-    private void AttachSmoothScroll(CoreWebView2 core) => _ = InjectSmoothScrollAsync(core, SmoothStyle(_settings));
+    /// <summary>
+    /// The script, in place before the tab's first page loads (awaited: a window opened while the engine is busy starting,
+    /// such as an app window brought back at start, could load its first page before an unawaited script was in). And should
+    /// a page still come without it, it is given the script once its document is there (the script runs only once a page).
+    /// </summary>
+    private async Task AttachSmoothScrollAsync(CoreWebView2 core)
+    {
+        await InjectSmoothScrollAsync(core, SmoothStyle(_settings));
+        core.DOMContentLoaded += async (_, _) =>
+        {
+            var style = SmoothStyle(_settings);
+            if (style == "off") return;
+            try
+            {
+                if (await core.ExecuteScriptAsync("!!window.__vireoSmooth") != "true")
+                    await core.ExecuteScriptAsync(SmoothScriptFor(style));
+            }
+            catch { /* the page went meanwhile */ }
+        };
+    }
 
     /// <summary>A page outside the browser windows (the Apps popup): the style chosen in Settings, in place before it loads.</summary>
     internal static Task SmoothScrollInAsync(CoreWebView2 core) => InjectSmoothScrollAsync(core, s_settings is { } s ? SmoothStyle(s) : "zen");

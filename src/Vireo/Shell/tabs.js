@@ -16,6 +16,7 @@ function make(t) {
   const badge = el('button', { class: 'badge-icon', tabindex: '-1', hidden: true });
   const x = el('button', { class: 'x', tabindex: '-1', 'aria-label': 'Close tab', text: '' });
   const e = el('div', { class: 'tab entering', role: 'tab', 'data-id': t.id }, fav, title, badge, x);
+  widths.observe(e);
   e.addEventListener('pointerdown', ev => down(ev, e));
   e.addEventListener('auxclick', ev => { if (ev.button === 1) { ev.preventDefault(); send('tab', { a: 'close', id: e.dataset.id }); } });
   e.addEventListener('mousedown', ev => { if (ev.button === 1) ev.preventDefault(); }); // no autoscroll circle
@@ -95,7 +96,7 @@ export function relayout() {
 function crowd() {
   if (vertical()) {
     strip.classList.remove('crowded');
-    for (const e of items.values()) { e.style.minWidth = ''; e.classList.remove('narrow'); }
+    for (const e of items.values()) { e.style.minWidth = ''; e.classList.remove('mid', 'tiny'); }
     return;
   }
   const room = strip.clientWidth - (newTab?.offsetWidth ?? 36) - 12;
@@ -105,10 +106,20 @@ function crowd() {
   strip.classList.toggle('crowded', each < 120);
   for (const e of items.values()) {
     e.style.minWidth = e.classList.contains('pinned') ? '' : `${Math.max(36, Math.min(120, Math.floor(each)))}px`;
-    e.classList.toggle('narrow', each < 72);
   }
 }
 new ResizeObserver(() => crowd()).observe(strip);
+
+// What a tab shows follows its own width, as before: 150 px and wider, its close button always; narrower, only on the shown
+// tab and the one under the pointer; under 42 px, only its icon.
+const widths = new ResizeObserver(list => {
+  if (vertical()) return;
+  for (const r of list) {
+    const w = r.borderBoxSize?.[0]?.inlineSize ?? r.target.offsetWidth;
+    r.target.classList.toggle('mid', w < 150);
+    r.target.classList.toggle('tiny', w < 42);
+  }
+});
 
 // ---- Dragging a tab along the strip, or out of it ----
 

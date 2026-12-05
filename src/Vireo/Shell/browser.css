@@ -63,8 +63,9 @@
   transition: background-color var(--quick) var(--out);
 }
 .tab .x:hover { background: var(--Surface4Color); color: var(--TextColor); }
-.tab:not(.active):not(:hover) .x { opacity: 0; }
-.tab.narrow:not(.active) .x { display: none; }
+.tab.mid:not(.active):not(:hover) .x { opacity: 0; }
+.tab.tiny { padding: 0; justify-content: center; }
+.tab.tiny .title, .tab.tiny .x, .tab.tiny .badge-icon { display: none; }
 .tab.pinned .x, .tab.pinned .title { display: none; }
 .tab.entering { opacity: 0; transform: translateY(8px); }
 .tab.dragging { z-index: 3; transition: none; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); background: var(--Surface2Color); }

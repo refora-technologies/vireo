@@ -62,7 +62,7 @@ public partial class MainWindow
         var on = url.StartsWith("http", StringComparison.OrdinalIgnoreCase) && _library.IsBookmarked(url);
         BookmarkButton.Content = on ? Glyph.StarFilled : Glyph.Star;
         BookmarkButton.Foreground = on ? UiKit.Brush("Accent") : UiKit.Brush("Text2");
-        BookmarkButton.ToolTip = on ? "Remove bookmark (Ctrl+D)" : "Bookmark this page (Ctrl+D)";
+        BookmarkButton.ToolTip = Shortcuts.Tip(on ? "Remove bookmark" : "Bookmark this page", "bookmark");
     }
 
     /// <summary>Remembers a page once it has loaded.</summary>

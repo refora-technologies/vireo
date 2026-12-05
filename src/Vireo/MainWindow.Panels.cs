@@ -80,7 +80,7 @@ public partial class MainWindow
                     if ((v == "windows") != App.WindowsTheme) ShowToast("The new colours need a restart", "", null, actions: [("Restart now", RestartForLook)]);
                 })),
             UiKit.Row("Dark pages", "Sites that have a dark look show it", UiKit.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })),
-            UiKit.Row("Hide the top bar", "It slides away while you are in the page and slides down over it when you rest the pointer near the top, or with Alt, Ctrl+L or F6. The page never moves.", UiKit.Switch(s.HideTopBar, on => { s.HideTopBar = on; Save(); ApplyBarModeEverywhere(); })),
+            UiKit.Row("Hide the top bar", $"It slides away while you are in the page and slides down over it when you rest the pointer near the top, or with Alt{(Shortcuts.Label("address") is { Length: > 0 } a ? " or " + a : "")}. The page never moves.", UiKit.Switch(s.HideTopBar, on => { s.HideTopBar = on; Save(); ApplyBarModeEverywhere(); })),
             UiKit.Row("Hide the top bar in app windows", "Installed sites and apps opened from Apps get the whole window.", UiKit.Switch(s.HideTopBarInApps, on => { s.HideTopBarInApps = on; Save(); ApplyBarModeEverywhere(); })),
             UiKit.Row("Smooth scrolling", "The mouse wheel glides and settles softly, in every tab and every box that scrolls (a touchpad keeps its own)",
                 UiKit.Choice<string>([("Soft", "zen"), ("Quick", "quick"), ("Off", "off")], s.SmoothScroll is "quick" or "off" ? s.SmoothScroll : "zen",
@@ -124,7 +124,7 @@ public partial class MainWindow
                     v => { s.PlayingWhenClosing = v; Save(); })),
             UiKit.Row("When you close Apps", "Free memory: it closes for real and opens again in about a second. Keep ready: it opens at once.",
                 UiKit.Choice<string>([("Free memory", "free"), ("Keep ready", "ready")], s.AppsCloseAction == "ready" ? "ready" : "free", v => { s.AppsCloseAction = v; Save(); })),
-            UiKit.Row("Alt+G and Alt+M", "Apps (Alt+G) and mini mode (Alt+M) from anywhere in Windows. Off: other programs keep those keys.",
+            UiKit.Row("Apps and mini mode anywhere", $"{Shortcuts.Tip("Apps", "apps")} and {Shortcuts.Tip("mini mode", "mini")} work from anywhere in Windows. Off: only in Vireo's windows, and other programs keep those keys. The keys can be changed in Shortcuts.",
                 UiKit.Switch(s.GlobalShortcuts, on => { s.GlobalShortcuts = on; Save(); Controls.PrismWidget.RegisterHotkeys(); })));
 
         var memory = UiKit.Card(
@@ -253,6 +253,7 @@ public partial class MainWindow
             ("Downloads", "\uE896", [downloads, manager]),
             ("Tabs and memory", "\uF00E", [tabs, startup, memory]),
             ("Browser", "\uE774", [yours]),
+            ("Shortcuts", "\uE765", ShortcutCards()),
             ("About", "\uE713", [about]),
         ];
     }

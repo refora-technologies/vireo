@@ -338,7 +338,7 @@ public partial class TabHeader : UserControl
         ContextMenuOpening += (_, _) =>
         {
             menu.Items.Clear();
-            var reload = new MenuItem { Header = "Reload", InputGestureText = "F5" };
+            var reload = new MenuItem { Header = "Reload", InputGestureText = Vireo.Services.Shortcuts.Label("reload") };
             reload.Click += (_, _) => { if (Tab.View?.CoreWebView2 is { } c) c.Reload(); };
             var duplicate = new MenuItem { Header = "Duplicate tab" };
             duplicate.Click += (_, _) => DuplicateRequested?.Invoke(Tab);
@@ -353,7 +353,7 @@ public partial class TabHeader : UserControl
             var siteMuted = IsSiteMuted?.Invoke() == true;
             var muteSite = new MenuItem { Header = siteMuted ? "Unmute site" : "Mute site", IsEnabled = CanMuteSite?.Invoke() == true };
             muteSite.Click += (_, _) => MuteSiteRequested?.Invoke(Tab, !siteMuted);
-            var close = new MenuItem { Header = "Close", InputGestureText = "Ctrl+W" };
+            var close = new MenuItem { Header = "Close", InputGestureText = Vireo.Services.Shortcuts.Label("closetab") };
             close.Click += (_, _) => CloseRequested?.Invoke(Tab);
             var closeOthers = new MenuItem { Header = "Close other tabs" };
             closeOthers.Click += (_, _) => CloseOthersRequested?.Invoke(Tab);

@@ -793,42 +793,63 @@ internal sealed partial class PrismWidget : Window
 
     private static void SetStartWithWindows(bool on) => Vireo.MainWindow.SetStartWithWindows(on);
 
-    // ---- Alt+G, anywhere in Windows ----
+    // ---- Apps and mini mode, anywhere in Windows (Alt+G and Alt+M unless changed in Settings, Shortcuts) ----
 
     private static HwndSource? s_hotkeyHost;
+    private static readonly List<(int Id, string Command)> s_hotkeys = [];
+    private static readonly bool s_selfTest = Environment.GetCommandLineArgs().Contains("--selftest");
+
+    /// <summary>The keys that another program already had when they were registered (Settings says so).</summary>
+    public static IReadOnlyList<string> TakenElsewhere => s_taken;
+    private static readonly List<string> s_taken = [];
 
     /// <summary>
-    /// Registers Alt+G (Apps) and Alt+M (mini mode) anywhere in Windows, on a small window of their own that lives as long as
-    /// Vireo does (they used to belong to the first browser window and stopped with it). Quietly does nothing for a key
-    /// another program already has. Off in Settings ("Alt+G and Alt+M"): nothing is registered.
+    /// Registers the keys of Apps and mini mode anywhere in Windows, on a small window of their own that lives as long as
+    /// Vireo does (they used to belong to the first browser window and stopped with it). Quietly skips a key another program
+    /// already has (noted in <see cref="TakenElsewhere"/>). Off in Settings: nothing is registered. Called again when the
+    /// keys change.
     /// </summary>
     public static void RegisterHotkeys()
     {
-        if (!Vireo.MainWindow.SettingsNow.GlobalShortcuts) { UnregisterHotkeys(); return; }
-        if (s_hotkeyHost is not null) return;
+        UnregisterHotkeys();
+        s_taken.Clear();
+        // Never during the self-test: it must not take keys from the rest of Windows.
+        if (s_selfTest || !Vireo.MainWindow.SettingsNow.GlobalShortcuts) return;
         var host = new HwndSource(new HwndSourceParameters("Vireo shortcuts") { Width = 0, Height = 0, WindowStyle = 0, ParentWindow = new IntPtr(-3) /* message-only */ });
-        var g = Native.RegisterHotKey(host.Handle, HotkeyId, 0x0001 /* Alt */ | 0x4000 /* no repeat */, 0x47 /* G */);
-        var m = Native.RegisterHotKey(host.Handle, MiniHotkeyId, 0x0001 /* Alt */ | 0x4000 /* no repeat */, 0x4D /* M */);
-        if (!g && !m) { host.Dispose(); return; }
+        var id = HotkeyId;
+        foreach (var command in new[] { "apps", "mini" })
+            foreach (var keys in Vireo.Services.Shortcuts.KeysOf(command))
+            {
+                if (!Vireo.Services.Shortcuts.TryParse(keys, out var key, out var mods)) continue;
+                uint m = 0x4000; // no repeat
+                if (mods.HasFlag(System.Windows.Input.ModifierKeys.Alt)) m |= 0x0001;
+                if (mods.HasFlag(System.Windows.Input.ModifierKeys.Control)) m |= 0x0002;
+                if (mods.HasFlag(System.Windows.Input.ModifierKeys.Shift)) m |= 0x0004;
+                if (Native.RegisterHotKey(host.Handle, id, m, (uint)System.Windows.Input.KeyInterop.VirtualKeyFromKey(key))) s_hotkeys.Add((id, command));
+                else s_taken.Add(keys);
+                id++;
+            }
+        if (s_hotkeys.Count == 0) { host.Dispose(); return; }
         s_hotkeyHost = host;
         host.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
         {
-            if (msg == 0x0312 /* WM_HOTKEY */ && w.ToInt32() == HotkeyId) { Toggle(); handled = true; }
-            else if (msg == 0x0312 && w.ToInt32() == MiniHotkeyId) { Vireo.MainWindow.ToggleMini(); handled = true; }
+            if (msg != 0x0312 /* WM_HOTKEY */) return IntPtr.Zero;
+            var hit = s_hotkeys.FirstOrDefault(x => x.Id == w.ToInt32());
+            if (hit.Command == "apps") { Toggle(); handled = true; }
+            else if (hit.Command == "mini") { Vireo.MainWindow.ToggleMini(); handled = true; }
             return IntPtr.Zero;
         });
     }
 
-    /// <summary>Lets go of Alt+G and Alt+M (turned off in Settings, or Vireo ending).</summary>
+    /// <summary>Lets go of those keys (turned off in Settings, changed, or Vireo ending).</summary>
     public static void UnregisterHotkeys()
     {
         if (s_hotkeyHost is not { } host) return;
-        Native.UnregisterHotKey(host.Handle, HotkeyId);
-        Native.UnregisterHotKey(host.Handle, MiniHotkeyId);
+        foreach (var (id, _) in s_hotkeys) Native.UnregisterHotKey(host.Handle, id);
+        s_hotkeys.Clear();
         host.Dispose();
         s_hotkeyHost = null;
     }
 
     private const int HotkeyId = 0x5350;
-    private const int MiniHotkeyId = 0x5351;
 }

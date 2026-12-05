@@ -95,7 +95,7 @@ public partial class MainWindow
         FillAppMenu();
         FillTopBarMenu();
         var going = Downloads.Items.Where(i => i.Parent is null && i.State == DownloadState.Downloading).ToList();
-        MenuDownloadsInfo.Text = going.Count > 0 ? $"{going.Count} active · {Format.Speed(going.Sum(i => i.Speed))}".TrimEnd(' ', '·') : "Ctrl+J";
+        MenuDownloadsInfo.Text = going.Count > 0 ? $"{going.Count} active · {Format.Speed(going.Sum(i => i.Speed))}".TrimEnd(' ', '·') : Shortcuts.Label("downloads");
         MenuDownloadsInfo.Foreground = UiKit.Brush(going.Count > 0 ? "Accent" : "Text3");
         var asleep = _tabs.Count(t => t.Life is TabLife.Suspended or TabLife.Discarded);
         var awake = _tabs.Count(t => t != Active && t.Life == TabLife.Background);

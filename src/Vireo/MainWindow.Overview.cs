@@ -227,7 +227,7 @@ public partial class MainWindow
         pills.Children.Add(tabsPill);
         if (!_private)
         {
-            var mask = new Button { Style = (Style)FindResource("IconButton"), Content = "", Width = 48, Height = 40, Margin = new Thickness(8, 0, 0, 0), ToolTip = "New private window (Ctrl+Shift+N)" };
+            var mask = new Button { Style = (Style)FindResource("IconButton"), Content = "", Width = 48, Height = 40, Margin = new Thickness(8, 0, 0, 0), ToolTip = Shortcuts.Tip("New private window", "private") };
             mask.Click += (_, _) => { CloseOverview(); OpenPrivateWindow(); };
             pills.Children.Add(mask);
         }

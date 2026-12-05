@@ -45,6 +45,24 @@
   .jc .t .fi img { width: 20px; height: 20px; }
   .jc .t .fi svg { width: 18px; height: 18px; }
   /* The week, in one line: the number in teal (a live count); tap it for the whole week. */
+  /* Continue and Suggested for now: rows as in Settings, each with its site's icon; a video shows how far you got. */
+  #contBox, #suggBox { margin-top: 24px; text-align: left; }
+  .lr { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 64px; padding: 8px 16px; background: var(--surface2); border-radius: 4px; text-align: left; position: relative; overflow: hidden; }
+  .grp .lr:first-child { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+  .grp .lr:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+  .lr:active { background: var(--pressed); }
+  .lr .fi { width: 24px; height: 24px; flex: none; border-radius: 6px; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+  .lr .fi img { width: 24px; height: 24px; }
+  .lr .tx { flex: 1; min-width: 0; }
+  .lr .tx b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lr .tx small { display: block; font-size: 14px; line-height: 20px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lr .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--sig); border-radius: 0 2px 2px 0; transform-origin: 0 50%; }
+  /* Flow (desktop's motion.js): the rows come in one after another, rising a little; a video's bar fills as it arrives. */
+  .flow > * { animation: rise var(--default) var(--ease) both; animation-delay: calc(var(--i, 0) * 30ms); }
+  .flow .bar { animation: fill 620ms var(--ease) both; animation-delay: calc(var(--i, 0) * 30ms + 120ms); }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes fill { from { transform: scaleX(0); } }
+  @media (prefers-reduced-motion: reduce) { .flow > *, .flow .bar { animation: none; } }
   .weekline { width: auto !important; align-self: center; margin-top: 24px; padding: 12px 16px; border-radius: 16px; color: var(--muted); font-size: 14px; line-height: 20px; }
   .weekline:active { background: var(--pressed); }
   .weekline .num { color: var(--sigtext); font-weight: 600; }
@@ -99,6 +117,14 @@
       <div class="hrow"><div class="head">Jump back in</div><button id="all">All tabs</button></div>
       <div class="jump" id="jump"></div>
     </div>
+    <div id="contBox" hidden>
+      <div class="hrow"><div class="head">Continue</div></div>
+      <div class="grp" id="cont"></div>
+    </div>
+    <div id="suggBox" hidden>
+      <div class="hrow"><div class="head">Suggested for now</div></div>
+      <div class="grp" id="sugg"></div>
+    </div>
     <button class="weekline" id="week"></button>
   </section>
   </div>
@@ -150,6 +176,21 @@
         $('jump').innerHTML = m.recent.map(t => `<button class="jc" data-tab="${t.id}" aria-label="${esc(t.title)}">
           <span class="p">${t.pic ? `<img src="${esc(t.pic)}" alt="" loading="lazy">` : ic('globe') + `<span>${esc(t.host)}</span>`}</span>
           <span class="t"><span class="fi">${t.icon ? `<img src="icon/${esc(t.icon)}" alt="" onerror="${globe}">` : ic('globe')}</span><span>${esc(t.title)}</span></span></button>`).join('');
+      }
+      // Continue (the video left part-way, the article part-read, a tab you closed) and Suggested for now (habits).
+      const row = (r, i, note) => `<button class="lr" data-url="${esc(r.url)}" style="--i:${i}"><span class="fi">${r.icon ? `<img src="icon/${esc(r.icon)}" alt="" onerror="${globe}">` : ic('globe')}</span>
+        <span class="tx"><b>${esc(r.title)}</b><small>${esc(note)}</small></span>${r.progress > 0 ? `<i class="bar" style="width:${Math.round(r.progress * 100)}%"></i>` : ''}</button>`;
+      if (changed('cont', m.cont)) {
+        const c = m.cont || [];
+        $('contBox').hidden = !c.length;
+        $('cont').innerHTML = c.map((r, i) => row(r, i, r.host + ' · ' + r.left)).join('');
+        $('cont').classList.toggle('flow', !still);
+      }
+      if (changed('sugg', m.suggest)) {
+        const g = m.suggest || [];
+        $('suggBox').hidden = !g.length;
+        $('sugg').innerHTML = g.map((r, i) => row(r, i, r.reason)).join('');
+        $('sugg').classList.toggle('flow', !still);
       }
       const wk = { total: m.weekTotal, asleep: m.asleep };
       if (changed('week', wk)) {
@@ -243,6 +284,7 @@
     const d = e.target.closest('[data-dl]'); if (d) { post({ t: 'open-panel' }); return; }
     const j = e.target.closest('[data-tab]'); if (j) { post({ t: 'home-tab', id: Number(j.dataset.tab) }); return; }
     const s = e.target.closest('.sc[data-url]'); if (s && !held) location.href = s.dataset.url;
+    const r = e.target.closest('.lr[data-url]'); if (r) location.href = r.dataset.url;
   });
 
   // Hold a shortcut: change it or take it away.

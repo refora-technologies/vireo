@@ -153,7 +153,9 @@ public sealed partial class BrowserActivity
             week, weekTotal = week.Sum(), weekAds = kinds.Ads, weekTrackers = kinds.Trackers, lastWeek = kinds.LastWeek, today = ads + trackers,
             tabs = _tabs.Count(t => !t.Private), asleep = hidden.Count(t => t.View is null), awake = hidden.Count(t => t.View is not null && !t.Playing && !t.Pinned),
             recent = priv ? [] : RecentTabs(),
-            top = App.Settings.PinnedSites.Take(12).Select(p => new { title = p.Title, url = p.Url, icon = Uri.TryCreate(p.Url, UriKind.Absolute, out var u) ? SiteIcons.Key(u.Host) + ".png" : "" }),
+            top = SitesInOrder().Select(p => new { title = p.Title, url = p.Url, icon = Uri.TryCreate(p.Url, UriKind.Absolute, out var u) ? SiteIcons.Key(u.Host) + ".png" : "" }),
+            cont = priv ? [] : ContinueItems(),
+            suggest = priv ? [] : HabitSuggestions(),
             engine = SearchEngines.For(App.Settings.SearchTemplate, App.Settings)?.Name ?? "Search",
         };
     }

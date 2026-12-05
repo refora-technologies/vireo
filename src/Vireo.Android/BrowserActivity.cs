@@ -156,7 +156,7 @@ public sealed partial class BrowserActivity : Activity
         // The tabs are read here (main thread); the writing, with the library and the counts, happens off it, so leaving
         // Vireo is never held up by a long history being saved.
         var session = SessionSnapshot();
-        _ = Task.Run(() => { WriteSession(session); App.Library.Flush(); BlockStats.Save(); });
+        _ = Task.Run(() => { WriteSession(session); App.Library.Flush(); BlockStats.Save(); s_places?.SaveIfChanged(); });
         base.OnPause();
     }
 
@@ -363,6 +363,7 @@ public sealed partial class BrowserActivity : Activity
             WebViewCompat.AddDocumentStartJavaScript(view, Script("playon.js").Replace("/*TEST*/false", "false"), new HashSet<string> { "https://*.youtube.com", "https://*.youtube-nocookie.com" });
             if (App.Settings.BlockAds && !Sites.AdsAllowed("https://www.youtube.com/") && YouTubeScript() is { Length: > 0 } yt)
                 WebViewCompat.AddDocumentStartJavaScript(view, yt, new HashSet<string> { "https://*.youtube.com", "https://*.youtube-nocookie.com" });
+            AddLearningScripts(view, tab); // where you were in a page, and whether it is an article (never in private tabs)
         }
     }
 
@@ -650,7 +651,11 @@ public sealed partial class BrowserActivity : Activity
 
     /// <summary>The tabs to keep (null: keep none), read on the main thread.</summary>
     private List<SavedTab>? SessionSnapshot() => !App.Settings.RestoreTabs ? null
-        : _tabs.Where(t => !t.Private && !string.IsNullOrEmpty(t.Url) && Hub.SectionOf(t.Url) is null).Select(t => new SavedTab(t.Url, t.Title, t == _active, t.Pinned, t.LastShown)).ToList();
+        : _tabs.Where(t => !t.Private && !string.IsNullOrEmpty(t.Url) && Hub.SectionOf(t.Url) is null).Select(t =>
+        {
+            var here = App.Settings.RememberPlaces && SameAddress(t.MemUrl, t.Url);
+            return new SavedTab(t.Url, t.Title, t == _active, t.Pinned, t.LastShown, here ? t.ScrollY : 0, here ? t.VideoTime : 0);
+        }).ToList();
 
     private static readonly object s_sessionWrite = new();
 
@@ -680,7 +685,8 @@ public sealed partial class BrowserActivity : Activity
             foreach (var s in list.Where(s => Hub.SectionOf(s.Url) is null))
             {
                 // Only the tab you were on loads; the others wait, using no memory, under their old title.
-                var tab = Made(new Tab { Url = s.Url, Title = s.Title, Pinned = s.Pinned, LastShown = s.Seen is { } seen && seen <= DateTime.Now ? seen : DateTime.Now });
+                var tab = Made(new Tab { Url = s.Url, Title = s.Title, Pinned = s.Pinned, LastShown = s.Seen is { } seen && seen <= DateTime.Now ? seen : DateTime.Now,
+                    MemUrl = s.Url, ScrollY = s.Scroll, VideoTime = s.Video, RestorePending = s.Scroll > 0 || s.Video > 0 });
                 _tabs.Add(tab);
                 if (s.Active) front = tab;
             }
@@ -690,7 +696,7 @@ public sealed partial class BrowserActivity : Activity
         catch (Exception e) { Crash.Log("bringing the tabs back", e); }
     }
 
-    private sealed record SavedTab(string Url, string Title, bool Active, bool Pinned, DateTime? Seen = null);
+    private sealed record SavedTab(string Url, string Title, bool Active, bool Pinned, DateTime? Seen = null, double Scroll = 0, double Video = 0);
 
     // ---- Once a second ----
 
@@ -734,6 +740,7 @@ public sealed partial class BrowserActivity : Activity
             CookieManager.Instance?.RemoveAllCookies(null);
             WebStorage.Instance?.DeleteAllData();
             App.Library.ClearHistory();
+            ForgetLearned();
             SiteIcons.Clear();
             ClearCache();
             File.Delete(SessionPath);

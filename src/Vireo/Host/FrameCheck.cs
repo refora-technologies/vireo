@@ -36,7 +36,17 @@ internal static class FrameCheck
         window.Closed += (_, _) => { page.Dispose(); frame.Shell.Dispose(); Application.Current.Shutdown(0); };
         window.Show();
         Step($"window shown, state {window.WindowState}, client {window.ClientPixels.Width}x{window.ClientPixels.Height}");
-        frame.Shell.Ready += () => Step("interface drawn");
+        frame.Shell.Ready += async () =>
+        {
+            Step("interface drawn");
+            // The interface's fonts, as the engine loaded them (a font it refuses falls back to Windows' own without a word).
+            var fonts = await frame.Shell.CoreWebView2!.ExecuteScriptAsync("JSON.stringify([...document.fonts].map(f => f.family + ' ' + f.weight + ': ' + f.status))");
+            Step("fonts " + fonts);
+            var probe = await frame.Shell.CoreWebView2!.ExecuteScriptAsync(@"(() => { const b = document.querySelector('#back'); const cs = getComputedStyle(b);
+              const c = document.createElement('canvas').getContext('2d'); const w = f => { c.font = f; const m = c.measureText(b.textContent); return [m.width, m.actualBoundingBoxLeft + m.actualBoundingBoxRight, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent].map(x => x.toFixed(1)).join('/'); };
+              return [cs.fontFamily, cs.fontSize, b.textContent.charCodeAt(0).toString(16), 'vireo ' + w('20px ""Vireo Icons""'), 'segoe ' + w('20px ""Segoe Fluent Icons""'), b.getBoundingClientRect().width].join(' | '); })()");
+            Step("probe " + probe);
+        };
         frame.Shell.LayoutChanged += () => Step($"layout: page {frame.Shell.Layout.Page.Left},{frame.Shell.Layout.Page.Top},{frame.Shell.Layout.Page.Right},{frame.Shell.Layout.Page.Bottom}");
         await frame.StartAsync(env);
         Step("interface started");

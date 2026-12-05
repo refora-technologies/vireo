@@ -333,6 +333,7 @@ internal sealed partial class PrismWidget : Window
         var env = _engine = await Vireo.MainWindow.SharedEnvironmentAsync();
         if (_closing) return;
         await _view.EnsureCoreWebView2Async(env);
+        Vireo.MainWindow.TellVisibilityWhenAnswering(_view); // shown and hidden without waiting on the engine, never after it went
         Vireo.MainWindow.NoteEngineProcess(_view.CoreWebView2);
         if (Vireo.MainWindow.ScrollbarsHidden) _ = _view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Vireo.MainWindow.NoScrollbarsScript);
         var core = _view.CoreWebView2;

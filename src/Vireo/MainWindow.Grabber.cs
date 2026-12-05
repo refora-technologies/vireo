@@ -71,6 +71,7 @@ public partial class MainWindow
         try
         {
             await view.EnsureCoreWebView2Async(_env);
+            TellVisibilityWhenAnswering(view);
             if (_grabView != view) return; // closed while it started
             var c = view.CoreWebView2;
             c.Settings.AreDefaultContextMenusEnabled = false;

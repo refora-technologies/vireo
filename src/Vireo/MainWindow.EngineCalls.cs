@@ -20,7 +20,7 @@ public partial class MainWindow
     /// The WPF control tells the engine at once (and waits) when the page is shown or hidden; its handler is taken off and this
     /// one put on, which tells the engine once it answers. The page's host window, Vireo's own, shows and hides at once as before.
     /// </summary>
-    private static void TellVisibilityWhenAnswering(WebView2 view)
+    internal static void TellVisibilityWhenAnswering(WebView2 view)
     {
         try
         {
@@ -54,6 +54,10 @@ public partial class MainWindow
         var version = ++shown.Version;
         if (!await EngineAnswersAsync(view)) return;
         if (version != shown.Version) return; // shown or hidden again meanwhile: that one tells it
+        // A page whose window is closing, or Vireo shutting down, is told nothing: its engine may already be gone, and a call
+        // into a page view whose engine has gone ends the whole program, uncatchably (seen twice, as Vireo closed its windows;
+        // that was the control's own handler, which this one replaces).
+        if (s_leaving || view.Dispatcher.HasShutdownStarted || PresentationSource.FromVisual(view) is null) return;
         try { if (ControllerOf(view) is { } controller && controller.IsVisible != view.IsVisible) controller.IsVisible = view.IsVisible; }
         catch { /* the page went away */ }
     }

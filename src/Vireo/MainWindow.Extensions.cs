@@ -99,6 +99,7 @@ public partial class MainWindow
         try
         {
             await view.EnsureCoreWebView2Async(_env);
+            TellVisibilityWhenAnswering(view);
             var core = view.CoreWebView2;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.NewWindowRequested += (_, e) => { e.Handled = true; _ = Dispatcher.InvokeAsync(() => OpenTabAsync(e.Uri)); CloseExtensionPopup(); };

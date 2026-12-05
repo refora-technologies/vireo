@@ -84,6 +84,7 @@ internal sealed class PagePipWindow : Window
             options.IsInPrivateModeEnabled = true;
         }
         await w._view.EnsureCoreWebView2Async(env, options);
+        MainWindow.TellVisibilityWhenAnswering(w._view);
         var core = w._view.CoreWebView2;
         core.WindowCloseRequested += (_, _) => w.Dispatcher.BeginInvoke(w.Close); // the page closed it
         core.NewWindowRequested += (_, ne) => ne.Handled = true; // nothing opens from the little window itself

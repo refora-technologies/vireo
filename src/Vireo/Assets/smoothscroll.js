@@ -50,11 +50,39 @@
     }
     return cs;
   };
-  /** The nearest box that can still move this way (else the page), or null when nothing can: the browser decides then. */
-  function target(start, dx, dy) {
+  /**
+   * Whether the page itself is locked (a dialog is open, the site set overflow: hidden): the page's own overflow is the html
+   * element's, or the body's when the html element leaves it visible. Read fresh each time: a dialog can open mid-turn.
+   */
+  const pageLocked = () => {
+    let v = getComputedStyle(document.documentElement).overflowY;
+    if (v === 'visible' && document.body) v = getComputedStyle(document.body).overflowY;
+    return v === 'hidden' || v === 'clip';
+  };
+  const NONE = 0; // nothing here can move this way (around a frame: the page it sits in may)
+  const TOP = window.parent === window;
+  /**
+   * The boxes under the wheel, innermost first, through web components too: a notice built as one keeps its list inside its
+   * own shadow root, where the event's target (seen from outside) is only the component itself.
+   */
+  function chainOf(e) {
+    const path = e.composedPath ? e.composedPath().filter((n) => n && n.nodeType === 1) : [];
+    return path.length ? path : chainFrom(e.target);
+  }
+  function chainFrom(start) {
+    const out = [];
     let el = start && start.nodeType === 1 ? start : start && start.parentElement;
-    while (el && el !== se() && el !== document.documentElement) {
-      if (el === document.body && !bodyIsBox()) { el = el.parentElement; continue; } // the page: below
+    while (el) { out.push(el); el = el.parentElement || (el.getRootNode && el.getRootNode().host) || null; }
+    return out;
+  }
+  /**
+   * The nearest box that can still move this way (else the page); null when the browser should decide (a box that snaps,
+   * one that keeps the wheel, a locked page); NONE when nothing can move.
+   */
+  function target(chain, dx, dy) {
+    for (const el of chain) {
+      if (el === se() || el === document.documentElement) break;
+      if (el === document.body && !bodyIsBox()) continue; // the page: below
       const cs = styleOf(el);
       const run = runs.get(el);
       const y = run ? run.ty : el.scrollTop, x = run ? run.tx : el.scrollLeft;
@@ -65,18 +93,17 @@
         if (canX && (dx < 0 ? x > 0.5 : x < maxX(el) - 0.5)) return el;
         if ((canY && cs.keepY !== 'auto') || (canX && cs.keepX !== 'auto')) return null; // at its end, and it keeps the wheel
       }
-      el = el.parentElement || (el.getRootNode && el.getRootNode().host) || null;
     }
     const doc = se();
-    const cs = getComputedStyle(document.body || doc);
-    if (cs.overflow === 'hidden' && getComputedStyle(doc).overflow === 'hidden') return null; // the page is locked (a dialog is open)
+    if (pageLocked()) return null; // a dialog is open: the page behind it stays
     const snap = styleOf(doc).snap;
     if (snap && snap !== 'none') return null; // the whole page snaps from screen to screen: the browser scrolls it
     const run = runs.get(doc);
     const y = run ? run.ty : doc.scrollTop, x = run ? run.tx : doc.scrollLeft;
     if (dy && (dy < 0 ? y > 0.5 : y < maxY(doc) - 0.5)) return doc;
     if (dx && (dx < 0 ? x > 0.5 : x < maxX(doc) - 0.5)) return doc;
-    return null;
+    if (styleOf(doc).keepY !== 'auto') return null; // the page keeps the wheel to itself
+    return NONE;
   }
 
   /** A mouse wheel turns in whole notches (wheelDelta in steps of 120); a touchpad streams many small, uneven steps. */
@@ -169,9 +196,15 @@
     if (e.deltaMode === 1) { dx *= 40; dy *= 40; }
     else if (e.deltaMode === 2) { dx *= innerWidth; dy *= innerHeight; }
     if (e.shiftKey && !dx) { dx = dy; dy = 0; }
-    const el = target(e.target, dx, dy);
+    const el = target(chainOf(e), dx, dy);
+    // A frame at its end: the wheel goes on to the page around it, which glides it (the browser would move it in one jump).
+    if (el === NONE) { if (!TOP) { e.preventDefault(); handOver(dx, dy); } return; }
     if (!el) return;
     e.preventDefault();
+    glide(el, dx, dy, now, p);
+  };
+
+  function glide(el, dx, dy, now, p) {
     let run = runs.get(el);
     if (!run) {
       const x = el.scrollLeft, y = el.scrollTop;
@@ -181,7 +214,38 @@
     run.tx = Math.min(maxX(el), Math.max(0, run.tx + dx * p.step));
     run.ty = Math.min(maxY(el), Math.max(0, run.ty + dy * p.step));
     if (!frame) frame = requestAnimationFrame(tick);
-  };
+  }
+
+  // Frames: a frame that cannot move any further this way hands the turn to the page around it (each has this script).
+  function handOver(dx, dy) {
+    try { parent.postMessage({ __vireoWheel: 1, dx, dy }, '*'); } catch { /* gone */ }
+  }
+  const HAND_MAX = 4000; // px a second, at most, that frames can hand on (a fast wheel moves a couple of thousand)
+  let handBudget = HAND_MAX, handAt = 0;
+  addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || d.__vireoWheel !== 1 || typeof d.dx !== 'number' || typeof d.dy !== 'number' || !e.source) return;
+    // Only from a frame of this page that is on screen, and no faster than a hand on a wheel: a frame cannot run the page.
+    // (A frame from another site gets no :hover or mouseover in this page, so the pointer cannot be checked for it.)
+    let from = null;
+    for (const f of document.querySelectorAll('iframe, frame')) { try { if (f.contentWindow === e.source) { from = f; break; } } catch { /* */ } }
+    if (!from) return;
+    const r = from.getBoundingClientRect();
+    if (r.width < 40 || r.height < 40 || r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) return;
+    const now0 = performance.now();
+    handBudget = Math.min(HAND_MAX, handBudget + (now0 - handAt) * HAND_MAX / 1000);
+    handAt = now0;
+    const dx = Math.max(-1000, Math.min(1000, d.dx)), dy = Math.max(-1000, Math.min(1000, d.dy));
+    if (Math.abs(dx) + Math.abs(dy) > handBudget) return;
+    handBudget -= Math.abs(dx) + Math.abs(dy);
+    const el = target(chainFrom(from), dx, dy);
+    if (el === NONE) { if (!TOP) handOver(dx, dy); return; }
+    if (!el) return;
+    const p = STYLES[style], now = performance.now();
+    // The glide is off here, or the page is busy: the browser's own smooth scroll moves it.
+    if (!p || reduce.matches || passive || now < busyUntil) { el.scrollBy({ left: dx, top: dy, behavior: p && !reduce.matches ? 'smooth' : 'instant' }); return; }
+    glide(el, dx, dy, now, p);
+  });
   // Off: the listener never holds the browser back (it only waits to be told a style).
   passive = !STYLES[style];
   addEventListener('wheel', onWheel, { passive });
@@ -194,7 +258,7 @@
       // page lay itself out again, every frame). Off from where the last frame put it: something else moved it meanwhile
       // (the scrollbar dragged, the page jumped to an anchor, a key), or it stopped short (the page got shorter, or its end).
       // Either way the glide ends where it is.
-      if (!p || !el.isConnected) { runs.delete(el); continue; }
+      if (!p || !el.isConnected || (el === se() && pageLocked())) { runs.delete(el); continue; } // a dialog opened: the page stops
       const sx = el.scrollLeft, sy = el.scrollTop;
       if (Math.abs(sy - run.sy) > 3 || Math.abs(sx - run.sx) > 3) { runs.delete(el); continue; }
       const raw = now - run.last;

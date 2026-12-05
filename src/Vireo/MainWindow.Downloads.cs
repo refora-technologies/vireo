@@ -115,7 +115,6 @@ public partial class MainWindow
         UpdateDownloadsButton();
     }
 
-    internal void ShowDownloads() => OpenDrawer("Downloads", new DownloadsPanel(Downloads));
 
     /// <summary>The toolbar button shows how many downloads are running (a ring that fills), and the speed on hover.</summary>
     private void UpdateDownloadsButton()

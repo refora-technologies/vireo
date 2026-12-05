@@ -12,6 +12,7 @@ import './find.js';
 import './card.js';
 import './palette.js';
 import './panel.js';
+import './downloads.js';
 
 const root = document.documentElement;
 const bar = $('#bar');

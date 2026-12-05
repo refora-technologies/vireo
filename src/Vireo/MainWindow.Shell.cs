@@ -364,6 +364,7 @@ public partial class MainWindow
             case "find": OnShellFind(Str(m, "a"), m); break;
             case "card": OnShellCard(Str(m, "id"), Str(m, "a"), m); break;
             case "panel": OnShellPanel(Str(m, "id"), Str(m, "a"), m); break;
+            case "dl": OnShellDownloads(m); break;
             case "palette": OnShellPalette(Str(m, "a"), m); break;
             case "push":
             {

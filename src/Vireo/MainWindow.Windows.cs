@@ -14,6 +14,8 @@ public partial class MainWindow
 {
     /// <summary>The normal (not private) windows, in the order they were opened. The first one owns the saved session.</summary>
     private static readonly List<MainWindow> s_windows = [];
+    /// <summary>Private windows: in no session and never "the" browser window, but they take every setting as it changes.</summary>
+    private static readonly List<MainWindow> s_privates = [];
     private static Settings? s_settings;
     private static Library? s_library;
     private static DownloadEngine? s_downloads;
@@ -32,7 +34,12 @@ public partial class MainWindow
     private void JoinWindows()
     {
         Activated += (_, _) => { if (!_private && !IsApp) { LastActive = this; Controls.PrismWidget.FollowBrowser(this); } };
-        if (_private) return;
+        if (_private)
+        {
+            s_privates.Add(this);
+            Closed += (_, _) => s_privates.Remove(this);
+            return;
+        }
         if (IsApp) { JoinApps(); return; }
         s_windows.Add(this);
         LastActive ??= this;
@@ -103,7 +110,7 @@ public partial class MainWindow
     }
 
     /// <summary>Every open browser and app window (for things that refresh them all).</summary>
-    internal static IEnumerable<MainWindow> EveryWindow => s_windows.Concat(s_apps).ToList();
+    internal static IEnumerable<MainWindow> EveryWindow => s_windows.Concat(s_apps).Concat(s_privates).ToList();
 
     /// <summary>One environment for every window of this profile (the engine allows only one set of options per folder).</summary>
     private Task<CoreWebView2Environment> EnvironmentFor(string data, bool lowEnd) => SharedEnvironmentAsync();

@@ -599,3 +599,51 @@
 .k-share-n { position: absolute; right: 16px; font: 600 12px var(--ui); font-variant-numeric: tabular-nums; }
 /* The side panels and their lists drew Windows' own icons (Segoe Fluent), as the toolbar's right side does. */
 .sp-card, .k-list { --icons: var(--caption-icons); }
+/* The panel gets a layer of its own as it slides in: marked as possibly see-through, its text stays smoothed in grey (as the
+   frame's, and as WPF drew it), not in colour. */
+.sp-card { opacity: .999; }
+
+/* ---- Downloads (downloads.js): the old panel's measures ---- */
+.dl { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dl-speed { margin: 0 20px 12px; }
+.dl-big { display: flex; align-items: flex-end; }
+.dl-num { font: 500 34px var(--mono); }
+.dl-unit { margin: 0 0 4px 6px; font: 400 13px var(--mono); color: var(--Text3Color); }
+.dl-graph { display: block; width: 100%; height: 40px; margin-top: 12px; overflow: visible; }
+.dl-graph[hidden] { display: none; }
+.dl-note { margin-top: 8px; font: 400 12px/17px var(--ui); color: var(--Text3Color); }
+.dl-field { position: relative; display: flex; align-items: center; height: 40px; margin: 0 20px 12px; border-radius: 10px; border: 2px solid transparent; background: var(--Surface2Color); cursor: text; }
+.dl-field:focus-within { border-color: var(--TextColor); }
+.dl-link { position: absolute; left: 12px; font-size: 18px; line-height: 1; color: var(--Text2Color); }
+.dl-input { flex: 1; min-width: 0; margin: 0 4px 0 40px; padding: 0; border: 0; outline: none; background: transparent; color: var(--TextColor); caret-color: var(--AccentColor);
+  font: 400 13px var(--ui); user-select: text; -webkit-user-select: text; }
+.dl-input::placeholder { color: var(--Text3Color); opacity: 1; }
+.dl-input.bad { color: var(--DangerColor); }
+.pbtn.primary.dl-go { margin: 0 4px; padding: 4px 12px; font-size: 12px; }
+.dl-tools { display: flex; justify-content: flex-end; margin: 0 14px 0 20px; }
+.pbtn.ghost.dl-tool { padding: 4px 8px; font-size: 11.5px; }
+.dl-tools .dl-tool:first-child { margin-right: 4px; }
+.dl-list { padding: 0 10px 20px; }
+.dl-group { margin: 16px 0 6px 10px; font: 600 12px var(--ui); color: var(--Text2Color); }
+.dl-group.first { margin-top: 4px; }
+/* A transfer: 10 px inside (6 on the right), 8 px corners, 2 apart, the hover tone under it. */
+.dl-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 10px 6px 10px 10px; margin-bottom: 2px; border-radius: 8px; }
+.dl-row:hover { background: var(--HoverColor); }
+.dl-badge { align-self: start; margin: 1px 12px 0 0; }
+.dl-title { display: flex; align-items: center; min-width: 0; }
+.dl-name { flex: 1; min-width: 0; font: 500 13px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-pct { flex: none; margin-left: 10px; font: 400 12px var(--mono); }
+.dl-pct:empty { display: none; }
+.dl-bar { position: relative; height: 3px; margin-top: 7px; border-radius: 1.5px; background: var(--Surface4Color); overflow: hidden; }
+.dl-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 1.5px; }
+.dl-status { margin-top: 6px; font: 400 11.5px var(--mono); color: var(--Text3Color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-status.failed { font-family: var(--ui); color: var(--DangerColor); }
+.dl-buttons { display: flex; align-items: center; margin-left: 6px; }
+.icon.dl-btn { width: 28px; height: 28px; font-size: 12px; }
+.dl-check { margin: 8px 0 2px; cursor: default; }
+.dl-check-field { display: flex; align-items: center; height: 32px; border-radius: 7px; border: 1px solid var(--Line2Color); background: var(--BgColor); }
+.dl-check-input { flex: 1; min-width: 0; margin: 0 4px 0 10px; padding: 0; border: 0; outline: none; background: transparent; color: var(--TextColor); caret-color: var(--AccentColor);
+  font: 400 12px var(--mono); user-select: text; -webkit-user-select: text; }
+.dl-check-input::placeholder { font-family: var(--ui); color: var(--Text3Color); opacity: 1; }
+.pbtn.secondary.dl-check-go { margin: 3px; padding: 3px 10px; font-size: 11.5px; }
+.dl-said { margin: 6px 0 0 2px; font: 400 11.5px var(--ui); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }

@@ -224,6 +224,9 @@ function check(n, act) {
   return c;
 }
 
+/** Parts with a module of their own (the Downloads list), by kind. */
+export const custom = {};
+
 export function render(n, act) {
   if (!n) return null;
   let e;
@@ -270,7 +273,9 @@ export function render(n, act) {
     case 'tile': e = el('span', { class: 'k-tile', text: (n.letter || '?').slice(0, 1).toUpperCase(),
       style: `width:${n.size}px;height:${n.size}px;border-radius:${n.size / 4}px;font-size:${n.size * 0.55}px;background:hsl(${n.hue} 45% 42%)` }); break;
     case 'typebadge': e = el('span', { class: 'k-typebadge', text: n.text || '', style: `width:${n.size}px;height:${n.size}px;color:${colour(n.color || 'Text2')};font-size:${(n.text || '').length > 3 ? 9 : 10}px` }); break;
-    default: return null;
+    default:
+      if (!custom[n.k]) return null;
+      e = custom[n.k](n, act);
   }
   return box(e, n);
 }

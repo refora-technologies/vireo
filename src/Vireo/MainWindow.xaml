@@ -155,7 +155,7 @@
                            FontWeight="SemiBold" Foreground="{StaticResource Text}" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
                 <!-- Address bar -->
                 <Border x:Name="OmniBox" Grid.Column="2" Height="36" Margin="6,0" CornerRadius="10"
-                        Background="{StaticResource Surface2}" BorderThickness="2" VerticalAlignment="Center"
+                        Background="{StaticResource OmniFill}" BorderThickness="2" VerticalAlignment="Center"
                         shell:WindowChrome.IsHitTestVisibleInChrome="True">
                     <Border.BorderBrush><SolidColorBrush x:Name="OmniBorder" Color="Transparent"/></Border.BorderBrush>
                     <Grid>

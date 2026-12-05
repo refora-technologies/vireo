@@ -26,8 +26,11 @@
     <Color x:Key="PressedColor">#26304A</Color>
     <Color x:Key="TabActiveColor">#1FFFFFFF</Color>
     <!-- The top tab row: the shown tab and the toolbar it joins are one layer (as in File Explorer). -->
-    <Color x:Key="TabLayerColor">#141B2B</Color>
+    <Color x:Key="TabLayerColor">#1C2538</Color>
     <SolidColorBrush x:Key="TabLayer" Color="{StaticResource TabLayerColor}"/>
+    <!-- The address field on the toolbar: a step above the toolbar, so it stands out from the shown tab's layer. -->
+    <Color x:Key="OmniFillColor">#26304A</Color>
+    <SolidColorBrush x:Key="OmniFill" Color="{StaticResource OmniFillColor}"/>
     <Color x:Key="AccentTextColor">#3DDBB9</Color>
     <!-- Brushes. "Accent" is teal as text and icons (darker in the light look, for contrast); "AccentFill" is the teal of buttons, bars and dots. -->
     <SolidColorBrush x:Key="Bg" Color="{StaticResource BgColor}"/>

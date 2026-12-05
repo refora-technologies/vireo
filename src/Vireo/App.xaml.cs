@@ -149,6 +149,10 @@ public partial class App : Application
     {
         // "Vireo.exe --pin-apps <shortcut>": pins Vireo Apps to the taskbar, then ends (see Services/TaskbarPin).
         if (e.Args.Length >= 2 && e.Args[0] == "--pin-apps") { Shutdown(Services.TaskbarPin.Pin(e.Args[1]) ? 0 : 1); return; }
+        // Checks only: draw everything without the graphics card, as on a PC whose graphics driver is missing or refused
+        // (VIREO_SOFTWARE=1), to see what Vireo looks and feels like there.
+        if (Environment.GetEnvironmentVariable("VIREO_SOFTWARE") == "1")
+            System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         LoadLook();
         Accessibility.NameButtonsEverywhere();
         // "Vireo.exe --register" lists Vireo among the browsers Windows can use, then quits.

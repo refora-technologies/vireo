@@ -41,106 +41,25 @@ public partial class MainWindow
 
     // ---- The side panel: one at a time, docked beside the page ----
 
-    private Controls.DrawerHost? _drawer;
-
     internal double TargetDrawerWidth => ActualWidth > 0 ? Math.Min(400, Math.Max(240, ActualWidth - 280)) : 400;
-
-    internal void OpenDrawer(string title, UIElement body)
-    {
-        HideMenu();
-        HideToast(); // it would hang over the panel; the panel says the same
-        if (_drawer is null)
-        {
-            _drawer = new Controls.DrawerHost(this);
-            _drawer.CloseRequested += CloseDrawer;
-            _drawer.Closed += (_, _) => _drawer = null;
-        }
-        if (_panelTitle is not null) { Shell.Post("panel-close", new { id = _panelId, quick = true }); _panelTitle = null; _panelBody = null; _panelUi = null; _panelClosing = false; }
-        _drawer.Show(title, body);
-        FlowDrawerList(body);
-        if (_drawerOpen) return;
-        _drawerOpen = true;
-        // Its room is made once (the page beside it resizes once), then the card slides a little and fades in.
-        Shell.Post("drawer", new { open = true, width = TargetDrawerWidth });
-        _drawer.SlideIn();
-    }
-
-    /// <summary>The interface's room for the side panel moved (opened, the window resized): the panel's window follows it.</summary>
-    private void PlaceDrawer()
-    {
-        if (_drawer is null) return;
-        var r = Shell.Layout.Drawer;
-        if (r.Width <= 0 || !_drawerOpen) { if (!_drawerOpen) _drawer.Hide(); return; }
-        _drawer.Place = r;
-        if (!_drawer.IsVisible) _drawer.Show();
-    }
 
     /// <summary>How many rows flowed in when the side panel last opened (for the self-test).</summary>
     internal int DrawerFlowed { get; private set; }
-
-    /// <summary>
-    /// Flow: the rows of a panel's list (downloads, history, bookmarks, extensions) follow the card in, 22 ms apart, rising
-    /// 7 px. Only the rows that can be seen move (at most 16); the rest are simply there when scrolled to.
-    /// </summary>
-    private void FlowDrawerList(UIElement body)
-    {
-        DrawerFlowed = 0;
-        if (Motion.Reduced) return;
-        Dispatcher.BeginInvoke(() =>
-        {
-            if (_drawer?.Body != body) return;
-            var scroll = Descendants<ScrollViewer>(body).FirstOrDefault(s => s.Content is Panel);
-            if (scroll?.Content is not Panel list) return;
-            var shown = new List<UIElement>();
-            foreach (var child in list.Children.OfType<FrameworkElement>())
-            {
-                if (child.Visibility != Visibility.Visible) continue;
-                double top;
-                try { top = child.TranslatePoint(new Point(0, 0), scroll).Y; } catch (InvalidOperationException) { continue; }
-                if (top > scroll.ActualHeight) break;
-                shown.Add(child);
-                if (shown.Count == 16) break;
-            }
-            DrawerFlowed = Motion.Flow(shown, stepMs: 22, capMs: 220, drift: 7, durMs: 300, delayMs: 60);
-        }, System.Windows.Threading.DispatcherPriority.Loaded);
-    }
-
-    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T t) yield return t;
-            foreach (var d in Descendants<T>(child)) yield return d;
-        }
-    }
 
     internal void CloseDrawer()
     {
         if (!_drawerOpen) return;
         _drawerOpen = false;
-        if (_panelTitle is not null)
-        {
-            CloseHtmlPanel();
-            FocusPage(Active?.View);
-            return;
-        }
-        var drawer = _drawer;
-        if (drawer is null) { Shell.Post("drawer", new { open = false }); return; }
-        drawer.SlideOut(() =>
-        {
-            if (_drawerOpen) return; // opened again meanwhile
-            Shell.Post("drawer", new { open = false }); // the page takes the room back once, at the end
-            drawer.Hide();
-            drawer.Body = null;
-        });
+        // The panel slides out; then the page takes the room back, once (OnShellPanel, "gone").
+        if (_panelTitle is not null) CloseHtmlPanel();
+        else Shell.Post("drawer", new { open = false });
         FocusPage(Active?.View);
     }
 
     /// <summary>What the side panel shows (for tests); nothing while it is closed.</summary>
-    internal object? DrawerContent => !_drawerOpen ? null : _panelTitle is { } html ? html : _drawer?.Body;
+    internal object? DrawerContent => _drawerOpen ? _panelTitle : null;
 
-    internal bool IsDrawerShowing(string title) => _drawerOpen && (_panelTitle is { } html ? html == title : _drawer?.Title == title);
+    internal bool IsDrawerShowing(string title) => _drawerOpen && _panelTitle == title;
 
     private void ToggleDrawer(string title, Action show)
     {

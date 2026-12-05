@@ -185,7 +185,7 @@ public partial class MainWindow
     }
 
     /// <summary>What else was on screen: the side panel that was open (it opens again).</summary>
-    private WindowLook? CurrentLook() => _drawerOpen && _drawer?.Title is "Downloads" or "History" or "Bookmarks" or "Media" or "Extensions" ? new WindowLook(_drawer.Title) : null;
+    private WindowLook? CurrentLook() => _drawerOpen && _panelTitle is "Downloads" or "History" or "Bookmarks" or "Media" or "Extensions" ? new WindowLook(_panelTitle) : null;
 
     private void RestoreLook(WindowLook? look)
     {

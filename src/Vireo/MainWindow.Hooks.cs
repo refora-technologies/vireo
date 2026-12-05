@@ -42,10 +42,9 @@ public partial class MainWindow
             return false;
         }
         if (SettingsShowing) SettingsHost.UpdateLayout(); // a page just shown is laid out first
-        return (SettingsShowing && Find(SettingsHost)) || (_drawer?.Body is { } body && Find(body));
+        return SettingsShowing && Find(SettingsHost);
     }
 
-    internal System.Windows.DependencyObject? DrawerBodyForTest => _drawer?.Body;
 
 
     internal bool HttpAllowedFor(string host) => _httpAllowed.Contains(host);

@@ -9,7 +9,9 @@
 
 import { send, on, $, el } from './bridge.js';
 import { soon } from './layout.js';
-import { render, icons } from './kit.js';
+import { render, icons, hooks } from './kit.js';
+
+hooks.changed = soon;
 
 let now = null; // { id, card, body }
 const reduced = () => document.documentElement.classList.contains('reduced');
@@ -83,6 +85,20 @@ on('panel-slot', d => {
   const act = (n, v) => send('panel', { id: d.id, a: 'use', n, v });
   slot.replaceChildren(...[d.node].filter(Boolean).map(x => render(x, act)));
   soon();
+});
+
+/** Figures that moved (a download's line and bar), set in place by their keys: nothing is drawn again. */
+on('panel-set', d => {
+  if (now?.id !== d.id) return;
+  for (const x of d.set || []) {
+    const e = now.body.querySelector(`[data-key="${CSS.escape(x.key)}"]`);
+    if (!e) continue;
+    if (x.text != null) e.textContent = x.text;
+    if (x.color) e.style.color = `var(--${x.color}Color)`;
+    if (x.share != null) { const f = e.querySelector('.k-bar-fill') || e; f.style.width = `${(Math.max(0, x.share) * 100).toFixed(2)}%`; }
+    if (x.tone) { const f = e.querySelector('.k-bar-fill'); if (f) f.style.background = x.tone === 'Accent' ? 'var(--AccentFillColor, var(--AccentColor))' : `var(--${x.tone}Color)`; }
+    if (x.hidden != null) e.hidden = x.hidden;
+  }
 });
 
 /** Closes the panel: it slides out, then the window gives its room back to the page. */

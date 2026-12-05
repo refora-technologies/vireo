@@ -45,38 +45,9 @@ internal sealed partial class SelfTest
     private async Task HoverEveryButtonAsync(string what)
     {
         await Task.Delay(300);
-        if (w.DrawerContent is string)
-        {
-            // A panel the interface draws: its buttons have their hover and pressed looks in its style sheet; each one is
-            // there, can be seen, and has words for a screen reader.
-            var named = await w.ShellQueryAsync<int[]>("(() => { const b = [...document.querySelectorAll('.sp-card button')].filter(x => x.offsetWidth > 0); return [b.length, b.filter(x => (x.getAttribute('aria-label') || x.textContent).trim()).length]; })()") ?? [0, 0];
-            Check($"every button in the {what} ({named[0]}) has a hover and pressed look, and a name", named[0] > 0 && named[0] == named[1], $"{named[1]} of {named[0]} named");
-            return;
-        }
-        var errors = App.Errors;
-        var problems = new List<string>();
-        var buttons = Descendants<Button>(w.DrawerBodyForTest).Where(b => b.IsVisible).Take(60).ToList();
-        foreach (var b in buttons)
-        {
-            foreach (var trigger in (b.Template?.Triggers.Cast<TriggerBase>() ?? []).Concat(b.Style?.Triggers.Cast<TriggerBase>() ?? []).OfType<Trigger>())
-            {
-                if (trigger.Property != UIElement.IsMouseOverProperty && trigger.Property != System.Windows.Controls.Primitives.ButtonBase.IsPressedProperty) continue;
-                foreach (var setter in trigger.Setters.OfType<Setter>())
-                {
-                    var target = setter.TargetName is null ? b : b.Template?.FindName(setter.TargetName, b) as DependencyObject;
-                    if (target is null) continue;
-                    try
-                    {
-                        var old = target.ReadLocalValue(setter.Property);
-                        target.SetValue(setter.Property, setter.Value is DynamicResourceExtension d ? b.FindResource(d.ResourceKey) : setter.Value);
-                        (target as UIElement)?.UpdateLayout();
-                        if (old == DependencyProperty.UnsetValue) target.ClearValue(setter.Property); else target.SetValue(setter.Property, old);
-                    }
-                    catch (Exception e) { problems.Add($"{b.Content}: {setter.Property.Name} = {setter.Value} ({e.GetType().Name})"); }
-                }
-            }
-        }
-        await Task.Delay(100);
-        Check($"every button in the {what} ({buttons.Count}) can show its hover and pressed look", buttons.Count > 0 && problems.Count == 0 && App.Errors == errors, string.Join(" | ", problems.Take(3)));
+        // A panel the interface draws: its buttons have their hover and pressed looks in its style sheet; each one is
+        // there, can be seen, and has words for a screen reader.
+        var named = await w.ShellQueryAsync<int[]>("(() => { const b = [...document.querySelectorAll('.sp-card button')].filter(x => x.offsetWidth > 0); return [b.length, b.filter(x => (x.getAttribute('aria-label') || x.textContent).trim()).length]; })()") ?? [0, 0];
+        Check($"every button in the {what} ({named[0]}) has a hover and pressed look, and a name", named[0] > 0 && named[0] == named[1], $"{named[1]} of {named[0]} named");
     }
 }

@@ -2,8 +2,7 @@ using System.Text.Json;
 
 namespace Vireo;
 
-// The side panel drawn by the interface: one at a time, in the room beside the page. While a panel has not moved to the
-// interface yet it is still the WPF card (MainWindow.Layout.cs); both use the same room and the same open and close.
+// The side panel drawn by the interface: one at a time, in the room beside the page.
 public partial class MainWindow
 {
     private string? _panelId;
@@ -21,8 +20,6 @@ public partial class MainWindow
     {
         HideMenu();
         HideToast();
-        // A WPF card that was open gives way at once (the room stays).
-        if (_drawer is { } wpf && wpf.Body is not null) { wpf.Hide(); wpf.Body = null; }
         var same = _drawerOpen && _panelTitle == title && !_panelClosing;
         _panelTitle = title;
         _panelBody = body;
@@ -53,6 +50,13 @@ public partial class MainWindow
     {
         if (!_drawerOpen || _panelTitle != title || _panelClosing || _panelUi?.Redraw(slot) is not { } again) return;
         Shell.Post("panel-slot", new { id = _panelId, name = slot, node = again.Node, icons = again.Icons });
+    }
+
+    /// <summary>Sets figures of the open panel in place, by key (text, colour, a bar's share and tone, shown or not).</summary>
+    internal void SetInPanel(string title, IEnumerable<object> set)
+    {
+        if (!_drawerOpen || _panelTitle != title || _panelClosing) return;
+        Shell.Post("panel-set", new { id = _panelId, set = set.ToArray() });
     }
 
     private void OnShellPanel(string id, string a, JsonElement m)

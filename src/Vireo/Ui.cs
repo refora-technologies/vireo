@@ -295,6 +295,20 @@ internal sealed class Ui
             .With("menu", menu?.Select(m => m.Label).ToArray())
             .With("menuId", menu is null ? null : Bind(v => { if (v.TryGetInt32(out var i) && i >= 0 && i < menu.Count) menu[i].Do(); }));
 
+    /// <summary>
+    /// A thin progress line (3 px, the Surface4 track): how far, and its colour (the accent while running, Text3 paused,
+    /// Danger failed). A key lets the window move it without drawing the rest again.
+    /// </summary>
+    public UiNode Bar(double share, string tone, string? key = null) => Node("bar").With("share", share).With("tone", tone).With("key", key);
+
+    /// <summary>Text in parts of their own colours (a red "LIVE" before the figures).</summary>
+    public UiNode Runs(double size, bool mono, params (string Text, string? Color)[] runs) =>
+        Node("runs").With("size", size).With("mono", mono ? true : null).With("runs", runs.Select(r => new { t = r.Text, c = r.Color }).ToArray());
+
+    /// <summary>A picture of a video (its poster), cropped to fill; a glyph shows until (or unless) it loads.</summary>
+    public UiNode Thumb(string? src, int glyph, double w, double h) =>
+        Node("thumb").With("src", src).With("glyph", ((char)glyph).ToString()).With("tw", w).With("th", h);
+
     // ---- Pictures ----
 
     /// <summary>A round badge with a letter (a profile): its colour, the letter bold in AccentInk at 45% of the size.</summary>

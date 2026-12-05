@@ -2,7 +2,10 @@
 // replace (UiKit.cs, Themes/Theme.xaml). render(node, act) makes one; act(id, value) tells the window a control was used.
 
 import { el } from './bridge.js';
-import { soon } from './layout.js';
+
+/** What the kit tells whoever draws it: the interface reports its hit areas again when a short list opens or closes. */
+export const hooks = { changed: () => {} };
+const soon = () => hooks.changed();
 
 const px = v => (typeof v === 'number' ? `${v}px` : v);
 const colour = name => (name ? `var(--${name}Color)` : null);
@@ -21,6 +24,11 @@ function box(e, n) {
   if (n.justify) e.style.justifyContent = n.justify;
   if (n.w) { e.style.width = px(n.w); e.style.flex = 'none'; }
   if (n.h) e.style.height = px(n.h);
+  if (n.key) e.dataset.key = n.key;
+  if (n.fs) e.style.fontSize = px(n.fs);
+  if (n.radius && n.k !== 'frame') e.style.borderRadius = px(n.radius);
+  if (n.class) e.classList.add(...n.class.split(' '));
+  if (n.clamp) { e.style.display = '-webkit-box'; e.style.webkitBoxOrient = 'vertical'; e.style.webkitLineClamp = String(n.clamp); e.style.overflow = 'hidden'; }
   return e;
 }
 
@@ -80,12 +88,12 @@ function switchOf(n, act) {
 /** A short list (the old context menu's look) under a rectangle or at a point; ticked: the one to mark (-1: none). */
 function showList(options, ticked, at, pick) {
   closeList();
-  const list = el('div', { class: 'card menu context k-list', role: ticked >= 0 ? 'listbox' : 'menu', 'data-over': '' },
+  const list = el('div', { class: 'k-list', role: ticked >= 0 ? 'listbox' : 'menu', 'data-over': '' },
     el('div', { class: 'rows' }, ...options.map((o, i) => el('div', {
       class: 'item', role: ticked >= 0 ? 'option' : 'menuitem', 'aria-selected': ticked >= 0 ? String(i === ticked) : null, tabindex: '-1',
       onclick: e2 => { e2.stopPropagation(); closeList(); pick(i); },
     }, el('span', { class: 'ic', text: i === ticked ? '\uE73E' : '' }), el('span', { class: 'label', text: o })))));
-  document.getElementById('layer').append(list);
+  (document.getElementById('layer') || document.body).append(list);
   const w = list.offsetWidth, h = list.offsetHeight;
   const left = Math.min(at.left, innerWidth - w - 6);
   let top = at.bottom + 2;
@@ -251,6 +259,22 @@ export function render(n, act) {
     case 'menubtn': e = menuButton(n, act); break;
     case 'entry': e = entry(n, act); break;
     case 'split': e = split(n); break;
+    case 'bar': e = el('div', { class: 'k-bar' }, el('span', { class: 'k-bar-fill', style: `width:${(Math.max(0, n.share) * 100).toFixed(2)}%;background:${n.tone === 'Accent' ? 'var(--AccentFillColor, var(--AccentColor))' : colour(n.tone)}` })); break;
+    case 'runs': {
+      e = el('div', { class: 'k-text nowrap trim' }, ...(n.runs || []).map(r => el('span', { text: r.t, style: r.c ? `color:${colour(r.c)}` : null })));
+      e.style.font = `400 ${n.size || 12}px var(${n.mono ? '--mono' : '--ui'})`;
+      break;
+    }
+    case 'thumb': {
+      e = el('div', { class: 'k-thumb', style: `width:${n.tw}px;height:${n.th}px` }, el('span', { class: 'glyph k-thumb-ic', text: n.glyph || '' }));
+      if (n.src) {
+        const img = el('img', { alt: '', referrerpolicy: 'no-referrer' });
+        img.addEventListener('error', () => img.remove());
+        img.src = n.src;
+        e.append(img);
+      }
+      break;
+    }
     case 'share': e = share(n); break;
     case 'check': e = check(n, act); break;
     case 'frame': {

@@ -35,7 +35,6 @@ public partial class MainWindow
         Shell.Message += OnShellMessage;
         Shell.Ready += OnShellReady;
         _frame.PageAreaChanged += () => PageAreaChanged?.Invoke();
-        Shell.LayoutChanged += PlaceDrawer;
         // The window gone, its pages and its interface go with it: their engine processes end, and whatever belonged to a
         // page (its picture in picture) closes. A tab moved to another window belongs to that one and stays.
         Closed += (_, _) =>

@@ -416,8 +416,6 @@ public partial class MainWindow
         QueueToolbar();
     }
 
-    internal void ShowMedia() => OpenDrawer("Media", new MediaPanel(this));
-    private void OnMedia(object sender, RoutedEventArgs e) => ToggleDrawer("Media", ShowMedia);
 
     // ---- Starting a download ----
 

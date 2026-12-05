@@ -41,6 +41,10 @@
     <Content Include="Assets\fonts\Geist*.woff2" Link="Shell\fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fonts\VireoIcons.ttf" Link="Shell\fonts\VireoIcons.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\prism\prism.png" Link="Shell\icons\apps.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The same parts for Vireo's own pages (Settings): served to them as https://<start host>/ui/... -->
+    <Content Include="Shell\kit.js;Shell\bridge.js;Shell\kit.css;Shell\base.css" Link="Assets\ui\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\fonts\Geist*.woff2" Link="Assets\ui\fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fonts\VireoIcons.ttf" Link="Assets\ui\fonts\VireoIcons.ttf" CopyToOutputDirectory="PreserveNewest" />
     <!-- Geist and Geist Mono (SIL Open Font License, Fonts\Geist-OFL.txt) and Vireo Icons (Material Symbols, Apache 2.0), built in. -->
     <Resource Include="Fonts\*.ttf" />
     <!-- Refora's rules key (the public half), made with tools/vireo-sign. Until it exists, Vireo uses its built-in rules only. -->

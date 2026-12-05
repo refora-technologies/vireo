@@ -495,12 +495,20 @@ public partial class MainWindow
     // ---- Scrollbars: none to be seen, in pages or in Vireo (scrolling works the same). "Show scrollbars" brings them back. ----
 
     private const string NoScrollbarsCss = "*{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}";
+    // Two ways in, as sites differ: a stylesheet made in script and adopted by the document (a site's security policy that
+    // forbids added <style> elements does not stop it; mkvdrama.net has such a policy), and a <style> element (for pages
+    // where adopting is not possible). Adopted again once the page has loaded, in case the site set its own list.
     internal const string NoScrollbarsScript =
-        "(()=>{const add=()=>{if(document.getElementById('vireo-no-scrollbars'))return;const s=document.createElement('style');s.id='vireo-no-scrollbars';" +
-        "s.textContent='" + NoScrollbarsCss + "';(document.head||document.documentElement).appendChild(s)};" +
+        "(()=>{const css='" + NoScrollbarsCss + "';" +
+        "const adopt=()=>{try{const d=document;let sh=window.__vireoNoBars;if(!sh){sh=new CSSStyleSheet();sh.replaceSync(css);window.__vireoNoBars=sh}" +
+        "if(!d.adoptedStyleSheets.includes(sh))d.adoptedStyleSheets=[...d.adoptedStyleSheets,sh]}catch(e){}};" +
+        "const add=()=>{adopt();if(document.getElementById('vireo-no-scrollbars'))return;const s=document.createElement('style');s.id='vireo-no-scrollbars';" +
+        "s.textContent=css;(document.head||document.documentElement).appendChild(s)};" +
         "if(document.documentElement)add();else new MutationObserver((m,o)=>{if(document.documentElement){o.disconnect();add()}}).observe(document,{childList:true});" +
-        "document.addEventListener('DOMContentLoaded',add,{once:true});})();";
-    private const string ShowScrollbarsNow = "document.getElementById('vireo-no-scrollbars')?.remove();";
+        "document.addEventListener('DOMContentLoaded',add,{once:true});addEventListener('load',adopt,{once:true});})();";
+    internal const string ShowScrollbarsNow =
+        "document.getElementById('vireo-no-scrollbars')?.remove();" +
+        "if(window.__vireoNoBars)document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==window.__vireoNoBars);";
 
     private static readonly ConditionalWeakTable<CoreWebView2, string> s_noScrollbarIds = new();
 

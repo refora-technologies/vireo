@@ -13,6 +13,9 @@ internal static class Native
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
 
+    /// <summary>A window's top edge and height on the screen, in pixels (for the self-test).</summary>
+    internal static (int Top, int Height) TopAndHeightForTest(IntPtr hwnd) => GetWindowRect(hwnd, out var r) ? (r.Top, r.Bottom - r.Top) : (0, 0);
+
     [StructLayout(LayoutKind.Sequential)]
     public struct Rect { public int Left, Top, Right, Bottom; }
 

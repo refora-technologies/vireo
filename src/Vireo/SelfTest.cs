@@ -193,6 +193,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("hidden", RunHiddenStreamStepsAsync);
         await Step("gestures", RunGestureStepsAsync);
         await Step("smoothscroll", RunSmoothScrollStepsAsync);
+        await Step("popupscroll", RunPopupScrollStepsAsync);
         await Step("appsmooth", RunAppSmoothStepsAsync);
         await Step("wheelfeel", RunWheelFeelAsync);
         await Step("tabswitch", RunTabSwitchStepsAsync);
@@ -222,6 +223,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("installoffer", RunInstallOfferStepsAsync);
         await Step("appwindows", RunAppWindowStepsAsync);
         await Step("appzoom", RunAppZoomStepsAsync);
+        await Step("topbarpush", RunTopBarPushStepsAsync);
         await Step("updates", RunUpdateStepsAsync);
         await Step("shred", RunShredStepsAsync);
         await Step("keys", RunKeyStepsAsync);

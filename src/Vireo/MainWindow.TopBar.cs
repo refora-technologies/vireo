@@ -20,16 +20,17 @@ namespace Vireo;
 // Ctrl+L or F6, while one of its menus is open, and for a moment when the window moves to another site. App windows hide
 // it by default; normal windows can, from Settings or the ⋯ menu.
 //
-// It comes down OVER the page, as Zen's does: the page never moves or changes size. The page is a window of its own
-// (WebView2), which WPF cannot draw over, so while the bar is hidden the page reaches up under the bar's rows (the bar is
-// laid out at its full size and moved up out of the window), and as the bar slides down the page's window is cut away
-// along its top (a window region, see RoundPage) exactly as far as the bar has come: there the main window, with the bar
-// drawn in it, shows. Typing, menus, dragging and snap layouts are then the bar's own, as when it is always shown. The
-// pointer over the page is followed by asking Windows where it is (WPF cannot see the mouse through the page).
+// It pushes the page down as it comes (nothing of the page is hidden under it) and gives the room back as it goes. While the
+// bar is hidden the page reaches up to the window's top (the bar is laid out at its full size and moved up out of the
+// window). As it slides, the page (a window of its own, WebView2) is only moved, never resized: a page laid out again on
+// every frame of the slide would stutter. Once the bar is down, the page takes its place below it (one resize); as it
+// goes, the page first takes the window's full height again (one resize) and then slides up with it. The pointer over the
+// page is followed by asking Windows where it is (WPF cannot see the mouse through the page).
 public partial class MainWindow
 {
     private const double BarMs = 260;
-    private const double HotZone = 22;     // px at the window's top: a small band, not just the very edge, brings the full bar down
+    private const double HotZone = 40;     // DIPs at the window's top that bring the bar down (deeper ones after a longer rest)
+    private const double EdgeZone = 8;     // the band right at the top: the bar comes almost at once
     private const double LeaveMargin = 24; // px below the bar before the pointer counts as "in the page"
 
     private double _barTop = -1, _barTool;  // the rows' natural heights (as the layout set them)
@@ -42,10 +43,12 @@ public partial class MainWindow
     private DateTime _inPageSince = DateTime.MaxValue;
     private DateTime _hotSince = DateTime.MaxValue; // the pointer has rested in the top edge since then
     private string? _barHost;                       // the site the bar last showed itself for
-    private const double HotDwellMs = 90;           // a pointer only passing over the top edge does not bring the bar
+    private const double HotDwellMs = 60;           // at the very top: a pointer only passing over it does not bring the bar
+    private const double DeepDwellMs = 260;         // lower in the band (a site's own top buttons are there): a real rest
     private const double PillDwellMs = 600;         // resting on the floating caption buttons brings the full bar too, after a while
     private const double HideAfterMs = 400;         // the pointer away from the bar this long: it folds away
     private readonly TranslateTransform _barSlide = new(); // the bar (and what is behind it) moved up out of the window
+    private readonly TranslateTransform _bodyPush = new(); // the page (and the side tabs) pushed down by the bar while it slides
     private bool _barOverPage;                              // laid out to come down over the page (the bar hidden)
     private double _barCutDip;                              // how far down the window the bar covers the page now
 
@@ -59,10 +62,11 @@ public partial class MainWindow
     {
         Address.GotKeyboardFocus += (_, _) => RevealBar();
         MenuPopup.Opened += (_, _) => RevealBar();
-        _barWatch = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
+        _barWatch = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(30) };
+        Body.RenderTransform = _bodyPush;
         _barWatch.Tick += (_, _) => WatchPointer();
         Loaded += (_, _) => { ApplyBarMode(animate: false); UpdateBarWatch(); };
-        // Watched (20 times a second) only while it can matter: the bar is folded away and the window is on screen.
+        // Watched (about 30 times a second) only while it can matter: the bar is folded away and the window is on screen.
         IsVisibleChanged += (_, _) => UpdateBarWatch();
         StateChanged += (_, _) => UpdateBarWatch();
         // Moved to a screen with other scaling: the page keeps its size in WPF units (so no SizeChanged), but its cut is in
@@ -199,13 +203,18 @@ public partial class MainWindow
                    || Mouse.Captured is not null; // (where the pointer is comes from Windows below: WPF's own "mouse over" stays set when the pointer leaves for snap layouts)
 
         var now = DateTime.UtcNow;
-        // The top edge: the pointer has to rest there a moment (passing over it on the way somewhere else does nothing).
-        var hot = insideX && fromTop >= -2 && fromTop <= HotZone && c.Y <= bottomRight.Y;
+        // The top: the pointer has to rest there a moment (passing over it on the way somewhere else does nothing). Right at
+        // the edge (or above it, on a window that reaches past the screen's top) a short rest; lower in the band, where a
+        // site has its own top buttons, a longer one. Measured from the screen's top too, so a maximized window's band is
+        // not cut short by the part of the window beyond the screen.
+        var screenTop = Native.ScreenOf(new WindowInteropHelper(this).Handle)?.Bounds.Y ?? int.MinValue;
+        var fromEdge = Math.Min(fromTop, (c.Y - Math.Max(top.Y, screenTop)) / scale);
+        var hot = insideX && fromTop >= -2 && fromEdge <= HotZone && c.Y <= bottomRight.Y && _revealTo < 1;
         if (hot)
         {
             // A button held (dragging by the strip, a double-click on it): the bar waits until it is let go.
             if (_hotSince == DateTime.MaxValue || (GetAsyncKeyState(0x01) & 0x8000) != 0) _hotSince = now;
-            else if ((now - _hotSince).TotalMilliseconds >= HotDwellMs) RevealBar();
+            else if ((now - _hotSince).TotalMilliseconds >= (fromEdge <= EdgeZone ? HotDwellMs : DeepDwellMs)) RevealBar();
             return;
         }
         _hotSince = DateTime.MaxValue;
@@ -252,30 +261,39 @@ public partial class MainWindow
         if (t >= 1)
         {
             StopRevealAnimation();
+            ApplyReveal(_revealTo); // at rest: down, the page takes its place below the bar (one resize)
             if (_revealTo >= 1) ReplaceBarPopups(); // the suggestions or menu opened while it was still coming down
         }
     }
 
     /// <summary>
-    /// Brings the bar down to a share of its height, over the page: the bar moves (a cheap, GPU-only move) and the page is cut
-    /// away along its top just as far. The page itself never moves or changes size. With the bar always shown it simply sits
-    /// in its rows above the page, as it always did.
+    /// Brings the bar down to a share of its height, pushing the page down just as far: both are moved (the page's window
+    /// only moved, not resized). Down and at rest, the bar sits in its rows above the page, as when it is always shown.
     /// </summary>
     private void ApplyReveal(double r)
     {
         _reveal = r;
         if (_barTop < 0) return;
         var full = BarFull;
-        var over = HidesTopBar && full > 0;
+        var hides = HidesTopBar && full > 0;
+        var over = hides && (r < 0.999 || _revealAnimating); // sliding or folded: the page reaches up under the bar's rows
+        var wasOver = _barOverPage;
         SetBarOverPage(over);
         var top = _fullscreen ? 0 : TopRow.Height.Value;
         _barSlide.Y = over ? BarOverlay.Shift(r, full) : 0;
+        var push = over ? BarOverlay.CoveredHeight(r, full) : 0;
+        if (Math.Abs(push - _bodyPush.Y) > 0.01 || wasOver != over)
+        {
+            _bodyPush.Y = push;
+            // The page's window follows its element's place only after a layout pass: one is asked for (nothing is resized).
+            foreach (var t in _tabs) if (t.View is { IsVisible: true } v) v.InvalidateArrange();
+        }
         TitleGrid.Opacity = ToolbarHost.Opacity = 1;
         TitleGrid.IsHitTestVisible = ToolbarHost.IsHitTestVisible = !over || r > 0.5;
         // The caption area (window dragging) is the part of the top row that has come down.
         if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome)
             chrome.CaptionHeight = over ? BarOverlay.CaptionHeight(r, top, full) : top;
-        var cut = over ? BarOverlay.CoveredHeight(r, full) : 0;
+        var cut = 0.0; // pushed, not covered: nothing of the page is cut away
         if (Math.Abs(cut - _barCutDip) > 0.001)
         {
             _barCutDip = cut;
@@ -313,6 +331,14 @@ public partial class MainWindow
 
     /// <summary>For tests and checks: how far the bar has come down (0 to 1), whether it is over the page, and the page's cut.</summary>
     internal (double Reveal, bool OverPage, double CutDip) BarForTest() => (_reveal, _barOverPage, _barCutDip);
+    internal void RevealBarForTest(bool down) { if (down) HoldBar(2500); else { _holdUntil = default; AnimateReveal(0, true); } }
+    internal double BarPushForTest => _bodyPush.Y;
+    /// <summary>The window's inside top and the full bar's bottom, in screen pixels (for the self-test).</summary>
+    internal (double Top, double BarBottom) BarEdgesForTest()
+    {
+        var t = Frame.PointToScreen(new Point(0, 0)).Y;
+        return (t, Frame.PointToScreen(new Point(0, BarFull)).Y);
+    }
 
     // ---- The grip while the bar is folded away: a drag strip along the top and floating caption buttons (CaptionOverlay) ----
 

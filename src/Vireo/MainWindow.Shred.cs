@@ -35,7 +35,7 @@ public partial class MainWindow
     internal Task? ShredFinished { get; private set; }
 
     // Self-test hooks for the real-key step.
-    internal bool FindShowing => _findPopup?.IsOpen == true;
+    internal bool FindShowing => _findOpen;
     internal bool AddressFocused => Address.IsKeyboardFocused;
     internal void FocusAddressForTest() => Address.Focus();
     internal void CloseDrawerForTest() => CloseDrawer();

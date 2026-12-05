@@ -58,6 +58,18 @@ public sealed class ShellView : WebLayer
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         core.WebMessageReceived += OnMessage;
         core.ProcessFailed += (_, e) => { App.Log($"Vireo's interface stopped ({e.ProcessFailedKind}); starting it again", null); IsLoaded = false; try { core.Reload(); } catch { } };
+        // The interface's own script errors go to Vireo's log (and the console of a test run): it is Vireo's code.
+        try
+        {
+            core.GetDevToolsProtocolEventReceiver("Runtime.exceptionThrown").DevToolsProtocolEventReceived += (_, e) =>
+            {
+                var text = e.ParameterObjectAsJson;
+                App.Log("Vireo's interface: script error " + (text.Length > 600 ? text[..600] : text), null);
+                Console.WriteLine("SHELL  script error " + (text.Length > 600 ? text[..600] : text));
+            };
+            _ = core.CallDevToolsProtocolMethodAsync("Runtime.enable", "{}");
+        }
+        catch { /* no protocol: nothing to log */ }
         core.Navigate(Origin + page);
     }
 

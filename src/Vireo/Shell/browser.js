@@ -8,6 +8,8 @@ import * as toolbar from './toolbar.js';
 import * as menu from './menu.js';
 import './toast.js';
 import './zoomnote.js';
+import './find.js';
+import './card.js';
 
 const root = document.documentElement;
 const bar = $('#bar');
@@ -208,11 +210,6 @@ on('extensions', d => {
 
 // ---- Editing in the address box: the window keeps the clipboard (the interface cannot reach it) ----
 
-$('#address').addEventListener('contextmenu', ev => {
-  ev.preventDefault();
-  const a = $('#address');
-  send('omni', { a: 'menu', x: ev.clientX, y: ev.clientY, sel: a.value.slice(a.selectionStart, a.selectionEnd), hasText: !!a.value });
-});
 on('edit', d => {
   const a = $('#address');
   a.focus();

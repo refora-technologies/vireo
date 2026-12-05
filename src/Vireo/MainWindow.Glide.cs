@@ -114,7 +114,8 @@ public partial class MainWindow
         var v = view.Visual;
         v.StopAnimation("Opacity");
         v.StopAnimation("Scale");
-        v.StopAnimation("Translation");
+        // "Translation" exists only once it is put in (a page that never glided has none: stopping it would throw).
+        if (v.Properties.TryGetVector3("Translation", out _) == Windows.UI.Composition.CompositionGetValueStatus.Succeeded) v.StopAnimation("Translation");
         v.Opacity = 1;
         v.Scale = Vector3.One;
         v.Properties.InsertVector3("Translation", Vector3.Zero);

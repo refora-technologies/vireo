@@ -311,6 +311,14 @@ public partial class App : Application
         while (_recent.Count > 0 && now - _recent.Peek() > TimeSpan.FromSeconds(10)) _recent.Dequeue();
         if (_recent.Count > 5)
         {
+            // A test run never waits on a message nobody is there to read: it says so and ends.
+            if (Vireo.MainWindow.SelfTesting)
+            {
+                Console.WriteLine($"FAIL  the window keeps hitting the same problem  {e.Exception.GetType().Name}: {e.Exception.Message}");
+                e.Handled = true;
+                Shutdown(1);
+                return;
+            }
             MessageBox.Show($"Vireo keeps hitting the same problem and has to close.\n\n{e.Exception.Message}\n\nDetails are in:\n{CrashLogPath}", "Vireo", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }

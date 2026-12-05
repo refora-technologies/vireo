@@ -263,84 +263,48 @@ public partial class MainWindow
         return false;
     }
 
-    // ---- Find in page ----
+    // ---- Find in page: the interface draws the bar (Shell/find.js), the engine finds ----
 
-    private Popup? _findPopup;
-    private TextBox? _findBox;
-    private TextBlock? _findCount;
-
-    private void UpdateFindPosition()
-    {
-        if (_findPopup is null) return;
-        var page = PageScreenRect();
-        _findPopup.HorizontalOffset = page.X + Math.Max(0, page.Width - 410);
-        _findPopup.VerticalOffset = page.Y + 6;
-    }
+    private bool _findOpen;
+    private string _findText = "";
+    private string _findCountText = "";
 
     internal void ShowFind()
     {
         if (Active?.View?.CoreWebView2 is not { } core) return;
-        if (_findPopup is null) BuildFind();
-        UpdateFindPosition();
-        var wasOpen = _findPopup.IsOpen;
-        _findPopup.IsOpen = true;
-        Native.KeepJustAbove(_findPopup, Handle);
-        // Surface tension, growing out of its top-right corner (where it sits); Ctrl+F again while it is open only
-        // selects the text, it does not open it a second time.
-        if (!wasOpen) Motion.SettleCard(UiKit.CardOf<Border>(_findPopup)!, new Point(1, 0), 260);
-        _findBox!.Focus();
-        _findBox.SelectAll();
-        if (_findBox.Text.Length > 0) _ = StartFindAsync(core);
+        // Open already: Ctrl+F again only selects what is typed (the interface does that).
+        if (!_findOpen)
+        {
+            _findOpen = true;
+            if (!_private && _findText.Length == 0) _findText = _settings.FindText; // the last search, as other browsers keep it
+        }
+        Shell.Post("find", new { text = _findText });
+        Shell.Focus();
+        if (_findText.Length > 0) _ = StartFindAsync(core);
     }
 
-    private void BuildFind()
+    /// <summary>The bar's words changed, or Previous, Next or Close was pressed on it.</summary>
+    private void OnShellFind(string action, System.Text.Json.JsonElement m)
     {
-        _findBox = new TextBox { Width = 190, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = UiKit.Brush("Text"), CaretBrush = UiKit.Brush("Accent"), FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = (FontFamily)Look("UiFont"), Margin = new Thickness(12, 0, 6, 0) };
-        if (!_private) _findBox.Text = _settings.FindText; // the last search, as other browsers keep it
-        _findCount = new TextBlock { FontFamily = (FontFamily)Look("MonoFont"), FontSize = 11.5, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, MinWidth = 42, TextAlignment = TextAlignment.Center };
-        Button Make(int glyph, string tip, Action click)
+        var core = Active?.View?.CoreWebView2;
+        switch (action)
         {
-            var b = new Button { Style = (Style)Look("IconButton"), Content = ((char)glyph).ToString(), ToolTip = tip, Width = 28, Height = 28, FontSize = 11 };
-            b.Click += (_, _) => click();
-            return b;
+            case "type":
+                _findText = Str(m, "text");
+                if (core is null) return;
+                if (_findText.Length == 0) { core.Find.Stop(); ShowFindCount("", false); return; }
+                _ = StartFindAsync(core);
+                break;
+            case "next": core?.Find.FindNext(); break;
+            case "prev": core?.Find.FindPrevious(); break;
+            case "close": CloseFind(); break;
         }
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Height = 36 };
-        row.Children.Add(_findBox);
-        row.Children.Add(_findCount);
-        row.Children.Add(Make(0xE70E, "Previous (Shift+Enter)", () => Active?.View?.CoreWebView2?.Find.FindPrevious()));
-        row.Children.Add(Make(0xE70D, "Next (Enter)", () => Active?.View?.CoreWebView2?.Find.FindNext()));
-        row.Children.Add(Make(0xE711, "Close (Esc)", CloseFind));
-        var card = new Border
-        {
-            Background = UiKit.Brush("Surface2"), CornerRadius = new CornerRadius(8), Child = row, Margin = new Thickness(14), Padding = new Thickness(0, 0, 4, 0),
-            BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 22, ShadowDepth = 5, Opacity = 0.5, Color = Colors.Black },
-        };
-        _findPopup = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Absolute, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
-        PageAreaChanged += UpdateFindPosition;
-
-        _findBox.TextChanged += async (_, _) =>
-        {
-            if (Active?.View?.CoreWebView2 is not { } core) return;
-            if (_findBox.Text.Length == 0) { core.Find.Stop(); _findCount.Text = ""; return; }
-            await StartFindAsync(core);
-        };
-        _findBox.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape) { CloseFind(); e.Handled = true; }
-            else if (e.Key == Key.Enter)
-            {
-                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) Active?.View?.CoreWebView2?.Find.FindPrevious();
-                else Active?.View?.CoreWebView2?.Find.FindNext();
-                e.Handled = true;
-            }
-        };
     }
 
     private async Task StartFindAsync(CoreWebView2 core)
     {
         var options = _env!.CreateFindOptions();
-        options.FindTerm = _findBox!.Text;
+        options.FindTerm = _findText;
         options.SuppressDefaultFindDialog = true;
         options.ShouldHighlightAllMatches = true;
         await core.Find.StartAsync(options);
@@ -355,25 +319,28 @@ public partial class MainWindow
 
     private void UpdateFindCount(CoreWebView2 core)
     {
-        if (_findCount is null) return;
+        if (!_findOpen) return;
         var total = core.Find.MatchCount;
-        _findCount.Text = _findBox!.Text.Length == 0 ? "" : total == 0 ? "No matches" : $"{Math.Max(1, core.Find.ActiveMatchIndex)} of {total}";
-        _findCount.Foreground = UiKit.Brush(total == 0 && _findBox.Text.Length > 0 ? "Danger" : "Text3");
+        ShowFindCount(_findText.Length == 0 ? "" : total == 0 ? "No matches" : $"{Math.Max(1, core.Find.ActiveMatchIndex)} of {total}", total == 0 && _findText.Length > 0);
     }
 
-    /// <summary>The find bar was open when another program came in front: it comes back when Vireo does.</summary>
-    private bool _findWaiting;
+    private void ShowFindCount(string text, bool none)
+    {
+        _findCountText = text;
+        Shell.Post("find-count", new { text, none });
+    }
 
     internal void CloseFind()
     {
-        _findWaiting = false;
-        if (_findPopup is { IsOpen: true }) _findPopup.IsOpen = false;
-        if (!_private && _findBox is not null && _findBox.Text != _settings.FindText && _findBox.Text.Length <= 200) { _settings.FindText = _findBox.Text; _settings.Commit(); }
+        if (!_findOpen) return;
+        _findOpen = false;
+        Shell.Post("find", new { open = false });
+        if (!_private && _findText != _settings.FindText && _findText.Length <= 200) { _settings.FindText = _findText; _settings.Commit(); }
         Active?.View?.CoreWebView2?.Find.Stop();
         FocusPage(Active?.View);
     }
 
-    internal bool FindOpen => _findPopup is { IsOpen: true };
-    internal string FindCountText => _findCount?.Text ?? "";
-    internal void TypeInFind(string text) { if (_findBox is not null) _findBox.Text = text; }
+    internal bool FindOpen => _findOpen;
+    internal string FindCountText => _findCountText;
+    internal void TypeInFind(string text) { if (_findOpen) Shell.Post("find-type", new { text }); }
 }

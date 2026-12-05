@@ -154,8 +154,9 @@
 /* ---- Tabs beside the page (left or right), or below it ---- */
 :root.tabs-left #tabrow, :root.tabs-right #tabrow { height: 48px; }
 :root.tabs-side #toolbar { border-bottom: 1px solid var(--LineColor); }
-#side-tabs { width: 248px; flex: none; display: flex; flex-direction: column; background: var(--StripColor); border-right: 1px solid var(--LineColor); }
-:root.tabs-right #side-tabs { order: 3; border-right: 0; border-left: 1px solid var(--LineColor); }
+/* The old side list: 248 px (56 folded), no edge of its own, the frame behind it, 8 px from the page. */
+#side-tabs { width: 248px; flex: none; display: flex; flex-direction: column; background: transparent; margin-right: 8px; }
+:root.tabs-right #side-tabs { order: 3; margin-right: 0; margin-left: 8px; }
 
 /* ---- Full screen and the hidden top bar: the bar comes down over the page from the top edge. ---- */
 :root.bar-hidden #bar { position: absolute; left: 0; right: 0; top: 0; transform: translateY(-100%); }
@@ -190,7 +191,8 @@
 /* ---- Tabs beside the page: a list of rounded rows, with a bar marking the shown one ---- */
 #side-tabs { overflow: hidden; }
 :root.compact #side-tabs { width: 56px; }
-.side-head { height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px; }
+/* 46 px: the 36 px collapse button 8 px in and 6 px down, "Tabs" 8 px after it. */
+.side-head { height: 46px; box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px 0; }
 #side-title { font: 600 12px var(--ui); color: var(--Text2Color); }
 #side-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
 :root.tabs-side #tabs { flex-direction: column; align-items: stretch; padding: 0 0 8px; margin: 0; }
@@ -379,3 +381,70 @@
 }
 #zoom-note .secondary:hover { background: var(--HoverColor); transition-duration: 140ms; }
 #zoom-note .secondary:active { background: var(--PressColor); }
+
+/* ---- Find in page (find.js): the old bar's measures ---- */
+#find {
+  position: fixed; z-index: 45; display: flex; align-items: center; height: 38px; padding: 0 4px 0 0; box-sizing: border-box;
+  background: var(--Surface2Color); border: 1px solid var(--Line2Color); border-radius: 8px; box-shadow: 0 5px 22px rgba(0, 0, 0, .5);
+  font: 400 13px var(--ui); color: var(--TextColor);
+}
+#find-box {
+  width: 190px; margin: 0 6px 0 12px; padding: 0; border: 0; outline: none; background: transparent;
+  color: var(--TextColor); caret-color: var(--AccentColor); font: 400 13px var(--ui);
+}
+#find-count { min-width: 42px; text-align: center; font: 400 11.5px var(--mono); color: var(--Text3Color); white-space: nowrap; }
+#find-count.none { color: var(--DangerColor); }
+#find .fbtn {
+  width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--TextColor); font: 11px/1 var(--icons);
+  background: transparent; transition: background-color 120ms cubic-bezier(.215,.61,.355,1);
+}
+#find .fbtn:hover { background: var(--HoverColor); transition-duration: 100ms; }
+#find .fbtn:active { background: var(--PressColor); }
+
+/* ---- Cards (card.js): the page card's measures ---- */
+.c-card {
+  position: fixed; z-index: 44; width: 360px; box-sizing: border-box; overflow-y: auto; scrollbar-width: thin; outline: none;
+  background: var(--Surface1Color); border: 1px solid var(--Line2Color); border-radius: 12px; box-shadow: 0 10px 24px rgba(0, 0, 0, .35);
+  color: var(--TextColor); font: 400 13px var(--ui);
+}
+.c-rows { display: flex; flex-direction: column; padding: 6px 0; }
+.c-head { display: flex; align-items: center; margin: 10px 16px 12px; }
+.c-head .tile { width: 32px; height: 32px; flex: none; display: grid; place-items: center; margin-right: 12px; border-radius: 8px; background: var(--Surface3Color); }
+.c-head .tile img { width: 18px; height: 18px; }
+.c-head .tile .glyph { font: 16px/1 var(--icons); color: var(--Text2Color); }
+.c-head .words { min-width: 0; }
+.c-head .title { font: 600 15px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-head .line { display: flex; align-items: flex-start; margin-top: 2px; color: var(--Text2Color); font: 400 12px var(--ui); max-width: 300px; }
+.c-head .line .glyph { font: 13px/16px var(--icons); margin-right: 6px; flex: none; }
+.c-head .line.warn { color: var(--WarnColor); }
+.c-rule { height: 1px; margin: 6px 0; background: var(--LineColor); }
+.c-row { display: flex; align-items: center; min-height: 40px; margin: 6px 14px 6px 16px; }
+.c-row .words { flex: 1; min-width: 0; margin-right: 12px; }
+.c-row .label { font: 500 14px var(--ui); }
+.c-row .note { margin-top: 2px; font: 400 12px var(--ui); color: var(--Text2Color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-row .note.accent { color: var(--AccentColor); }
+.c-row .note.warn { color: var(--WarnColor); }
+.c-choice, .c-link {
+  display: flex; align-items: center; margin: 0 5px; padding: 7px 10px; border-radius: 8px; text-align: left; color: var(--TextColor);
+  background: transparent; transition: background-color 220ms cubic-bezier(.215,.61,.355,1);
+}
+.c-choice:hover, .c-link:hover { background: var(--HoverColor); transition-duration: 140ms; }
+.c-choice .label { flex: 1; margin-left: 1px; font: 400 14px var(--ui); }
+.c-choice .value { font: 400 12px var(--ui); color: var(--Text2Color); }
+.c-choice .chev { margin-left: 4px; font: 16px/1 var(--icons); color: var(--Text3Color); }
+.c-link { margin-top: 2px; font: 400 13px var(--ui); }
+.c-link .ic { width: 20px; margin-right: 12px; font: 18px/1 var(--icons); color: var(--Text2Color); text-align: center; }
+.card-btn { height: 32px; padding: 0 14px; font: 500 12px var(--ui); }
+.c-list { position: fixed; z-index: 46; }
+.c-list .item .tick { width: 22px; flex: none; font: 14px/1 var(--icons); opacity: 0; }
+.c-list .item.chosen .tick { opacity: 1; }
+.c-list .item.chosen .label { font-weight: 600; }
+
+/* The switch: 36 x 20; off, an outlined track (2 px, the knob's colour) with a 14 px knob 3 px in; on, filled with Text and
+   the knob 16 px over, in the knob's on colour; 180 ms to slide, 150 ms for the colours, and a droplet stretch. */
+.switch { position: relative; width: 36px; height: 20px; flex: none; padding: 0; border-radius: 10px; box-sizing: border-box; border: 2px solid var(--KnobOffColor); background: transparent; cursor: pointer;
+  transition: background-color 150ms cubic-bezier(.215,.61,.355,1), border-color 150ms cubic-bezier(.215,.61,.355,1); }
+.switch .knob { position: absolute; left: 1px; top: 1px; width: 14px; height: 14px; border-radius: 7px; background: var(--KnobOffColor);
+  transition: translate 180ms cubic-bezier(.215,.61,.355,1), background-color 150ms cubic-bezier(.215,.61,.355,1); }
+.switch.on { background: var(--TextColor); border-color: var(--TextColor); }
+.switch.on .knob { translate: 16px 0; background: var(--KnobOnColor); }

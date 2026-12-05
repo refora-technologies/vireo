@@ -700,4 +700,28 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- A menu row's glyph, key and rule (the old browser window's own, used by the panels Vireo still draws itself). -->
+    <Style x:Key="MenuGlyph" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+        <Setter Property="FontSize" Value="18"/>
+        <Setter Property="Width" Value="20"/>
+        <Setter Property="Margin" Value="0,0,12,0"/>
+        <Setter Property="Foreground" Value="{StaticResource Text2}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="DockPanel.Dock" Value="Left"/>
+    </Style>
+    <Style x:Key="MenuKey" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
+        <Setter Property="Foreground" Value="{StaticResource Text2}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="12,0,0,0"/>
+        <Setter Property="DockPanel.Dock" Value="Right"/>
+    </Style>
+    <Style x:Key="MenuRule" TargetType="Border">
+        <Setter Property="Height" Value="1"/>
+        <Setter Property="Background" Value="{StaticResource Line}"/>
+        <Setter Property="Margin" Value="4,5"/>
+    </Style>
+
 </ResourceDictionary>

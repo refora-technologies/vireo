@@ -105,13 +105,10 @@ public partial class MainWindow : Vireo.Host.Surface
             HideSuggestions();
             HidePaletteHint();
             CloseExtensionPopup();
-            if (_findPopup is { IsOpen: true }) { _findPopup.IsOpen = false; _findWaiting = true; }
         };
         Activated += (_, _) =>
         {
             CheckUpdatesIfStale();
-            if (_findWaiting && _findPopup is not null) _findPopup.IsOpen = true;
-            _findWaiting = false;
         };
         Address.TextChanged += () => { UpdateAddressView(); if (_typed) UpdateSuggestions(); };
         Address.TextInput += () => { _typed = true; _inlineArmed = true; }; // a letter typed: the site's name may be finished
@@ -178,6 +175,8 @@ public partial class MainWindow : Vireo.Host.Surface
         _lowEnd = SuspensionPolicy.ForMemory(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes) == SuspensionSettings.LowEnd;
         // Every window of a profile shares one engine (it allows one set of options per folder); private windows simply do not offer extensions.
         _env = await EnvironmentFor(data, _lowEnd);
+        // The window's interface (the tabs, the toolbar, everything around the page) on the same engine as its pages.
+        await _frame.StartAsync(_env);
         _sweep.Start();
 
         var args = Environment.GetCommandLineArgs();
@@ -395,6 +394,8 @@ public partial class MainWindow : Vireo.Host.Surface
         if (Active == tab || !_tabs.Contains(tab)) return;
         var previous = Active;
         var run = ++_activateRun;
+        // Another tab while a page is full screen (a video): that ends, as in Chrome (F11's full screen stays).
+        if (_fullscreenFromPage) SetFullscreen(false);
 
         // The tab is the active one at once: its header, the address bar, the keys (a second Ctrl+Tab or Ctrl+W goes on from
         // it). Its page takes the screen a moment later, once it has drawn (ShowPageAsync).
@@ -1014,9 +1015,11 @@ public partial class MainWindow : Vireo.Host.Surface
         if (Shortcuts.CommandFor(key, mods) is { } id && RunCommand(id)) return true;
         switch (key)
         {
+            // A page's own full screen (a video) ends with Esc wherever the keyboard is, as in other browsers.
+            case Key.Escape when mods == ModifierKeys.None && _fullscreenFromPage: SetFullscreen(false); return true;
             case Key.Escape when mods == ModifierKeys.None && OverviewShowing && !_shredding: _ = ToggleOverviewAsync(); return true;
             case Key.Escape when mods == ModifierKeys.None && _extensionPopup is not null: CloseExtensionPopup(); return true;
-            case Key.Escape when mods == ModifierKeys.None && _findPopup?.IsOpen == true: CloseFind(); return true;
+            case Key.Escape when mods == ModifierKeys.None && _findOpen: CloseFind(); return true;
             case Key.Escape when mods == ModifierKeys.None && _drawerOpen && _drawer?.IsKeyboardFocusWithin == true: CloseDrawer(); return true;
             case Key.Escape when mods == ModifierKeys.None && Active?.IsLoading == true: Active.View?.CoreWebView2?.Stop(); return true;
         }
@@ -1046,7 +1049,7 @@ public partial class MainWindow : Vireo.Host.Surface
             case "hardreload": HardReload(); return true;
             case "find": ShowFind(); return true;
             case "findnext" or "findprev":
-                if (_findPopup?.IsOpen == true)
+                if (_findOpen)
                 {
                     if (id == "findprev") Active?.View?.CoreWebView2?.Find.FindPrevious();
                     else Active?.View?.CoreWebView2?.Find.FindNext();
@@ -1109,6 +1112,10 @@ public partial class MainWindow : Vireo.Host.Surface
     /// from the top edge (the window's full screen: all of it, Close included; a page's own: only the way out, as in Chrome).
     /// Leaving puts the window back exactly as it was (its place and size, or maximized).
     /// </summary>
+    internal bool FullscreenForTest => _fullscreen;
+    internal bool PageFullscreenForTest => _fullscreenFromPage;
+    internal void SetFullscreenForTest(bool on) => SetFullscreen(on);
+
     private void SetFullscreen(bool on, bool fromPage = false)
     {
         if (_fullscreen == on) { if (on && !fromPage && _fullscreenFromPage) { _fullscreenFromPage = false; QueueWindow(); UpdateBarWatch(); } return; }
@@ -1330,7 +1337,7 @@ public partial class MainWindow : Vireo.Host.Surface
         }
     }
 
-    internal void OpenDroppedForTest(params string[] paths) => OpenDropped(paths.Select(p => new Uri(p).AbsoluteUri).ToList());
+    internal void OpenDroppedForTest(params string[] paths) => OpenDropped(paths.Select(p => new Uri(Path.GetFullPath(p)).AbsoluteUri).ToList());
 
     private void OnMenuOpenFile(object sender, RoutedEventArgs e)
     {

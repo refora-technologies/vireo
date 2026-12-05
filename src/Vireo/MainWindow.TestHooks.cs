@@ -12,9 +12,13 @@ public partial class MainWindow
     /// <summary>Runs a script in the interface and reads its answer (JSON) as <typeparamref name="T"/>.</summary>
     internal async Task<T?> ShellQueryAsync<T>(string script)
     {
-        if (Shell.CoreWebView2 is not { } core) return default;
+        if (Shell.CoreWebView2 is not { } core) { Console.WriteLine("SHELL  query: the interface has no engine"); return default; }
         try { return JsonSerializer.Deserialize<T>(await core.ExecuteScriptAsync(script)); }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or System.Runtime.InteropServices.COMException) { return default; }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or System.Runtime.InteropServices.COMException or ArgumentException)
+        {
+            Console.WriteLine($"SHELL  query failed: {e.GetType().Name}: {e.Message.Split((char)10)[0]}");
+            return default;
+        }
     }
 
     /// <summary>A point of the window's inside (device-independent units) on the screen, in pixels (as WPF's PointToScreen).</summary>
@@ -99,14 +103,12 @@ public partial class MainWindow
         return (tl.X / m.M11 - against.Left, tl.Y / m.M22 - against.Top, against.Right - br.X / m.M11, against.Bottom - br.Y / m.M22);
     }
 
-    /// <summary>The page card against the address field (which it hangs under).</summary>
-    internal (double Left, double Top, double Right, double Bottom) PageCardPlace
+    /// <summary>The page card against the address field (which it hangs under): left and top gaps (NaN: not shown).</summary>
+    internal async Task<(double Left, double Top)> PageCardPlaceAsync()
     {
-        get
-        {
-            var origin = ScreenRectOf(new Win32.RECT(0, 0, 0, 0));
-            return CardAgainst(_pageInfo, new Rect(origin.X + _cmdAnchor.X, origin.Y + _cmdAnchor.Y - OmniBoxHeight, Math.Max(1, _cmdAnchor.W), OmniBoxHeight));
-        }
+        var r = await ShellQueryAsync<double[]>(
+            "(() => { const c = document.querySelector('.c-card'), o = document.getElementById('omnibox'); if (!c || !o) return null; const a = c.getBoundingClientRect(), b = o.getBoundingClientRect(); return [a.left - b.left, a.top - b.top]; })()");
+        return r is { Length: 2 } ? (r[0], r[1]) : (double.NaN, double.NaN);
     }
 
     /// <summary>The Ctrl+K box against the page.</summary>

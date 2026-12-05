@@ -354,6 +354,8 @@ public partial class MainWindow
             case "extension": OnShellExtension(Str(m, "a"), Str(m, "id"), m); break;
             case "reveal": OnShellReveal(Flag(m, "on")); break;
             case "zoom-note": OnShellZoomNote(Str(m, "a")); break;
+            case "find": OnShellFind(Str(m, "a"), m); break;
+            case "card": OnShellCard(Str(m, "id"), Str(m, "a"), m); break;
             case "toast": OnShellToast(Str(m, "a"), Index(m, "id") ?? 0, Index(m, "i") ?? -1); break;
         }
     }

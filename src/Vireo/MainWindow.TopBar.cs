@@ -137,7 +137,7 @@ public partial class MainWindow
         // screen, another program) and whether or not this window is in front, so it never stays down by itself.
         var barBottom = BarHeightPx / scale;
         var onBar = insideX && fromTop > -2 && fromTop <= barBottom + LeaveMargin && c.Y <= bottom;
-        var busy = Address.IsKeyboardFocused || _menuOpen || _findPopup?.IsOpen == true || now < _holdUntil;
+        var busy = Address.IsKeyboardFocused || _menuOpen || _findOpen || now < _holdUntil;
         if (_barWanted && !onBar && !busy)
         {
             if (_inPageSince == DateTime.MaxValue) _inPageSince = now;

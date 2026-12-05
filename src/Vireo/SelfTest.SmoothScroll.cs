@@ -63,6 +63,34 @@ internal sealed partial class SelfTest
                 doc.RootElement.GetProperty("page").GetDouble(), doc.RootElement.GetProperty("map").GetInt32());
         }
 
+        // The wheel turned steadily (12 notches, 60 ms apart): how much the page's speed rises and falls between notches
+        // while it turns (a share of its average speed), measured frame by frame.
+        async Task<double> SteadyTurn()
+        {
+            await w.EvalAsync(tab, "document.scrollingElement.scrollTop = 0");
+            await Task.Delay(300);
+            await w.EvalAsync(tab, "(() => { const el = document.scrollingElement, t0 = performance.now(); window.__s = []; const f = () => { __s.push([performance.now() - t0, el.scrollTop]); if (performance.now() - t0 < 2000) requestAnimationFrame(f); }; requestAnimationFrame(f); })()");
+            var start = Environment.TickCount64;
+            for (var i = 0; i < 12; i++)
+            {
+                await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new { type = "mouseWheel", x = 900, y = 600, deltaX = 0, deltaY = 100 }));
+                var due = start + (i + 1) * 60 - Environment.TickCount64;
+                if (due > 0) await Task.Delay((int)due);
+            }
+            await Task.Delay(2100);
+            var json = JsonSerializer.Deserialize<string>(await w.EvalAsync(tab, "JSON.stringify(__s)"))!;
+            using var doc = JsonDocument.Parse(json);
+            var s = doc.RootElement.EnumerateArray().Select(r => (T: r[0].GetDouble(), P: r[1].GetDouble())).ToList();
+            var first = s.FindIndex(r => r.P > 0);
+            if (first < 0) return 1;
+            var t0 = s[first].T;
+            // Speeds over three frames at a time (one frame alone mostly shows when the screen drew), in the middle of the turn.
+            var speeds = new List<double>();
+            for (var i = first + 3; i < s.Count; i++)
+                if (s[i].T - t0 is > 250 and < 620) speeds.Add((s[i].P - s[i - 3].P) / (s[i].T - s[i - 3].T));
+            return speeds.Count < 5 ? 1 : (speeds.Max() - speeds.Min()) / speeds.Average();
+        }
+
         var settle = new Dictionary<string, int>();
         foreach (var (style, name) in new[] { ("zen", "Soft"), ("quick", "Quick"), ("off", "Off") })
         {
@@ -74,6 +102,11 @@ internal sealed partial class SelfTest
             settle[style] = page.SettledMs;
             Check($"{name}: one notch moves the page", page.End == 100, $"{page.End}");
             Check(style == "off" ? $"{name}: at once" : $"{name}: in a glide", style == "off" ? page.Steps <= 2 : page.Steps >= 15, $"{page.Steps} steps, settled after {page.SettledMs} ms");
+            if (style != "off")
+            {
+                var ripple = await SteadyTurn();
+                Check($"{name}: a wheel turned steadily glides evenly", ripple < 0.45, $"its speed rises and falls by {ripple:P0} between notches");
+            }
             var inner = await Turn("inner", 140, 120);
             Check($"{name}: a box inside the page moves, the page does not", inner.End == 100 && inner.Page == 0, $"box {inner.End}, page {inner.Page}");
             var snap = await Turn("snap", 420, 120, notches: 3);

@@ -7,13 +7,16 @@
 // the wheel to itself (overscroll-behavior) does so here too: at its end the page behind it does not move.
 (() => {
   if (window.__vireoSmooth) return;
+  // Two smoothing steps, one after the other: the first (rise) lets the speed build up over a few frames, the second (tau)
+  // slows it to a stop. With one step the glide started at full speed: a kick on every notch, and a wheel turned steadily
+  // pulsed (its speed rose and fell by half between notches; now under a fifth for Soft).
   const STYLES = {
-    zen:   { tau: 120, step: 1.0 },  // soft: a long, calm glide
-    quick: { tau: 70,  step: 1.0 },  // shorter, still smooth
+    zen:   { rise: 45, tau: 110, step: 1.0 },  // soft: a long, calm glide
+    quick: { rise: 35, tau: 70,  step: 1.0 },  // shorter, still smooth
   };
   let style = '__VIREO_SMOOTH__';
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  const runs = new Map(); // element → { px, py, tx, ty, sx, sy, last }
+  const runs = new Map(); // element → { px, py (where it is), mx, my (the first step), tx, ty (where it goes), sx, sy, last }
   let frame = 0;
   let padUntil = 0;       // a touchpad is being used (its small, fast steps): leave it to the browser for a moment
 
@@ -88,7 +91,7 @@
     e.preventDefault();
     let run = runs.get(el);
     if (!run) {
-      run = { px: el.scrollLeft, py: el.scrollTop, tx: el.scrollLeft, ty: el.scrollTop, sx: el.scrollLeft, sy: el.scrollTop, last: now };
+      run = { px: el.scrollLeft, py: el.scrollTop, mx: el.scrollLeft, my: el.scrollTop, tx: el.scrollLeft, ty: el.scrollTop, sx: el.scrollLeft, sy: el.scrollTop, last: now };
       runs.set(el, run);
     }
     run.tx = Math.min(maxX(el), Math.max(0, run.tx + dx * p.step));
@@ -104,16 +107,18 @@
       if (!p || !el.isConnected || Math.abs(el.scrollTop - run.sy) > 3 || Math.abs(el.scrollLeft - run.sx) > 3) { runs.delete(el); continue; }
       const dt = Math.min(64, Math.max(1, now - run.last));
       run.last = now;
-      const k = 1 - Math.exp(-dt / p.tau);
-      run.px += (run.tx - run.px) * k;
-      run.py += (run.ty - run.py) * k;
-      if (Math.abs(run.tx - run.px) < 0.5) run.px = run.tx;
-      if (Math.abs(run.ty - run.py) < 0.5) run.py = run.ty;
+      const k1 = 1 - Math.exp(-dt / p.rise), k2 = 1 - Math.exp(-dt / p.tau);
+      run.mx += (run.tx - run.mx) * k1;
+      run.my += (run.ty - run.my) * k1;
+      run.px += (run.mx - run.px) * k2;
+      run.py += (run.my - run.py) * k2;
+      if (Math.abs(run.tx - run.px) < 0.5 && Math.abs(run.tx - run.mx) < 0.5) run.px = run.mx = run.tx;
+      if (Math.abs(run.ty - run.py) < 0.5 && Math.abs(run.ty - run.my) < 0.5) run.py = run.my = run.ty;
       el.scrollTo({ left: run.px, top: run.py, behavior: 'instant' });
       run.sx = el.scrollLeft; run.sy = el.scrollTop;
       // Stopped short (the page got shorter, or its end): the glide ends where it is.
-      if (Math.abs(run.sy - run.py) > 2) run.ty = run.py = run.sy;
-      if (Math.abs(run.sx - run.px) > 2) run.tx = run.px = run.sx;
+      if (Math.abs(run.sy - run.py) > 2) run.ty = run.my = run.py = run.sy;
+      if (Math.abs(run.sx - run.px) > 2) run.tx = run.mx = run.px = run.sx;
       if (run.px === run.tx && run.py === run.ty) runs.delete(el);
     }
     if (runs.size) frame = requestAnimationFrame(tick);

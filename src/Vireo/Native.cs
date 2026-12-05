@@ -55,6 +55,22 @@ internal static class Native
     /// their real order), each asked to draw itself: whatever else is on the screen (another program in front) is never
     /// read, so a test's pictures show nothing of the person's own screen.
     /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(POINT point);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+    /// <summary>Whether the window on top at this screen point (in pixels) is one of Vireo's (a page inside it counts).</summary>
+    public static bool IsOwnWindowAt(int x, int y)
+    {
+        var root = GetAncestor(WindowFromPoint(new POINT { X = x, Y = y }), 2 /* GA_ROOT */);
+        return root != IntPtr.Zero && GetWindowThreadProcessId(root, out var pid) != 0 && pid == (uint)Environment.ProcessId;
+    }
+
     public static System.Drawing.Bitmap CaptureOwnWindows(Window main)
     {
         var (x, y, width, height) = WindowBounds(main);
@@ -263,6 +279,15 @@ internal static class Native
             _ = DeleteObject(cut);
         }
         _ = SetWindowRgn(hwnd, region, true);
+    }
+
+    /// <summary>
+    /// Cuts a native child window (a web page) to nothing: it stays shown (and so keeps drawing) with nothing of it to be
+    /// seen. <see cref="RoundWindow"/> gives it its shape back.
+    /// </summary>
+    public static void ShowNothingOf(IntPtr hwnd)
+    {
+        if (hwnd != IntPtr.Zero) _ = SetWindowRgn(hwnd, CreateRectRgn(0, 0, 0, 0), true);
     }
 
     [DllImport("gdi32.dll")]

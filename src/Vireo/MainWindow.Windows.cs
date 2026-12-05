@@ -244,6 +244,7 @@ public partial class MainWindow
         if (_headers.Remove(tab, out var header)) Tabs.Children.Remove(header);
         if (tab.View is { } view) Pages.Children.Remove(view);
         if (Active == tab) Active = null;
+        if (_onScreen == tab) _onScreen = null;
     }
 
     // ---- Dragging a tab between windows ----

@@ -574,14 +574,86 @@ public partial class MainWindow
         else resources.Remove(typeof(System.Windows.Controls.Primitives.ScrollBar));
     }
 
-    // ---- Switching tabs: the page glides from one to the other ("Zen Glide") rather than snapping. ----
-    // A web page is a window of its own that WPF cannot fade, so the fade is drawn with pictures of the two pages, laid
-    // over where they show, and the real page takes over once it ends.
+    // ---- Switching tabs: the new page glides in over the old one rather than snapping ("Zen Glide"). ----
+    // A web page is a window of its own that WPF cannot fade or move, so the glide is drawn with pictures of the two pages,
+    // laid over where they show, and the real page takes over once it ends.
+    //
+    // No flash: a page out of sight draws nothing, and shown as it was, its empty colour came up for a moment before its
+    // first frame (and the window's own colour showed while the pictures were still on their way). So the next page is
+    // shown first with nothing of it to be seen (its window cut to nothing), draws there, and its picture is taken from
+    // that; the pictures are on screen before the old page goes; and the real page comes in only once it has drawn.
 
+    private Grid? _glideLayer;
+    private Image? _glideNext;
     private readonly ConditionalWeakTable<BrowserTab, BitmapSource> _lastShot = new();
     private readonly List<BrowserTab> _shotOrder = [];
-    private Grid? _glideLayer;
     private int _glideRun;
+
+    /// <summary>Pages shown but cut to nothing while they draw their first frame (see above).</summary>
+    private static readonly HashSet<Microsoft.Web.WebView2.Wpf.WebView2> s_heldOut = [];
+    internal static int PagesHeldOut => s_heldOut.Count; // for the self-test: none once switching has settled
+
+    private static void HoldOut(Microsoft.Web.WebView2.Wpf.WebView2 view)
+    {
+        s_heldOut.Add(view);
+        if (view.Handle != IntPtr.Zero) Native.ShowNothingOf(view.Handle);
+    }
+
+    /// <summary>The page held out of sight takes its place (its usual shape again).</summary>
+    private void LetIn(Microsoft.Web.WebView2.Wpf.WebView2 view)
+    {
+        if (s_heldOut.Remove(view)) RoundPage(view);
+    }
+
+    /// <summary>A page got ready for a switch that did not happen goes back out of sight.</summary>
+    private void PutAway(BrowserTab tab)
+    {
+        if (tab.View is not { } view || !s_heldOut.Contains(view)) return;
+        view.Visibility = Visibility.Collapsed;
+        s_heldOut.Remove(view);
+        if (view.CoreWebView2 is { } core) TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Low);
+    }
+
+    /// <summary>
+    /// Gets the page ready to show: shown with nothing of it to be seen, it draws a frame, and then (if asked) its picture
+    /// is taken. Drawn: false when it did not draw in time (it is then shown as it is), or has no engine yet.
+    /// </summary>
+    private async Task<(bool Drawn, BitmapSource? Picture)> PrepareAsync(BrowserTab tab, bool picture)
+    {
+        if (tab.View is not { } view || view.CoreWebView2 is not { } core || view.Handle == IntPtr.Zero || OverviewShowing) return (false, null);
+        HoldOut(view);
+        try
+        {
+            if (core.IsSuspended)
+            {
+                if (ControllerOf(view) is { } controller) controller.IsVisible = true;
+                core.Resume();
+            }
+        }
+        catch { /* resumed as it shows */ }
+        TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Normal);
+        view.Visibility = Visibility.Visible;
+        if (!await FrameDrawnAsync(core)) return (false, null);
+        return (true, picture ? await ShotOfAsync(tab) : null);
+    }
+
+    /// <summary>Whether the page drew a frame (two of its animation frames passed) within the time given.</summary>
+    private static async Task<bool> FrameDrawnAsync(CoreWebView2 core, int ms = 250)
+    {
+        try
+        {
+            var frame = core.CallDevToolsProtocolMethodAsync("Runtime.evaluate",
+                "{\"expression\":\"new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))\",\"awaitPromise\":true,\"silent\":true}");
+            if (await Task.WhenAny(frame, Task.Delay(ms)) != frame)
+            {
+                _ = frame.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+                return false;
+            }
+            await frame;
+            return true;
+        }
+        catch { return false; }
+    }
 
     private static async Task<BitmapSource?> ShotOfAsync(BrowserTab tab)
     {
@@ -590,7 +662,7 @@ public partial class MainWindow
         {
             var stream = new MemoryStream();
             var capture = core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, stream);
-            if (await Task.WhenAny(capture, Task.Delay(90)) != capture)
+            if (await Task.WhenAny(capture, Task.Delay(130)) != capture)
             {
                 // Never hold the switch up for a picture. The capture finishes on its own: its stream stays open until then (closing
                 // it under the engine failed the capture, and that failure, never looked at, ended up in crash.log).
@@ -611,15 +683,15 @@ public partial class MainWindow
         catch { return null; }
     }
 
-    /// <summary>Takes a picture of the page being left (kept, so coming back to it glides too). Null: switch at once.</summary>
+    /// <summary>A picture of the page being left, to glide from. Null: switch at once (reduced motion, or it was slow to take).</summary>
     private async Task<BitmapSource?> BeginGlideAsync(BrowserTab? from)
     {
         if (from is null || Motion.Reduced || OverviewShowing || from.View?.Visibility != Visibility.Visible) return null;
         var shot = await ShotOfAsync(from);
         if (shot is not null)
         {
+            // Kept, for coming back to it when its fresh picture is slow to take. Only the last two pages left keep theirs.
             _lastShot.AddOrUpdate(from, shot);
-            // Only the last two pages keep their picture (coming back to them glides); older ones let theirs go.
             _shotOrder.Remove(from);
             _shotOrder.Add(from);
             while (_shotOrder.Count > 2) { _lastShot.Remove(_shotOrder[0]); _shotOrder.RemoveAt(0); }
@@ -627,52 +699,105 @@ public partial class MainWindow
         return shot;
     }
 
-    /// <summary>
-    /// The new page is ready to show: the picture of the old one fades into the new one's last picture (or into the
-    /// page's own colour), then the real page appears where its picture was.
-    /// </summary>
-    /// <summary>The page to give the focus to once its glide ends (it was hidden when its tab became the active one).</summary>
-    private Microsoft.Web.WebView2.Wpf.WebView2? _focusAfterGlide;
+    /// <summary>The picture kept from when this tab was last left, if any (see BeginGlideAsync).</summary>
+    private BitmapSource? KeptShotOf(BrowserTab tab) => _lastShot.TryGetValue(tab, out var shot) ? shot : null;
 
-    private async Task GlideAsync(BitmapSource outgoing, BrowserTab to)
+    /// <summary>Waits until WPF has drawn this many frames (so what was just laid out is on screen), or a moment at most.</summary>
+    private static async Task FramesDrawnAsync(int frames = 2)
     {
-        if (to.View is not { } view) return;
-        var run = ++_glideRun;
-        _lastShot.TryGetValue(to, out var incoming);
+        var done = new TaskCompletionSource();
+        var left = frames;
+        void OnFrame(object? sender, EventArgs e) { if (--left <= 0) done.TrySetResult(); }
+        CompositionTarget.Rendering += OnFrame;
+        try { await Task.WhenAny(done.Task, Task.Delay(100)); }
+        finally { CompositionTarget.Rendering -= OnFrame; }
+    }
+
+    /// <summary>
+    /// Lays the old page's picture where the page shows, under the old page (unseen until it goes). Done as soon as the
+    /// picture is taken, so it has had time to reach the screen by then. Returns this glide's number.
+    /// </summary>
+    private int LayGlide(BitmapSource outgoing)
+    {
         if (_glideLayer is null)
         {
             _glideLayer = new Grid { IsHitTestVisible = false, ClipToBounds = true };
             Grid.SetColumn(_glideLayer, 1);
             ((Grid)Pages.Parent).Children.Add(_glideLayer);
         }
+        ++_glideRun;
         _glideLayer.Children.Clear();
         _glideLayer.Margin = Pages.Margin;
         _glideLayer.Background = (Brush)FindResource("Surface1");
-        var under = new Image { Source = incoming, Stretch = Stretch.Fill, Opacity = incoming is null ? 0 : 1 };
-        var over = new Image { Source = outgoing, Stretch = Stretch.Fill };
-        _glideLayer.Children.Add(under);
-        _glideLayer.Children.Add(over);
+        _glideNext = null;
+        _glideLayer.Children.Add(new Image { Source = outgoing, Stretch = Stretch.Fill });
         _glideLayer.Visibility = Visibility.Visible;
-        view.Visibility = Visibility.Hidden; // the real page waits under its picture
-        over.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } });
-        await Task.Delay(185);
+        _glideLaid = Environment.TickCount64;
+        return _glideRun;
+    }
+
+    private long _glideLaid;
+
+    /// <summary>
+    /// The new page's picture joins the old one's (waiting, unseen), and this waits until both are on screen, under the old
+    /// page, which can then go without anything else showing for a moment (at least a few frames since the first was laid).
+    /// </summary>
+    private async Task ReadyGlideAsync(BitmapSource incoming)
+    {
+        if (_glideLayer is null) return;
+        _glideNext = new Image
+        {
+            Source = incoming, Stretch = Stretch.Fill, Opacity = 0, RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } },
+        };
+        _glideLayer.Children.Add(_glideNext);
+        if (Environment.TickCount64 - _glideLaid < 60) await FramesDrawnAsync(3); // laid a few frames ago already: on screen
+    }
+
+    /// <summary>No glide (or a glide given up): the pictures go, and a glide still running stops where it is.</summary>
+    private void EndGlide()
+    {
+        ++_glideRun;
+        if (_glideLayer is null) return;
+        _glideLayer.Visibility = Visibility.Collapsed;
+        _glideLayer.Children.Clear();
+        _glideNext = null;
+    }
+
+    /// <summary>
+    /// The glide: the new page comes in over the old one from the side of its tab (from the right for a tab further right,
+    /// from below for one further down), settling from a touch larger as it fades in. It is a touch larger by just enough
+    /// that its edges never come short of the page's (nothing shows around it). Then the real page, already drawn and the
+    /// same as its picture, takes its place.
+    /// </summary>
+    private async Task GlideAsync(BrowserTab to, int direction, bool vertical)
+    {
+        if (to.View is not { } view || _glideLayer is null || _glideNext is not { } next) return;
+        var run = _glideRun;
+        var group = (TransformGroup)next.RenderTransform;
+        var scale = (ScaleTransform)group.Children[0];
+        var slide = (TranslateTransform)group.Children[1];
+        var size = vertical ? _glideLayer.ActualHeight : _glideLayer.ActualWidth;
+        var shift = Math.Min(14, size * 0.02);
+        var grown = 1 + 2 * (shift + 1) / Math.Max(1, size);
+        var ms = 240.0;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        next.CacheMode = new BitmapCache();
+        next.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Motion.Ms(ms * 0.7)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(grown, 1, Motion.Ms(ms)) { EasingFunction = ease });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(grown, 1, Motion.Ms(ms)) { EasingFunction = ease });
+        slide.BeginAnimation(vertical ? TranslateTransform.YProperty : TranslateTransform.XProperty,
+            new DoubleAnimation(direction * shift, 0, Motion.Ms(ms)) { EasingFunction = ease });
+        await Task.Delay((int)ms + 10);
         if (run != _glideRun) return; // another switch took over
         // Still the one to show (not hidden meanwhile by Settings, the tab grid or another switch): the real page takes over.
-        var takeFocus = _focusAfterGlide == view;
-        if (takeFocus) _focusAfterGlide = null;
-        if (Active == to && !OverviewShowing && view.Visibility == Visibility.Hidden) view.Visibility = Visibility.Visible;
-        // The page draws its first frame, then the pictures go.
-        await Task.Delay(30);
+        if (Active == to && !OverviewShowing) LetIn(view);
+        // The page is on top now; the pictures under it go once that is on screen.
+        await FramesDrawnAsync();
         if (run != _glideRun) return;
         _glideLayer.Visibility = Visibility.Collapsed;
         _glideLayer.Children.Clear();
-        // Now on screen, the page takes the focus it was given while hidden (keys, scrolling and the mouse's back button
-        // work at once), unless something to type in or a menu has it (the address bar, find, a menu just opened).
-        var focused = Keyboard.FocusedElement;
-        var elsewhere = focused is System.Windows.Controls.Primitives.TextBoxBase or System.Windows.Controls.MenuItem or System.Windows.Controls.ContextMenu
-            || (focused is DependencyObject d && Window.GetWindow(d) is { } owner && owner != this);
-        if (takeFocus && Active == to && view.IsVisible && !elsewhere && _extensionPopup is null)
-            view.Focus();
+        _glideNext = null;
     }
 
     // ---- App windows: the title fades from one page's to the next. ----

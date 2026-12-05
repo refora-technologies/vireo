@@ -193,6 +193,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("hidden", RunHiddenStreamStepsAsync);
         await Step("gestures", RunGestureStepsAsync);
         await Step("smoothscroll", RunSmoothScrollStepsAsync);
+        await Step("appsmooth", RunAppSmoothStepsAsync);
         await Step("tabswitch", RunTabSwitchStepsAsync);
         await Step("windows", RunWindowStepsAsync);
         await Step("profiles", RunProfileStepsAsync);

@@ -5,7 +5,8 @@ using Vireo.Services;
 
 namespace Vireo;
 
-// Smooth scrolling as Zen has it (Assets/smoothscroll.js): every page, in every tab and app window, glides with the mouse wheel.
+// Smooth scrolling as Zen has it (Assets/smoothscroll.js): every page, in every tab and app window, and the Apps popup's list,
+// glides with the mouse wheel.
 // The style ("zen", "quick", "off") is written into the script each page starts with, and told to pages already open.
 public partial class MainWindow
 {
@@ -26,6 +27,9 @@ public partial class MainWindow
     }
 
     private void AttachSmoothScroll(CoreWebView2 core) => _ = InjectSmoothScrollAsync(core, SmoothStyle(_settings));
+
+    /// <summary>A page outside the browser windows (the Apps popup): the style chosen in Settings, in place before it loads.</summary>
+    internal static Task SmoothScrollInAsync(CoreWebView2 core) => InjectSmoothScrollAsync(core, s_settings is { } s ? SmoothStyle(s) : "zen");
 
     private static async Task InjectSmoothScrollAsync(CoreWebView2 core, string style)
     {
@@ -52,6 +56,12 @@ public partial class MainWindow
                     _ = InjectSmoothScrollAsync(core, style);
                     _ = core.ExecuteScriptAsync($"window.__vireoSmooth && window.__vireoSmooth.set('{style}')");
                 }
+        }
+        if (Controls.PrismWidget.Page is { } apps && s_settings is { } settings)
+        {
+            var style = SmoothStyle(settings);
+            _ = InjectSmoothScrollAsync(apps, style);
+            _ = apps.ExecuteScriptAsync($"window.__vireoSmooth && window.__vireoSmooth.set('{style}')");
         }
     }
 }

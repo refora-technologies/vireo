@@ -126,6 +126,75 @@ internal sealed partial class SelfTest
         await RunScrollbarChecksAsync();
     }
 
+    /// <summary>One turn of the wheel over a point of a page: how many steps the box (or the page) took to get where it went.</summary>
+    private static async Task<(double End, int Steps)> WheelSteps(Microsoft.Web.WebView2.Core.CoreWebView2 core, string el, int x, int y)
+    {
+        await core.ExecuteScriptAsync($"(() => {{ const el = {el}; el.scrollTop = 0; const t0 = performance.now(); window.__s = []; const f = () => {{ __s.push(el.scrollTop); if (performance.now() - t0 < 1400) requestAnimationFrame(f); }}; requestAnimationFrame(f); }})()");
+        await Task.Delay(100);
+        await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new { type = "mouseWheel", x, y, deltaX = 0, deltaY = 100 }));
+        await Task.Delay(1500);
+        var json = JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync("JSON.stringify(window.__s || [])"))!;
+        var s = JsonSerializer.Deserialize<double[]>(json) ?? [];
+        return (s.Length == 0 ? 0 : s[^1], s.Select(v => Math.Round(v, 1)).Distinct().Count() - 1);
+    }
+
+    /// <summary>Smooth scrolling in app windows (an installed site, a Google app from Apps) and in the Apps popup itself.</summary>
+    private async Task RunAppSmoothStepsAsync()
+    {
+        using var site = new PageSite();
+        site.Html("/scroll.html", ScrollPage);
+        var before = w.Settings.SmoothScroll;
+        w.Settings.SmoothScroll = "zen";
+        MainWindow.ApplySmoothScrollEverywhere();
+
+        var win = await MainWindow.OpenAppAsync(new Vireo.Services.WebApp("smoothapp", "Smooth App", site.Base + "/scroll.html"));
+        await win.Ready;
+        var tab = win.Active!;
+        await WaitFor(() => !tab.IsLoading && tab.Title == "Scroll");
+        await Task.Delay(800);
+        var core = tab.View!.CoreWebView2;
+        var has = await core.ExecuteScriptAsync("!!window.__vireoSmooth");
+        Check("an app window's first page has smooth scrolling", has == "true", has);
+        var page = await WheelSteps(core, "document.scrollingElement", 900, 600);
+        Check("an app window's page glides with the wheel", page.End == 100 && page.Steps >= 15, $"{page.End}, {page.Steps} steps");
+        var box = await WheelSteps(core, "document.getElementById('inner')", 140, 120);
+        Check("and a box inside it", box.End == 100 && box.Steps >= 15, $"{box.End}, {box.Steps} steps");
+        win.NavigateActive(site.Base + "/scroll.html?again");
+        await WaitFor(() => !tab.IsLoading && tab.Url.EndsWith("again"));
+        await Task.Delay(500);
+        page = await WheelSteps(core, "document.scrollingElement", 900, 600);
+        Check("and its next page", page.Steps >= 15, $"{page.End}, {page.Steps} steps");
+        w.Settings.SmoothScroll = "off";
+        MainWindow.ApplySmoothScrollEverywhere();
+        await Task.Delay(400);
+        page = await WheelSteps(core, "document.scrollingElement", 900, 600);
+        Check("Off in Settings reaches app windows at once", page.Steps <= 2, $"{page.End}, {page.Steps} steps");
+        w.Settings.SmoothScroll = "zen";
+        MainWindow.ApplySmoothScrollEverywhere();
+        win.Close();
+        await Task.Delay(500);
+
+        // The Apps popup: its list of apps glides too.
+        Controls.PrismWidget.ShowWidget();
+        await WaitFor(() => Controls.PrismWidget.IsShowing && Controls.PrismWidget.PageReadyForTest, 20000);
+        await Task.Delay(900);
+        if (Controls.PrismWidget.PageForTest is { } apps)
+        {
+            // Enough rows to scroll, whatever this computer's list holds.
+            await apps.ExecuteScriptAsync("(() => { const c = document.getElementById('content'); const pad = document.createElement('div'); pad.id = '__pad'; pad.style.height = '2000px'; c.appendChild(pad); })()");
+            var r = await apps.ExecuteScriptAsync("JSON.stringify((r => [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)])(document.getElementById('wrap').getBoundingClientRect()))");
+            var at = JsonSerializer.Deserialize<int[]>(JsonSerializer.Deserialize<string>(r)!)!;
+            var list = await WheelSteps(apps, "document.getElementById('wrap')", at[0], at[1]);
+            Check("the Apps popup's list glides with the wheel", list.End > 0 && list.Steps >= 15, $"{list.End}, {list.Steps} steps");
+            await apps.ExecuteScriptAsync("document.getElementById('__pad')?.remove(); document.getElementById('wrap').scrollTop = 0");
+        }
+        else Check("the Apps popup opens", false);
+        Controls.PrismWidget.HideWidget();
+        w.Settings.SmoothScroll = before;
+        MainWindow.ApplySmoothScrollEverywhere();
+        w.Activate();
+    }
+
     /// <summary>
     /// "Show scrollbars" off hides them on every page, also where the site's security policy forbids added styles (as
     /// mkvdrama.net's does), and on again brings them back on both.

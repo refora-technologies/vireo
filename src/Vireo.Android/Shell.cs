@@ -230,6 +230,10 @@ public sealed class Dialogs(BrowserActivity owner)
     public void Confirm(string title, string message, string yes, Action<bool> done) =>
         Show(title, message, null, [("Cancel", false, () => done(false)), (yes, true, () => done(true))], () => done(false));
 
+    /// <summary>Three answers (a site asking for the camera: Block, Once, Allow); the last is the main one.</summary>
+    public void Choose3(string title, string message, (string Label, Action Act) a, (string Label, Action Act) b, (string Label, Action Act) c, Action cancelled) =>
+        Show(title, message, null, [(a.Label, false, a.Act), (b.Label, false, b.Act), (c.Label, true, c.Act)], cancelled);
+
     public void Prompt(string title, string message, string value, Action<string?> done)
     {
         var edit = Field(owner, value);

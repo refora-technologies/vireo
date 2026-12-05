@@ -577,7 +577,7 @@
   });
   // A pick shows the colours and the bird at once (the page here, and Vireo's own bird everywhere); Continue keeps it.
   let picked = null;
-  $('#pickNote').hidden = false;
+  if (!phone) $('#pickNote').hidden = false; // the phone has no colour themes to pick
   $$('#pick button').forEach(b => b.addEventListener('click', () => {
     picked = b.dataset.c;
     $$('#pick button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));

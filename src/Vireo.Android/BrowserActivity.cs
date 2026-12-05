@@ -19,6 +19,7 @@ namespace Vireo.Mobile;
 /// </summary>
 [Activity(Name = "com.reforatech.vireo.BrowserActivity", Label = "@string/app_name", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask,
     Theme = "@style/VireoTheme", WindowSoftInputMode = SoftInput.AdjustResize,
+    SupportsPictureInPicture = true, ResizeableActivity = true,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.UiMode | ConfigChanges.Density)]
 [IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable], DataSchemes = ["http", "https"])]
 // Files from other apps ("Open with"): pages, text, pictures, video and sound, read only through Android (see LocalFiles).
@@ -191,6 +192,8 @@ public sealed partial class BrowserActivity : Activity
             case Intent.ActionView when intent.DataString is { } url:
                 if (starting) RestoreSession();
                 if (Hub.SectionOf(url) is not null) { if (_tabs.Count == 0) NewTab(null); Open(url); } // Vireo's own pages open over the page
+                // The same page already open (a home-screen shortcut tapped again): that tab, not a second copy.
+                else if (_tabs.FirstOrDefault(t => !t.Private && t.Url == url) is { } open) Show(open);
                 else NewTab(url);
                 return true;
             case Intent.ActionWebSearch when intent.GetStringExtra(SearchManager.Query) is { } q:
@@ -308,6 +311,7 @@ public sealed partial class BrowserActivity : Activity
         if (tab.Private) PrivateProfile.Use(view); // before anything else touches it
         Configure(view, tab);
         tab.View = view;
+        ApplyMute(tab);
         if (tab.Saved is { } saved && view.RestoreState(saved) is not null) { tab.Saved = null; return; }
         tab.Saved = null;
         if (load is not null) view.LoadUrl(load);

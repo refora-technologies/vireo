@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera test - Media Lab test</title>
+<style>body { font: 16px system-ui, sans-serif; margin: 16px; } button { font-size: 18px; padding: 16px 24px; margin: 8px 0; display: block; }</style>
+</head><body>
+<h1>Camera test</h1>
+<p>Asks for the camera, so a browser's permission prompt (and what it remembers) can be checked.</p>
+<button id="cam">Use the camera</button>
+<p id="out">Not asked yet.</p>
+<script>
+  document.getElementById('cam').onclick = () => {
+    navigator.mediaDevices.getUserMedia({ video: true })
+      .then(s => { document.getElementById('out').textContent = 'Allowed'; s.getTracks().forEach(t => t.stop()); })
+      .catch(e => { document.getElementById('out').textContent = 'Refused: ' + e.name; });
+  };
+</script>
+</body></html>

@@ -13,19 +13,6 @@ public sealed partial class BrowserActivity
 
     private Action<bool>? _permissionDone;
 
-    public void AskSitePermission(string site, string what, string[] androidPermissions, Action<bool> done)
-    {
-        RunOnUiThread(() => Dialogs.Confirm($"Allow {site} to {what}?", "Only this time. You can say no: the site may then not work fully.", ok =>
-        {
-            if (!ok) { done(false); return; }
-            var missing = androidPermissions.Where(p => CheckSelfPermission(p) != Permission.Granted).ToArray();
-            if (missing.Length == 0) { done(true); return; }
-            _permissionDone?.Invoke(false);
-            _permissionDone = done;
-            RequestPermissions(missing, 45);
-        }));
-    }
-
     public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
     {
         base.OnRequestPermissionsResult(requestCode, permissions, grantResults);

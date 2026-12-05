@@ -10,9 +10,10 @@
   :root.light { color-scheme: light; background: #F1F4F2; }
   :root.win { color-scheme: dark; background: #202020; }
   :root.win.light { color-scheme: light; background: #F3F3F3; }
+  :root.black { background: #000000; }
   html, body { margin: 0; height: 100%; }
 </style>
-<script>if (location.hash.slice(1) === 'light') document.documentElement.classList.add('light');</script>
+<script>if (location.hash.slice(1) === 'light' || location.hash.slice(1) === 'black') document.documentElement.classList.add(location.hash.slice(1));</script>
 </head>
 <body></body>
 </html>

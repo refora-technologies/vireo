@@ -15,7 +15,7 @@ namespace Vireo;
 /// </summary>
 public partial class MainWindow
 {
-    internal string SettingsUrl => $"https://{StartHost}/settings.html" + (App.LightLook && !_private ? "#light" : "");
+    internal string SettingsUrl => $"https://{StartHost}/settings.html" + (_private ? "" : App.LightLook ? "#light" : App.BlackLook ? "#black" : "");
 
     internal static bool IsSettingsUrl(string url) => url.StartsWith($"https://{StartHost}/settings.html", StringComparison.Ordinal);
 

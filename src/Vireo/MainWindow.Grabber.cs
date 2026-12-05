@@ -80,7 +80,7 @@ public partial class MainWindow
             c.SetVirtualHostNameToFolderMapping(StartHost, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
             c.NewWindowRequested += (_, e) => e.Handled = true;
             c.WebMessageReceived += (_, e) => OnGrabberMessage(view, e.WebMessageAsJson);
-            var look = "desk" + (_private ? ",private" : App.LightLook ? ",light" : "");
+            var look = "desk" + (_private ? ",private" : App.LightLook ? ",light" : App.BlackLook ? ",black" : "");
             c.Navigate($"https://{StartHost}/grabber.html#{look}");
             view.Focus();
         }

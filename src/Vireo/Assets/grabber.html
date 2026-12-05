@@ -46,6 +46,9 @@
   --sig: #60CDFF; --sigtext: #60CDFF; --ink: #003354; --warn: #F5B83D; --danger: #FF5C7A; --chartoff: #2A3550; --charttoday: #60CDFF;
   --on: #8FB8FF; --onink: #0B0F1A; --scrim: rgba(0,0,0,.48);
 }
+/* Black (Vireo's look): pure black behind everything, the surfaces only just lifted. */
+:root.black { --bg: #000000; --surface: #0D100F; --surface2: #161A19; --pressed: #1F2422; --onink: #000000; --scrim: rgba(0,0,0,.6); }
+:root.win.black { --bg: #000000; --surface: #121212; --surface2: #1A1A1A; --pressed: #242424; --onink: #000000; }
 /* Springs as curves (no bounce): fast 1.0/800, default 1.0/400, fades 1.0/1600. */
 :root { --ease: cubic-bezier(.22,.9,.3,1); --fast: 300ms; --default: 430ms; --fade: 215ms; }
 
@@ -172,6 +175,7 @@
   if (look.includes('desk')) document.documentElement.classList.add('desk');
   if (look.includes('light')) document.documentElement.dataset.theme = 'light';
   if (look.includes('private')) document.documentElement.dataset.theme = 'private';
+  if (look.includes('black')) document.documentElement.classList.add('black');
   const desk = look.includes('desk');
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

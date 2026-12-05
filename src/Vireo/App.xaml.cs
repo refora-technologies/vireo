@@ -215,6 +215,9 @@ public partial class App : Application
             Vireo.MainWindow.StartDownloaderOnly(quiet: true);
             Vireo.Controls.PrismWidget.ShowWidget();
         }
+        // "Vireo.exe --frame-check [address]": one window of the new frame, to check the drawing path on a PC (Host/FrameCheck).
+        else if (e.Args.Contains("--frame-check"))
+            _ = Vireo.Host.FrameCheck.RunAsync(e.Args.FirstOrDefault(a => a.StartsWith("http", StringComparison.OrdinalIgnoreCase)) ?? "https://example.com/");
         // "Vireo.exe --app=<id>": only that app's window (the browser opens when a link from it needs one).
         else if (AppArg(e.Args) is { } startApp && Vireo.MainWindow.ResolveApp(startApp) is { } app) _ = Vireo.MainWindow.OpenAppAsync(app);
         else

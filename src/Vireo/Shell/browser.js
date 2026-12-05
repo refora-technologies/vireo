@@ -34,8 +34,8 @@ on('window', d => {
   root.classList.toggle('private', !!win.private);
   root.classList.toggle('app', !!win.app);
   const max = $('#max');
-  max.textContent = win.maximized ? '' : '';
-  max.setAttribute('aria-label', win.maximized ? 'Restore' : 'Maximize');
+  max.textContent = win.fullscreen ? '' : win.maximized ? '' : '';
+  max.setAttribute('aria-label', win.fullscreen ? 'Exit full screen' : win.maximized ? 'Restore' : 'Maximize');
   arrange(win.app ? 'app' : win.side || 'top', !!win.compact);
   $('#bookmarks-bar').hidden = !win.bookmarksBar || !!win.app;
   fullscreen(win.fullscreen || '', !!win.barHidden);
@@ -76,17 +76,10 @@ function arrange(side, compact) {
   follow(320);
 }
 
-// ---- The window buttons: Windows sends the pointer to them (snap layouts need that), so the window says which is hot ----
-
-on('caption', d => {
-  for (const id of ['min', 'max', 'close']) {
-    const b = $('#' + id);
-    b.classList.toggle('hot', d.hot === id);
-    b.classList.toggle('pressed', d.pressed === id);
-  }
-});
-// Touch and pen reach the buttons as ordinary clicks.
-for (const id of ['min', 'max', 'close']) $('#' + id).addEventListener('click', () => send('cmd', { id: `window-${id}` }));
+// ---- The window buttons: Windows owns them (snap layouts open from Maximize), and the window acts on them; the pointer
+// over them is passed on here, so they light up and press like any other button. ----
+// In full screen there is no frame for Windows to own: the buttons in the bar that comes down are the interface's own.
+for (const id of ['min', 'max', 'close']) $('#' + id).addEventListener('click', () => { if (root.classList.contains('fullscreen')) send('cmd', { id: `window-${id}` }); });
 
 // ---- Full screen: the page fills the screen; the bar comes down over it when the pointer reaches the top edge ----
 

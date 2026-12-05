@@ -210,6 +210,9 @@ internal class Surface
         if (Handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         s_surfaces[Handle] = this;
         _dpi = GetDpiForWindow(Handle);
+        // The frame's first measuring (WM_NCCALCSIZE) came during CreateWindowEx, before this window could answer it: once more,
+        // now, so the inside is the whole window from the start (no Windows title bar, ever).
+        SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_NOOWNERZORDER);
         _target = Composition.CreateTarget(Handle);
         _target.Root = Root;
         ApplyFrame();

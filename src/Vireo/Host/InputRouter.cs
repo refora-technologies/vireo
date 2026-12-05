@@ -129,8 +129,12 @@ internal sealed class InputRouter(Surface surface)
     {
         if (target.Composition is not { } c) return;
         var b = target.Bounds;
-        try { c.SendMouseInput(kind, keys, data, new System.Drawing.Point(p.X - b.Left, p.Y - b.Top)); }
+        // "Left" carries no point (the engine refuses one outside the view); every other kind is at the pointer, which may be
+        // outside the view while a button is held (a drag carries on past its edge).
+        var at = kind == CoreWebView2MouseEventKind.Leave ? System.Drawing.Point.Empty : new System.Drawing.Point(p.X - b.Left, p.Y - b.Top);
+        try { c.SendMouseInput(kind, keys, data, at); }
         catch (Exception e) when (e is InvalidOperationException or COMException) { /* the page is going away */ }
+        catch (ArgumentException e) { App.Log($"Mouse input ({kind}) refused by the engine", e); }
     }
 
     public void MouseLeft()

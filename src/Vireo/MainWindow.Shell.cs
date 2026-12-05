@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -80,9 +80,7 @@ public partial class MainWindow
     /// <summary>The page's place in the window, in pixels.</summary>
     internal Win32.RECT PageAreaPixels => _frame.PageArea;
 
-    private Controls.PageHost? _settingsHost, _overviewHost;
-    /// <summary>The Settings page's place over the page (Vireo still draws Settings itself).</summary>
-    internal Controls.PageHost SettingsHost => _settingsHost ??= new Controls.PageHost(this);
+    private Controls.PageHost? _overviewHost;
     /// <summary>All tabs' place over the page.</summary>
     internal Controls.PageHost OverviewHost => _overviewHost ??= new Controls.PageHost(this);
 
@@ -135,6 +133,13 @@ public partial class MainWindow
     /// <summary>The look's colours (the palette Vireo loaded: Palette.*.xaml) as the interface's colour variables.</summary>
     private void PushTheme()
     {
+        Shell.Post("theme", new { vars = ThemeVars(), light = App.LightLook, mica = Mica, reduced = Motion.Reduced });
+        PostSettingsTheme();
+    }
+
+    /// <summary>The look's colours as CSS variables (--Name: #RRGGBB[AA]): the interface's and Vireo's own pages'.</summary>
+    internal Dictionary<string, string> ThemeVars()
+    {
         var vars = new Dictionary<string, string>();
         void From(ResourceDictionary root)
         {
@@ -147,7 +152,7 @@ public partial class MainWindow
         if (_privateLook is not null) From(_privateLook.Resources); // a private window's own colours over Vireo's
         // The private window's frame colour is a brush in the palette.
         if (Look("PrivateFrameBrush") is SolidColorBrush pf) vars["--PrivateFrame"] = Css(pf.Color);
-        Shell.Post("theme", new { vars, light = App.LightLook, mica = Mica, reduced = Motion.Reduced });
+        return vars;
     }
 
     // ---- The window ----

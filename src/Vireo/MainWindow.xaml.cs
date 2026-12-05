@@ -136,6 +136,8 @@ public partial class MainWindow : Vireo.Host.Surface
                 // The mouse's side buttons are the engine's own inside a page; keys only here.
                 var key = KeyInterop.KeyFromVirtualKey((int)e.VirtualKey);
                 if (key == Key.None) return;
+                // Settings, Shortcuts is waiting for keys: they are judged there, and nothing else sees them.
+                if (CapturingKeys) { e.Handled = true; CaptureKey(key, Keyboard.Modifiers); return; }
                 if (HandleShortcut(key, Keyboard.Modifiers)) e.Handled = true;
             };
         }
@@ -439,8 +441,7 @@ public partial class MainWindow : Vireo.Host.Surface
         if (tab.View is { } waking && !await EngineAnswersAsync(waking)) return;
         if (run != _activateRun || !await ShowPageAsync(tab, run, wasSuspended)) return; // a newer switch took over
         ApplySiteZoom(tab); // its site's (or app's) zoom, also when it was changed in another tab meanwhile
-        if (IsSettingsUrl(tab.Url)) _settingsPage?.Focus();
-        else if ((tab.IsStartPage || string.IsNullOrEmpty(tab.Url)) && !tab.OpenedByPage) FocusAddressBar();
+        if ((tab.IsStartPage || string.IsNullOrEmpty(tab.Url)) && !tab.OpenedByPage) FocusAddressBar();
         else if (tab.View is { } shown && shown.IsVisible) FocusPage(shown);
     }
 
@@ -452,7 +453,6 @@ public partial class MainWindow : Vireo.Host.Surface
     private async Task<bool> ShowPageAsync(BrowserTab tab, int run, bool wasSuspended)
     {
         var leaving = _onScreen;
-        var settings = IsSettingsUrl(tab.Url);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         if (leaving?.View is { } stillGliding) SettleGlide(stillGliding); // a glide still running ends where it is
         var drawn = await PrepareAsync(tab);
@@ -462,7 +462,7 @@ public partial class MainWindow : Vireo.Host.Surface
             if (Active != tab) PutAway(tab);
             return false;
         }
-        var glide = drawn && !Motion.Reduced && !OverviewShowing && !settings && leaving is not null && leaving != tab && leaving.View is { IsVisible: true };
+        var glide = drawn && !Motion.Reduced && !OverviewShowing && leaving is not null && leaving != tab && leaving.View is { IsVisible: true };
         LastSwitch = $"new page {(drawn ? "drawn" : "not drawn")} at {tIn} ms, {(glide ? "glide" : "at once")} from {clock.ElapsedMilliseconds} ms";
 
         if (CoreOf(tab) is { } core)
@@ -500,7 +500,6 @@ public partial class MainWindow : Vireo.Host.Surface
             }
         }
         else HideLeaving();
-        UpdateSettingsHost(tab);
         if (OverviewShowing && tab.View is { } under) under.IsVisible = false; // the grid is still over it
         return true;
     }
@@ -690,7 +689,7 @@ public partial class MainWindow : Vireo.Host.Surface
         var mark = (ImageSource)Look("AppMark");
         if (onStart || IsSettingsUrl(source)) tab.Favicon = mark;
         else if (tab.Favicon == mark || tab.Favicon is null) tab.Favicon = SiteIcons.For(source); // from the start page to a site
-        if (tab == Active) { RefreshToolbar(); UpdateSettingsHost(tab); UpdateBookmarksBar(); }
+        if (tab == Active) { RefreshToolbar(); UpdateBookmarksBar(); }
     }
 
     /// <summary>A short name for a site while its page has no title yet: "youtube.com" for www.youtube.com.</summary>
@@ -820,7 +819,7 @@ public partial class MainWindow : Vireo.Host.Surface
         if (!Address.IsKeyboardFocused) Address.Text = UrlInput.Display(tab.Url);
         UpdateBookmarkButton();
         var web = (tab.Url.StartsWith("http://", StringComparison.Ordinal) || tab.Url.StartsWith("https://", StringComparison.Ordinal)) && !IsSettingsUrl(tab.Url) && !IsReaderUrl(tab.Url);
-        b.Icon = IsSettingsUrl(tab.Url) ? "" : IsReaderUrl(tab.Url) ? "\uF001" : IconFor(tab.Url);
+        b.Icon = IsSettingsUrl(tab.Url) ? "" : IsReaderUrl(tab.Url) ? "\uF001" : IconFor(tab.Url);
         UpdateReaderButton();
         UpdateInstallOffer();
         b.Web = web && !tab.IsStartPage;
@@ -1001,7 +1000,7 @@ public partial class MainWindow : Vireo.Host.Surface
     private void ApplyShortcutLabels()
     {
         PushTips();
-        _refreshShortcutRows?.Invoke();
+        if (!CapturingKeys) RedrawSettings("shortcuts");
         if (Active is not null) { RefreshToolbar(); UpdateBookmarkButton(); }
     }
 
@@ -1049,6 +1048,8 @@ public partial class MainWindow : Vireo.Host.Surface
             case "home": GoHome(); return true;
             case "reload": OnReload(this, new RoutedEventArgs()); return true;
             case "hardreload": HardReload(); return true;
+            // In Settings, Ctrl+F goes to its own search box (as it did in the old page).
+            case "find" when Active is { } shown && IsSettingsUrl(shown.Url) && _settingsCore is not null: PostToSettings("settings-find", new { }); return true;
             case "find": ShowFind(); return true;
             case "findnext" or "findprev":
                 if (_findOpen)

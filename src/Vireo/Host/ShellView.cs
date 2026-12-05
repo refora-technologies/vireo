@@ -96,7 +96,7 @@ public sealed class ShellView : WebLayer
         catch (Exception ex) { App.Log($"Interface message '{type}'", ex); }
     }
 
-    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+    internal static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
     /// <summary>Tells the interface something: <paramref name="type"/> and what goes with it (sent as JSON).</summary>
     public void Post(string type, object? data = null)

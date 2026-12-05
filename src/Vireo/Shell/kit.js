@@ -23,6 +23,8 @@ function box(e, n) {
   if (n.wrap) e.style.flexWrap = 'wrap';
   if (n.justify) e.style.justifyContent = n.justify;
   if (n.w) { e.style.width = px(n.w); e.style.flex = 'none'; }
+  if (n.maxw) e.style.maxWidth = px(n.maxw);
+  if (n.hover) e.title = n.hover;
   if (n.h) e.style.height = px(n.h);
   if (n.key) e.dataset.key = n.key;
   if (n.fs) e.style.fontSize = px(n.fs);
@@ -86,7 +88,7 @@ function switchOf(n, act) {
 }
 
 /** A short list (the old context menu's look) under a rectangle or at a point; ticked: the one to mark (-1: none). */
-function showList(options, ticked, at, pick) {
+export function showList(options, ticked, at, pick) {
   closeList();
   const list = el('div', { class: 'k-list', role: ticked >= 0 ? 'listbox' : 'menu', 'data-over': '' },
     el('div', { class: 'rows' }, ...options.map((o, i) => el('div', {
@@ -232,6 +234,33 @@ function check(n, act) {
   return c;
 }
 
+/** A paragraph in parts: bold ones semibold, code in the mono face a point smaller. */
+function rich(n) {
+  const e = el('div', { class: 'k-text' }, ...(n.spans || []).map(x => {
+    const s = el('span', { text: x.t || '' });
+    if (x.b) s.style.fontWeight = '600';
+    if (x.c) s.style.font = `${x.b ? 600 : 400} ${(n.size || 13) - 1}px var(--mono)`;
+    return s;
+  }));
+  e.style.font = `400 ${n.size || 13}px/${n.lh || 19}px var(--ui)`;
+  if (n.color) e.style.color = colour(n.color);
+  return e;
+}
+
+/** Parts folded to a height, and the link that unfolds them (semibold, the accent, 10 px above). */
+function fold(n, act) {
+  const inner = el('div', { class: 'k-fold', style: `max-height:${n.fold}px` }, ...(n.kids || []).map(k => render(k, act)));
+  const link = el('button', { class: 'k-fold-link', text: n.more || 'More', 'aria-expanded': 'false', onclick: ev => {
+    ev.stopPropagation();
+    const open = inner.style.maxHeight === 'none';
+    inner.style.maxHeight = open ? `${n.fold}px` : 'none';
+    link.textContent = open ? n.more : n.less;
+    link.setAttribute('aria-expanded', String(!open));
+    soon();
+  } });
+  return el('div', { class: 'k-stack' }, inner, link);
+}
+
 /** Parts with a module of their own (the Downloads list), by kind. */
 export const custom = {};
 
@@ -276,6 +305,8 @@ export function render(n, act) {
       break;
     }
     case 'share': e = share(n); break;
+    case 'rich': e = rich(n); break;
+    case 'fold': e = fold(n, act); break;
     case 'check': e = check(n, act); break;
     case 'frame': {
       e = el('div', { class: 'k-frame' }, ...(n.kids || []).map(k => render(k, act)));

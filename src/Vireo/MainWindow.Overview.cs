@@ -54,7 +54,6 @@ public partial class MainWindow
             OverviewHost.Child = BuildOverview();
             OverviewHost.Opacity = 1;
             OverviewHost.Visibility = Visibility.Visible;
-            _settingsHost?.Hide();
             OverviewHost.Focus();
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded); // laid out, so the cards have places
             if (Active?.View is { } view) view.IsVisible = false; // the page steps aside: its picture is in its place now
@@ -142,7 +141,7 @@ public partial class MainWindow
     /// </summary>
     private async Task<BitmapSource?> CapturePageAsync(BrowserTab tab)
     {
-        if (tab.View?.CoreWebView2 is not { } core || !tab.View.IsVisible || IsSettingsUrl(tab.Url)) return null;
+        if (tab.View?.CoreWebView2 is not { } core || !tab.View.IsVisible) return null;
         try
         {
             using var shot = new System.IO.MemoryStream();
@@ -189,8 +188,7 @@ public partial class MainWindow
         _shot = null;
         if (Active is { } tab)
         {
-            if (tab.View is { } view && !IsSettingsUrl(tab.Url)) view.IsVisible = true;
-            UpdateSettingsHost(tab);
+            if (tab.View is { } view) view.IsVisible = true;
             FocusPage(tab.View);
         }
     }

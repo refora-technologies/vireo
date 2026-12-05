@@ -1,17 +1,17 @@
-﻿using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Documents;
+﻿using System.Text.Json;
 using System.Windows.Input;
-using System.Windows.Media;
+using Microsoft.Web.WebView2.Core;
 using Vireo.Models;
 using Vireo.Services;
 
 namespace Vireo;
 
 /// <summary>
-/// Settings as a page of its own in a tab (the Classic layout's): "Vireo / Settings" in the address, the sections down the
-/// left, a search box over the rows, and the rows in one readable column. The tab holds a plain page of Vireo's
-/// (settings.html, for its name and icon); the rows are drawn over it.
+/// Settings as a page of its own in a tab (as other browsers have it): "Vireo / Settings" in the address, the sections down
+/// the left, a search box over the rows, and the rows in one readable column. The page is Vireo's own document
+/// (Assets/settings.html), drawn by the same kit as the side panels (kit.js); its rows come from here as parts (Ui.cs), and
+/// what is used goes back as messages. Only Vireo's own settings document, in the tab's top frame, is heard or told
+/// anything.
 /// </summary>
 public partial class MainWindow
 {
@@ -19,8 +19,17 @@ public partial class MainWindow
 
     internal static bool IsSettingsUrl(string url) => url.StartsWith($"https://{StartHost}/settings.html", StringComparison.Ordinal);
 
-    internal bool SettingsShowing => _settingsHost is { IsVisible: true };
-    internal ScrollViewer? SettingsScroll => SettingsShowing ? _settingsScroll : null;
+    /// <summary>The Settings tab is the one shown, and its page has drawn its rows.</summary>
+    internal bool SettingsShowing => Active is { } tab && IsSettingsUrl(tab.Url) && _settingsDrawn && tab.View?.CoreWebView2 is { } core && core == _settingsCore;
+
+    /// <summary>The Settings page's engine view (it is where the rows go), while there is one.</summary>
+    private CoreWebView2? _settingsCore;
+    private Ui? _settingsUi;
+    private bool _settingsDrawn;
+    /// <summary>How many times the Settings page's parts were used (for tests: a pick has arrived).</summary>
+    private int _settingsUses;
+    /// <summary>Words to put in the page's search box when it opens (Ctrl+Shift+Delete: "Clear browsing data").</summary>
+    private string? _settingsAsk;
 
     /// <summary>Closes the Settings tab (for tests and the panels that replace it).</summary>
     internal async Task CloseSettingsAsync()
@@ -35,240 +44,387 @@ public partial class MainWindow
     {
         HideMenu();
         CloseDrawer();
-        _settingsPage = null; // drawn again, so it shows what is chosen now
         if (_tabs.FirstOrDefault(t => IsSettingsUrl(t.Url)) is { } open)
         {
-            if (open == Active) UpdateSettingsHost(open); else await ActivateAsync(open);
+            if (open != Active) await ActivateAsync(open);
+            PostSettings(first: true); // drawn again, so it shows what is chosen now, from the section last looked at
+            if (open.View is { } view) FocusPage(view);
             return;
         }
+        _settingsDrawn = false;
         await OpenTabAsync(SettingsUrl, title: "Settings");
         // The page has the focus, not the address field (it is not a new tab to type in).
-        await Dispatcher.InvokeAsync(() => { _settingsPage?.Focus(); RefreshToolbar(); }, System.Windows.Threading.DispatcherPriority.Input);
+        await Dispatcher.InvokeAsync(() => { if (Active?.View is { } view) FocusPage(view); RefreshToolbar(); }, System.Windows.Threading.DispatcherPriority.Input);
     }
 
-    /// <summary>The Settings list's gliding section marker (for the self-test).</summary>
-    internal Border? SettingsGlider { get; private set; }
-    /// <summary>How many Settings cards have flowed in so far (for the self-test).</summary>
-    internal int SettingsCardsFlowed { get; private set; }
-
-    private FrameworkElement? _settingsPage;
-    private ScrollViewer? _settingsScroll;
-    private TextBox? _settingsSearch;
-
-    /// <summary>The Settings rows over the page while the Settings tab is the one shown; nothing otherwise.</summary>
-    private void UpdateSettingsHost(BrowserTab? tab)
+    /// <summary>Ctrl+Shift+Delete: Settings, at "Clear browsing data".</summary>
+    internal async Task ShowClearDataAsync()
     {
-        var settings = tab is not null && IsSettingsUrl(tab.Url);
-        if (!settings) { _settingsHost?.Hide(); return; }
-        _settingsPage ??= BuildSettingsPage();
-        SettingsHost.Child = _settingsPage;
-        SettingsHost.Visibility = Visibility.Visible;
-        if (tab!.View is { } view) view.IsVisible = false;
+        _settingsAsk = "Clear browsing data";
+        await ShowSettingsAsync();
     }
 
-    /// <summary>The sections, in the order of the list on the left.</summary>
-    private FrameworkElement BuildSettingsPage()
+    // ---- The page's messages ----
+
+    /// <summary>A message from Vireo's Settings page; true when it was one (heard only from that document's top frame).</summary>
+    private bool OnSettingsMessage(BrowserTab tab, CoreWebView2 core, CoreWebView2Frame? frame, string source, JsonElement root, string type)
     {
-        var sections = SettingsSections();
-        var column = new StackPanel { MaxWidth = 656, Margin = new Thickness(32, 28, 32, 48), HorizontalAlignment = HorizontalAlignment.Left };
-        column.Children.Add(new TextBlock { Text = "Settings", FontSize = 30, FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 0, 0, 16) });
-
-        // Search: rows whose words match stay, the rest (and a section left empty) step aside.
-        var search = new TextBox { BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = UiKit.Brush("Text"), CaretBrush = UiKit.Brush("Accent"), FontSize = 14, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(40, 0, 12, 0) };
-        var hint = new TextBlock { Text = "Search settings", Foreground = UiKit.Brush("Text2"), FontSize = 14, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(40, 0, 0, 0) };
-        var glass = UiKit.Icon(0xE721, 18, "Text2");
-        glass.HorizontalAlignment = HorizontalAlignment.Left;
-        glass.Margin = new Thickness(14, 0, 0, 0);
-        var box = new Grid();
-        box.Children.Add(glass);
-        box.Children.Add(hint);
-        box.Children.Add(search);
-        var edge = new SolidColorBrush(Colors.Transparent);
-        var field = new Border { Background = UiKit.Brush("Surface2"), BorderBrush = edge, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10), Height = 40, Child = box, Margin = new Thickness(0, 0, 0, 8) };
-        // Meniscus: the focus edge swells in like the address bar's, and ebbs away.
-        search.GotKeyboardFocus += (_, _) => Motion.Meniscus(edge, true, ((SolidColorBrush)UiKit.Brush("Text")).Color);
-        search.LostKeyboardFocus += (_, _) => Motion.Meniscus(edge, false, ((SolidColorBrush)UiKit.Brush("Text")).Color);
-        column.Children.Add(field);
-        _settingsSearch = search;
-        var nothing = new TextBlock { Text = "No setting has those words.", Foreground = UiKit.Brush("Text2"), FontSize = 14, Margin = new Thickness(4, 16, 0, 0), Visibility = Visibility.Collapsed };
-
-        var heads = new Dictionary<string, FrameworkElement>();
-        foreach (var (name, _, cards) in sections)
+        if (!type.StartsWith("settings-", StringComparison.Ordinal)) return false;
+        if (frame is not null || !IsSettingsUrl(source)) return true;
+        switch (type)
         {
-            var head = UiKit.Heading(name);
-            heads[name] = head;
-            column.Children.Add(head);
-            for (var i = 0; i < cards.Length; i++)
-            {
-                if (i > 0) cards[i].Margin = new Thickness(0, 8, 0, 0); // two cards in a section stand apart
-                column.Children.Add(cards[i]);
-            }
-        }
-        column.Children.Add(nothing);
-        search.TextChanged += (_, _) =>
-        {
-            hint.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            var q = search.Text.Trim();
-            var any = false;
-            foreach (var (name, _, cards) in sections)
-            {
-                var shown = false;
-                foreach (var card in cards)
-                {
-                    // Each row of a card is its own tone-up block (UiKit.Card): match its words.
-                    if (card is Border { Child: StackPanel rows })
-                        foreach (var row in rows.Children.OfType<FrameworkElement>())
-                        {
-                            var match = q.Length == 0 || Words(row).Contains(q, StringComparison.OrdinalIgnoreCase) || name.Contains(q, StringComparison.OrdinalIgnoreCase);
-                            row.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
-                            shown |= match;
-                        }
-                    card.Visibility = card is Border { Child: StackPanel r2 } && r2.Children.OfType<FrameworkElement>().All(x => x.Visibility != Visibility.Visible) ? Visibility.Collapsed : Visibility.Visible;
-                }
-                heads[name].Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-                any |= shown;
-            }
-            nothing.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
-        };
-
-        var scroll = new ScrollViewer { Content = column, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
-        _settingsScroll = scroll;
-
-        // The sections down the left: a click brings its heading to the top.
-        var nav = new StackPanel { Margin = new Thickness(12, 28, 12, 12) };
-        var rows = new Dictionary<string, FrameworkElement>();
-        // Wake: one soft fill marks the section being read and glides to the next one (ease-in-out, ≈300 ms), stretching
-        // a little mid-way like water drawn along behind it, rather than one fill fading out and another in.
-        var glideY = new TranslateTransform();
-        var glideStretch = new ScaleTransform(1, 1);
-        var glider = new Border
-        {
-            CornerRadius = new CornerRadius(8), Background = UiKit.Brush("Surface1"), Opacity = 0, IsHitTestVisible = false, Height = 40,
-            VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, 28, 12, 0), RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = new TransformGroup { Children = { glideStretch, glideY } },
-        };
-        SettingsGlider = glider;
-        foreach (var (name, glyph, _) in sections)
-        {
-            var b = new Button { Style = (Style)Look("MenuItem"), Height = 40 };
-            b.Content = new DockPanel { Children = { new TextBlock { Style = (Style)Look("MenuGlyph"), Text = glyph }, new TextBlock { Text = name, FontSize = 14, VerticalAlignment = VerticalAlignment.Center } } };
-            var n = name;
-            b.Click += (_, _) =>
-            {
-                if (search.Text.Length > 0) search.Text = "";
-                var head = heads[n];
-                var y = head.TransformToAncestor(column).Transform(new Point(0, 0)).Y;
-                scroll.ScrollToVerticalOffset(Math.Max(0, y - 8));
+            case "settings-hello":
+                _settingsCore = core;
+                _settingsDrawn = false;
+                PostSettingsTheme();
+                PostSettings(first: true);
+                break;
+            case "settings-drawn" when core == _settingsCore:
+                _settingsDrawn = true;
+                break;
+            case "settings-use" when core == _settingsCore && _settingsUi is { } ui:
+                _settingsUses++;
+                if (root.TryGetProperty("n", out var n) && n.ValueKind == JsonValueKind.String && root.TryGetProperty("v", out var v))
+                    ui.Answer(n.GetString()!, v);
+                break;
+            case "settings-section" when core == _settingsCore:
                 // The section is remembered: Settings opens on it next time.
-                if (!_private && _settings.SettingsSection != n) { _settings.SettingsSection = n; _settings.Commit(); }
-            };
-            // The section being read is marked (a soft fill behind its name, as Windows' Settings marks its page): the glider.
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 2), Children = { b } };
-            rows[name] = row;
-            nav.Children.Add(row);
+                var name = root.TryGetProperty("name", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() ?? "" : "";
+                if (!_private && name.Length is > 0 and < 60 && _settings.SettingsSection != name) { _settings.SettingsSection = name; _settings.Commit(); }
+                break;
+            case "settings-key" when core == _settingsCore && _capture is not null:
+                static bool Flag(JsonElement r, string p) => r.TryGetProperty(p, out var x) && x.ValueKind == JsonValueKind.True;
+                var vk = root.TryGetProperty("vk", out var k) && k.TryGetInt32(out var code) ? code : 0;
+                var mods = (Flag(root, "ctrl") ? ModifierKeys.Control : 0) | (Flag(root, "alt") ? ModifierKeys.Alt : 0)
+                    | (Flag(root, "shift") ? ModifierKeys.Shift : 0) | (Flag(root, "win") ? ModifierKeys.Windows : 0);
+                if (vk is > 0 and < 256) CaptureKey(KeyInterop.KeyFromVirtualKey(vk), mods);
+                break;
+            case "settings-capture-end" when core == _settingsCore:
+                if (_capture is not null) FinishCapture();
+                break;
         }
-        string? current = null;
-        var seen = new HashSet<UIElement>();
-        var opening = true;
-        void MarkCurrent()
-        {
-            if (heads.Count == 0) return;
-            string? now = null;
-            try
-            {
-                foreach (var (name, _, _) in sections)
-                {
-                    if (heads[name].Visibility != Visibility.Visible) continue;
-                    var y = heads[name].TransformToAncestor(column).Transform(new Point(0, 0)).Y - scroll.VerticalOffset;
-                    if (now is null || y <= 48) now = name; // the last heading at or above the top of the view
-                }
-                // At the very end the last section is the one being read, even when its heading cannot reach the top.
-                if (scroll.ScrollableHeight > 0 && scroll.VerticalOffset >= scroll.ScrollableHeight - 1)
-                    now = sections.Select(x => x.Item1).LastOrDefault(n => heads[n].Visibility == Visibility.Visible) ?? now;
-            }
-            catch (InvalidOperationException) { return; } // not laid out yet
-            if (now == current) return;
-            var first = current is null;
-            current = now;
-            if (now is null || !rows.TryGetValue(now, out var target)) { glider.BeginAnimation(UIElement.OpacityProperty, null); glider.Opacity = 0; return; }
-            double to;
-            try { to = target.TranslatePoint(new Point(0, 0), nav).Y; } catch (InvalidOperationException) { return; }
-            var from = glideY.Y;
-            if (first || Motion.Reduced || glider.Opacity < 0.01)
-            {
-                glideY.BeginAnimation(TranslateTransform.YProperty, null);
-                glideY.Y = to;
-                glider.BeginAnimation(UIElement.OpacityProperty, Motion.Reduced ? null : new System.Windows.Media.Animation.DoubleAnimation(1, Motion.Ms(200)));
-                if (Motion.Reduced) glider.Opacity = 1;
-                return;
-            }
-            var distance = Math.Abs(to - from);
-            var ms = Math.Clamp(220 + distance * 0.25, 220, 380); // a longer way takes a little longer
-            glideY.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(to, Motion.Ms(ms)) { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut } });
-            // The wake: up to 12% taller mid-way (more for a longer move), back to its shape as it arrives.
-            var stretch = 1 + Math.Min(0.12, distance / 1200);
-            var wake = new System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames { Duration = Motion.Ms(ms) };
-            wake.KeyFrames.Add(new System.Windows.Media.Animation.SplineDoubleKeyFrame(stretch, System.Windows.Media.Animation.KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms * 0.45)), new System.Windows.Media.Animation.KeySpline(0.4, 0, 0.6, 1)));
-            wake.KeyFrames.Add(new System.Windows.Media.Animation.SplineDoubleKeyFrame(1, System.Windows.Media.Animation.KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms)), new System.Windows.Media.Animation.KeySpline(0.4, 0, 0.2, 1)));
-            glideStretch.BeginAnimation(ScaleTransform.ScaleYProperty, wake);
-        }
-        scroll.ScrollChanged += (_, _) => { MarkCurrent(); FlowCardsIntoView(); };
-
-        // Flow: a card rises 8 px and fades in the first time it comes into view (those in view when the page opens flow in
-        // 26 ms apart). Only cards just arriving move; nothing is hidden ahead of time, so a card is never missing.
-        void FlowCardsIntoView()
-        {
-            if (Motion.Reduced || scroll.ViewportHeight <= 0) return;
-            var arriving = new List<UIElement>();
-            foreach (var child in column.Children.OfType<FrameworkElement>())
-            {
-                if (child.Visibility != Visibility.Visible || seen.Contains(child)) continue;
-                double top;
-                try { top = child.TranslatePoint(new Point(0, 0), scroll).Y; } catch (InvalidOperationException) { continue; }
-                if (top + child.ActualHeight < 0) { seen.Add(child); continue; } // already above: it was passed by a jump
-                if (top > scroll.ViewportHeight) continue;
-                seen.Add(child);
-                arriving.Add(child);
-            }
-            if (arriving.Count == 0) return;
-            SettingsCardsFlowed += Motion.Flow(arriving, stepMs: opening ? 26 : 30, capMs: 240, drift: 8, durMs: 340);
-            opening = false;
-        }
-
-        // Opens on the section last looked at.
-        if (_settings.SettingsSection.Length > 0 && heads.TryGetValue(_settings.SettingsSection, out var lastHead))
-        {
-            var once = false;
-            column.Loaded += (_, _) => { if (once) return; once = true; Dispatcher.BeginInvoke(() =>
-            {
-                try { scroll.ScrollToVerticalOffset(Math.Max(0, lastHead.TransformToAncestor(column).Transform(new Point(0, 0)).Y - 8)); } catch (InvalidOperationException) { /* not laid out */ }
-            }, System.Windows.Threading.DispatcherPriority.Loaded); };
-        }
-        var root = new Grid { Background = UiKit.Brush("Bg"), Focusable = true, FocusVisualStyle = null };
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(248) });
-        root.ColumnDefinitions.Add(new ColumnDefinition());
-        root.Children.Add(glider);
-        root.Children.Add(nav);
-        Grid.SetColumn(scroll, 1);
-        root.Children.Add(scroll);
-        TextElement.SetForeground(root, UiKit.Brush("Text"));
-        TextElement.SetFontFamily(root, (FontFamily)Look("UiFont"));
-        root.PreviewKeyDown += (_, e) => { if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { search.Focus(); e.Handled = true; } };
-        return root;
+        return true;
     }
 
-    /// <summary>All the words a row shows (its label and note), for the search.</summary>
-    private static string Words(DependencyObject o)
+    /// <summary>The look's colours to the Settings page (it follows the window's look, as the interface does).</summary>
+    private void PostSettingsTheme()
     {
-        var parts = new List<string>();
-        void Walk(DependencyObject d)
+        if (_settingsCore is null) return;
+        PostToSettings("settings-theme", new { vars = ThemeVars(), light = App.LightLook, reduced = Motion.Reduced });
+    }
+
+    /// <summary>
+    /// The sections and their rows to the page. The first drawing opens on the section last looked at; later ones (a setting
+    /// that changes what other rows say) keep the page where it is.
+    /// </summary>
+    private void PostSettings(bool first = false)
+    {
+        if (_settingsCore is null) return;
+        var ui = new Ui();
+        _settingsUi = ui;
+        var sections = SettingsSections(ui).Select(x => new { name = x.Name, glyph = x.Glyph, cards = x.Cards }).ToList();
+        var ask = _settingsAsk;
+        _settingsAsk = null;
+        PostToSettings("settings", new { sections, first, section = first && !_private ? _settings.SettingsSection : null, search = ask, icons = ui.AllIcons() });
+    }
+
+    /// <summary>Draws the Settings page's rows again (something they show changed).</summary>
+    internal void RefreshSettings()
+    {
+        if (_settingsCore is not null && _tabs.Any(t => t.View?.CoreWebView2 == _settingsCore)) PostSettings();
+    }
+
+    /// <summary>One part of the Settings page drawn again (the Shortcuts, the update card): the rest stays as it is.</summary>
+    private void RedrawSettings(string slot)
+    {
+        if (_settingsCore is null || _settingsUi?.Redraw(slot) is not { } part) return;
+        PostToSettings("settings-slot", new { name = slot, node = part.Node, icons = part.Icons });
+    }
+
+    private void PostToSettings(string type, object data)
+    {
+        if (_settingsCore is not { } core) return;
+        try
         {
-            if (d is TextBlock t) parts.Add(t.Text);
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i));
-            if (d is FrameworkElement fe && VisualTreeHelper.GetChildrenCount(d) == 0)
-                foreach (var c in LogicalTreeHelper.GetChildren(fe).OfType<DependencyObject>()) Walk(c);
+            if (!IsSettingsUrl(core.Source)) { _settingsCore = null; return; }
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new { t = type, d = data }, Host.ShellView.Json));
         }
-        Walk(o);
-        return string.Join(" ", parts);
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { _settingsCore = null; }
+    }
+
+    /// <summary>For tests: runs a script in the Settings page and gives back its answer (JSON).</summary>
+    internal async Task<string> SettingsEvalAsync(string script)
+    {
+        if (_settingsCore is not { } core) return "null";
+        try { return await core.ExecuteScriptAsync(script); } catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { return "null"; }
+    }
+
+    /// <summary>For tests: gives the Settings page the keyboard (as a click on it would), then runs a script there.</summary>
+    internal async Task<string> SettingsClickAsync(string script)
+    {
+        if (Active is { } tab && IsSettingsUrl(tab.Url) && tab.View is { } view) FocusPage(view);
+        await Task.Delay(60);
+        return await SettingsEvalAsync(script);
+    }
+
+    // ---- The sections ----
+
+    /// <summary>Settings, section by section: its name, its icon in the list on the left, and its cards of rows.</summary>
+    private List<(string Name, string Glyph, UiNode[] Cards)> SettingsSections(Ui ui)
+    {
+        void Save() => _settings.Commit();
+        var s = _settings;
+
+        // The look (as on the phone): it is set when Vireo starts, so a change offers a restart (the tabs come back).
+        var looks = ui.Card(
+            ui.Row("Look", "Light or dark for Vireo itself. Black: pure black behind everything, for screens that turn black off",
+                ui.Choice<string>([("Follow Windows", "system"), ("Light", "light"), ("Dark", "dark"), ("Black", "black")], s.Look is "light" or "dark" or "black" ? s.Look : "system", v =>
+                {
+                    if (s.Look == v) return;
+                    s.Look = v; Save();
+                    if (App.LookFor(v) != App.CurrentLook) ShowToast("The new look needs a restart", "", null, actions: [("Restart now", RestartForLook)]);
+                })),
+            // The colour theme: Vireo's own teal, or Windows' accent colour with Mica and greys.
+            ui.Row("Colour theme", Native.CanUseMica ? "Teal: Vireo's own colours. Grey: neutral greys with frosted glass, and the black-and-white bird" : "Teal: Vireo's own colours. Grey: neutral greys and the black-and-white bird",
+                ui.Choice<string>([("Teal", "vireo"), ("Grey", "windows")], s.ColorTheme == "windows" ? "windows" : "vireo", v =>
+                {
+                    if (s.ColorTheme == v) return;
+                    s.ColorTheme = v; Save();
+                    if ((v == "windows") != App.WindowsTheme) ShowToast("The new colours need a restart", "", null, actions: [("Restart now", RestartForLook)]);
+                })),
+            ui.Row("Dark pages", "Sites that have a dark look show it", ui.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })),
+            ui.Row("Hide the top bar", $"It slides away while you are in the page and comes back, moving the page down, when you rest the pointer near the top, or with Alt{(Shortcuts.Label("address") is { Length: > 0 } a ? " or " + a : "")}.", ui.Switch(s.HideTopBar, on => { s.HideTopBar = on; Save(); ApplyBarModeEverywhere(); })),
+            ui.Row("Hide the top bar in app windows", "Installed sites and apps opened from Apps get the whole window.", ui.Switch(s.HideTopBarInApps, on => { s.HideTopBarInApps = on; Save(); ApplyBarModeEverywhere(); })),
+            ui.Row("Smooth scrolling", "The mouse wheel glides and settles softly, in every tab and every box that scrolls (a touchpad keeps its own)",
+                ui.Choice<string>([("Soft", "zen"), ("Quick", "quick"), ("Off", "off")], s.SmoothScroll is "zen" or "quick" ? s.SmoothScroll : "off",
+                    v => { s.SmoothScroll = v; Save(); ApplySmoothScrollEverywhere(); })),
+            ui.Row("Show scrollbars", "Off: pages and Vireo show none; the wheel, touchpad and touch still scroll.", ui.Switch(s.ShowScrollbars, on => { s.ShowScrollbars = on; Save(); ApplyScrollbarsEverywhere(); })),
+            ui.Row("Bookmarks bar", "Under the toolbar, with your folders",
+                ui.Choice<string>([("On the start page", "start"), ("Always", "always"), ("Off", "off")], s.BookmarksBar, v => { s.BookmarksBar = v; Save(); UpdateBookmarksBar(); })));
+
+        var tabs = ui.Card(
+            ui.Row("Where the tabs go", "Left and right make a list that can fold to icons",
+                ui.Choice<TabSide>([("Top", TabSide.Top), ("Bottom", TabSide.Bottom), ("Left", TabSide.Left), ("Right", TabSide.Right)], s.TabSide, SetTabSide)),
+            // The same three choices as the phone. Your other tabs wait, using no memory, until you click them.
+            ui.Row("When Vireo opens", "Your other tabs wait, using no memory",
+                ui.Choice<string>([("Where you left off", "last"), ("New tab", "new"), ("Start fresh", "fresh")],
+                    !s.RestoreTabs ? "fresh" : s.OpenWith == "new" ? "new" : "last",
+                    v => { s.RestoreTabs = v != "fresh"; s.OpenWith = v == "new" ? "new" : "last"; Save(); if (v == "fresh") SessionStore.Delete(SessionPath); })),
+            ui.Row("Fold the side list to icons", "Only when tabs are on the left or right.", ui.Switch(s.VerticalCollapsed, on =>
+            {
+                if (s.VerticalCollapsed != on) OnCollapseTabs(this, new System.Windows.RoutedEventArgs());
+            })),
+            ui.Row("Shred animation", "How your tabs go when you shred them in All tabs",
+                ui.Choice<string>([("Bubble", "bubble"), ("Ribbons", "ribbons"), ("Into the button", "button"), ("Slash", "slash"), ("Cross-cut", "crosscut")],
+                    Controls.ShredMotion.Kinds.Contains(s.ShredMotion) ? s.ShredMotion : "bubble", v => { s.ShredMotion = v; Save(); })),
+            ui.Row("Remember where you were in pages", "Tabs come back scrolled where you left them, and a video you reopen carries on from where you stopped. Kept on this computer only, never for private windows.",
+                ui.Switch(s.RememberPlaces, on => { s.RememberPlaces = on; Save(); if (!on) s_places?.Clear(); })),
+            ui.Row("Order by use", "Apps' tiles and the start page's sites by how often and how lately you use them, worked out on this computer. Off: your own order.",
+                ui.Switch(s.OrderByUse, on => { s.OrderByUse = on; Save(); _homeTopKey = ""; })));
+
+        // Starting and closing: what stays running, and how much memory it keeps (one place for all of it).
+        var startup = ui.Card(
+            ui.Row("Start Vireo with Windows", "At sign-in only Vireo's small icon by the clock starts (about 10 MB). The browser and Apps open from it, or from the taskbar, when you want them. Windows' Startup apps list shows it as Vireo.",
+                ui.Switch(AutoStart.IsOn(App.ProfileId, AutoStartKey), on => SetStartWithWindows(on))),
+            ui.Row("Keep Apps ready at sign-in", "Apps opens at once after sign-in, for the memory of the page engine (about 100 MB) from the start.",
+                ui.Switch(s.KeepAppsReadyAtSignIn, on => { s.KeepAppsReadyAtSignIn = on; Save(); })),
+            // Closing never swaps the browser for Apps (see CloseRules).
+            ui.Row("When you close the browser", "Free memory: the windows close and give their memory back, your tabs come back next time, and Vireo stays by the clock for Apps and downloads. Keep running: nothing closes, music carries on, it opens again at once. App and private windows always close.",
+                ui.Choice<string>([("Free memory, stay by the clock", CloseRules.Free), ("Keep running", CloseRules.Tray), ("Quit Vireo", CloseRules.Quit)],
+                    s.CloseAction is CloseRules.Tray or CloseRules.Quit ? s.CloseAction : CloseRules.Free, v => { s.CloseAction = v; Save(); })),
+            ui.Row("When something is playing", "As the browser closes with Free memory.",
+                ui.Choice<string>([("Ask", "ask"), ("Keep it playing", "keep"), ("Close it", "close")], s.PlayingWhenClosing is "keep" or "close" ? s.PlayingWhenClosing : "ask",
+                    v => { s.PlayingWhenClosing = v; Save(); })),
+            ui.Row("When you close Apps", "Free memory: it closes for real and opens again in about a second. Keep ready: it opens at once.",
+                ui.Choice<string>([("Free memory", "free"), ("Keep ready", "ready")], s.AppsCloseAction == "ready" ? "ready" : "free", v => { s.AppsCloseAction = v; Save(); })),
+            ui.Row("Apps and mini mode anywhere", $"{Shortcuts.Tip("Apps", "apps")} and {Shortcuts.Tip("mini mode", "mini")} work from anywhere in Windows. Off: only in Vireo's windows, and other programs keep those keys. The keys can be changed in Shortcuts.",
+                ui.Switch(s.GlobalShortcuts, on => { s.GlobalShortcuts = on; Save(); Controls.PrismWidget.RegisterHotkeys(); })));
+
+        var memory = ui.Card(
+            ui.Row("Put hidden tabs to sleep", "A sleeping tab uses no processor time and wakes at once.", ui.Switch(s.SleepHiddenTabs, on => { s.SleepHiddenTabs = on; Save(); })),
+            // As on the phone: off pauses videos and music when you leave their tab or minimize the window.
+            ui.Row("Keep playing in the background", "Videos and music go on in tabs you leave and while the window is minimized. Off: they pause as soon as you leave them.", ui.Switch(s.BackgroundPlay, on => { s.BackgroundPlay = on; Save(); })),
+            ui.Row("Sleep after", "Automatic picks 30 seconds, or 10 on a low-memory computer.",
+                ui.Stepper(s.SleepAfterSeconds, 0, 600, 10, v => v == 0 ? "Automatic" : $"{v} seconds", v => { s.SleepAfterSeconds = v; Save(); })),
+            ui.Row("Free completely after", "Frees the page from memory. Its title and address are kept.",
+                ui.Stepper(s.FreeAfterMinutes, 0, 120, 1, v => v == 0 ? "Automatic" : $"{v} minutes", v => { s.FreeAfterMinutes = v; Save(); })),
+            ui.Row("Memory saver", "Above this much memory for pages, the tabs you have not looked at for longest are freed first. Never the tab on screen, one playing sound or a pinned one. The menu shows what the pages use now.",
+                ui.Stepper(s.MemoryBudgetMB, 0, 16384, 512, v => v == 0 ? "Off" : v < 1024 ? $"{v} MB" : $"{v / 1024.0:0.#} GB", v => { s.MemoryBudgetMB = v; Save(); })),
+            // The same switch as in the widget's options (see SleepPutAwayTabs).
+            ui.Row("Save memory in mini mode", "Background tabs sleep while you're in mini mode or in the tray. They reload when you open them.",
+                ui.Switch(s.SaveRamInMini, on => { s.SaveRamInMini = on; Save(); })));
+
+        var search = ui.Card(
+            ui.Row("Search engine", "For what you type in the address bar",
+                ui.Choice(SearchEngines.All.Select(e => (e.Name, e.Template)).ToList(), s.SearchTemplate, t => { s.SearchTemplate = t; Save(); })),
+            ui.Row("Suggest searches as you type", "Asks your search engine for ideas, which tells it what you type in the address bar. Not used in private windows.", ui.Switch(s.SearchSuggestions, on => { s.SearchSuggestions = on; Save(); })));
+
+        // Default browser: what Windows says now, and the button that asks it.
+        var defaultRow = ui.Across(
+            ui.Text(DefaultBrowser.IsDefault() ? "Vireo is your default browser" : "Not your default browser yet", 12, color: "Text3", wrap: false).Margin(0, 0, 10, 0),
+            ui.Button("Make default…", () =>
+            {
+                try { DefaultBrowser.Register(Environment.ProcessPath!); } catch { /* the registry is locked down: Settings may still list it */ }
+                DefaultBrowser.OpenSettings();
+            }, "primary").With("h", 30).With("fs", 12).Padding(14, 0, 14, 0)).With("align", "center");
+        var yours = ui.Card(
+            ui.Block("Default browser", "Web links and pages from other programs open in Vireo. Windows asks you to confirm.", defaultRow),
+            ui.Row("Bring your data here", "Bookmarks and history from Chrome, Edge, Firefox and others.", SmallButton(ui, "Import…", ShowImport)),
+            ui.Row("Extensions", "Add features from an unpacked extension folder or file.", SmallButton(ui, "Manage…", ShowExtensions)),
+            ui.Row("Profiles", "Separate browsers for work and personal: their own sign-ins, history and settings.", ui.Button("Manage…", ShowProfiles)));
+
+        var about = ui.Card(
+            ui.Slot("updates", UpdatesCard),
+            ui.Row("Update by itself", "Checks once a day; new versions download quietly and install when you close Vireo. Never asks for administrator rights.", ui.Switch(s.AutoUpdate, on => { s.AutoUpdate = on; Save(); if (on) CheckForUpdatesNow(); })),
+            ui.Row("Release notes", "Everything that changed, version by version.", ui.Button("Open", () => (Updates ?? new Updater()).OpenReleasePage())),
+            ui.Row("Your data", _dataFolder, ui.Muted("")));
+
+        var privacy = ui.Card(
+            ui.Row("Tracking prevention", "The engine's own list; Strict can break a few sites",
+                ui.Choice<TrackingLevel>([("Off", TrackingLevel.Off), ("Basic", TrackingLevel.Basic), ("Balanced", TrackingLevel.Balanced), ("Strict", TrackingLevel.Strict)], s.Tracking, v => { s.Tracking = v; Save(); })),
+            ui.Row("Clean links", "Removes utm_, fbclid, gclid and similar tags that follow you between sites.", ui.Switch(s.StripTrackingParams, on => { s.StripTrackingParams = on; Save(); })),
+            ui.Row("Prefer secure connections", "Opens https:// instead of http://. If a site has no secure version you are asked first.", ui.Switch(s.HttpsOnly, on => { s.HttpsOnly = on; Save(); })),
+            ui.Row("Hide your network address from calls", "Stops video-call technology from revealing your local address. Applies after a restart.", ui.Switch(s.BlockWebRtcLeak, on => { s.BlockWebRtcLeak = on; Save(); })),
+            ui.Row("Offer to save passwords", "The browser engine keeps them (the same password manager Microsoft Edge uses). Never in private windows.", ui.Switch(s.SavePasswords, on => { s.SavePasswords = on; Save(); })),
+            ui.Row("Fill in forms", "Names, addresses and similar fields.", ui.Switch(s.FillForms, on => { s.FillForms = on; Save(); })),
+            ui.Block("Clear browsing data now", "Removes it from this computer at once.", ui.Slot("clear", ClearButtons)),
+            ui.Row("Shred when Vireo closes", "Cookies, site data and the cache go each time Vireo closes. History, bookmarks and downloads stay.", ui.Switch(s.ShredOnExit, on => { s.ShredOnExit = on; Save(); })),
+            ui.Row("Clear what Vireo learned", "How often you open each app, your habits (which sites at which hours, and what comes next), the sites already offered as apps, and where you were in pages. History stays (clear it above). Private windows never learn anything.",
+                ui.Button("Clear", () => { ClearLearned(); ShowToast("Cleared", "What Vireo learned"); })),
+            ui.Row("Forget everything when closing", "Clears history, cookies and site data each time Vireo closes.", ui.Switch(s.ClearDataOnExit, on => { s.ClearDataOnExit = on; Save(); })));
+
+        static string Speed(int kb) => kb == 0 ? "Unlimited" : kb < 1024 ? $"{kb} KB/s" : $"{kb / 1024.0:0.#} MB/s";
+        UiNode Folder(string text, Action change) => ui.Across(
+            ui.Text(text, 11.5, color: "Text3", mono: true, trim: true).With("maxw", 230).With("hover", text),
+            ui.Button("Change…", change).Margin(10, 0, 0, 0)).With("align", "center");
+        string PrivateText() => s.PrivateDownloadFolder switch
+        {
+            "" => "Ask on first download",
+            Controls.PrivateFolderDialog.SameAsNormal => "Same as normal downloads",
+            var p => p,
+        };
+        var downloads = ui.Card(
+            ui.Row("Download buttons on videos and audio", "A button appears on the video or song a page is playing, with its qualities.", ui.Switch(s.PageDownloadButtons, on => { s.PageDownloadButtons = on; Save(); })),
+            ui.Row("When to show them", null, ui.Choice<string>([("On hover", "hover"), ("Always", "always")], s.DownloadButtonMode, v => { s.DownloadButtonMode = v; Save(); })),
+            ui.Row("Connections per download", "Automatic starts with a few and adds more only while that makes the download faster (up to 16), and never pushes a server that allows fewer.",
+                ui.Stepper(s.DownloadConnections, 0, 16, 1, v => v == 0 ? "Automatic" : v.ToString(), v => { s.DownloadConnections = v; Save(); })),
+            ui.Row("Downloads at once", null, ui.Stepper(s.MaxActiveDownloads, 1, 8, 1, v => v.ToString(), v => { s.MaxActiveDownloads = v; Save(); })),
+            ui.Row("Speed limit", "Shared by all downloads, so the rest of your connection stays free.", ui.Stepper(s.SpeedLimitKBps, 0, 102400, 256, Speed, v => { s.SpeedLimitKBps = v; Save(); })),
+            ui.Row("Closing Vireo while downloads run", "Keep downloading leaves only the downloader, by the clock",
+                ui.Choice<string>([("Ask", "ask"), ("Keep downloading", "background"), ("Stop them", "stop")], s.CloseWithDownloads, v => { s.CloseWithDownloads = v; Save(); })),
+            ui.Block("Save to", null, Folder(s.DownloadFolder, () =>
+            {
+                var dialog = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = s.DownloadFolder, Title = "Where should downloads go?" };
+                if (dialog.ShowDialog(DialogOwner) != true) return;
+                s.DownloadFolder = dialog.FolderName;
+                Save();
+                RefreshSettings();
+            })),
+            ui.Block("Private window downloads", "Asked once, at the first download in a private window. Vireo keeps no record of what was saved.", Folder(PrivateText(), () =>
+            {
+                var ask = new Controls.PrivateFolderDialog(DialogOwner, s.DownloadFolder, s.PrivateDownloadFolder);
+                ask.ShowDialog();
+                if (ask.Choice is null) return;
+                s.PrivateDownloadFolder = ask.Choice;
+                Save();
+                RefreshSettings();
+            })));
+
+        var manager = ui.Card(
+            ui.Row("Use Vireo as your download manager", "The downloader keeps its icon in the notification area, by the clock, also when the browser is closed (it uses about 35 MB), and tells you when each download is finished.",
+                ui.Switch(s.DownloadManager, on => { s.DownloadManager = on; Save(); ApplyDownloadManagerChoices(); })),
+            ui.Row("Start Vireo with Windows", "The same switch as in Tabs and memory: at sign-in only the small icon by the clock starts (about 10 MB), ready for downloads.",
+                ui.Switch(AutoStart.IsOn(App.ProfileId, AutoStartKey), on => SetAutoStart(on))),
+            ui.Row("Offer links you copy", "A link to a file copied in another program brings a \"Download this?\" notice by the clock. What you copy is looked at on this computer only and never kept.",
+                ui.Switch(s.WatchClipboard, on => { s.WatchClipboard = on; Save(); ApplyDownloadManagerChoices(); })),
+            ui.Row("Sort downloads into folders", "Video, Music, Pictures, Documents, Programs and Compressed, inside the download folder. A folder you pick yourself is left as it is.",
+                ui.Switch(s.SortByType, on => { s.SortByType = on; Save(); })));
+
+        return
+        [
+            ("Look", "", [looks]), // (the old page asked for a glyph Windows' icon font does not have: it showed an empty box)
+            ("Privacy and blocking", "", [BlockingCard(ui), privacy]),
+            ("Search", "", [search]),
+            ("Downloads", "", [downloads, manager]),
+            ("Tabs and memory", "", [tabs, startup, memory]), // (the same: it showed an empty box)
+            ("Browser", "", [yours]),
+            ("Shortcuts", "", [ui.Slot("shortcuts", ShortcutCards)]),
+            ("About", "", [about]),
+        ];
+    }
+
+    /// <summary>The old rows' small outlined button (30 tall, 14 px in, 12 px words).</summary>
+    private static UiNode SmallButton(Ui ui, string text, Action click) => ui.Button(text, click).With("h", 30).Padding(14, 0, 14, 0);
+
+    // ---- Clear browsing data now ----
+
+    private readonly HashSet<string> _clearing = [];
+
+    /// <summary>One button per kind of data (28 tall, 12 px words, 6 apart); each is off while its data is being removed.</summary>
+    private UiNode? ClearButtons(Ui ui)
+    {
+        UiNode Clear(string label, string what) => ui.Button(label, async () =>
+        {
+            if (!_clearing.Add(what)) return;
+            RedrawSettings("clear");
+            try { await ClearBrowsingDataAsync(what); }
+            finally { _clearing.Remove(what); RedrawSettings("clear"); }
+            ShowToast("Cleared", label, null);
+        }, disabled: _clearing.Contains(what)).With("h", 28).Padding(12, 0, 12, 0).Margin(0, 0, 6, 6);
+        return ui.Across(Clear("History", "history"), Clear("Cookies and site data", "cookies"), Clear("Cache", "cache"), Clear("Passwords", "passwords"))
+            .With("wrap", true).Margin(0, 4, 0, 0);
+    }
+
+    // ---- About: Vireo's own card ----
+
+    /// <summary>
+    /// Vireo itself: its version, what the updater is doing, one button; when a new version is out its notes sit under it
+    /// (from the release: headings, points, bold and code), folded to a few lines with "All notes".
+    /// </summary>
+    private UiNode? UpdatesCard(Ui ui)
+    {
+        var u = s_updater;
+        var current = Updater.Label(Updater.Current);
+        var latest = u?.Latest;
+        var (title, sub, action) = u?.State switch
+        {
+            null or UpdateState.Idle => ($"Vireo {current}", "Checked automatically, once a day", "Check now"),
+            UpdateState.Checking => ($"Vireo {current}", "Checking…", "Check now"),
+            UpdateState.UpToDate => ($"Vireo {current}", $"Up to date{(u.LastChecked is { } at ? $" · checked {(at.Date == DateTime.Today ? "today" : at.ToString("d MMM"))} at {at:HH:mm}" : "")}", "Check now"),
+            UpdateState.Available => ($"Vireo {latest?.Label} is out", $"You have {current}{(latest?.InstallerSize > 0 ? $" · {Format.Bytes(latest.InstallerSize)}" : "")}{(u.Error is { } e ? $" · {e}" : "")}", "Download"),
+            UpdateState.Downloading => ($"Downloading {latest?.Label}", $"{u.Progress}% · checked against its published checksum", "Download"),
+            UpdateState.Ready => ($"Vireo {latest?.Label} is ready", "Installs when you close Vireo, or now (your tabs come back)", "Restart to update"),
+            _ => ($"Vireo {current}", u.Error ?? "Could not check", "Try again"),
+        };
+        var primary = u?.State is UpdateState.Available or UpdateState.Ready;
+        var downloading = u?.State == UpdateState.Downloading;
+        var mark = ui.Frame(ui.Image(App.WindowsTheme ? "vireo-grey-mark.svg" : "vireo-mark.svg", 22).With("self", "center"), radius: 12, fill: "Surface3")
+            .With("w", 40).With("h", 40).With("justify", "center");
+        var head = ui.Columns("auto minmax(0,1fr) auto",
+            mark,
+            ui.Stack(ui.Text(title, 15, 600, trim: true), ui.Muted(sub).Margin(0, 2, 0, 0)).Margin(14, 0, 14, 0),
+            downloading ? null : ui.Button(action, () =>
+            {
+                if (s_updater is { State: UpdateState.Ready }) { RestartToUpdate(); return; }
+                if (s_updater is { State: UpdateState.Available }) { _ = s_updater.RunAsync(download: true); return; }
+                CheckForUpdatesNow();
+            }, primary ? "primary" : "secondary", disabled: u?.State is UpdateState.Checking).With("h", 36).With("fs", 13).Padding(14, 0, 14, 0)).Margin(14, 12, 12, 12);
+        var meter = downloading ? ui.Bar(Math.Clamp(u!.Progress, 0, 100) / 100.0, "Accent").Margin(16, 0, 16, 14) : null;
+        UiNode? notes = null;
+        if (u?.State is UpdateState.Available or UpdateState.Downloading or UpdateState.Ready && latest is { Notes.Length: > 0 })
+        {
+            var blocks = new List<UiNode>();
+            foreach (var b in ReleaseNotes.Parse(latest!.Notes, ReleaseNotes.Platform.Desktop))
+            {
+                var spans = b.Spans.Select(x => (x.Text, x.Bold || b.Kind == ReleaseNotes.Kind.Heading, x.Code)).ToList();
+                if (b.Kind == ReleaseNotes.Kind.Heading) blocks.Add(ui.Rich(spans).Margin(0, 12, 0, 2));
+                else if (b.Kind == ReleaseNotes.Kind.Paragraph) blocks.Add(ui.Rich(spans, color: "Text2").Margin(0, 6, 0, 0));
+                else blocks.Add(ui.Columns("14px minmax(0,1fr)", ui.Text("•", 13, color: "Text3", lineHeight: 19), ui.Rich(spans)).With("align", "start").Margin(0, 3, 0, 0));
+            }
+            notes = ui.Stack(
+                ui.Rule().Margin(-16, 0, -16, 4),
+                ui.Fold(150, "All notes", "Fewer notes", [.. blocks])).Margin(16, 0, 16, 14);
+        }
+        return ui.Stack(head, meter, notes);
     }
 }

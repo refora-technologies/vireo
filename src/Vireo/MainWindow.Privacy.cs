@@ -188,28 +188,6 @@ public partial class MainWindow
 
     // ---- Clearing data by hand ----
 
-    private System.Windows.UIElement ClearButtons()
-    {
-        var row = new System.Windows.Controls.WrapPanel { Margin = new System.Windows.Thickness(0, 4, 0, 0) };
-        void Add(string label, string what)
-        {
-            var b = new System.Windows.Controls.Button { Style = (System.Windows.Style)Look("SecondaryButton"), Content = label, Height = 28, FontSize = 12, Padding = new System.Windows.Thickness(12, 0, 12, 0), Margin = new System.Windows.Thickness(0, 0, 6, 6) };
-            b.Click += async (_, _) =>
-            {
-                b.IsEnabled = false;
-                await ClearBrowsingDataAsync(what);
-                b.IsEnabled = true;
-                ShowToast("Cleared", label, null);
-            };
-            row.Children.Add(b);
-        }
-        Add("History", "history");
-        Add("Cookies and site data", "cookies");
-        Add("Cache", "cache");
-        Add("Passwords", "passwords");
-        return row;
-    }
-
     /// <summary>Removes one kind of data: "history", "cookies", "cache" or "passwords".</summary>
     internal async Task ClearBrowsingDataAsync(string what)
     {

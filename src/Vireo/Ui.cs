@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Vireo;
@@ -77,7 +77,7 @@ internal sealed class Ui
     /// <summary>The site pictures this drawing uses, sent once each (rows refer to them by key).</summary>
     public Dictionary<string, string> Icons { get; } = [];
 
-    private string Bind(Action<JsonElement> answer)
+    public string Bind(Action<JsonElement> answer)
     {
         var id = Prefix + "n" + ++_next;
         _answers[id] = answer;
@@ -187,6 +187,17 @@ internal sealed class Ui
     public UiNode Rule(double left = 0) => Node("rule").With("left", left > 0 ? left : null);
 
     /// <summary>The empty state of a list: an outline icon, a line, a hint. No bubble.</summary>
+    /// <summary>
+    /// A paragraph in parts: some bold, some code (the mono face, a point smaller); 13 px on 19 unless told, wrapped.
+    /// </summary>
+    public UiNode Rich(IEnumerable<(string Text, bool Bold, bool Code)> spans, double size = 13, double lineHeight = 19, string? color = null) =>
+        Node("rich").With("size", size).With("lh", lineHeight).With("color", color)
+            .With("spans", spans.Select(x => new { t = x.Text, b = x.Bold ? true : (bool?)null, c = x.Code ? true : (bool?)null }).ToArray());
+
+    /// <summary>Parts folded to a height, with a link under them that unfolds them all ("All notes") and folds them again.</summary>
+    public UiNode Fold(double height, string more, string less, params UiNode?[] kids) =>
+        Node("fold", kids).With("fold", height).With("more", more).With("less", less);
+
     public UiNode Empty(int icon, string title, string hint) => Node("empty").With("icon", ((char)icon).ToString()).With("title", title).With("hint", hint);
 
     // ---- Controls ----

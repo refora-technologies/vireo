@@ -70,6 +70,8 @@ internal sealed partial class SelfTest
         await WaitFor(() => w.SettingsShowing, 5000);
         Check("Settings opens as a page in a tab of its own", w.SettingsShowing && w.AllTabs.Count == tabsBefore + 1 && IsSettings(w.Active), $"{w.AllTabs.Count} tabs, active {w.Active?.Url}");
         await Task.Delay(500);
+        var address = await w.ShellQueryAsync<string>("(document.getElementById('omni-icon').hidden ? 'no icon' : document.getElementById('omni-icon').textContent.codePointAt(0).toString(16)) + ' | ' + document.getElementById('address-view').textContent") ?? "";
+        Check("its address reads Vireo / Settings, by a gear", address == "e713 | Vireo / Settings", address);
         await Shot("12-settings");
         await w.ActivateAsync(w.AllTabs[0]);
         Check("another tab hides it", !w.SettingsShowing);

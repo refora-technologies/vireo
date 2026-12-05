@@ -1,7 +1,5 @@
-﻿using System.Windows;
-using System.Windows.Controls;
+﻿using System.Text.Json;
 using System.Windows.Input;
-using System.Windows.Media;
 using Vireo.Services;
 
 namespace Vireo;
@@ -9,218 +7,131 @@ namespace Vireo;
 // Settings, Shortcuts: every keyboard shortcut, and its keys. A click on a key waits for the new keys (pressed as they are
 // to be used); + adds another; a changed command has a button to put its keys back. Keys taken from another command say
 // so. Keys on their own (typing), the editing keys and Windows' own are refused, with the reason.
+//
+// The rows are drawn by the Settings page (settings.js: "shortcut"); the keys pressed while one waits come here, from the
+// page (keys that type) or from the engine (keys with Ctrl or Alt, and the others that are not typing), and are judged here.
 public partial class MainWindow
 {
     /// <summary>Set while a shortcut row waits for keys: they go to it, not to the commands (nor to Apps anywhere in Windows).</summary>
     internal bool CapturingKeys { get; private set; }
 
-    /// <summary>Redraws the rows' keys (the keys changed here, in another window, or were reset).</summary>
-    private Action? _refreshShortcutRows;
+    /// <summary>The command waiting for keys, and the keys being replaced (null: new keys are added).</summary>
+    private (string Cmd, string? Was)? _capture;
 
-    /// <summary>For the self-test: the key buttons of a command's row, and its note.</summary>
-    internal Dictionary<string, (Panel Keys, TextBlock Note, Button Add)> ShortcutRowsForTest { get; } = [];
+    /// <summary>What a row says under its name after a change ("Moved here from Downloads."), until it is changed again.</summary>
+    private readonly Dictionary<string, string> _shortcutNotes = [];
 
-    private FrameworkElement[] ShortcutCards()
+    /// <summary>For the self-test: the note a command's row shows.</summary>
+    internal string ShortcutNoteForTest(string id) => _shortcutNotes.GetValueOrDefault(id, "");
+
+    private UiNode? ShortcutCards(Ui ui)
     {
-        _refreshShortcutRows = null;
-        ShortcutRowsForTest.Clear();
-        var resetAll = new Button { Style = (Style)Look("GhostButton"), Content = "Reset all", Height = 32, Padding = new Thickness(12, 0, 12, 0), Tag = "shortcuts-reset-all" };
-        resetAll.Click += (_, _) => SaveShortcuts([], null);
-        void RefreshResetAll() => resetAll.IsEnabled = Shortcuts.All.Any(c => Shortcuts.IsChanged(c.Id));
-        _refreshShortcutRows += RefreshResetAll;
-        RefreshResetAll();
-        var cards = new List<FrameworkElement>
+        var cards = new List<UiNode>
         {
-            UiKit.Card(UiKit.Row("Keyboard shortcuts", "Click keys to change them, or + to add more. They work while a page has the keyboard too. Esc stops changing.", resetAll)),
+            ui.Card(ui.Row("Keyboard shortcuts", "Click keys to change them, or + to add more. They work while a page has the keyboard too. Esc stops changing.",
+                ui.Button("Reset all", () => SaveShortcuts([]), "ghost", disabled: !Shortcuts.All.Any(c => Shortcuts.IsChanged(c.Id)))
+                    .With("h", 32).Padding(12, 0, 12, 0).With("key", "shortcuts-reset-all"))),
         };
+        UiNode GroupLabel(string text) => ui.Text(text, 12, 600, "Text2").Margin(16, 10, 14, 6);
         foreach (var group in Shortcuts.All.GroupBy(c => c.Group))
-        {
-            var rows = new List<UIElement> { GroupLabel(group.Key) };
-            rows.AddRange(group.Select(ShortcutRow));
-            cards.Add(UiKit.Card([.. rows]));
-        }
-        var fixedRows = new List<UIElement> { GroupLabel("Always the same") };
-        foreach (var (keys, what) in Shortcuts.Fixed)
-        {
-            var row = UiKit.Row(what, null, KeyChip(keys, interactive: false));
-            fixedRows.Add(row);
-        }
-        cards.Add(UiKit.Card([.. fixedRows]));
-        return [.. cards];
+            cards.Add(ui.Card([GroupLabel(group.Key), .. group.Select(c => ShortcutRow(ui, c))]));
+        cards.Add(ui.Card([GroupLabel("Always the same"), .. Shortcuts.Fixed.Select(f => ui.Row(f.What, null, new UiNode("keychip").With("text", f.Keys)))]));
+        return ui.Stack([.. cards]);
     }
 
-    private static Grid GroupLabel(string text)
+    /// <summary>
+    /// A command's row: its name (14 medium), a line when it works anywhere in Windows, a note after a change; its keys as
+    /// small plates on the right (at most four), + while there is room, and the reset button once changed.
+    /// </summary>
+    private UiNode ShortcutRow(Ui ui, ShortcutCommand command)
     {
-        var g = new Grid { Margin = new Thickness(16, 10, 14, 6) };
-        g.Children.Add(new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = UiKit.Brush("Text2") });
-        return g;
+        var defaults = string.Join(", ", command.Defaults);
+        return new UiNode("shortcut")
+            .With("cmd", command.Id).With("name", command.Name)
+            .With("global", command.Global ? "Also anywhere in Windows, unless turned off in Tabs and memory." : null)
+            .With("note", _shortcutNotes.GetValueOrDefault(command.Id))
+            .With("keys", Shortcuts.KeysOf(command.Id).ToArray())
+            .With("reset", Shortcuts.IsChanged(command.Id) ? defaults.Length > 0 ? $"Back to {defaults}" : "Back to none" : null)
+            .With("id", ui.Bind(v => OnShortcutUse(command, v)));
     }
 
-    /// <summary>A key as a small raised plate ("Ctrl+T"); a button when it can be changed.</summary>
-    private Button KeyChip(string keys, bool interactive = true)
+    /// <summary>A row was used: a key clicked (wait for new keys), + (wait for more), Remove, or reset.</summary>
+    private void OnShortcutUse(ShortcutCommand command, JsonElement v)
     {
-        var chip = new Button
+        if (v.ValueKind != JsonValueKind.Object || !v.TryGetProperty("a", out var a)) return;
+        var was = v.TryGetProperty("was", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() : null;
+        if (was is not null && !Shortcuts.KeysOf(command.Id).Contains(was)) return; // keys it does not have (an old drawing)
+        switch (a.GetString())
         {
-            Style = (Style)Look("GhostButton"), Background = UiKit.Brush("Surface3"), Height = 28, Padding = new Thickness(9, 0, 9, 0),
-            Margin = new Thickness(6, 2, 0, 2), Focusable = interactive, IsHitTestVisible = interactive, Cursor = interactive ? Cursors.Hand : Cursors.Arrow,
-            Content = new TextBlock { Text = keys, FontFamily = UiKit.Mono, FontSize = 12, Foreground = UiKit.Brush("Text"), VerticalAlignment = VerticalAlignment.Center },
-        };
-        if (interactive) chip.ToolTip = "Click, then press the new keys. Right-click to remove.";
-        System.Windows.Automation.AutomationProperties.SetName(chip, keys);
-        return chip;
+            case "capture":
+                if (CapturingKeys) return;
+                _shortcutNotes.Remove(command.Id);
+                _capture = (command.Id, was);
+                CapturingKeys = true;
+                Controls.PrismWidget.UnregisterHotkeys(); // Alt+G and Alt+M come here too while it waits
+                break;
+            case "remove" when was is not null:
+                SaveShortcuts(Shortcuts.Remove(_settings.ShortcutKeys, command.Id, was));
+                break;
+            case "reset":
+                SaveShortcuts(Shortcuts.Reset(_settings.ShortcutKeys, command.Id));
+                break;
+        }
     }
 
-    private Grid ShortcutRow(ShortcutCommand command)
+    /// <summary>A key pressed while a row waits: held modifiers show as they are, Esc stops, Delete takes the key off, keys that are refused say why, the rest become the shortcut.</summary>
+    private void CaptureKey(Key key, ModifierKeys mods)
     {
-        var grid = new Grid { Margin = new Thickness(16, 8, 10, 8), MinHeight = 32 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0), MinWidth = 150 };
-        text.Children.Add(new TextBlock { Text = command.Name, FontSize = 14, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
-        if (command.Global)
-            text.Children.Add(new TextBlock { Text = "Also anywhere in Windows, unless turned off in Tabs and memory.", FontSize = 12, Foreground = UiKit.Brush("Text2"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
-        var note = new TextBlock { FontSize = 12, Foreground = UiKit.Brush("Text2"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), Visibility = Visibility.Collapsed };
-        text.Children.Add(note);
-        grid.Children.Add(text);
-
-        var keys = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 330 };
-        Grid.SetColumn(keys, 1);
-        grid.Children.Add(keys);
-        var add = new Button { Style = (Style)Look("IconButton"), Content = "\uE710", Width = 28, Height = 28, FontSize = 12, Margin = new Thickness(4, 2, 0, 2), Focusable = true, ToolTip = "Add keys" };
-        System.Windows.Automation.AutomationProperties.SetName(add, $"Add keys for {command.Name}");
-        var reset = new Button { Style = (Style)Look("IconButton"), Content = "\uE7A7", Width = 28, Height = 28, FontSize = 12, Margin = new Thickness(2, 2, 0, 2) };
-        reset.Click += (_, _) => SaveShortcuts(Shortcuts.Reset(_settings.ShortcutKeys, command.Id), null);
-        ShortcutRowsForTest[command.Id] = (keys, note, add);
-
-        void Refresh()
+        if (_capture is not { } cap) return;
+        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin
+            or Key.ImeProcessed or Key.DeadCharProcessed or Key.None)
         {
-            if (CapturingKeys && keys.IsKeyboardFocusWithin) return; // waiting for keys: drawn again once they come
-            keys.Children.Clear();
-            var mine = Shortcuts.KeysOf(command.Id);
-            if (mine.Count == 0) keys.Children.Add(new TextBlock { Text = "None", FontSize = 12, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 2, 0) });
-            foreach (var k in mine)
-            {
-                var chip = KeyChip(k);
-                var was = k;
-                chip.Click += (_, _) => Capture(chip, was);
-                var menu = new ContextMenu();
-                var change = new MenuItem { Header = "Change" };
-                change.Click += (_, _) => Capture(chip, was);
-                var remove = new MenuItem { Header = "Remove" };
-                remove.Click += (_, _) => SaveShortcuts(Shortcuts.Remove(_settings.ShortcutKeys, command.Id, was), null);
-                menu.Items.Add(change);
-                menu.Items.Add(remove);
-                chip.ContextMenu = menu;
-                keys.Children.Add(chip);
-            }
-            if (mine.Count < 4) keys.Children.Add(add);
-            if (Shortcuts.IsChanged(command.Id))
-            {
-                var defaults = string.Join(", ", command.Defaults);
-                reset.ToolTip = defaults.Length > 0 ? $"Back to {defaults}" : "Back to none";
-                System.Windows.Automation.AutomationProperties.SetName(reset, $"Reset {command.Name}");
-                keys.Children.Add(reset);
-            }
+            // Only modifiers so far: they show as they are held ("Ctrl+Shift+").
+            var held = Shortcuts.Format(Key.A, mods) is { } f ? f[..^1] : "";
+            PostToSettings("settings-capture", new { cmd = cap.Cmd, label = held.Length > 0 ? held : "Press keys" });
+            return;
         }
-        add.Click += (_, _) =>
+        if (key == Key.Escape && mods == ModifierKeys.None) { FinishCapture(); return; }
+        if (key is Key.Back or Key.Delete && mods == ModifierKeys.None && cap.Was is not null)
         {
-            // A new plate, waiting for its keys, in place of the + (which comes back after).
-            var chip = KeyChip("");
-            var at = keys.Children.IndexOf(add);
-            keys.Children.Insert(Math.Max(0, at), chip);
-            add.Visibility = Visibility.Collapsed;
-            Capture(chip, null);
-        };
-
-        void Capture(Button chip, string? replacing)
-        {
-            if (CapturingKeys) return;
-            var label = (TextBlock)chip.Content;
-            note.Visibility = Visibility.Collapsed;
-            label.Text = "Press keys";
-            label.Foreground = UiKit.Brush("Accent");
-            chip.Background = UiKit.Brush("Hover");
-            CapturingKeys = true;
-            Controls.PrismWidget.UnregisterHotkeys(); // Alt+G and Alt+M come here too while it waits
-            var done = false;
-
-            void Finish()
-            {
-                if (done) return;
-                done = true;
-                chip.PreviewKeyDown -= OnKey;
-                chip.LostKeyboardFocus -= OnLost;
-                CapturingKeys = false;
-                Controls.PrismWidget.RegisterHotkeys();
-                add.Visibility = Visibility.Visible;
-                Refresh();
-            }
-            void Say(string text)
-            {
-                note.Text = text;
-                note.Visibility = Visibility.Visible;
-            }
-            void OnLost(object? sender, KeyboardFocusChangedEventArgs e) => Finish();
-            void OnKey(object? sender, KeyEventArgs e)
-            {
-                e.Handled = true;
-                var key = e.Key == Key.System ? e.SystemKey : e.Key;
-                var mods = Keyboard.Modifiers;
-                if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin
-                    or Key.ImeProcessed or Key.DeadCharProcessed or Key.None)
-                {
-                    // Only modifiers so far: they show as they are held ("Ctrl+Shift+").
-                    label.Text = (Shortcuts.Format(Key.A, mods) is { } f ? f[..^1] : "") is { Length: > 0 } held ? held : "Press keys";
-                    return;
-                }
-                if (key == Key.Escape && mods == ModifierKeys.None) { Finish(); return; }
-                if (key is Key.Back or Key.Delete && mods == ModifierKeys.None && replacing is not null)
-                {
-                    done = true; // the rows are drawn again by the save
-                    chip.PreviewKeyDown -= OnKey;
-                    chip.LostKeyboardFocus -= OnLost;
-                    CapturingKeys = false;
-                    Controls.PrismWidget.RegisterHotkeys();
-                    add.Visibility = Visibility.Visible;
-                    SaveShortcuts(Shortcuts.Remove(_settings.ShortcutKeys, command.Id, replacing), null);
-                    return;
-                }
-                if (Shortcuts.WhyNot(key, mods, command.Global) is { } why)
-                {
-                    Say(why + " Esc stops.");
-                    label.Text = "Press keys";
-                    return; // still waiting
-                }
-                var keysText = Shortcuts.Format(key, mods)!;
-                var owner = Shortcuts.CommandFor(keysText);
-                done = true;
-                chip.PreviewKeyDown -= OnKey;
-                chip.LostKeyboardFocus -= OnLost;
-                CapturingKeys = false;
-                add.Visibility = Visibility.Visible;
-                if (owner == command.Id) { Controls.PrismWidget.RegisterHotkeys(); Refresh(); return; }
-                var from = owner is not null ? Shortcuts.Command(owner)?.Name : null;
-                SaveShortcuts(Shortcuts.Assign(_settings.ShortcutKeys, command.Id, keysText, replacing), null);
-                if (from is not null) Say($"Moved here from {from}.");
-            }
-            chip.PreviewKeyDown += OnKey;
-            chip.LostKeyboardFocus += OnLost;
-            chip.Focus();
-            Keyboard.Focus(chip);
+            EndCapture();
+            SaveShortcuts(Shortcuts.Remove(_settings.ShortcutKeys, cap.Cmd, cap.Was));
+            return;
         }
+        if (Shortcuts.WhyNot(key, mods, Shortcuts.Command(cap.Cmd)?.Global == true) is { } why)
+        {
+            PostToSettings("settings-capture", new { cmd = cap.Cmd, label = "Press keys", note = why + " Esc stops." });
+            return; // still waiting
+        }
+        var keysText = Shortcuts.Format(key, mods)!;
+        var owner = Shortcuts.CommandFor(keysText);
+        EndCapture();
+        if (owner == cap.Cmd) { RedrawSettings("shortcuts"); return; }
+        if (owner is not null && Shortcuts.Command(owner)?.Name is { } from) _shortcutNotes[cap.Cmd] = $"Moved here from {from}.";
+        SaveShortcuts(Shortcuts.Assign(_settings.ShortcutKeys, cap.Cmd, keysText, cap.Was));
+    }
 
-        _refreshShortcutRows += Refresh;
-        Refresh();
-        return grid;
+    /// <summary>Stops waiting for keys, changing nothing.</summary>
+    private void FinishCapture()
+    {
+        EndCapture();
+        RedrawSettings("shortcuts");
+    }
+
+    private void EndCapture()
+    {
+        _capture = null;
+        CapturingKeys = false;
+        Controls.PrismWidget.RegisterHotkeys();
     }
 
     /// <summary>Keeps the person's shortcuts, puts them in effect in every window (and anywhere in Windows) and redraws the rows.</summary>
-    private void SaveShortcuts(Dictionary<string, string[]> next, string? _)
+    private void SaveShortcuts(Dictionary<string, string[]> next)
     {
         _settings.ShortcutKeys = Shortcuts.Tidy(next);
         _settings.Commit();
         Shortcuts.Use(_settings.ShortcutKeys); // every window's menus and tips follow (see ApplyShortcutLabels)
         Controls.PrismWidget.RegisterHotkeys();
-        _refreshShortcutRows?.Invoke();
+        RedrawSettings("shortcuts");
     }
 }

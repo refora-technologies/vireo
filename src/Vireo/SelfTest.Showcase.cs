@@ -69,13 +69,9 @@ internal sealed partial class SelfTest
         await w.ShowSettingsAsync();
         await WaitFor(() => w.SettingsShowing, 5000);
         await Task.Delay(500);
-        var scroll = w.SettingsScroll;
-        var heading = FindAll<TextBlock>(scroll).FirstOrDefault(t => t.Text == "Download manager");
-        if (scroll is not null && heading is not null)
-        {
-            var y = heading.TransformToAncestor(scroll).Transform(new Point(0, 0)).Y;
-            scroll.ScrollToVerticalOffset(scroll.VerticalOffset + y - 8);
-        }
+        // The download manager's card at the top.
+        await w.SettingsEvalAsync("(() => { const l = [...document.querySelectorAll('.k-label')].find(e => e.textContent.startsWith('Use Vireo as your download manager')); " +
+            "if (l) scrollTo(0, l.closest('.k-card').getBoundingClientRect().top + scrollY - 36); })()");
         await Task.Delay(600);
         await Shot("showcase-4-settings");
         w.CloseDrawer();

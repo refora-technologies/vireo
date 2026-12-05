@@ -1,14 +1,10 @@
-﻿using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-
 namespace Vireo;
 
 internal sealed partial class SelfTest
 {
     /// <summary>
-    /// The whole Settings panel, screen by screen, at the narrowest panel width and the usual one, and a check that no
-    /// button or label is wider than the card it sits in (cut off at its edge).
+    /// The whole Settings page, screen by screen, at a narrow window and the usual one, and a check that no button or label
+    /// reaches past the card it sits in, or is cut short where it was not meant to be (cut with "..." on purpose is fine).
     /// </summary>
     private async Task RunSettingsLookStepsAsync()
     {
@@ -19,61 +15,39 @@ internal sealed partial class SelfTest
             await w.ShowSettingsAsync();
             await WaitFor(() => w.SettingsShowing, 5000);
             await Task.Delay(500);
-            var scroll = w.SettingsScroll;
-            if (scroll is null) { Check("the settings panel scrolls", false); return; }
-            var overflow = new List<string>();
-            for (var page = 0; page < 12; page++)
+            await w.SettingsEvalAsync("scrollTo(0, 0)");
+            for (var page = 0; page < 14; page++)
             {
-                await Task.Delay(250);
+                await Task.Delay(450); // the cards that came into view have flowed in
                 await Shot($"60-settings-{width}-{page:00}");
-                if (scroll.VerticalOffset >= scroll.ScrollableHeight - 1) break;
-                scroll.ScrollToVerticalOffset(scroll.VerticalOffset + scroll.ViewportHeight * 0.85);
+                var end = await w.SettingsEvalAsync("scrollY >= document.documentElement.scrollHeight - innerHeight - 1");
+                if (end == "true") break;
+                await w.SettingsEvalAsync("scrollTo(0, scrollY + innerHeight * 0.85)");
             }
-            // Anything drawn past the right edge of the panel is cut off.
-            var panelRight = scroll.ActualWidth;
-            foreach (var fe in FindAll<FrameworkElement>(scroll).Where(f => f is Button or TextBlock && f.IsVisible && f.ActualWidth > 0))
-            {
-                try
-                {
-                    var right = fe.TransformToAncestor(scroll).Transform(new Point(fe.ActualWidth, 0)).X;
-                    if (right > panelRight + 1) overflow.Add($"{fe.GetType().Name} '{Describe(fe)}' ends at {right:0} of {panelRight:0}");
-                }
-                catch { /* not in this tree */ }
-            }
-            // A label whose text is wider than the room it got (and is cut, not wrapped).
-            // (Labels meant to shorten with "..." are left out: they say so with TextTrimming.)
-            var dpi = VisualTreeHelper.GetDpi(scroll).PixelsPerDip;
-            foreach (var tb in FindAll<TextBlock>(scroll).Where(t => t.IsVisible && t.TextWrapping == TextWrapping.NoWrap && t.TextTrimming == TextTrimming.None && t.ActualWidth > 0 && t.Text.Length > 0))
-            {
-                var natural = new FormattedText(tb.Text, System.Globalization.CultureInfo.CurrentUICulture, tb.FlowDirection,
-                    new Typeface(tb.FontFamily, tb.FontStyle, tb.FontWeight, tb.FontStretch), tb.FontSize, Brushes.Black, dpi).WidthIncludingTrailingWhitespace;
-                var room = tb.Parent is FrameworkElement p && p.ActualWidth > 0 ? Math.Min(tb.ActualWidth, p.ActualWidth) : tb.ActualWidth;
-                var shown = VisualTreeHelper.GetParent(tb) is FrameworkElement holder && holder.ActualWidth > 0 ? Math.Min(room, holder.ActualWidth) : room;
-                if (natural > shown + 1.5) overflow.Add($"text '{tb.Text}' needs {natural:0} px, has {shown:0}");
-            }
-            Check($"nothing in Settings is cut off at a {width} px window", overflow.Count == 0, string.Join(" | ", overflow.Distinct().Take(8)));
+            // Anything drawn past the right edge of its card (or of the column) is cut off; text that needs more room than it has
+            // and is neither wrapped nor shortened with "..." is cut too.
+            var found = await w.SettingsEvalAsync("""
+                (() => {
+                  const out = [];
+                  const col = document.getElementById('column').getBoundingClientRect();
+                  for (const e of document.querySelectorAll('#column button, #column .k-text, #column .k-label, #column .k-hint, #column .st-short-name, #column .st-head')) {
+                    if (!e.offsetParent) continue;
+                    const r = e.getBoundingClientRect();
+                    const card = e.closest('.k-card-row')?.getBoundingClientRect() ?? col;
+                    const words = (e.textContent || '').trim().slice(0, 40);
+                    if (r.right > card.right + 1) out.push(`'${words}' ends at ${Math.round(r.right)} of ${Math.round(card.right)}`);
+                    const s = getComputedStyle(e);
+                    if (s.whiteSpace === 'nowrap' && s.textOverflow !== 'ellipsis' && e.scrollWidth > e.clientWidth + 1.5)
+                      out.push(`text '${words}' needs ${e.scrollWidth} px, has ${e.clientWidth}`);
+                  }
+                  return [...new Set(out)].slice(0, 8).join(' | ');
+                })()
+                """);
+            var overflow = found.Trim('"');
+            Check($"nothing in Settings is cut off at a {width} px window", overflow.Length == 0, overflow);
             await w.CloseSettingsAsync();
             await Task.Delay(400);
         }
         w.Width = 1280;
-    }
-
-    private static string Describe(FrameworkElement fe) => fe switch
-    {
-        TextBlock t => t.Text,
-        ContentControl c => c.Content?.ToString() ?? "",
-        _ => fe.Name,
-    };
-
-    private static IEnumerable<T> FindAll<T>(DependencyObject? root) where T : DependencyObject
-    {
-        if (root is null) yield break;
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T t) yield return t;
-            foreach (var deeper in FindAll<T>(child)) yield return deeper;
-        }
     }
 }

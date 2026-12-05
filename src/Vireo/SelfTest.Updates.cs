@@ -1,4 +1,4 @@
-using Vireo.Services;
+﻿using Vireo.Services;
 
 namespace Vireo;
 
@@ -10,10 +10,10 @@ internal sealed partial class SelfTest
         await w.ShowSettingsAsync();
         await WaitFor(() => w.SettingsShowing, 5000);
         await Task.Delay(400);
-        w.SettingsScroll?.ScrollToEnd();
+        await w.SettingsEvalAsync("scrollTo(0, document.documentElement.scrollHeight)");
         w.ShowUpdateForTest(UpdateState.Available);
         await Task.Delay(600);
-        w.SettingsScroll?.ScrollToEnd();
+        await w.SettingsEvalAsync("scrollTo(0, document.documentElement.scrollHeight)");
         await Task.Delay(300);
         await Shot("90-update-available");
         Check("a new version shows a dot on the menu, and the menu names it", w.UpdateOffered && w.UpdateMenuWords.Contains("9.9.0"), w.UpdateMenuWords);

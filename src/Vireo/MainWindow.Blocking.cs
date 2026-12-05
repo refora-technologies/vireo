@@ -389,6 +389,7 @@ public partial class MainWindow
                 if (frame is null && IsWelcomeAddress(e.Source)) HandleWelcomeMessage(tab, core, root, type);
                 return;
             }
+            if (OnSettingsMessage(tab, core, frame, e.Source, root, type)) return;
             if (HandleHomeMessage(tab, core, root, type)) return;
             if (OnYouTubeAdMessage(tab, core, type, root)) return;
             if (type == "search" && Uri.TryCreate(core.Source, UriKind.Absolute, out var from) && from.Host == StartHost)
@@ -533,6 +534,7 @@ public partial class MainWindow
     private bool _listsUpdating;
 
     /// <summary>Blocking everywhere (the Privacy panel, and Settings): the switches, and the lists with their Update button.</summary>
+    /// <summary>Blocking everywhere (Settings and the Privacy panel): the switches, and the lists with their Update button.</summary>
     private UiNode BlockingCard(Ui ui) => ui.Card(
         ui.Row("Block ads and trackers", "Before they load; leftover boxes hidden.", ui.Switch(_settings.BlockAds, on => { _settings.BlockAds = on; _settings.Commit(); UpdateShield(); })),
         ui.Row("Block pop-up windows", "Unwanted new windows and tabs.", ui.Switch(_settings.BlockPopups, on => { _settings.BlockPopups = on; _settings.Commit(); })),
@@ -546,6 +548,7 @@ public partial class MainWindow
             if (_listsUpdating) return;
             _listsUpdating = true;
             RefreshPanel("Privacy");
+            RefreshSettings();
             try
             {
                 await Task.Run(async () => { if (_lists is not null) await _lists.UpdateAsync(); });
@@ -558,37 +561,8 @@ public partial class MainWindow
             catch (Exception e) { App.Log("filter lists update", e); }
             finally { _listsUpdating = false; }
             RefreshPanel("Privacy");
+            RefreshSettings();
         }, disabled: _listsUpdating)));
-
-    /// <summary>Blocking everywhere (Settings and the Privacy panel): the switches, and the lists with their Update button.</summary>
-    private Border BlockingCard()
-    {
-        var children = new List<UIElement>();
-        children.Add(UiKit.Card(
-            UiKit.Row("Block ads and trackers", "Before they load; leftover boxes hidden.", UiKit.Switch(_settings.BlockAds, on => { _settings.BlockAds = on; _settings.Commit(); UpdateShield(); })),
-            UiKit.Row("Block pop-up windows", "Unwanted new windows and tabs.", UiKit.Switch(_settings.BlockPopups, on => { _settings.BlockPopups = on; _settings.Commit(); })),
-            UiKit.Row("Use the community lists", "Far more coverage, a little more memory.", UiKit.Switch(_settings.UseCommunityLists, on => { _settings.UseCommunityLists = on; _settings.Commit(); })),
-            // The same two choices as on the phone (they use the community lists' cookie and nag lists).
-            UiKit.Row("Hide cookie notices", "The \"we use cookies\" boxes.", UiKit.Switch(_settings.HideCookieNotices, on => { _settings.HideCookieNotices = on; _settings.Commit(); })),
-            UiKit.Row("Hide nags", "\"Get our app\" bars and pop-overs.", UiKit.Switch(_settings.HideAnnoyances, on => { _settings.HideAnnoyances = on; _settings.Commit(); })),
-            // The one place the rule count shows: where the lists are updated.
-            UiKit.Row("Filter lists", FilterStatus, new Button { Style = (Style)Look("SecondaryButton"), Content = "Update now", Tag = "update" })));
-        if (UiKit.FindTagged<Button>(children[^1], "update") is { } update)
-            update.Click += async (_, _) =>
-            {
-                update.Content = "Updating…";
-                update.IsEnabled = false;
-                await Task.Run(async () => { if (_lists is not null) await _lists.UpdateAsync(); });
-                _settings.UseCommunityLists = true;
-                _settings.ListsUpdatedAt = DateTime.Now;
-                _settings.Commit();
-                _filters = await Task.Run(Rebuild);
-                FilterStatus = Describe();
-                RefreshPanel("Privacy");
-            };
-
-        return (Border)children[^1];
-    }
 
     private static string Plural(int n, string word) => $"{n:N0} {word}{(n == 1 ? "" : "s")}";
 

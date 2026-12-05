@@ -1,8 +1,4 @@
-﻿using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Input;
-using System.Windows.Interop;
+﻿using System.Windows.Input;
 using Vireo.Services;
 
 namespace Vireo;
@@ -20,28 +16,29 @@ internal sealed partial class SelfTest
         var page = await w.OpenTabAsync(baseUrl + "/pages/long.html");
         await WaitFor(() => !page.IsLoading, 8000);
 
-        // Settings, at its Shortcuts.
+        // Settings, at its Shortcuts (a page of Vireo's own: its rows are read and clicked there).
         w.ShowSettings();
-        await WaitFor(() => w.SettingsShowing && w.ShortcutRowsForTest.ContainsKey("newtab"), 4000);
-        Check("Settings has a Shortcuts section listing every command", Shortcuts.All.All(c => w.ShortcutRowsForTest.ContainsKey(c.Id)), $"{w.ShortcutRowsForTest.Count} of {Shortcuts.All.Count}");
+        await WaitFor(() => w.SettingsShowing, 5000);
+        async Task<string> Js(string script) => (await w.SettingsEvalAsync(script)).Trim('"');
+        string Row(string cmd) => $"document.querySelector('[data-cmd=\"{cmd}\"]')";
+        var rows = await Js("document.querySelectorAll('[data-cmd]').length");
+        Check("Settings has a Shortcuts section listing every command", rows == Shortcuts.All.Count.ToString(), $"{rows} of {Shortcuts.All.Count}");
         var settingsTab = w.Active;
-        var (newtabKeys, newtabNote, _) = w.ShortcutRowsForTest["newtab"];
-        void ScrollTo(FrameworkElement e, double above = 160)
+        async Task ScrollTo(string cmd, int above = 160)
         {
-            if (w.SettingsScroll is not { Content: System.Windows.Media.Visual column } scroll) return;
-            try { scroll.ScrollToVerticalOffset(Math.Max(0, e.TransformToAncestor(column).Transform(new Point(0, 0)).Y - above)); } catch (InvalidOperationException) { }
+            await Js($"scrollTo(0, {Row(cmd)}.getBoundingClientRect().top + scrollY - {above})");
+            await Task.Delay(400);
         }
-        await Task.Delay(600); // laid out first
-        w.SettingsScroll?.UpdateLayout();
-        ScrollTo(newtabKeys, 230);
-        await Task.Delay(500);
+        // A click as a person makes it: the window in front, the page holding the keyboard, then the click.
+        async Task Click(string element) { await Front(); await w.SettingsClickAsync($"{element}.click()"); await Task.Delay(250); }
+        string Chip(string cmd, string keys) => $"{Row(cmd)}.querySelector('.st-key[data-keys=\"{keys}\"]')";
+        string Add(string cmd) => $"{Row(cmd)}.querySelector('.st-add')";
+        async Task<string> Note(string cmd) => await Js($"(() => {{ const n = {Row(cmd)}.querySelector('.st-short-note'); return n.hidden ? '' : n.textContent; }})()");
+        await ScrollTo("newtab", 230);
         await Shot("settings-shortcuts");
 
-        Button ChipOf(Panel keys, string text) => keys.Children.OfType<Button>().First(b => b.Content is TextBlock t && t.Text == text);
-        async Task Click(Button b) { await Front(); b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await Task.Delay(250); }
-
         // 1. New keys for New tab, pressed for real on its key.
-        await Click(ChipOf(newtabKeys, "Ctrl+T"));
+        await Click(Chip("newtab", "Ctrl+T"));
         Check("a key waits for the new keys once clicked", w.CapturingKeys);
         await Shot("settings-shortcuts-waiting");
         Press(Key.LeftCtrl, Key.LeftShift, Key.Y);
@@ -50,32 +47,34 @@ internal sealed partial class SelfTest
             string.Join(", ", Shortcuts.KeysOf("newtab")));
         var menuKey = w.MainMenuKeyForTest("newtab");
         Check("the menu shows the new keys", menuKey == "Ctrl+Shift+Y", menuKey ?? "not found");
+        await Task.Delay(300);
+        var shown = await Js($"{Row("newtab")}.querySelector('.st-key').textContent");
+        Check("and the row shows them", shown == "Ctrl+Shift+Y", shown);
 
         // 2. Keys another command has: they move here, and the row says so.
-        var (historyKeys, historyNote, historyAdd) = w.ShortcutRowsForTest["history"];
-        ScrollTo(historyKeys, 260);
-        await Task.Delay(300);
-        await Click(historyAdd);
+        await ScrollTo("history", 260);
+        await Click(Add("history"));
         Press(Key.LeftCtrl, Key.J);
         await WaitFor(() => !w.CapturingKeys, 2000);
+        await Task.Delay(300);
+        var historyNote = await Note("history");
         Check("keys taken from another command move, and the row says from where",
-            Shortcuts.KeysOf("history").Contains("Ctrl+J") && !Shortcuts.KeysOf("downloads").Contains("Ctrl+J") && historyNote.Text.Contains("Downloads"),
-            $"history {string.Join(", ", Shortcuts.KeysOf("history"))}; downloads {string.Join(", ", Shortcuts.KeysOf("downloads"))}; \"{historyNote.Text}\"");
+            Shortcuts.KeysOf("history").Contains("Ctrl+J") && !Shortcuts.KeysOf("downloads").Contains("Ctrl+J") && historyNote.Contains("Downloads"),
+            $"history {string.Join(", ", Shortcuts.KeysOf("history"))}; downloads {string.Join(", ", Shortcuts.KeysOf("downloads"))}; \"{historyNote}\"");
         await Shot("settings-shortcuts-moved");
 
         // 3. Keys on their own are refused, with the reason; Esc stops waiting and changes nothing.
-        var (paletteKeys, paletteNote, paletteAdd) = w.ShortcutRowsForTest["palette"];
-        await Click(paletteAdd);
+        await Click(Add("palette"));
         Press(Key.K);
         await Task.Delay(400);
-        Check("a key on its own is refused, with the reason", w.CapturingKeys && paletteNote.Text.Contains("Ctrl or Alt"), $"\"{paletteNote.Text}\"");
+        var paletteNote = await Note("palette");
+        Check("a key on its own is refused, with the reason", w.CapturingKeys && paletteNote.Contains("Ctrl or Alt"), $"\"{paletteNote}\"");
         Press(Key.Escape);
         await WaitFor(() => !w.CapturingKeys, 2000);
         Check("Esc stops waiting and changes nothing", !w.CapturingKeys && Shortcuts.KeysOf("palette").SequenceEqual(["Ctrl+K"]), string.Join(", ", Shortcuts.KeysOf("palette")));
 
         // 4. Delete on a key takes it off.
-        var (reloadKeys, _, _) = w.ShortcutRowsForTest["reload"];
-        await Click(ChipOf(reloadKeys, "F5"));
+        await Click(Chip("reload", "F5"));
         Press(Key.Delete);
         await WaitFor(() => !w.CapturingKeys, 2000);
         Check("Delete takes a key off", Shortcuts.KeysOf("reload").SequenceEqual(["Ctrl+R"]), string.Join(", ", Shortcuts.KeysOf("reload")));
@@ -104,10 +103,10 @@ internal sealed partial class SelfTest
         // 6. Reset all: every key as it was.
         w.ShowSettings();
         await WaitFor(() => w.SettingsShowing, 3000);
-        var resetAll = UiKit.FindTagged<Button>(w.SettingsHost, "shortcuts-reset-all");
-        if (resetAll is not null) { await Click(resetAll); }
-        Check("Reset all puts every key back", resetAll is not null && Shortcuts.All.All(c => !Shortcuts.IsChanged(c.Id)) && w.Settings.ShortcutKeys.Count == 0
-            && Shortcuts.CommandFor("Ctrl+T") == "newtab" && Shortcuts.CommandFor("Ctrl+J") == "downloads", resetAll is null ? "no button" : $"{w.Settings.ShortcutKeys.Count} changed");
+        var resetAll = await Js("!!document.querySelector('[data-key=\"shortcuts-reset-all\"]:not([disabled])')") == "true";
+        if (resetAll) await Click("document.querySelector('[data-key=\"shortcuts-reset-all\"]')");
+        Check("Reset all puts every key back", resetAll && Shortcuts.All.All(c => !Shortcuts.IsChanged(c.Id)) && w.Settings.ShortcutKeys.Count == 0
+            && Shortcuts.CommandFor("Ctrl+T") == "newtab" && Shortcuts.CommandFor("Ctrl+J") == "downloads", !resetAll ? "no button" : $"{w.Settings.ShortcutKeys.Count} changed");
         if (w.Active is { } s && w.SettingsShowing && s != page) await w.CloseTabAsync(s);
 
         w.Settings.ShortcutKeys = before;

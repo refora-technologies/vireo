@@ -134,3 +134,7 @@
 .k-list .item:hover { background: var(--HoverColor); transition-duration: 100ms; }
 .k-list .ic { display: none; }
 .k-list .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Folded parts (release notes) and the link that unfolds them. */
+.k-fold { overflow: hidden; }
+.k-fold-link { align-self: flex-start; margin-top: 10px; font: 600 13px var(--ui); color: var(--AccentColor); cursor: pointer; }

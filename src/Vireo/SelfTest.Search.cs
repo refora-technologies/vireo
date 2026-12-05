@@ -15,14 +15,14 @@ internal sealed partial class SelfTest
         // Switching in Settings changes where the next search goes, with no restart.
         await w.ShowSettingsAsync();
         await WaitFor(() => w.SettingsShowing, 5000);
-        Check("the settings list the engines", w.PickInPanel("Bing"));
+        Check("the settings list the engines", await w.PickInSettingsAsync("Bing"));
         Check("picking Bing sends searches to Bing", w.TypedTarget("blue whales")?.StartsWith("https://www.bing.com/search?q=blue%20whales") == true, w.TypedTarget("blue whales"));
         Check("and it is remembered", w.Settings.SearchTemplate.Contains("bing.com"), w.Settings.SearchTemplate);
-        w.PickInPanel("DuckDuckGo");
+        await w.PickInSettingsAsync("DuckDuckGo");
         Check("DuckDuckGo works too", w.TypedTarget("blue whales")?.StartsWith("https://duckduckgo.com/?q=blue%20whales") == true, w.TypedTarget("blue whales"));
-        w.PickInPanel("Brave");
+        await w.PickInSettingsAsync("Brave");
         Check("and Brave", w.TypedTarget("blue whales")?.StartsWith("https://search.brave.com/search?q=blue%20whales") == true, w.TypedTarget("blue whales"));
-        w.PickInPanel("Google");
+        await w.PickInSettingsAsync("Google");
         Check("and back to Google", w.TypedTarget("blue whales")?.StartsWith("https://www.google.com/search?q=") == true);
         await w.CloseSettingsAsync();
         await Task.Delay(400); // the tab glide back from Settings is over before a person could type
@@ -55,7 +55,7 @@ internal sealed partial class SelfTest
         // (Settings is a page of its own since 1.2.0: Bing is picked there, as a person would.)
         await w.ShowSettingsAsync();
         await WaitFor(() => w.SettingsShowing, 5000);
-        Check("Bing is picked for the start page's check", w.PickInPanel("Bing"));
+        Check("Bing is picked for the start page's check", await w.PickInSettingsAsync("Bing"));
         await w.CloseSettingsAsync();
         await Task.Delay(400);
         var tab = await w.OpenTabAsync(null);

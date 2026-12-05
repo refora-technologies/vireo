@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -172,13 +172,6 @@ public partial class MainWindow
         if (_settings.BookmarksBar != "always") return;
         if (_settings.TabSide != TabSide.Top) ShowToast("Bookmarks bar on", "It shows when the tabs are along the top.");
         else if (_library.BookmarksIn("").Count == 0 && _library.FoldersIn("").Count == 0) ShowToast("Bookmarks bar on", Shortcuts.Label("bookmark") is { Length: > 0 } k ? $"It shows once a page is bookmarked ({k})." : "It shows once a page is bookmarked.");
-    }
-
-    /// <summary>Ctrl+Shift+Delete: Settings, at "Clear browsing data".</summary>
-    internal async Task ShowClearDataAsync()
-    {
-        await ShowSettingsAsync();
-        if (_settingsSearch is { } search) search.Text = "Clear browsing data";
     }
 
     // ---- The zoom note ----

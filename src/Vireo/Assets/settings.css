@@ -1,0 +1,80 @@
+/* Settings, as the WPF page had it (MainWindow.SettingsPage.cs before 1.3): the sections in a 248 px list on the left, the
+   rows in one column (at most 656 wide, 32 px in, 28 from the top, 48 under it), on the look's background. */
+
+:root { background: #0A0D0C; }
+:root.light { background: #F1F4F2; }
+:root.black { background: #000000; }
+:root[data-themed] { background: var(--BgColor); }
+/* The old page's icons: Windows' own icon font first (as WPF found it), Vireo's for any it does not have. */
+:root { --icons: 'Segoe Fluent Icons', 'Segoe MDL2 Assets', 'Vireo Icons'; }
+html { height: auto; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
+body { height: auto; min-height: 100%; overflow: visible; line-height: normal; color: var(--TextColor); }
+:root:not([data-themed]) body { visibility: hidden; }
+
+/* Text smoothed in grey, not in colour, as the old page had it (a layer that may be see-through makes the engine do that). */
+#nav, #column, #tip { opacity: .999; }
+
+/* ---- The sections ---- */
+
+#nav { position: fixed; left: 0; top: 0; bottom: 0; width: 248px; padding: 28px 12px 12px; overflow: hidden; }
+#sections { position: relative; display: flex; flex-direction: column; }
+.st-nav {
+  position: relative; display: flex; align-items: center; height: 40px; margin-bottom: 2px; padding: 0 10px; border-radius: 8px;
+  font: 400 14px var(--ui); color: var(--TextColor); text-align: left; cursor: pointer;
+  transition: background-color 220ms var(--out);
+}
+.st-nav:hover { background: var(--HoverColor); transition-duration: 140ms; }
+.st-nav .glyph { width: 20px; margin-right: 12px; font-size: 18px; line-height: 1; color: var(--Text2Color); text-align: center; flex: none; }
+.st-nav span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The marker behind the section being read: Surface1, 8 px corners, 40 tall; it glides from one to the next. */
+#glider { position: absolute; left: 12px; right: 12px; top: 28px; height: 40px; border-radius: 8px; background: var(--Surface1Color); opacity: 0; pointer-events: none; }
+
+/* ---- The column ---- */
+
+#column { display: flex; flex-direction: column; max-width: 656px; margin: 28px 32px 48px 280px; }
+#title { margin: 0 0 16px 4px; font: 600 30px var(--ui); }
+/* Search: Surface2, 10 px corners, 40 tall, a 2 px edge that swells in (Text) while typing; the glass 14 px in, the words at 40. */
+#find { position: relative; display: flex; align-items: center; height: 40px; margin-bottom: 8px; border: 2px solid transparent; border-radius: 10px;
+  background: var(--Surface2Color); cursor: text; }
+#find .glyph { position: absolute; left: 14px; font-size: 18px; line-height: 1; color: var(--Text2Color); pointer-events: none; }
+#q { flex: 1; min-width: 0; margin: 0 12px 0 40px; padding: 0; border: 0; outline: none; background: transparent; color: var(--TextColor);
+  caret-color: var(--AccentColor); font: 400 14px var(--ui); user-select: text; -webkit-user-select: text; }
+#q::placeholder { color: var(--Text2Color); opacity: 1; }
+.st-head { margin: 24px 0 8px 4px; font: 600 13px var(--ui); color: var(--Text2Color); }
+.st-section .k-card + .k-card { margin-top: 8px; }
+#nothing { margin: 16px 0 0 4px; font: 400 14px var(--ui); color: var(--Text2Color); }
+
+/* ---- Shortcuts ---- */
+
+.st-short { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-height: 32px; margin: 8px 10px 8px 16px; }
+.st-short-words { min-width: 150px; margin-right: 14px; }
+.st-short-name { font: 500 14px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-short-line { margin-top: 2px; font: 400 12px var(--ui); color: var(--Text2Color); }
+.st-keys { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; max-width: 330px; }
+.st-none { margin: 0 2px 0 6px; font: 400 12px var(--ui); color: var(--Text3Color); }
+/* A key: a small raised plate (Surface3, 8 px corners, 28 tall, 9 px in), the keys in the mono face. */
+.st-key { position: relative; height: 28px; margin: 2px 0 2px 6px; padding: 0 9px; border-radius: 8px; background: var(--Surface3Color);
+  font: 400 12px var(--mono); color: var(--TextColor); white-space: nowrap; cursor: pointer; }
+.st-key::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--HoverColor); opacity: 0; transition: opacity 220ms var(--out); }
+.st-key:hover::after { opacity: 1; transition-duration: 140ms; }
+.st-key.fixed { cursor: default; pointer-events: none; }
+.st-key.waiting { background: var(--HoverColor); color: var(--AccentColor); }
+.st-key.waiting::after { opacity: 0; }
+.st-keys .icon { width: 28px; height: 28px; margin: 2px 0 2px 4px; font-size: 12px; }
+.st-keys .icon.reset { margin-left: 2px; }
+
+/* ---- The scrollbar: none to be seen at rest; the slim thumb fades in while the pointer is on its edge, or it is dragged ---- */
+
+#bar { position: fixed; right: 0; top: 0; bottom: 0; width: 8px; z-index: 5; }
+#thumb { position: absolute; left: 1px; right: 1px; top: 0; border-radius: 3px; background: var(--Surface4Color); opacity: 0;
+  transition: opacity 300ms var(--out) 600ms; }
+#bar:hover #thumb, #bar.dragging #thumb { opacity: 1; transition: opacity 160ms var(--out) 0s; }
+#bar.none { display: none; }
+
+/* ---- Tooltips: Surface3, a Line2 edge, 7 px corners, 9/5 inside, 12 px words, at most 360 wide ---- */
+
+#tip { position: fixed; z-index: 100; max-width: 360px; padding: 5px 9px 6px; border-radius: 7px; border: 1px solid var(--Line2Color);
+  background: var(--Surface3Color); color: var(--TextColor); font: 400 12px var(--ui); white-space: normal; box-shadow: none;
+  pointer-events: none; opacity: 0; transition: none; }
+#tip.on { opacity: 1; }

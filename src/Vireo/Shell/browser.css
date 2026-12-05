@@ -111,6 +111,7 @@
   pointer-events: none; text-overflow: ellipsis;
 }
 #hint { color: var(--Text2Color); left: 0; }
+#address-view span { white-space: pre; }
 #address-view .site { color: var(--TextColor); }
 #address-view .dim { color: var(--Text3Color); }
 #address-view .warn { color: var(--WarnColor); font-family: var(--icons); }

@@ -4,16 +4,26 @@
 <meta charset="utf-8">
 <title>Settings</title>
 <link rel="icon" href="vireo-mark.svg">
-<!-- The Settings tab: Vireo draws the page itself over this one (it only gives the tab its name, icon and colour). -->
-<style>
-  :root { color-scheme: dark; background: #0A0D0C; }
-  :root.light { color-scheme: light; background: #F1F4F2; }
-  :root.win { color-scheme: dark; background: #202020; }
-  :root.win.light { color-scheme: light; background: #F3F3F3; }
-  :root.black { background: #000000; }
-  html, body { margin: 0; height: 100%; }
-</style>
-<script>if (location.hash.slice(1) === 'light' || location.hash.slice(1) === 'black') document.documentElement.classList.add(location.hash.slice(1));</script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'">
+<!-- Vireo's Settings: drawn by the same parts as the window's side panels (ui/kit.js); the rows come from Vireo. -->
+<link rel="stylesheet" href="ui/base.css">
+<link rel="stylesheet" href="ui/kit.css">
+<link rel="stylesheet" href="settings.css">
+<script>
+  // The first frame in the look's background, before Vireo sends its colours.
+  if (location.hash.slice(1) === 'light' || location.hash.slice(1) === 'black') document.documentElement.classList.add(location.hash.slice(1));
+</script>
+<script type="module" src="settings.js"></script>
 </head>
-<body></body>
+<body>
+  <nav id="nav" aria-label="Sections"><div id="glider" aria-hidden="true"></div><div id="sections"></div></nav>
+  <main id="column">
+    <h1 id="title" class="st-flow">Settings</h1>
+    <label id="find" class="st-flow"><span class="glyph" aria-hidden="true">&#xE721;</span><input id="q" type="text" placeholder="Search settings" aria-label="Search settings" spellcheck="false" autocomplete="off"></label>
+    <div id="body"></div>
+    <div id="nothing" hidden>No setting has those words.</div>
+  </main>
+  <div id="bar" aria-hidden="true"><div id="thumb"></div></div>
+  <div id="tip" role="tooltip"></div>
+</body>
 </html>

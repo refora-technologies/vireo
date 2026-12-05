@@ -652,9 +652,25 @@ public sealed partial class BrowserActivity
         var isAddress = !resolved.Equals(string.Format(App.Settings.SearchTemplate, Uri.EscapeDataString(q)), StringComparison.Ordinal);
         if (isAddress) AddSuggestion(UrlInput.Display(resolved), "Go to this address", q, Icons.Globe, fill: false);
         else AddSuggestion(q, "Search with " + (SearchEngines.For(App.Settings.SearchTemplate, App.Settings)?.Name ?? "the web"), q, Icons.Search, fill: false);
+        // A sum: its answer, a tap copies it (as desktop's address bar does).
+        if (Omni.TryCalculate(q, out var sum))
+        {
+            var answer = Omni.FormatNumber(sum);
+            var row = AddSuggestion("= " + answer, "Tap to copy", "", Icons.Copy);
+            row.Click += (_, _) => { Copy(answer.Replace(",", "")); StopEditing(); };
+        }
+        // Open tabs: "Switch to tab" rather than opening the page twice.
+        var open = OpenTabsMatching(q);
+        foreach (var t in open)
+        {
+            var row = AddSuggestion(t.Title.Length > 0 ? t.Title : Sites.Short(t.Url), "Switch to tab · " + UrlInput.Display(t.Url), "", Icons.Tab);
+            row.Click += (_, _) => { StopEditing(); if (_tabs.Contains(t)) Show(t); };
+        }
         ShowSuggestions();
-        // Your own pages: searched off the main thread (history can hold 20,000 pages), added as soon as they are found.
-        var mine = AddHistoryAsync(Task.Run(() => App.Library.Search(q, 5)), round);
+        // Your own pages, by how often and how lately you open them (the open ones are above already): searched off the main
+        // thread (history can hold 20,000 pages), added as soon as they are found.
+        var openKeys = open.Select(t => Library.Key(t.Url)).ToHashSet();
+        var mine = AddHistoryAsync(Task.Run(() => (IReadOnlyList<Suggestion>)[.. App.Library.Search(q, 5 + openKeys.Count).Where(s => !openKeys.Contains(Library.Key(s.Url))).Take(5)]), round);
         if (!App.Settings.SearchSuggestions || (_active?.Private ?? false) || q.Contains("://")) return;
         _ = Task.Run(async () =>
         {
@@ -690,7 +706,7 @@ public sealed partial class BrowserActivity
         {
             if (round == _suggestRound && _editing)
             {
-                foreach (var s in found) AddSuggestion(s.Title.Length > 0 ? s.Title : s.Url, UrlInput.Display(s.Url), s.Url, Icons.History);
+                foreach (var s in found) AddSuggestion(s.Title.Length > 0 ? s.Title : s.Url, UrlInput.Display(s.Url), s.Url, s.IsBookmark ? Icons.Bookmark : Icons.History);
                 ShowSuggestions();
             }
             shown.TrySetResult();

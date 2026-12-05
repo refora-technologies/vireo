@@ -41,6 +41,15 @@ public sealed class Tab
     public string FoundFor { get; set; } = "";
     /// <summary>The article last opened in the reader (JSON from reader.js), handed to the reader page when it asks.</summary>
     public string? ReaderArticle { get; set; }
+    /// <summary>The page says it is an article (the reader's quick check): its place is worth keeping.</summary>
+    public bool Readable { get; set; }
+    /// <summary>Where you were in the page (memory.js): kept with the tabs, so it comes back after Vireo was closed.</summary>
+    public string MemUrl { get; set; } = "";
+    public double ScrollY { get; set; }
+    public double VideoTime { get; set; }
+    public bool VideoPlaying { get; set; }
+    /// <summary>Brought back from the last session: its place is put back once its page has loaded.</summary>
+    public bool RestorePending { get; set; }
     /// <summary>The script that gives Vireo's own pages in this tab their look (swapped when the look changes).</summary>
     public IScriptHandler? ThemeScript { get; set; }
     public int Progress { get; set; } = 100;

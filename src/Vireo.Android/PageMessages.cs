@@ -55,6 +55,12 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                 case "blob-dl":
                     BlobFiles.OnMessage(owner, tab, root);
                     return;
+                case "mem":
+                    if (isMainFrame) owner.OnPageMemory(tab, root);
+                    return;
+                case "readerable":
+                    if (isMainFrame) tab.Readable = root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True;
+                    return;
                 case "playing":
                     tab.Playing = root.TryGetProperty("on", out var on) && on.GetBoolean();
                     owner.PlayingChanged(tab);
@@ -181,7 +187,7 @@ public sealed class PageMessages(BrowserActivity owner, Tab tab) : Java.Lang.Obj
                         what.Length == 0 ? "Every page you visited goes from History. Bookmarks stay." : "Pages you visited in that time go from History. Bookmarks stay.", "Clear", ok =>
                     {
                         if (!ok) return;
-                        if (what.Length == 0) { app.Library.ClearHistory(); SiteIcons.Clear(); }
+                        if (what.Length == 0) { app.Library.ClearHistory(); BrowserActivity.ForgetLearned(); SiteIcons.Clear(); }
                         else app.Library.RemoveHistorySince(since);
                         Reply(LibraryData());
                     }));

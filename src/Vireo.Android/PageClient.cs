@@ -97,6 +97,7 @@ public sealed class PageClient(BrowserActivity owner, Tab tab) : WebViewClient
         if (view?.Settings is { } ws) { var zoom = BrowserActivity.TextZoomFor(tab.Url); if (ws.TextZoom != zoom) ws.TextZoom = zoom; }
         view?.SetBackgroundColor(tab.IsInternal ? BrowserActivity.PageBg(tab) : Android.Graphics.Color.White);
         tab.ResetBlocked();
+        tab.Readable = false;
         tab.Media.Clear();
         tab.Media.CheckYouTube(tab.Url);
         owner.TabChanged(tab);
@@ -108,6 +109,7 @@ public sealed class PageClient(BrowserActivity owner, Tab tab) : WebViewClient
         tab.Url = url ?? tab.Url;
         if (!tab.Private && !tab.IsInternal && url is not null && url.StartsWith("http", StringComparison.Ordinal))
             VireoApp.Instance.Library.Visit(url, view?.Title ?? url);
+        if (url is not null && !tab.IsInternal) owner.PageLoadedForLearning(tab, url);
         owner.TabChanged(tab);
     }
 

@@ -15,7 +15,7 @@ public partial class MainWindow
     private string? AskWhereToKeep(string title, string name, string filter)
     {
         var dialog = new Microsoft.Win32.SaveFileDialog { Title = title, FileName = name, Filter = filter, InitialDirectory = KeepFolder, AddExtension = true };
-        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        return dialog.ShowDialog(DialogOwner) == true ? dialog.FileName : null;
     }
 
     private void Kept(string what, string path) =>

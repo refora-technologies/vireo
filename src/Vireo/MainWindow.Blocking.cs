@@ -305,7 +305,7 @@ public partial class MainWindow
         {
             try
             {
-                var box = new ScriptDialogWindow(this, origin, kind, message, preset);
+                var box = new ScriptDialogWindow(DialogOwner, origin, kind, message, preset);
                 box.ShowDialog();
                 if (box.Accepted)
                 {
@@ -450,17 +450,18 @@ public partial class MainWindow
         var tab = Active;
         var on = _settings.BlockAds && tab is not null && !IsAllowedSite(tab.Url);
         var count = on ? tab!.Blocked : 0;
-        ShieldCount.Text = count > 0 ? (count > 999 ? "999+" : count.ToString()) : "";
-        ShieldCount.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ShieldIcon.Foreground = on ? (count > 0 ? UiKit.Brush("Accent") : UiKit.Brush("Text2")) : UiKit.Brush("Text3");
-        ShieldButton.ToolTip = !_settings.BlockAds ? "Blocking is off" : on ? $"{count} blocked on this page" : "Blocking is off for this site";
+        var b = _bar;
+        b.Blocked = count;
+        b.ShieldOff = !on;
+        b.ShieldTip = !_settings.BlockAds ? "Blocking is off" : on ? $"{count} blocked on this page" : "Blocking is off for this site";
+        QueueToolbar();
         // A small pop when the number first appears on a page; never on every increase (that made it bounce).
-        if (_shownCount <= 0 && count > 0) PopIn(ShieldCount);
+        if (_shownCount <= 0 && count > 0) Shell.Post("pop", new { id = "shield-count" });
         _shownCount = count;
     }
 
     internal int ActiveBlocked => Active?.Blocked ?? 0;
-    internal string ShieldText => ShieldCount.Text;
+    internal string ShieldText => _bar.Blocked > 0 ? (_bar.Blocked > 999 ? "999+" : _bar.Blocked.ToString()) : "";
 
     internal void ShowShield() => OpenDrawer("Privacy", BuildPrivacy());
 

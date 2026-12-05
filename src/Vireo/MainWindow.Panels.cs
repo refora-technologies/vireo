@@ -192,7 +192,7 @@ public partial class MainWindow
         change.Click += (_, _) =>
         {
             var dialog = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = s.DownloadFolder, Title = "Where should downloads go?" };
-            if (dialog.ShowDialog(this) != true) return;
+            if (dialog.ShowDialog(DialogOwner) != true) return;
             s.DownloadFolder = dialog.FolderName;
             folder.Text = s.DownloadFolder;
             Save();
@@ -211,7 +211,7 @@ public partial class MainWindow
         var privateChange = new Button { Style = (Style)Look("SecondaryButton"), Content = "Change…", Margin = new Thickness(10, 0, 0, 0) };
         privateChange.Click += (_, _) =>
         {
-            var ask = new Controls.PrivateFolderDialog(this, s.DownloadFolder, s.PrivateDownloadFolder);
+            var ask = new Controls.PrivateFolderDialog(DialogOwner, s.DownloadFolder, s.PrivateDownloadFolder);
             ask.ShowDialog();
             if (ask.Choice is null) return;
             s.PrivateDownloadFolder = ask.Choice;

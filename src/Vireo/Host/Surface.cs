@@ -565,6 +565,7 @@ public class Surface
                 _closed = true;
                 Closed?.Invoke(this, EventArgs.Empty);
                 Handle = IntPtr.Zero;
+                if (s_surfaces.Count == 0) AllClosed?.Invoke();
                 break;
 
             // Vireo's own minimize, maximize and close (in its interface, where Windows is told they are: snap layouts).
@@ -744,5 +745,11 @@ public class Surface
     }
 
     /// <summary>The surface for a window handle of Vireo's, if it is one.</summary>
+    /// <summary>The last of Vireo's windows closed (after its own Closed handlers ran).</summary>
+    public static event Action? AllClosed;
+
+    /// <summary>How many of Vireo's windows are open.</summary>
+    public static int OpenCount => s_surfaces.Count;
+
     public static Surface? From(IntPtr hwnd) => s_surfaces.TryGetValue(hwnd, out var s) ? s : null;
 }

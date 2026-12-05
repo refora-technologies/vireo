@@ -10,7 +10,25 @@ namespace Vireo;
 public partial class MainWindow
 {
     /// <summary>Whether the page is still there to be told things (kept for the callers written for the old control).</summary>
-    internal static Task<bool> EngineAnswersAsync(PageView view, int maxMs = 30000) => Task.FromResult(!view.IsDisposed);
+    internal static async Task<bool> EngineAnswersAsync(PageView view, int maxMs = 30000)
+    {
+        int pid;
+        try { pid = view.CoreWebView2 is { } core ? (int)core.BrowserProcessId : 0; }
+        catch { return false; }
+        if (pid == 0) return !view.IsDisposed;
+        var answered = await Task.Run(() =>
+        {
+            var until = Environment.TickCount64 + maxMs;
+            while (Environment.TickCount64 < until)
+            {
+                if (Native.EngineProcessAnswers(pid, 250)) return true;
+                Thread.Sleep(20); // a hung engine refuses at once: not a busy loop
+            }
+            return false;
+        });
+        if (!answered) App.Log($"The page engine did not answer for {maxMs / 1000} s", null);
+        return !view.IsDisposed;
+    }
 
     /// <summary>Whether the engine was told the tab's page is shown (for the self-test).</summary>
     internal static bool? EngineSeesShownForTest(Models.BrowserTab tab)

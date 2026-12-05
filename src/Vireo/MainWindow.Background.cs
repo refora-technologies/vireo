@@ -55,7 +55,7 @@ public partial class MainWindow
         if (_private || IsApp || EndingSession || s_quitting || s_windows.Count > 1 || s_apps.Count > 0 || s_keepDownloading) return true;
         // The last browser window is closing and Vireo stays by the clock ("Free memory" or "Keep running"): the program must
         // not end with the window (WPF would, by default, as its last window closes).
-        if ((StaysInTray || Controls.PrismWidget.IsShowing || Controls.PrismWidget.HiddenByClickJustNow) && (!SelfTesting || SelfTestClosesForReal)) Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown; // with an app window open, downloads go on there
+        if ((StaysInTray || Controls.PrismWidget.IsShowing || Controls.PrismWidget.HiddenByClickJustNow) && (!SelfTesting || SelfTestClosesForReal)) App.EndWhen = ShutdownMode.OnExplicitShutdown; // with an app window open, downloads go on there
         // A download manager stays, downloads or not: no question.
         if (Resident) { KeepDownloaderAfterClosing(); return true; }
         var running = Downloads.Items.Count(i => i.State is DownloadState.Downloading or DownloadState.Queued);
@@ -73,7 +73,7 @@ public partial class MainWindow
         CloseChoice Ask(int count)
         {
             if (AnswerCloseQuestion is { } answer) return answer();
-            var dialog = new CloseDownloadsDialog(this, count);
+            var dialog = new CloseDownloadsDialog(DialogOwner, count);
             dialog.ShowDialog();
             if (dialog.Remember && dialog.Choice != CloseChoice.Cancel)
             {
@@ -87,7 +87,7 @@ public partial class MainWindow
     private static void KeepDownloaderAfterClosing()
     {
         s_keepDownloading = true;
-        Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        App.EndWhen = ShutdownMode.OnExplicitShutdown;
     }
 
     /// <summary>
@@ -96,7 +96,7 @@ public partial class MainWindow
     /// </summary>
     internal static void StartDownloaderOnly(bool quiet)
     {
-        Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        App.EndWhen = ShutdownMode.OnExplicitShutdown;
         var folder = App.ProfileFolder();
         Directory.CreateDirectory(folder);
         var settings = s_settings ??= Settings.Load(folder);
@@ -139,7 +139,7 @@ public partial class MainWindow
     {
         // By the clock, Vireo lives on with no window at all: closing Apps (the last window, maybe) must not end it. Unless
         // Vireo is already ending (Windows shutting down, Quit): then there is nothing to stay for.
-        try { Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown; }
+        try { App.EndWhen = ShutdownMode.OnExplicitShutdown; }
         catch (InvalidOperationException) { return; }
         s_keepDownloading = false;
         s_background = true;
@@ -350,9 +350,8 @@ public partial class MainWindow
         s_trayWindow?.Hide();
         // A download manager keeps its icon while the browser is open; otherwise it goes.
         if (!Resident && s_settings is not { WatchClipboard: true }) LeaveTray();
-        Application.Current.ShutdownMode = ShutdownMode.OnLastWindowClose;
+        App.EndWhen = ShutdownMode.OnLastWindowClose;
         var window = new MainWindow();
-        Application.Current.MainWindow = window;
         window.Show();
         if (!string.IsNullOrWhiteSpace(link)) window.OpenFromOutside(link);
     }
@@ -368,7 +367,6 @@ public partial class MainWindow
         if (w is null)
         {
             w = new MainWindow();
-            if (Application.Current.MainWindow is not MainWindow { IsLoaded: true }) Application.Current.MainWindow = w;
             w.Show();
         }
         w.OpenFromOutside(link);

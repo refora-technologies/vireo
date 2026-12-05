@@ -37,7 +37,7 @@ public partial class MainWindow
     // Self-test hooks for the real-key step.
     internal bool FindShowing => _findPopup?.IsOpen == true;
     internal bool AddressFocused => Address.IsKeyboardFocused;
-    internal void FocusAddressForTest() { Address.Focus(); Keyboard.Focus(Address); }
+    internal void FocusAddressForTest() => Address.Focus();
     internal void CloseDrawerForTest() => CloseDrawer();
     internal void CloseFindForTest() => CloseFind();
 
@@ -72,7 +72,7 @@ public partial class MainWindow
         if (_shredding || _private) return;
         var site = ShredSite();
         var sites = _tabs.Select(t => HostOf(t.Url)).Where(h => h.Length > 0 && h != StartHost).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-        var answer = ShredDialog.Ask(this, _tabs.Count, sites, site, site is null ? 0 : _tabs.Count(t => SameSite(t, site)), _settings, () => _settings.Commit());
+        var answer = ShredDialog.Ask(DialogOwner, _tabs.Count, sites, site, site is null ? 0 : _tabs.Count(t => SameSite(t, site)), _settings, () => _settings.Commit());
         if (answer is { } all) _ = ShredAsync(all, all ? null : site);
     }
 
@@ -94,7 +94,7 @@ public partial class MainWindow
             var top = _overviewScroll is { } sc ? sc.TransformToAncestor(root).Transform(new Point(0, 0)).Y : 64;
             var bottom = _overviewScroll is { } sv ? top + sv.ActualHeight : root.ActualHeight;
             var cards = new List<ShredCard>();
-            var dpi = VisualTreeHelper.GetDpi(this);
+            var dpi = new System.Windows.DpiScale(Scale, Scale);
             foreach (var tab in doomed)
             {
                 if (!_overviewCards.TryGetValue(tab, out var el) || el.ActualWidth < 1) continue;

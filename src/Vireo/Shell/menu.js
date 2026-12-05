@@ -80,6 +80,7 @@ function build(m, items, depth) {
   const card = el('div', { class: 'card menu', role: 'menu', 'data-over': '', tabindex: '-1', 'aria-label': m.label || 'Menu' },
     el('div', { class: 'rows' }, ...items.map(it => item(m, it, depth))));
   if (m.width && depth === 0) card.style.width = `${m.width}px`;
+  if (m.context) card.classList.add('context');
   return card;
 }
 

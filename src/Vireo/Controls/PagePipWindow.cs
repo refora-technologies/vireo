@@ -46,7 +46,7 @@ internal sealed class PagePipWindow : Window
     /// it). <paramref name="wanted"/> is the size the page asked for, in page pixels (none: a small default).
     /// </summary>
     internal static async Task OpenAsync(CoreWebView2Environment env, bool inPrivate, CoreWebView2NewWindowRequestedEventArgs e,
-        Window opener, WebView2 openerView, CoreWebView2 openerPage, string site, ImageSource? icon, bool dark, Size wanted)
+        IntPtr opener, Host.PageView openerView, CoreWebView2 openerPage, string site, ImageSource? icon, bool dark, Size wanted)
     {
         var w = new PagePipWindow(site, icon, dark) { _openerView = openerView };
         // It belongs to the page that opened it: it closes when that page goes to another document, or goes away (its tab or
@@ -58,7 +58,7 @@ internal sealed class PagePipWindow : Window
         {
             // The page's view was closed (its tab, or its window): it has no engine any more.
             bool gone;
-            try { gone = openerView.CoreWebView2 is null; } catch { gone = true; }
+            try { gone = openerView.IsDisposed || openerView.CoreWebView2 is null; } catch { gone = true; }
             if (gone) w.Close();
         };
         watch.Start();
@@ -92,10 +92,10 @@ internal sealed class PagePipWindow : Window
         e.NewWindow = core;
     }
 
-    private static void PlaceInCorner(Window w, Window opener, Size inside)
+    private static void PlaceInCorner(Window w, IntPtr opener, Size inside)
     {
         var me = new System.Windows.Interop.WindowInteropHelper(w).Handle;
-        var screen = Native.ScreenOf(new System.Windows.Interop.WindowInteropHelper(opener).Handle) ?? Native.Screens().FirstOrDefault(s => s.Primary);
+        var screen = Native.ScreenOf(opener) ?? Native.Screens().FirstOrDefault(s => s.Primary);
         if (me == IntPtr.Zero || screen is null) return;
         var scale = screen.Dpi / 96.0;
         var (fw, fh) = Native.FrameExtra(me); // the page gets the inside it asked for; the frame comes on top
@@ -106,10 +106,10 @@ internal sealed class PagePipWindow : Window
         Native.PlaceWindow(me, work.Right - pw - margin, work.Bottom - ph - margin, pw, ph);
     }
 
-    private WebView2? _openerView;
+    private Host.PageView? _openerView;
 
     /// <summary>Closes the one of this page, if any (its tab is closing).</summary>
-    internal static void CloseFor(WebView2 openerView)
+    internal static void CloseFor(Host.PageView openerView)
     {
         foreach (var w in s_open.Where(w => w._openerView == openerView).ToList()) w.Close();
     }

@@ -147,7 +147,7 @@ public partial class MainWindow
     /// <summary>For the self-test: Enter in the address bar.</summary>
     internal void PressEnterInAddress()
     {
-        if (!SuggestionKey(Key.Enter)) OnAddressKey(Address, new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(Address)!, 0, Key.Enter) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        OnAddressKey(Key.Enter, ModifierKeys.None);
     }
 
     internal void PickSuggestionAt(int index) { if (index >= 0 && index < _suggestions.Count) PickSuggestion(_suggestions[index]); }

@@ -22,6 +22,7 @@ public partial class MainWindow
     private Popup? _pageInfo;
 
     internal bool PageInfoShowing => _pageInfo?.IsOpen == true;
+    internal bool PageInfoOpen => PageInfoShowing;
     internal void ClosePageInfo() { if (_pageInfo is { } p) p.IsOpen = false; }
 
     private void OnShield(object sender, RoutedEventArgs e)
@@ -130,7 +131,7 @@ public partial class MainWindow
         var clear = new Button { Style = (Style)Look("SecondaryButton"), Content = "Clear", Height = 32, Padding = new Thickness(14, 0, 14, 0), FontSize = 12 };
         clear.Click += async (_, _) =>
         {
-            if (!Controls.AskDialog.Ask(this, $"Clear data for {host}?", "Its cookies and what it stored on this computer go. You will be signed out of it.", "Clear")) return;
+            if (!Controls.AskDialog.Ask(DialogOwner, $"Clear data for {host}?", "Its cookies and what it stored on this computer go. You will be signed out of it.", "Clear")) return;
             await ClearSiteDataAsync(tab, url);
             ShowToast($"Data for {host} cleared", "The page loads again.");
         };
@@ -150,12 +151,12 @@ public partial class MainWindow
         TextElement.SetForeground(card, UiKit.Brush("Text"));
         TextElement.SetFontFamily(card, (FontFamily)Look("UiFont"));
         _pageInfo?.SetCurrentValue(Popup.IsOpenProperty, false);
-        popup = new Popup { PlacementTarget = PageInfoAnchor(), Placement = PlacementMode.Bottom, HorizontalOffset = -24, VerticalOffset = 6 - 24, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
+        popup = new Popup { Placement = PlacementMode.Absolute, HorizontalOffset = CommandAnchorOnScreen().X - 24, VerticalOffset = CommandAnchorOnScreen().Y + 6 - 24, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
         popup.Closed += (_, _) => { _pageInfoClosedAt = Environment.TickCount64; if (_pageInfo == popup) _pageInfo = null; };
         _pageInfo = popup;
         // What the engine itself remembered (a camera prompt answered with Allow, say): read afresh, and the card follows.
         _ = ReadEnginePermissionsAsync(tab, origin, () => Refresh());
-        Native.KeepWithWindow(popup, this);
+        Native.KeepWithWindow(popup, Handle);
         popup.IsOpen = true;
         // It grows out of the shield.
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };

@@ -98,7 +98,6 @@ public partial class MainWindow
         try { icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(App.IconPath)); } catch { /* the exe's own */ }
         foreach (var w in EveryWindow)
         {
-            foreach (var image in new[] { w.TabRowMark, w.BrandMark }) Swap(image, mark);
             foreach (var tab in w._tabs.Where(t => ReferenceEquals(t.Favicon, old))) tab.Favicon = mark;
             if (!w.IsApp && icon is not null) w.Icon = icon;
         }

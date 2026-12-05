@@ -145,8 +145,25 @@ public partial class App : Application
         catch { return false; }
     }
 
+    /// <summary>
+    /// What ends Vireo: its last window closing (the default), or only Vireo itself (it stays by the clock). WPF's own rule
+    /// cannot be used: browser windows are not WPF windows, so WPF would end Vireo when a small window of its own closed (a
+    /// dialog's stand-in), with browser windows still open.
+    /// </summary>
+    internal static ShutdownMode EndWhen { get; set; } = ShutdownMode.OnLastWindowClose;
+
+    private static void EndIfLastClosed()
+    {
+        if (EndWhen != ShutdownMode.OnLastWindowClose || Vireo.Host.Surface.OpenCount > 0) return;
+        // A window of WPF's own still on screen (the Apps popup, the tray's downloads) keeps Vireo, as WPF's rule did.
+        if (Current.Windows.OfType<Window>().Any(w => w.IsVisible && w is not Controls.Island && w.Width > 2)) return;
+        Current.Shutdown();
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
+        ShutdownMode = ShutdownMode.OnExplicitShutdown; // Vireo decides (EndWhen)
+        Vireo.Host.Surface.AllClosed += () => Current.Dispatcher.BeginInvoke(EndIfLastClosed);
         // "Vireo.exe --pin-apps <shortcut>": pins Vireo Apps to the taskbar, then ends (see Services/TaskbarPin).
         if (e.Args.Length >= 2 && e.Args[0] == "--pin-apps") { Shutdown(Services.TaskbarPin.Pin(e.Args[1]) ? 0 : 1); return; }
         // Checks only: draw everything without the graphics card, as on a PC whose graphics driver is missing or refused

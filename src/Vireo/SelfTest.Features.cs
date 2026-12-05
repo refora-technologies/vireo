@@ -20,10 +20,10 @@ internal sealed partial class SelfTest
         Check("back keeps a list of the pages behind, nearest first", steps.Count == 2 && steps[0].Url.EndsWith("/pages/news.html") && steps[1].Url.EndsWith("/pages/links.html"),
             string.Join(" | ", steps.Select(s => s.Url)));
         await w.ShowHistoryMenuForTest();
-        await WaitFor(() => w.HistoryMenu?.IsOpen == true, 3000);
-        Check("right-click on back shows that list", w.HistoryMenu?.IsOpen == true && w.HistoryMenu.Items.Count == 4, $"{w.HistoryMenu?.Items.Count} items");
+        await WaitFor(() => w.MenuOpen, 3000);
+        Check("right-click on back shows that list", w.MenuOpen && w.HistoryMenu?.Count == 4, $"{w.HistoryMenu?.Count} items");
         await Shot("feat-back-list");
-        if (w.HistoryMenu is { } menu) menu.IsOpen = false;
+        w.HideMenu();
 
         // Zoom shows a small note with the size and Reset.
         w.HandleShortcut(Key.OemPlus, ModifierKeys.Control);

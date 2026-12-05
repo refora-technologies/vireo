@@ -222,15 +222,21 @@
 
 /* ---- The bookmarks bar ---- */
 #bookmarks-bar { overflow: hidden; }
+/* The old bar's buttons: 26 px ghost buttons (8 px corners, 8 px at the sides, 2 apart); a 14 px icon or a glyph 6 px
+   from 12 px Text2 words of at most 160 px. */
 #bookmarks-bar .mark {
-  height: 26px; max-width: 180px; flex: none; padding: 0 8px; display: flex; align-items: center; gap: 6px; border-radius: 6px;
-  color: var(--Text2Color); font: 400 12.5px var(--ui); transition: background-color var(--calm) var(--out);
+  height: 26px; flex: none; padding: 0 8px; display: flex; align-items: center; gap: 6px; border-radius: 8px;
+  color: var(--Text2Color); font: 400 12px var(--ui); transition: background-color 220ms var(--out);
 }
-#bookmarks-bar .mark:hover { background: var(--HoverColor); color: var(--TextColor); transition-duration: var(--fast); }
-#bookmarks-bar .mark img { width: 16px; height: 16px; border-radius: 3px; }
-#bookmarks-bar .mark .glyph { font-size: 16px; }
-#bookmarks-bar .mark .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bookmarks-bar .mark:hover { background: var(--HoverColor); transition-duration: 140ms; }
+#bookmarks-bar .mark img { width: 14px; height: 14px; }
+#bookmarks-bar .mark .glyph { font: 14px var(--icons); color: var(--Text3Color); }
+#bookmarks-bar .mark.folder .glyph { font-size: 15px; color: var(--Text2Color); }
+#bookmarks-bar .mark .name { max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #extensions { display: flex; align-items: center; }
+/* An extension's picture (18 px), or its first letter on a tile of its own colour (a quarter-round corner). */
+#extensions img { width: 18px; height: 18px; object-fit: contain; }
+#extensions .tile { width: 18px; height: 18px; border-radius: 4.5px; display: grid; place-items: center; color: #fff; font: 600 10px var(--ui); }
 
 /* ---- Cards over the page: menus and the address box's suggestions ---- */
 #layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
@@ -242,6 +248,16 @@
   color: var(--TextColor); font: 400 13px var(--ui);
 }
 :root.light .menu { box-shadow: 7px 7px 32px rgba(0, 0, 0, .35); }
+/* A right-click menu (a tab's, a folder's on the bookmarks bar), as the old ones were: Surface2, 10 px corners, 4 px
+   inside, at least 200 wide; words only, rows 6 px above and below, 7 px corners, keys 28 px off in 12 px Text3; a
+   1 px Line rule 4 px from its neighbours and 6 at the sides; quicker hover (100 ms in, 120 out); off at 40%. */
+.menu.context { min-width: 200px; padding: 4px; border-radius: 10px; background: var(--Surface2Color); box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
+.menu.context .item { padding: 6px 10px; border-radius: 7px; transition-duration: 120ms; }
+.menu.context .item:hover, .menu.context .item.sel { transition-duration: 100ms; }
+.menu.context .ic:not(.end) { display: none; }
+.menu.context .key { margin-left: 28px; font: 400 12px var(--ui); color: var(--Text3Color); }
+.menu.context .item.disabled { opacity: .4; }
+.menu.context .rule { margin: 4px 6px; background: var(--LineColor); }
 .menu .rows { display: flex; flex-direction: column; }
 .menu .item {
   display: flex; align-items: center; padding: 7px 10px; border-radius: 8px; color: var(--TextColor); line-height: 18px;

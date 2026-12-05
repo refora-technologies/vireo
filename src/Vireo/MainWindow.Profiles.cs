@@ -13,10 +13,11 @@ public partial class MainWindow
     internal void ShowProfile()
     {
         var p = CurrentProfileInfo;
-        ProfileInitial.Text = p.Name.Length > 0 ? p.Name[..1].ToUpperInvariant() : "?";
-        ProfileBadge.Background = UiKit.Brush("Surface3");
-        ProfileInitial.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(p.Color));
-        ProfileButton.ToolTip = $"Profile: {p.Name}";
+        _bar.ProfileInitial = p.Name.Length > 0 ? p.Name[..1].ToUpperInvariant() : "?";
+        _bar.ProfileColor = Css(UiKit.Brush("Surface3"));
+        _bar.ProfileInk = Css((Color)ColorConverter.ConvertFromString(p.Color));
+        _bar.ProfileTip = $"Profile: {p.Name}";
+        QueueToolbar();
         if (!_private && !IsApp) Title = Profiles.All().Count > 1 || App.ProfileId.Length > 0 ? $"Vireo — {p.Name}" : "Vireo";
     }
 

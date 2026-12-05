@@ -179,7 +179,7 @@ on('toolbar', d => toolbar.show(d));
 on('bookmarks', d => {
   const host = $('#bookmarks-bar');
   host.replaceChildren(...(d.items || []).map(b => {
-    const e = el('button', { class: 'mark' + (b.folder ? ' folder' : ''), title: b.url || b.title || '', 'data-id': b.id },
+    const e = el('button', { class: 'mark' + (b.folder ? ' folder' : ''), 'data-tip-text': b.url || b.title || '', 'data-tip': 'mark', 'data-id': b.id },
       b.folder ? el('span', { class: 'glyph', text: '' })
         : b.icon ? el('img', { src: b.icon, alt: '', onerror() { this.replaceWith(el('span', { class: 'glyph', text: '' })); } })
         : el('span', { class: 'glyph', text: '' }),
@@ -196,8 +196,8 @@ on('bookmarks', d => {
 
 on('extensions', d => {
   $('#extensions').replaceChildren(...(d.items || []).map(x => {
-    const b = el('button', { class: 'icon', 'aria-label': x.title || 'Extension', title: x.title || '' },
-      x.icon ? el('img', { src: x.icon, alt: '' }) : el('span', { class: 'glyph', text: '' }),
+    const b = el('button', { class: 'icon', 'aria-label': x.title || 'Extension', 'data-tip-text': x.title || '', 'data-tip': 'ext' },
+      x.icon ? el('img', { src: x.icon, alt: '' }) : el('span', { class: 'tile', text: x.letter || '?', style: `background: hsl(${x.hue | 0} 45% 42%)` }),
       x.badge ? el('span', { class: 'badge', text: String(x.badge).slice(0, 4) }) : null);
     b.addEventListener('click', () => { const r = b.getBoundingClientRect(); send('extension', { a: 'open', id: x.id, x: r.left, y: r.bottom, w: r.width }); });
     b.addEventListener('contextmenu', ev => { ev.preventDefault(); send('extension', { a: 'menu', id: x.id, x: ev.clientX, y: ev.clientY }); });

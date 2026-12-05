@@ -41,6 +41,36 @@ public partial class MainWindow
     /// <summary>The page's place in the window changed (pages follow it; the overview and the side panels too).</summary>
     internal event Action? PageAreaChanged;
 
+    /// <summary>A rectangle of the window's inside (pixels) on the screen, in device-independent units (for WPF popups).</summary>
+    internal Rect ScreenRectOf(Win32.RECT r)
+    {
+        var p = new Win32.POINT(r.Left, r.Top);
+        if (Handle != IntPtr.Zero) Win32.ClientToScreen(Handle, ref p);
+        var s = Scale;
+        return new Rect(p.X / s, p.Y / s, r.Width / s, r.Height / s);
+    }
+
+    /// <summary>Where the button of the last command from the interface sits (its CSS pixels: left, bottom, width).</summary>
+    private (double X, double Y, double W) _cmdAnchor;
+
+    /// <summary>The bottom left corner of the last command's button on the screen (device-independent units).</summary>
+    internal Point CommandAnchorOnScreen()
+    {
+        var r = ScreenRectOf(new Win32.RECT(0, 0, 0, 0));
+        return new Point(r.X + _cmdAnchor.X, r.Y + _cmdAnchor.Y);
+    }
+
+    /// <summary>The page's place on the screen (device-independent units).</summary>
+    internal Rect PageScreenRect() => ScreenRectOf(_frame.PageArea);
+
+    /// <summary>The window's inside under the top bar on the screen (the page, the side tabs, the side panel).</summary>
+    internal Rect BodyScreenRect()
+    {
+        var c = ClientPixels;
+        var top = Math.Max(0, Shell.Layout.Bar.Bottom);
+        return ScreenRectOf(new Win32.RECT(0, top, c.Width, c.Height));
+    }
+
     /// <summary>The page's place in the window, in pixels.</summary>
     internal Win32.RECT PageAreaPixels => _frame.PageArea;
 
@@ -150,7 +180,6 @@ public partial class MainWindow
                 muted = t.IsMuted,
                 asleep = t.Life is TabLife.Discarded or TabLife.Suspended,
                 capture = t.Capturing != CaptureKind.None,
-                crashed = t.Crashed,
                 badge = TabBadge(t),
             }).ToArray(),
         });
@@ -273,13 +302,15 @@ public partial class MainWindow
 
     // ---- Tips: the words and keys of the interface's buttons, as Settings has them ----
 
+    private static string? KeyText(string id) => Shortcuts.Label(id) is { Length: > 0 } k ? k : null;
+
     private void PushTips()
     {
-        (string Label, string? Key) Tip(string label, string id) => (label, Shortcuts.KeyText(id));
+        (string Label, string? Key) Tip(string label, string id) => (label, KeyText(id));
         var tips = new Dictionary<string, object>();
         void Add(string name, string label, string? id = null)
         {
-            var key = id is null ? null : Shortcuts.KeyText(id);
+            var key = id is null ? null : KeyText(id);
             tips[name] = new { label, key };
         }
         Add("back", "Back", "back");
@@ -331,6 +362,7 @@ public partial class MainWindow
     {
         var none = new RoutedEventArgs();
         if (id == "menu") _menuAnchor = (Num(m, "x"), Num(m, "y"), Num(m, "w"));
+        if (m.TryGetProperty("x", out _)) _cmdAnchor = (Num(m, "x"), Num(m, "y"), Num(m, "w"));
         // A middle click on back, forward or reload: in a new tab, as in other browsers.
         if (Flag(m, "newTab") && Active is { } from)
         {
@@ -349,7 +381,7 @@ public partial class MainWindow
             case "bookmark": OnBookmark(this, none); break;
             case "reader": OnReader(this, none); break;
             case "shield": OnShield(this, none); break;
-            case "install-app": OnInstallOffer(this, none); break;
+            case "install-app": OnMenuInstallApp(this, none); break;
             case "capture": OnCaptureButton(this, none); break;
             case "sound": OnSoundButton(this, none); break;
             case "media": OnMedia(this, none); break;

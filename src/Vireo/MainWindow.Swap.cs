@@ -67,7 +67,7 @@ public partial class MainWindow
             case "close": return false;
         }
         if (SelfTesting) return false;
-        var keep = Controls.AskDialog.Ask(this, "Keep it playing?",
+        var keep = Controls.AskDialog.Ask(DialogOwner, "Keep it playing?",
             "Something is playing. Vireo can keep it playing from the notification area, or close it with the browser. Vireo remembers this; Settings, Tabs and memory, changes it.",
             "Keep playing", "Close");
         _settings.PlayingWhenClosing = keep ? "keep" : "close";

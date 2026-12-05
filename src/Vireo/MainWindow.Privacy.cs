@@ -63,7 +63,7 @@ public partial class MainWindow
     {
         // Beside this window at its normal size (a maximized window's size is the whole screen and more), maximized like it.
         var normal = NormalBounds;
-        var win = new MainWindow(true) { Left = normal.Left + 36, Top = normal.Top + 36, Width = normal.Width, Height = normal.Height, WindowStartupLocation = WindowStartupLocation.Manual };
+        var win = new MainWindow(true) { Left = normal.Left + 36, Top = normal.Top + 36, Width = normal.Width, Height = normal.Height };
         if (WindowState == WindowState.Maximized) win.WindowState = WindowState.Maximized;
         win.Show();
         win.KeepOnScreen();
@@ -253,7 +253,7 @@ public partial class MainWindow
         // A private window forgets its downloads when it closes, so one still running would be lost: say so first.
         if (!e.Cancel && _private && !SelfTesting && _downloads is { } dl && dl.Items.Count(i => i.State is Vireo.Downloads.DownloadState.Downloading or Vireo.Downloads.DownloadState.Queued) is var running and > 0)
         {
-            var answer = MessageBox.Show(this,
+            var answer = MessageBox.Show(DialogOwner,
                 $"{running} download{(running == 1 ? " is" : "s are")} still running in this private window.\n\nClosing it cancels {(running == 1 ? "it" : "them")} and deletes what was saved so far. Close anyway?",
                 "Vireo (Private)", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) { e.Cancel = true; return; }

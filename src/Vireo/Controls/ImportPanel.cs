@@ -47,7 +47,7 @@ public sealed class ImportPanel : Grid
         b.Click += (_, _) =>
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = filter };
-            if (dialog.ShowDialog(_window) != true) return;
+            if (dialog.ShowDialog(_window.DialogOwner) != true) return;
             Show(text.Split(' ')[0], Try(() => work(dialog.FileName)));
         };
         return b;

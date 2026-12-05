@@ -47,7 +47,7 @@ public partial class MainWindow
         LocationChanged += (_, _) => NoteWindowPlace();
         SizeChanged += (_, _) => NoteWindowPlace();
         StateChanged += (_, _) => { NoteWindowPlace(); ComeOutOfStartMinimized(); };
-        Loaded += (_, _) => { if (QuietStart && !IsApp) Native.TuckBehindForeground(this); };
+        Loaded += (_, _) => { if (QuietStart && !IsApp) Native.TuckBehindForeground(Handle); };
     }
 
     /// <summary>The last session: read once when Vireo starts, then the one saved last (a browser opened again gets its tabs back).</summary>
@@ -81,7 +81,7 @@ public partial class MainWindow
             mini |= s_startMini;
         }
         if (place is null) return;
-        var hwnd = new WindowInteropHelper(this).Handle;
+        var hwnd = Handle;
         var screens = Native.Screens();
         if (hwnd == IntPtr.Zero || screens.Count == 0) return;
         var (rect, _) = WindowMemory.Fit(place, screens);
@@ -96,8 +96,8 @@ public partial class MainWindow
         if (want == WindowState.Minimized) { _unminimizeTo = shown; _startRect = rect; }
         WindowState = want;
         // WPF can show the window normal whatever was set this early: the state is made sure of as soon as it is on screen.
-        void Ensure(object? s, EventArgs e) { ContentRendered -= Ensure; if (WindowState != want && (want != WindowState.Minimized || _unminimizeTo is not null)) WindowState = want; }
-        ContentRendered += Ensure;
+        void Ensure(object? s, EventArgs e) { IsVisibleChanged -= Ensure; if (WindowState != want && (want != WindowState.Minimized || _unminimizeTo is not null)) WindowState = want; }
+        IsVisibleChanged += Ensure;
     }
 
     /// <summary>A window started minimized comes back the way it was (maximized, say) the first time it is shown.</summary>
@@ -117,7 +117,7 @@ public partial class MainWindow
     internal void SettleStartPlace()
     {
         if (_startRect is not { } r) return;
-        var hwnd = new WindowInteropHelper(this).Handle;
+        var hwnd = Handle;
         if (hwnd == IntPtr.Zero || (IsVisible && WindowState == WindowState.Minimized)) return; // still minimized: when it comes back
         _startRect = null;
         if (IsVisible && WindowState != WindowState.Normal) return; // maximized: Windows keeps the normal place itself
@@ -144,7 +144,7 @@ public partial class MainWindow
 
     private void NoteWindowPlace()
     {
-        var hwnd = new WindowInteropHelper(this).Handle;
+        var hwnd = Handle;
         if (hwnd == IntPtr.Zero || !IsLoaded) return;
         if (WindowState == WindowState.Normal && !_fullscreen && Native.IsNormalShown(hwnd) && _startRect is null) _normalRect = Native.PixelBounds(hwnd);
         if (WindowState != WindowState.Minimized) _lastShownState = _fullscreen && !_fullscreenFromPage ? "fullscreen" : _fullscreen ? (_beforeFullscreen == WindowState.Maximized ? "maximized" : "normal")
@@ -155,7 +155,7 @@ public partial class MainWindow
     internal WindowPlace? CurrentPlace()
     {
         if (_private) return null;
-        var hwnd = new WindowInteropHelper(this).Handle;
+        var hwnd = Handle;
         // Already closed (the session is saved once more as the window goes): where it was when last seen, never "nowhere".
         if (hwnd == IntPtr.Zero) return _lastPlace;
         return _lastPlace = PlaceNow(hwnd) ?? _lastPlace;
@@ -185,7 +185,7 @@ public partial class MainWindow
     }
 
     /// <summary>What else was on screen: the side panel that was open (it opens again).</summary>
-    private WindowLook? CurrentLook() => _drawerOpen && DrawerTitle.Text is "Downloads" or "History" or "Bookmarks" or "Media" or "Extensions" ? new WindowLook(DrawerTitle.Text) : null;
+    private WindowLook? CurrentLook() => _drawerOpen && _drawer?.Title is "Downloads" or "History" or "Bookmarks" or "Media" or "Extensions" ? new WindowLook(_drawer.Title) : null;
 
     private void RestoreLook(WindowLook? look)
     {

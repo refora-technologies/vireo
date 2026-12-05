@@ -57,13 +57,12 @@ internal sealed partial class SelfTest
         var engine = (int)a.View!.CoreWebView2.BrowserProcessId;
 
         // The check itself: the engine's window answers when it is free, and not while it is held still.
-        var host = b.View!.Handle;
-        var free = await Task.Run(() => Native.InnerWindowAnswers(host, 250));
+        var free = await Task.Run(() => Native.EngineProcessAnswers(engine, 250));
         var still = Hold(engine);
         await Task.Delay(200);
-        var stuck = await Task.Run(() => Native.InnerWindowAnswers(host, 250));
+        var stuck = await Task.Run(() => Native.EngineProcessAnswers(engine, 250));
         await still;
-        Check("the page engine is seen answering when free, and not while busy", free && !stuck, $"free: {free}, busy: {stuck}, inner window: {Native.InnerWindowForTest(host)}");
+        Check("the page engine is seen answering when free, and not while busy", free && !stuck, $"free: {free}, busy: {stuck}, engine window: {Native.EngineWindowOfProcess(engine)}");
         await While("switching tabs", engine, async () => { await w.ActivateAsync(a); await Task.Delay(300); await w.ActivateAsync(b); await Task.Delay(300); });
         w.Address.Focus();
         await Task.Delay(300);

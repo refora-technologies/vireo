@@ -294,14 +294,10 @@ internal sealed partial class SelfTest
         await Task.Delay(800);
         var before = w.Settings.SmoothScroll;
         var view = tab.View!;
-        var hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
         var centre = view.PointToScreen(new System.Windows.Point(view.ActualWidth / 2, view.ActualHeight / 2));
         var (cx, cy) = ((int)centre.X, (int)centre.Y);
-        var page = Native.ChildWindowsForTest(hwnd)
-            .Where(c => c.Visible && c.Class == "Chrome_RenderWidgetHostHWND" && c.Place.Left <= cx && cx < c.Place.Right && c.Place.Top <= cy && cy < c.Place.Bottom)
-            .Select(c => c.Hwnd).FirstOrDefault();
-        Check("the page's own window is found", page != IntPtr.Zero, string.Join(", ", Native.ChildWindowsForTest(hwnd).Select(c => c.Class).Distinct()));
-        if (page == IntPtr.Zero) return;
+        // The wheel goes to the window, which hands it to the page under the pointer (the page has no window of its own).
+        var page = w.Handle;
 
         // One turn: the notches given (negative: down, as a wheel turned towards you), 70 ms apart, from the top of the page;
         // who was to scroll it (the glide or the browser) and how it went, frame by frame.

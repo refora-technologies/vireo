@@ -114,6 +114,50 @@ internal static class Native
         return found;
     }
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? cls, string? title);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hwnd);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, IntPtr> s_engineWindows = new();
+
+    /// <summary>
+    /// A window of the engine's main process (Chromium's own, on its main thread), found among the windows of the desktop and
+    /// the message-only ones. Zero: none (yet). Kept per process once found.
+    /// </summary>
+    internal static IntPtr EngineWindowOfProcess(int pid)
+    {
+        if (s_engineWindows.TryGetValue(pid, out var known) && IsWindow(known)) return known;
+        var found = IntPtr.Zero;
+        bool Chromium(IntPtr h)
+        {
+            if (GetWindowThreadProcessId(h, out var owner) == 0 || owner != pid) return false;
+            var cls = new System.Text.StringBuilder(64);
+            _ = GetClassName(h, cls, cls.Capacity);
+            return cls.ToString().StartsWith("Chrome_", StringComparison.Ordinal) || cls.ToString().StartsWith("Base_PowerMessageWindow", StringComparison.Ordinal);
+        }
+        EnumWindows((h, _) => { if (!Chromium(h)) return true; found = h; return false; }, IntPtr.Zero);
+        for (var h = FindWindowEx(new IntPtr(-3) /* HWND_MESSAGE */, IntPtr.Zero, null, null); found == IntPtr.Zero && h != IntPtr.Zero;
+             h = FindWindowEx(new IntPtr(-3), h, null, null))
+            if (Chromium(h)) found = h;
+        if (found != IntPtr.Zero) s_engineWindows[pid] = found;
+        return found;
+    }
+
+    /// <summary>
+    /// Whether the engine's main process takes a message within <paramref name="ms"/> (call it off the window's thread: it
+    /// waits). True when it has no window to ask, or the window is gone.
+    /// </summary>
+    internal static bool EngineProcessAnswers(int pid, int ms)
+    {
+        var w = EngineWindowOfProcess(pid);
+        if (w == IntPtr.Zero) return true;
+        const uint AbortIfHung = 0x0002, ErrorOnExit = 0x0020;
+        return SendMessageTimeout(w, 0 /* WM_NULL */, IntPtr.Zero, IntPtr.Zero, AbortIfHung | ErrorOnExit, (uint)ms, out _) != IntPtr.Zero
+            || Marshal.GetLastWin32Error() == 1400;
+    }
+
     /// <summary>The engine's window inside a host: its class and whose it is (for the self-test).</summary>
     internal static string InnerWindowForTest(IntPtr host)
     {
@@ -224,9 +268,12 @@ internal static class Native
         return root != IntPtr.Zero && GetWindowThreadProcessId(root, out var pid) != 0 && pid == (uint)Environment.ProcessId;
     }
 
-    public static System.Drawing.Bitmap CaptureOwnWindows(Window main)
+    public static System.Drawing.Bitmap CaptureOwnWindows(Window main) => CaptureOwnWindows(new WindowInteropHelper(main).Handle);
+
+    public static System.Drawing.Bitmap CaptureOwnWindows(IntPtr main)
     {
-        var (x, y, width, height) = WindowBounds(main);
+        GetWindowRect(main, out var mr);
+        var (x, y, width, height) = (mr.Left, mr.Top, mr.Right - mr.Left, mr.Bottom - mr.Top);
         var picture = new System.Drawing.Bitmap(Math.Max(1, width), Math.Max(1, height), System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         using var g = System.Drawing.Graphics.FromImage(picture);
         g.Clear(System.Drawing.Color.Black);
@@ -283,9 +330,10 @@ internal static class Native
     }
 
     /// <summary>Lights the window's taskbar button until the window is brought forward (how Windows apps say "something finished").</summary>
-    public static void FlashTaskbar(Window window)
+    public static void FlashTaskbar(Window window) => FlashTaskbar(new WindowInteropHelper(window).Handle);
+
+    public static void FlashTaskbar(IntPtr hwnd)
     {
-        var hwnd = new WindowInteropHelper(window).Handle;
         if (hwnd == IntPtr.Zero) return;
         const uint Tray = 2, UntilForeground = 12;
         var info = new FlashInfo { Size = (uint)Marshal.SizeOf<FlashInfo>(), Hwnd = hwnd, Flags = Tray | UntilForeground, Count = 3, Timeout = 0 };
@@ -300,11 +348,12 @@ internal static class Native
     /// This takes that away and puts it directly above <paramref name="owner"/> in the stack of windows: over Vireo, never
     /// over anything that is in front of Vireo.
     /// </summary>
-    public static void KeepJustAbove(System.Windows.Controls.Primitives.Popup popup, Window owner)
+    public static void KeepJustAbove(System.Windows.Controls.Primitives.Popup popup, Window owner) => KeepJustAbove(popup, new WindowInteropHelper(owner).Handle);
+
+    public static void KeepJustAbove(System.Windows.Controls.Primitives.Popup popup, IntPtr ownerHandle)
     {
         if (popup.Child is null || PresentationSource.FromVisual(popup.Child) is not HwndSource source) return;
         var me = source.Handle;
-        var ownerHandle = new WindowInteropHelper(owner).Handle;
         if (ownerHandle == IntPtr.Zero) return;
         const uint NoSize = 0x1, NoMove = 0x2, NoActivate = 0x10;
         _ = SetWindowPos(me, new IntPtr(-2) /* not topmost */, 0, 0, 0, 0, NoSize | NoMove | NoActivate);
@@ -317,6 +366,9 @@ internal static class Native
 
     /// <summary>Every time <paramref name="popup"/> opens, it is put just above <paramref name="owner"/> (see <see cref="KeepJustAbove"/>).</summary>
     public static void KeepWithWindow(System.Windows.Controls.Primitives.Popup popup, Window owner) =>
+        popup.Opened += (_, _) => KeepJustAbove(popup, owner);
+
+    public static void KeepWithWindow(System.Windows.Controls.Primitives.Popup popup, IntPtr owner) =>
         popup.Opened += (_, _) => KeepJustAbove(popup, owner);
 
     private const int UseImmersiveDarkMode = 20;
@@ -618,9 +670,10 @@ internal static class Native
     /// Starting with Windows: the window goes just behind the program the person is using, never in front of it. With nothing
     /// of theirs in front (the desktop, the taskbar), it is left where Windows put it.
     /// </summary>
-    public static void TuckBehindForeground(Window window)
+    public static void TuckBehindForeground(Window window) => TuckBehindForeground(new WindowInteropHelper(window).Handle);
+
+    public static void TuckBehindForeground(IntPtr me)
     {
-        var me = new WindowInteropHelper(window).Handle;
         var front = GetForegroundWindow();
         if (me == IntPtr.Zero || front == IntPtr.Zero || front == me) return;
         if (GetWindowThreadProcessId(front, out var pid) != 0 && pid == (uint)Environment.ProcessId) return;

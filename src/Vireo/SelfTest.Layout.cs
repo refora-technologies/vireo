@@ -23,7 +23,8 @@ internal sealed partial class SelfTest
                 Check($"page makes room for the {side.ToString().ToLowerInvariant()} list", Math.Abs(pagesTop.Width - size.Width - (248 + 8)) < 3, $"{pagesTop.Width:0} -> {size.Width:0}");
             else
                 Check($"page uses the full width with tabs {side.ToString().ToLowerInvariant()}", Math.Abs(pagesTop.Width - size.Width) < 3, $"{size.Width:0}");
-            Check($"every tab is shown with tabs {side.ToString().ToLowerInvariant()}", w.VisibleTabHeaders == w.AllTabs.Count, $"{w.VisibleTabHeaders} of {w.AllTabs.Count}");
+            var shown = await w.VisibleTabHeadersAsync();
+            Check($"every tab is shown with tabs {side.ToString().ToLowerInvariant()}", shown == w.AllTabs.Count, $"{shown} of {w.AllTabs.Count}");
             await Shot($"10-tabs-{side.ToString().ToLowerInvariant()}");
         }
 
@@ -32,11 +33,13 @@ internal sealed partial class SelfTest
         await Task.Delay(500);
         w.ToggleCollapse();
         await Task.Delay(700);
-        Check("the side list folds to icons", Math.Abs(w.SideWidth - 56) < 2, $"{w.SideWidth:0}px");
+        var folded = await w.SideWidthAsync();
+        Check("the side list folds to icons", Math.Abs(folded - 56) < 2, $"{folded:0}px");
         await Shot("11-tabs-left-folded");
         w.ToggleCollapse();
         await Task.Delay(700);
-        Check("and opens again", Math.Abs(w.SideWidth - 248) < 2, $"{w.SideWidth:0}px");
+        var open = await w.SideWidthAsync();
+        Check("and opens again", Math.Abs(open - 248) < 2, $"{open:0}px");
         w.SetTabSide(TabSide.Top);
         await Task.Delay(500);
 
@@ -50,7 +53,7 @@ internal sealed partial class SelfTest
         if (w.AllTabs.FirstOrDefault(t => t.Title == "Dropped page") is { } droppedTab && w.AllTabs.Count > 1) await w.CloseTabAsync(droppedTab);
 
         // Screen readers: every button on screen (toolbar, tabs, window buttons, the open menu) has a name.
-        var nameless = w.NamelessButtonsForTest();
+        var nameless = await w.NamelessButtonsAsync();
         Check("every button has a name a screen reader can say", nameless.Count == 0, string.Join(", ", nameless.Take(8)));
 
         // "+" sits on the tabs' centre line (the title bar's empty space is checked in a window with one tab: see windows).

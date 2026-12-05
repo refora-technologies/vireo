@@ -245,7 +245,7 @@ public partial class MainWindow
         if (!IsForeground)
         {
             _waitingToast = (title, detail, click, isError, actions);
-            Native.FlashTaskbar(this);
+            Native.FlashTaskbar(Handle);
             return;
         }
         // The notice (type A): one line, 48 px, bottom left of the page in the opposite colour of the window. A mark, what

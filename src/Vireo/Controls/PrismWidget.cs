@@ -157,23 +157,23 @@ internal sealed partial class PrismWidget : Window
     /// its main window): it never sinks behind a maximized browser, yet does not float over other programs, and it goes down
     /// with the browser when that is minimized. Unpinned or in mini mode it stands on its own.
     /// </summary>
-    internal static void FollowBrowser(Window? browser)
+    internal static void FollowBrowser(Vireo.MainWindow? browser)
     {
         if (s_one is not { } w) return;
         var me = new WindowInteropHelper(w).Handle;
         if (me == 0) return;
         nint owner = 0;
         if (browser is not null && KeepBoth && !Vireo.MainWindow.Parked && browser.IsVisible && w.IsVisible)
-            owner = new WindowInteropHelper(browser).Handle;
+            owner = browser.Handle;
         if (GetWindowLongPtr(me, GWLP_HWNDPARENT) != owner) SetWindowLongPtr(me, GWLP_HWNDPARENT, owner);
     }
 
     /// <summary>A browser window is closing or going away: the widget lets go of it first (Windows would take it down too).</summary>
-    internal static void LetGoOf(Window browser)
+    internal static void LetGoOf(Vireo.MainWindow browser)
     {
         if (s_one is not { } w) return;
         var me = new WindowInteropHelper(w).Handle;
-        if (me != 0 && GetWindowLongPtr(me, GWLP_HWNDPARENT) == new WindowInteropHelper(browser).Handle) SetWindowLongPtr(me, GWLP_HWNDPARENT, 0);
+        if (me != 0 && GetWindowLongPtr(me, GWLP_HWNDPARENT) == browser.Handle) SetWindowLongPtr(me, GWLP_HWNDPARENT, 0);
     }
 
     /// <summary>Pinned: the widget stays open beside the browser (both at once). Off: browser mode is the browser alone.</summary>

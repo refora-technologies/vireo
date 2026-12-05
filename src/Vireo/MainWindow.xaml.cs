@@ -68,7 +68,7 @@ public partial class MainWindow : Vireo.Host.Surface
         // Windows 11: the frame is Mica, drawn by Windows behind the window; the interface leaves the frame see-through over
         // it. A private window keeps its own solid colour, so it is never mistaken. The black look stays pure black: Mica
         // would tint it with the wallpaper.
-        var wantMica = !_private && App.WindowsTheme && !App.BlackLook && Surface.CanUseMaterial && Environment.GetEnvironmentVariable("VIREO_NOMICA") != "1";
+        var wantMica = !_private && App.WindowsTheme && !App.BlackLook && Host.Surface.CanUseMaterial && Environment.GetEnvironmentVariable("VIREO_NOMICA") != "1";
         SetBackground(((SolidColorBrush)Look("FrameBrush")).Color);
         DarkFrame = !App.LightLook;
         if (wantMica)
@@ -339,7 +339,7 @@ public partial class MainWindow : Vireo.Host.Surface
             var pipDeferral = held ?? e.GetDeferral();
             _ = Dispatcher.InvokeAsync(async () =>
             {
-                try { await Controls.PagePipWindow.OpenAsync(env, _private, e, this, view, core, site, Icon, !App.LightLook, new Size(asked.Width, asked.Height)); }
+                try { await Controls.PagePipWindow.OpenAsync(env, _private, e, Handle, view, core, site, Icon, !App.LightLook, new Size(asked.Width, asked.Height)); }
                 catch { e.Handled = true; }
                 finally { pipDeferral.Complete(); }
             });
@@ -754,7 +754,7 @@ public partial class MainWindow : Vireo.Host.Surface
         {
             // A view whose engine has just crashed throws here; its crash handler brings the tab back.
             if (tab.View.CoreWebView2 is not { } core) return;
-            if (tab.View is not null && ControllerOf(tab.View) is { } controller) controller.IsVisible = false;
+            if (tab.View is { } asleep) asleep.IsVisible = false;
             TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Low);
             if (await core.TrySuspendAsync()) tab.Life = TabLife.Suspended;
         }

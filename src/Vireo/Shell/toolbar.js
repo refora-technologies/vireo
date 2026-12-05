@@ -14,7 +14,8 @@ let typed = '';        // what they typed (the suggestions' completion is added 
 
 for (const b of $$('[data-cmd]')) {
   b.addEventListener('click', ev => {
-    const r = b.getBoundingClientRect();
+    // A button may hang what it opens from something larger (the shield: the page card hangs under the address field).
+    const r = (b.dataset.anchor ? $(b.dataset.anchor) : b).getBoundingClientRect();
     send('cmd', { id: b.dataset.cmd, x: r.left, y: r.bottom, w: r.width, ctrl: ev.ctrlKey, shift: ev.shiftKey });
   });
 }

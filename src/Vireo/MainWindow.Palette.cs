@@ -111,9 +111,9 @@ public partial class MainWindow
         const double room = 16;
         var frame = new Border { Padding = new Thickness(room), Child = card };
         HidePaletteHint();
-        _paletteHint = new Popup { PlacementTarget = Pages, Placement = PlacementMode.Relative, HorizontalOffset = 160 - room, VerticalOffset = 12 - room, StaysOpen = true, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = frame };
+        _paletteHint = new Popup { Placement = PlacementMode.Absolute, HorizontalOffset = PageScreenRect().X + 160 - room, VerticalOffset = PageScreenRect().Y + 12 - room, StaysOpen = true, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = frame };
         _paletteHint.IsOpen = true;
-        Native.KeepJustAbove(_paletteHint, this);
+        Native.KeepJustAbove(_paletteHint, Handle);
         Motion.CacheWhileMoving(card, 430);
         card.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, Motion.Ms(220)));
         card.RenderTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-6, 0, Motion.Ms(430)) { EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut } });
@@ -153,9 +153,9 @@ public partial class MainWindow
         };
         TextElement.SetForeground(card, UiKit.Brush("Text"));
         TextElement.SetFontFamily(card, (FontFamily)Look("UiFont"));
-        var popup = new Popup { PlacementTarget = Pages, Placement = PlacementMode.Relative, HorizontalOffset = Math.Max(0, (Pages.ActualWidth - 704) / 2), VerticalOffset = -16, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
+        var popup = new Popup { Placement = PlacementMode.Absolute, HorizontalOffset = PageScreenRect().X + Math.Max(0, (PageScreenRect().Width - 704) / 2), VerticalOffset = PageScreenRect().Y - 16, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
         _palette = popup;
-        Native.KeepWithWindow(popup, this);
+        Native.KeepWithWindow(popup, Handle);
 
         // What can be found: taken once as the box opens (the lists are copies, so searching them off-thread is safe).
         var tabs = _tabs.Where(t => !t.IsStartPage && !string.IsNullOrEmpty(t.Url)).Select(t => (Tab: t, t.DisplayTitle, t.Url)).ToList();

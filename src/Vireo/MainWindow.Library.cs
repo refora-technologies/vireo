@@ -271,19 +271,20 @@ public partial class MainWindow
 
     private void UpdateFindPosition()
     {
-        if (_findPopup is not null) _findPopup.HorizontalOffset = Math.Max(0, Pages.ActualWidth - 410);
+        if (_findPopup is null) return;
+        var page = PageScreenRect();
+        _findPopup.HorizontalOffset = page.X + Math.Max(0, page.Width - 410);
+        _findPopup.VerticalOffset = page.Y + 6;
     }
 
     internal void ShowFind()
     {
         if (Active?.View?.CoreWebView2 is not { } core) return;
         if (_findPopup is null) BuildFind();
-        _findPopup!.PlacementTarget = Pages;
         UpdateFindPosition();
-        _findPopup.VerticalOffset = 6;
         var wasOpen = _findPopup.IsOpen;
         _findPopup.IsOpen = true;
-        Native.KeepJustAbove(_findPopup, this);
+        Native.KeepJustAbove(_findPopup, Handle);
         // Surface tension, growing out of its top-right corner (where it sits); Ctrl+F again while it is open only
         // selects the text, it does not open it a second time.
         if (!wasOpen) Motion.SettleCard(UiKit.CardOf<Border>(_findPopup)!, new Point(1, 0), 260);
@@ -315,8 +316,8 @@ public partial class MainWindow
             BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1),
             Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 22, ShadowDepth = 5, Opacity = 0.5, Color = Colors.Black },
         };
-        _findPopup = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
-        Pages.SizeChanged += (_, _) => UpdateFindPosition();
+        _findPopup = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Absolute, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
+        PageAreaChanged += UpdateFindPosition;
 
         _findBox.TextChanged += async (_, _) =>
         {

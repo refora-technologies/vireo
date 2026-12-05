@@ -22,23 +22,33 @@ internal sealed partial class SelfTest
         MainWindow.ApplyBarModeEverywhere();
         win.RevealBarForTest(false);
         await Task.Delay(1500);
-        var page = tab.View!.Handle;
+        var view = tab.View!;
+        // Where the page sits on the screen (its top, in pixels) and how tall it is.
+        (int Top, int Height) PageAt()
+        {
+            var b = view.Bounds;
+            var p = new Host.Win32.POINT(b.Left, b.Top);
+            Host.Win32.ClientToScreen(win.Handle, ref p);
+            return (p.Y, b.Height);
+        }
 
         // Where the page's window is, frame by frame, while the bar moves.
         async Task<List<(int Top, int Height)>> Watch(bool down)
         {
             var seen = new List<(int, int)>();
-            void OnFrame(object? s, EventArgs e) => seen.Add(Native.TopAndHeightForTest(page));
-            CompositionTarget.Rendering += OnFrame;
             win.RevealBarForTest(down);
-            await Task.Delay(700);
-            CompositionTarget.Rendering -= OnFrame;
-            seen.Add(Native.TopAndHeightForTest(page));
+            var until = Environment.TickCount64 + 700;
+            while (Environment.TickCount64 < until)
+            {
+                seen.Add(PageAt());
+                await Task.Delay(8);
+            }
+            seen.Add(PageAt());
             return seen;
         }
 
         var (top, _) = win.BarEdgesForTest();
-        var folded = Native.TopAndHeightForTest(page);
+        var folded = PageAt();
         Check("with the bar folded away the page has the window from its top", Math.Abs(folded.Top - top) <= 1, $"page at {folded.Top}, window inside at {top:0}");
 
         var downs = await Watch(true);

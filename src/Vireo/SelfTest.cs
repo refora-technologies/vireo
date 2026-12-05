@@ -50,7 +50,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         try
         {
             // Only Vireo's own windows are drawn into the picture: nothing else on the screen is ever captured.
-            using var bmp = Native.CaptureOwnWindows(w);
+            using var bmp = Native.CaptureOwnWindows(w.Handle);
             Directory.CreateDirectory(outDir);
             bmp.Save(Path.Combine(outDir, name + ".png"), ImageFormat.Png);
         }
@@ -86,7 +86,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         w.Left = 60; w.Top = 40; w.Width = 1280; w.Height = 820;
         // With a second monitor connected, every window of the test opens there: the main screen stays free for the person.
         Native.TestScreenWork = Native.Screens().FirstOrDefault(s => !s.Primary)?.Work;
-        Native.KeepOnTestScreen(w);
+        Native.KeepOnTestScreen(w.Handle);
         if (Native.TestScreenWork is not null) Console.WriteLine("SCREEN  test windows on the second monitor");
         await w.Ready;
 

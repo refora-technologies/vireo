@@ -70,9 +70,13 @@ public sealed class UiWatchdog : IDisposable
     public static readonly TimeSpan StallLimit = TimeSpan.FromMilliseconds(700);
     public double WorstMs { get; private set; }
 
+    /// <summary>The window's thread as Windows numbers it (for <see cref="WaitChain"/>); 0 when unknown.</summary>
+    private readonly int _uiThreadId;
+
     public UiWatchdog(Dispatcher ui)
     {
         _ui = ui;
+        try { _uiThreadId = ui.CheckAccess() ? WaitChain.GetCurrentThreadId() : ui.Invoke(WaitChain.GetCurrentThreadId); } catch { /* unknown: no wait chain */ }
         _thread = new Thread(Run) { IsBackground = true, Name = "Vireo UI watchdog", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
     }
@@ -93,9 +97,19 @@ public sealed class UiWatchdog : IDisposable
             if (!answered.Wait(StallLimit))
             {
                 doing = string.Join(" > ", Breadcrumbs.Open().TakeLast(4));
+                // What the thread waits for, as Windows sees it: taken now, while it is still stuck, and again once it has
+                // been stuck two seconds (a long stall's cause, rather than a short one's on its way to it).
+                var waits = _uiThreadId != 0 ? WaitChain.Describe(_uiThreadId) : "";
                 // Taken now, while the thread is still stuck (after it answers, its stack shows nothing).
-                CaptureStacksIfAsked(doing.Length > 0 ? doing : "(nothing marked)", asked.Elapsed.TotalMilliseconds);
-                while (!_stop && !answered.Wait(250)) { }
+                CaptureStacksIfAsked((doing.Length > 0 ? doing : "(nothing marked)") + (waits.Length > 0 ? " | waits for: " + waits : ""), asked.Elapsed.TotalMilliseconds);
+                var again = true;
+                while (!_stop && !answered.Wait(250))
+                    if (again && asked.Elapsed.TotalMilliseconds > 2000)
+                    {
+                        again = false;
+                        if (_uiThreadId != 0 && WaitChain.Describe(_uiThreadId) is { Length: > 0 } later) waits = later;
+                    }
+                if (waits.Length > 0) doing = (doing.Length > 0 ? doing : "(nothing marked)") + " | waits for: " + waits;
             }
             var ms = asked.Elapsed.TotalMilliseconds;
             lock (_lock)

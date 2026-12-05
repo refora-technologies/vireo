@@ -201,6 +201,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("youtube", RunYouTubeStepsAsync);
         await Step("home", RunHomeStepsAsync);
         await Step("stress", RunStressStepsAsync);
+        await Step("waitchain", RunWaitChainStepAsync);
         if (Only?.Contains("adtest") == true) await Step("adtest", RunAdTestStepsAsync);
         if (Only?.Contains("icons") == true) await Step("icons", RunIconStepsAsync);
         if (Only?.Contains("intel") == true) await Step("intel", RunIntelligenceStepsAsync);

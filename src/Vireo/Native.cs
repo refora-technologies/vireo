@@ -50,6 +50,9 @@ internal static class Native
         return (int)SendMessage(hwnd, 0x0084 /* WM_NCHITTEST */, IntPtr.Zero, l);
     }
 
+    /// <summary>Sends a message and waits for it to be handled (the self-test's way of making the window's thread wait).</summary>
+    internal static void SendForTest(IntPtr hwnd, int msg) => SendMessage(hwnd, msg, IntPtr.Zero, IntPtr.Zero);
+
     /// <summary>The same, asked of whichever window is under the point (a page's own window, over the page), for the self-test.</summary>
     public static int HitTestUnder(Point screenPixels)
     {

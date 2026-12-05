@@ -90,5 +90,42 @@ internal sealed partial class SelfTest
         w.Settings.SmoothScroll = before;
         MainWindow.ApplySmoothScrollEverywhere();
         await w.CloseTabAsync(tab, remember: false);
+        await RunScrollbarChecksAsync();
+    }
+
+    /// <summary>
+    /// "Show scrollbars" off hides them on every page, also where the site's security policy forbids added styles (as
+    /// mkvdrama.net's does), and on again brings them back on both.
+    /// </summary>
+    private async Task RunScrollbarChecksAsync()
+    {
+        using var site = new PageSite();
+        site.Html("/plain.html", "<!doctype html><title>Plain</title><body style='height:4000px'>plain</body>");
+        site.Html("/strict.html", "<!doctype html><title>Strict</title><body style='height:4000px'>strict</body>");
+        site.Intercept = c => { if (c.Request.Url!.AbsolutePath == "/strict.html") c.Response.AddHeader("Content-Security-Policy", "style-src 'self'"); return false; };
+        var shown = w.Settings.ShowScrollbars;
+        w.Settings.ShowScrollbars = false;
+        MainWindow.ApplyScrollbarsEverywhere();
+
+        var plain = await w.OpenTabAsync(site.Base + "/plain.html");
+        await WaitFor(() => !plain.IsLoading && plain.Title == "Plain");
+        var strict = await w.OpenTabAsync(site.Base + "/strict.html");
+        await WaitFor(() => !strict.IsLoading && strict.Title == "Strict");
+        await Task.Delay(600);
+        const string Bars = "getComputedStyle(document.documentElement).scrollbarWidth";
+        Check("no scrollbars on a page", await w.EvalAsync(plain, Bars) == "\"none\"", await w.EvalAsync(plain, Bars));
+        var blocked = await w.EvalAsync(strict, "(() => { const s = document.getElementById('vireo-no-scrollbars'); return !s || !s.sheet; })()");
+        Check("none on a site whose policy blocks added styles either", await w.EvalAsync(strict, Bars) == "\"none\"", $"{await w.EvalAsync(strict, Bars)}, added style blocked: {blocked}");
+
+        w.Settings.ShowScrollbars = true;
+        MainWindow.ApplyScrollbarsEverywhere();
+        await Task.Delay(600);
+        Check("Show scrollbars brings them back on both", await w.EvalAsync(plain, Bars) != "\"none\"" && await w.EvalAsync(strict, Bars) != "\"none\"",
+            $"{await w.EvalAsync(plain, Bars)} / {await w.EvalAsync(strict, Bars)}");
+
+        w.Settings.ShowScrollbars = shown;
+        MainWindow.ApplyScrollbarsEverywhere();
+        await w.CloseTabAsync(plain, remember: false);
+        await w.CloseTabAsync(strict, remember: false);
     }
 }

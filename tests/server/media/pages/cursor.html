@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pointer test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #123; }
+  #player { position: absolute; inset: 40px; background: #234; }
+  #player.idle { cursor: none; }
+</style>
+<!-- As a video player does: the pointer hides after a moment still over the picture and comes back when it moves. -->
+<div id="player"></div>
+<script>
+  const p = document.getElementById('player');
+  let t = 0;
+  const wake = () => { p.classList.remove('idle'); clearTimeout(t); t = setTimeout(() => p.classList.add('idle'), 700); };
+  p.addEventListener('mousemove', wake);
+  wake();
+</script>

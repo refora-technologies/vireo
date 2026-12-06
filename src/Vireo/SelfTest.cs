@@ -236,6 +236,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("keys", RunKeyStepsAsync);
         await Step("shortcuts", RunShortcutStepsAsync);
         await Step("sound", RunSoundStepsAsync);
+        await Step("cursor", RunCursorStepsAsync);
 
         // 8. Many tabs share the width
         for (var i = 0; i < 9; i++) await w.OpenTabAsync(null, activate: false);

@@ -122,6 +122,7 @@ public sealed class InputRouter(Surface surface)
             if (_captured is null) { _captured = target; SetCapture(surface.Handle); }
             if (_focused != target) Focus(target);
         }
+        if (kind == CoreWebView2MouseEventKind.Move && _captured is null) WakePointer(target, keys, p);
         Send(target, kind, keys, data, p);
         if (msg is WM_LBUTTONUP or WM_RBUTTONUP or WM_MBUTTONUP or WM_XBUTTONUP)
         {
@@ -130,6 +131,45 @@ public sealed class InputRouter(Surface surface)
             if (still == 0 && _captured is not null) { _captured = null; ReleaseCapture(); }
         }
         return true;
+    }
+
+    // The engine, once a page has hidden the pointer (a video player while it is still), keeps saying "no pointer" even after
+    // the page shows it again, so it would stay hidden over the picture. While it says so and the pointer moves, the page
+    // itself is asked what the spot under the pointer wants (at most every 100 ms), and that is shown; when the engine next
+    // says "none" (the page hid it again), that answer is dropped.
+    private IntPtr _pageSaid;
+    private IInputTarget? _pageSaidFor;
+    private long _askedAt;
+    private bool _asking;
+
+    private void WakePointer(IInputTarget target, CoreWebView2MouseEventVirtualKeys keys, POINT p)
+    {
+        if (target.Composition is not { } c) return;
+        IntPtr engine;
+        try { engine = c.Cursor; } catch { return; }
+        if (engine != IntPtr.Zero) { _pageSaidFor = null; return; }
+        var t = System.Environment.TickCount64;
+        if (_asking || t - _askedAt < 100) return;
+        _asking = true;
+        _askedAt = t;
+        _ = AskPageAsync(target, c, p.X - target.Bounds.Left, p.Y - target.Bounds.Top);
+    }
+
+    private async Task AskPageAsync(IInputTarget target, CoreWebView2CompositionController c, int x, int y)
+    {
+        try
+        {
+            var said = await c.CoreWebView2.ExecuteScriptAsync(
+                $"(()=>{{const e=document.elementFromPoint({x}/devicePixelRatio,{y}/devicePixelRatio);if(!e)return'';const k=getComputedStyle(e).cursor;" +
+                "if(k!=='auto')return k;return e.closest('a[href],button,[role=button]')?'pointer':e.closest('input,textarea,[contenteditable]')?'text':'default';})()");
+            if (_hover != target || c.Cursor != IntPtr.Zero) return;
+            var id = said switch { "\"none\"" => 0, "\"pointer\"" => 32649, "\"text\"" => 32513, "\"wait\"" => 32514, "\"crosshair\"" => 32515, "\"progress\"" => 32650, "\"move\"" => 32646, "\"not-allowed\"" => 32648, _ => 32512 };
+            _pageSaid = id == 0 ? IntPtr.Zero : Win32.LoadCursor(IntPtr.Zero, (IntPtr)id);
+            _pageSaidFor = target;
+            Win32.SetCursor(_pageSaid);
+        }
+        catch { /* the page is going away */ }
+        finally { _asking = false; }
     }
 
     private static void Send(IInputTarget target, CoreWebView2MouseEventKind kind, CoreWebView2MouseEventVirtualKeys keys, uint data, POINT p)
@@ -186,13 +226,20 @@ public sealed class InputRouter(Surface surface)
     {
         var t = _captured ?? _hover;
         if (t?.Composition is not { } c) return false;
-        try { Win32.SetCursor(c.Cursor); return true; }
+        try
+        {
+            var engine = c.Cursor;
+            Win32.SetCursor(engine == IntPtr.Zero && _pageSaidFor == t ? _pageSaid : engine);
+            return true;
+        }
         catch { return false; }
     }
 
     /// <summary>A web view changed its pointer shape (call from its CursorChanged).</summary>
     public void CursorChanged(IInputTarget target)
     {
+        // A new word from the engine (the page hid the pointer again, or it is working again): the page's own answer is done.
+        if (target == _pageSaidFor) _pageSaidFor = null;
         if (target == (_captured ?? _hover)) SetCursor();
     }
 

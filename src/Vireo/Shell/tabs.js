@@ -83,8 +83,46 @@ export function show(list) {
   }
   for (const [id, e] of items) if (!seen.has(id)) { items.delete(id); e.remove(); }
   crowd();
+  keepInView();
   follow(300);
 }
+
+// ---- More tabs than room: the row scrolls ----
+
+const FADE = 28;
+
+/** The ends fade where tabs are hidden past them (not the "+" button, which stays solid at the end). */
+function fades() {
+  const over = strip.scrollWidth - strip.clientWidth;
+  const crowded = !vertical() && over > 0.5;
+  strip.style.setProperty('--fade-l', crowded && strip.scrollLeft > 0.5 ? `${FADE}px` : '0px');
+  strip.style.setProperty('--fade-r', crowded && strip.scrollLeft < over - 0.5 ? `${FADE}px` : '0px');
+  strip.style.setProperty('--end', crowded && newTab ? `${newTab.offsetWidth + 4}px` : '0px');
+}
+
+/** The shown tab comes fully into view, clear of the fades (as the old strip glided to it). */
+function keepInView() {
+  if (vertical()) return;
+  const active = [...items.values()].find(e => e.classList.contains('active'));
+  if (!active) { fades(); return; }
+  const end = strip.clientWidth - (strip.classList.contains('crowded') && newTab ? newTab.offsetWidth + 4 : 0);
+  const left = active.offsetLeft - strip.scrollLeft, right = left + active.offsetWidth;
+  let by = 0;
+  if (left < FADE) by = left - FADE;
+  else if (right > end - FADE) by = right - (end - FADE);
+  if (Math.abs(by) > 0.5) strip.scrollBy({ left: by, behavior: document.documentElement.classList.contains('reduced') ? 'auto' : 'smooth' });
+  fades();
+}
+
+// The wheel over the strip moves the row along (up and down as well as sideways), smoothly.
+strip.addEventListener('wheel', ev => {
+  if (vertical() || strip.scrollWidth <= strip.clientWidth) return;
+  ev.preventDefault();
+  const d = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+  strip.scrollBy({ left: d * (ev.deltaMode === 1 ? 40 : 1) * 0.6, behavior: 'smooth' });
+}, { passive: false });
+// Scrolled: the fades follow, and the window learns where the tabs now are (it routes clicks by them).
+strip.addEventListener('scroll', () => { fades(); soon(); }, { passive: true });
 
 const vertical = () => document.documentElement.classList.contains('tabs-side');
 
@@ -110,11 +148,11 @@ function crowd() {
   const pinned = tabs.length - free;
   const each = free ? (room - pinned * 44) / free : 240;
   strip.classList.toggle('crowded', each < 120);
-  for (const e of items.values()) {
-    e.style.minWidth = e.classList.contains('pinned') ? '' : `${Math.max(36, Math.min(120, Math.floor(each)))}px`;
-  }
+  // Never narrower than 120 px: past that the row scrolls (as the old strip did), it does not squeeze tabs to their icons.
+  for (const e of items.values()) e.style.minWidth = '';
+  fades();
 }
-new ResizeObserver(() => crowd()).observe(strip);
+new ResizeObserver(() => { crowd(); keepInView(); }).observe(strip);
 
 // What a tab shows follows its own width, as before: 150 px and wider, its close button always; narrower, only on the shown
 // tab and the one under the pointer; under 42 px, only its icon.
@@ -125,6 +163,8 @@ const widths = new ResizeObserver(list => {
     r.target.classList.toggle('mid', w < 150);
     r.target.classList.toggle('tiny', w < 42);
   }
+  // A tab growing in (a new one, at the end of a full row) or out: the shown one is kept in view as the row's length changes.
+  if (!drag) keepInView();
 });
 
 // ---- Dragging a tab along the strip, or out of it ----

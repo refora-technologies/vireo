@@ -18,7 +18,16 @@ export function report() {
   const over = $$('[data-over]').filter(e => shown(e) && e.getClientRects().length).map(box).filter(r => r[2] > 0 && r[3] > 0);
   const modal = $$('[data-modal]').some(shown);
   const caption = $$('[data-hit=caption]').filter(shown).map(box);
-  const interactive = $$(interactiveIn).filter(e => shown(e) && !e.closest('[data-hit=min],[data-hit=max],[data-hit=close]')).map(box);
+  // A tab scrolled past either end of the strip only counts where it can be seen (never over the window buttons).
+  const strip = $('#tabs');
+  const sr = strip ? strip.getBoundingClientRect() : null;
+  const clip = (e, r) => {
+    if (!sr || !strip.contains(e)) return r;
+    const l = Math.max(r[0], sr.left), t = Math.max(r[1], sr.top), rr = Math.min(r[0] + r[2], sr.right), b = Math.min(r[1] + r[3], sr.bottom);
+    return [l, t, Math.max(0, rr - l), Math.max(0, b - t)];
+  };
+  const interactive = $$(interactiveIn).filter(e => shown(e) && !e.closest('[data-hit=min],[data-hit=max],[data-hit=close]'))
+    .map(e => clip(e, box(e))).filter(r => r[2] > 0 && r[3] > 0);
   const btn = id => { const e = $(`[data-hit=${id}]`); return e && shown(e) ? box(e) : [0, 0, 0, 0]; };
   const drawer = $('#drawer');
   const m = { page: page ? box(page) : [0, 0, 0, 0], drawer: drawer && drawer.offsetWidth > 0 ? box(drawer) : [0, 0, 0, 0], bar: $('#bar') ? box($('#bar')) : [0, 0, 0, 0], tabs: $('#tabs') && shown($('#tabs')) ? box($('#tabs')) : [0, 0, 0, 0], over, caption, interactive, min: btn('min'), max: btn('max'), close: btn('close'), modal, dpr: devicePixelRatio };

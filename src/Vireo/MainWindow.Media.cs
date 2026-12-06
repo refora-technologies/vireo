@@ -54,6 +54,9 @@ public partial class MainWindow
         "#cinematics canvas{-webkit-mask-image:" + AmbientFadeMask + ";mask-image:" + AmbientFadeMask + ";-webkit-mask-composite:source-in;mask-composite:intersect}';" +
         "(document.head||document.documentElement).appendChild(s)};if(document.documentElement)add();else document.addEventListener('DOMContentLoaded',add,{once:true});})();";
 
+    private static string? s_ambientGrain;
+    private static string AmbientGrainScript => s_ambientGrain ??= ReadAsset("ambient-grain.js");
+
     private static string? s_playOnScript;
     private static string PlayOnScript => s_playOnScript ??= ReadAsset("playon.js").Replace("/*TEST*/false", SelfTesting ? "true" : "false");
 
@@ -64,6 +67,8 @@ public partial class MainWindow
         // Keeps playing in a hidden tab or a minimized window (Assets/playon.js; acts on YouTube only).
         if (PlayOnScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(PlayOnScript);
         _ = core.AddScriptToExecuteOnDocumentCreatedAsync(YouTubeAmbientScript);
+        // A fine grain in the glow, so its colours blend instead of stepping (Assets/ambient-grain.js; YouTube only).
+        if (AmbientGrainScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(AmbientGrainScript);
         MainWindow O() => tab.Owner ?? this;
         core.WebResourceResponseReceived += (_, e) => O().OnMediaResponse(tab, core, e);
         WatchWorkers(tab, core);

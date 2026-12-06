@@ -79,6 +79,14 @@
 .tab.entering { opacity: 0; transform: translateY(8px); }
 .tab.dragging { z-index: 3; transition: none; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); background: var(--Surface2Color); }
 #newtab { flex: none; margin: 0 0 2px 4px; align-self: center; }
+/* More tabs than room (tabs on top or below): as the old strip, each keeps 120 px at least and the row scrolls (the wheel
+   moves it; the shown tab is kept in view); "+" stays at its end, and the row fades out 28 px where more tabs are hidden. */
+:root:not(.tabs-side) #tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior: contain;
+  --fade-l: 0px; --fade-r: 0px; --end: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--end) - var(--fade-r)), transparent calc(100% - var(--end)), #000 calc(100% - var(--end)));
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--end) - var(--fade-r)), transparent calc(100% - var(--end)), #000 calc(100% - var(--end))); }
+:root:not(.tabs-side) #tabs::-webkit-scrollbar { display: none; }
+:root:not(.tabs-side) #tabs.crowded #newtab { position: sticky; right: 0; z-index: 2; }
 
 /* ---- The toolbar (48 px): one layer with the shown tab. ---- */
 #toolbar {
@@ -249,7 +257,7 @@
 #layer > * { pointer-events: auto; position: absolute; }
 /* The menu, as the old card: 300 px (the main menu), 12 px corners, Surface1 with a Line2 edge, a soft shadow; 5 px inside. */
 .menu {
-  min-width: 220px; max-width: 360px; padding: 5px; outline: none; overflow-y: auto; scrollbar-width: thin;
+  min-width: 220px; max-width: 360px; padding: 5px; outline: none; overflow-y: auto; scrollbar-width: none;
   border-radius: 12px; background: var(--Surface1Color); border: 1px solid var(--Line2Color); box-shadow: 7px 7px 32px rgba(0, 0, 0, .35);
   color: var(--TextColor); font: 400 13px var(--ui);
 }
@@ -265,6 +273,8 @@
 .menu.context .item.disabled { opacity: .4; }
 .menu.context .rule { margin: 4px 6px; background: var(--LineColor); }
 .menu .rows { display: flex; flex-direction: column; }
+/* A menu taller than the window scrolls (no bar shown, as the old one had none): its rows never squeeze. */
+.menu .rows > * { flex-shrink: 0; }
 .menu .item {
   display: flex; align-items: center; padding: 7px 10px; border-radius: 8px; color: var(--TextColor); line-height: 18px;
   white-space: nowrap; cursor: pointer; background: transparent; transition: background-color 220ms cubic-bezier(.215,.61,.355,1);

@@ -165,8 +165,8 @@ public partial class MainWindow
     {
         MenuFlowed = Motion.Reduced ? 0 : Math.Min(MainMenuItems().Count, 12);
         // Hung from the menu button where it is now (opened by a key, or after the window was resized, as much as by a click):
-        // its left 248 px further left, 16 px below it.
-        ShowShellMenu("main", -248, 16, MainMenuItems(), OnMainMenu, width: 300, at: "#menu");
+        // its left 255 px further left, 3 px below it (where the old menu stood).
+        ShowShellMenu("main", -255, 3, MainMenuItems(), OnMainMenu, width: 300, at: "#menu");
         RevealBar(); // the folded top bar stays down while the menu is open
     }
 

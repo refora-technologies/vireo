@@ -26,6 +26,16 @@ public partial class MainWindow
     private const double LeaveMargin = 24; // px below the bar before the pointer counts as "in the page"
     private const double EdgeDwellMs = 50; // a pointer only passing over the edge (to another window) does not bring the bar
     private const double HideAfterMs = 400; // the pointer away from the bar this long: it folds away
+    // Wanting the bar before the edge is reached, read from how the pointer moves (it is not needed to find the exact edge):
+    // - thrown at the top: still fast (1.1 DIP/ms or more, not slowing) and due at the edge within 50 ms. A hand aiming
+    //   at a site's own button slows down as it nears it; one heading for the bar does not.
+    // - resting near the top (14 DIPs) for 350 ms where the page shows its plain arrow: over nothing it could click (a
+    //   site's button or link shows the hand, its text the I-beam), so the rest is for the bar.
+    private const double FlickBand = 40, FlickSpeed = 1.1, FlickDueMs = 50;
+    private const double RestBand = 14, RestMs = 350, RestSlack = 3;
+    private readonly List<(DateTime At, double Y, int X)> _trail = [];
+    private DateTime _restSince = DateTime.MaxValue;
+    private Host.Win32.POINT _restAt;
 
     private DispatcherTimer? _barWatch;
     private DateTime _holdUntil;            // kept shown until then (Alt, loading)
@@ -127,7 +137,13 @@ public partial class MainWindow
         var edgeY = Math.Max(origin.Y, screenTop);
         var fromEdge = (c.Y - edgeY) / scale;
         var above = origin.Y > screenTop ? EdgeAbove : 0;
-        var hot = insideX && fromEdge >= -above && fromEdge <= EdgeDepth && !_barWanted;
+        // Only this window's own edge: not where another window lies over it (the pointer is working in that one), and the
+        // few pixels above it only while this window is the one in use.
+        var mine = PointerOverThisWindow(c);
+        var hot = insideX && fromEdge <= EdgeDepth && !_barWanted
+            && (fromEdge >= 0 ? mine : fromEdge >= -above && Host.Win32.GetForegroundWindow() == Handle);
+        var held = (Host.Win32.GetAsyncKeyState(0x01) & 0x8000) != 0;
+        if (!hot && !_barWanted && insideX && mine && !held && WantsBarSoon(now, c, fromEdge)) { RevealBar(); _trail.Clear(); return; }
         if (hot)
         {
             // A button held (dragging the window by its edge, selecting text up to the top): the bar waits until it is let go.
@@ -139,7 +155,7 @@ public partial class MainWindow
         // Shown and not in use: it folds away once the pointer is off the bar, wherever it went (into the page, another
         // screen, another program) and whether or not this window is in front, so it never stays down by itself.
         var barBottom = BarHeightPx / scale;
-        var onBar = insideX && fromTop > -2 && fromTop <= barBottom + LeaveMargin && c.Y <= bottom;
+        var onBar = insideX && fromTop > -2 && fromTop <= barBottom + LeaveMargin && c.Y <= bottom && mine;
         var busy = Address.IsKeyboardFocused || _menuOpen || _findOpen || now < _holdUntil;
         if (_barWanted && !onBar && !busy)
         {
@@ -147,6 +163,60 @@ public partial class MainWindow
             else if ((now - _inPageSince).TotalMilliseconds > HideAfterMs) AskBar(false);
         }
         else _inPageSince = DateTime.MaxValue;
+    }
+
+    /// <summary>
+    /// Whether the pointer's way of moving says the bar is wanted before it reaches the edge: thrown at the top, or resting
+    /// near it over nothing the page could click (see FlickBand and RestBand).
+    /// </summary>
+    private bool WantsBarSoon(DateTime now, Host.Win32.POINT c, double fromEdge)
+    {
+        _trail.Add((now, fromEdge, c.X));
+        while (_trail.Count > 0 && (now - _trail[0].At).TotalMilliseconds > 90) _trail.RemoveAt(0);
+        if (fromEdge < 0 || fromEdge > FlickBand) { _restSince = DateTime.MaxValue; return false; }
+
+        // Thrown: the speed over the last ~50 ms, and over its later half (still as fast: not braking for a target).
+        if (_trail.Count >= 3)
+        {
+            var (t0, y0, _) = _trail[0];
+            var (tm, ym, _) = _trail[_trail.Count / 2];
+            var span = (now - t0).TotalMilliseconds;
+            var late = (now - tm).TotalMilliseconds;
+            if (span >= 24 && late >= 10)
+            {
+                var speed = (y0 - fromEdge) / span;     // DIP/ms upward
+                var lateSpeed = (ym - fromEdge) / late;
+                if (speed >= FlickSpeed && lateSpeed >= speed * 0.8 && fromEdge / Math.Max(lateSpeed, 0.01) <= FlickDueMs) return true;
+            }
+        }
+
+        // Resting near the top, over nothing the page could click.
+        if (fromEdge > RestBand) { _restSince = DateTime.MaxValue; return false; }
+        if (_restSince == DateTime.MaxValue || Math.Abs(c.X - _restAt.X) > RestSlack || Math.Abs(c.Y - _restAt.Y) > RestSlack)
+        {
+            _restSince = now;
+            _restAt = c;
+            return false;
+        }
+        if ((now - _restSince).TotalMilliseconds < RestMs) return false;
+        _restSince = DateTime.MaxValue;
+        return PageShowsPlainArrow();
+    }
+
+    /// <summary>The page under the pointer shows the plain arrow (not a hand over a link or button, nor the I-beam over text).</summary>
+    private bool PageShowsPlainArrow()
+    {
+        try { return Active?.View?.Composition is { } c && c.SystemCursorId == 32512 /* IDC_ARROW */; }
+        catch { return false; }
+    }
+
+    /// <summary>The pointer is over this window itself (or one of its own popups), not over another window lying on top of it.</summary>
+    private bool PointerOverThisWindow(Host.Win32.POINT c)
+    {
+        var at = Host.Win32.WindowFromPoint(c);
+        if (at == IntPtr.Zero) return false;
+        var root = Host.Win32.GetAncestor(at, 2 /* GA_ROOT */);
+        return root == Handle || Host.Win32.GetAncestor(root, 3 /* GA_ROOTOWNER */) == Handle;
     }
 
     /// <summary>The bar's full height in pixels (the interface's tab row and toolbar, as laid out).</summary>

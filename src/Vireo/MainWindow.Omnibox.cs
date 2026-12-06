@@ -57,8 +57,11 @@ internal sealed class OmniboxModel(MainWindow window)
     public void SelectAll() => Select(0, _text.Length);
 
     /// <summary>Gives the box the keyboard (the interface's layer first, then the box in it).</summary>
+    private long _focusAskedAt;
+
     public void Focus()
     {
+        _focusAskedAt = Environment.TickCount64;
         window.Input.Focus(window.Shell);
         window.Shell.Post("focus-address", new { text = _text, start = _start, length = _length });
         // As the old box did: it counts as having the keyboard from here (its own word follows a moment later).
@@ -71,6 +74,8 @@ internal sealed class OmniboxModel(MainWindow window)
     /// </summary>
     public void KeyboardWentToPage()
     {
+        // A page's word that arrives just after the box was asked for (Ctrl+L right after a click in the page) is older news.
+        if (Environment.TickCount64 - _focusAskedAt < 500) return;
         if (IsKeyboardFocused) { IsKeyboardFocused = false; LostKeyboardFocus?.Invoke(); }
     }
 

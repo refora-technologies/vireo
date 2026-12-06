@@ -13,6 +13,7 @@ import './card.js';
 import './palette.js';
 import './panel.js';
 import './downloads.js';
+import './overview.js';
 
 const root = document.documentElement;
 const bar = $('#bar');

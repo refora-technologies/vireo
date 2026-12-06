@@ -500,7 +500,7 @@ public partial class MainWindow : Vireo.Host.Surface
             }
         }
         else HideLeaving();
-        if (OverviewShowing && tab.View is { } under) under.IsVisible = false; // the grid is still over it
+        if (OverviewShowing && !_overviewLeaving && tab.View is { } under) under.IsVisible = false; // the grid is still over it
         return true;
     }
 

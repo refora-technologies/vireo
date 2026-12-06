@@ -80,9 +80,6 @@ public partial class MainWindow
     /// <summary>The page's place in the window, in pixels.</summary>
     internal Win32.RECT PageAreaPixels => _frame.PageArea;
 
-    private Controls.PageHost? _overviewHost;
-    /// <summary>All tabs' place over the page.</summary>
-    internal Controls.PageHost OverviewHost => _overviewHost ??= new Controls.PageHost(this);
 
     /// <summary>The page's place in the window, in device-independent units.</summary>
     internal Rect PageRect
@@ -369,6 +366,7 @@ public partial class MainWindow
             case "card": OnShellCard(Str(m, "id"), Str(m, "a"), m); break;
             case "panel": OnShellPanel(Str(m, "id"), Str(m, "a"), m); break;
             case "dl": OnShellDownloads(m); break;
+            case "overview": OnShellOverview(Str(m, "a"), m); break;
             case "palette": OnShellPalette(Str(m, "a"), m); break;
             case "push":
             {

@@ -68,6 +68,8 @@
 </div>
 <button id="exit-full" data-over hidden><span class="glyph">&#xE73F;</span><span>Exit full screen</span><kbd>Esc</kbd></button>
 <div id="layer"></div>
+<!-- The shred's liquid: blurred, then cut back to a hard edge where its cover passes 40%, so drops join with a neck. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="goo" color-interpolation-filters="sRGB" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="4.7"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -8"/></filter></svg>
 <div id="tip" role="tooltip" hidden></div>
 </body>
 </html>

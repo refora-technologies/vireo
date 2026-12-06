@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -284,33 +284,19 @@ public partial class MainWindow
     /// A calm row over the cards in All tabs, only when there is something to tidy: "2 tabs repeat a page — Close
     /// duplicates" and "3 tabs untouched for 3 days — Close them". Nothing is ever closed without a click.
     /// </summary>
-    private FrameworkElement? TidyRow(Action rebuild)
+    private object[] TidyItems()
     {
+        _tidy.Clear();
         var dupes = DuplicateTabs();
         var stale = StaleTabs().Except(dupes).ToList();
-        if (dupes.Count == 0 && stale.Count == 0) return null;
-        var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 6) };
-        void Item(string text, string action, List<BrowserTab> tabs)
+        var items = new List<object>();
+        void Item(string id, string text, string action, List<BrowserTab> tabs)
         {
-            var pill = new Border { Background = UiKit.Brush("Surface2"), CornerRadius = new CornerRadius(18), Padding = new Thickness(14, 0, 6, 0), Height = 36, Margin = new Thickness(6, 0, 6, 6) };
-            var inner = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            inner.Children.Add(new TextBlock { Text = text, FontSize = 12.5, Foreground = UiKit.Brush("Text2"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
-            var b = new Button { Style = (Style)Look("SecondaryButton"), Content = action, Height = 26, FontSize = 12, Padding = new Thickness(12, 0, 12, 0) };
-            System.Windows.Automation.AutomationProperties.SetName(b, action);
-            b.Click += async (_, _) =>
-            {
-                b.IsEnabled = false;
-                await CloseTabsAsync(tabs);
-                if (Active?.View is { } v) v.Visibility = Visibility.Collapsed; // the grid is still over the page
-                rebuild();
-            };
-            inner.Children.Add(b);
-            pill.Child = inner;
-            pill.ToolTip = string.Join("\n", tabs.Take(8).Select(t => t.DisplayTitle)) + (tabs.Count > 8 ? $"\n+{tabs.Count - 8} more" : "");
-            row.Children.Add(pill);
+            _tidy[id] = tabs;
+            items.Add(new { id, text, action, tip = string.Join(" · ", tabs.Take(8).Select(t => t.DisplayTitle)) + (tabs.Count > 8 ? $" · +{tabs.Count - 8} more" : "") });
         }
-        if (dupes.Count > 0) Item(dupes.Count == 1 ? "1 tab repeats a page that is open" : $"{dupes.Count} tabs repeat pages that are open", "Close duplicates", dupes);
-        if (stale.Count > 0) Item(stale.Count == 1 ? $"1 tab untouched for {TabSense.StaleAfter.TotalDays:0} days" : $"{stale.Count} tabs untouched for {TabSense.StaleAfter.TotalDays:0} days", stale.Count == 1 ? "Close it" : "Close them", stale);
-        return row;
+        if (dupes.Count > 0) Item("dupes", dupes.Count == 1 ? "1 tab repeats a page that is open" : $"{dupes.Count} tabs repeat pages that are open", "Close duplicates", dupes);
+        if (stale.Count > 0) Item("stale", stale.Count == 1 ? $"1 tab untouched for {TabSense.StaleAfter.TotalDays:0} days" : $"{stale.Count} tabs untouched for {TabSense.StaleAfter.TotalDays:0} days", stale.Count == 1 ? "Close it" : "Close them", stale);
+        return [.. items];
     }
 }

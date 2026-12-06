@@ -13,7 +13,7 @@ body { height: auto; min-height: 100%; overflow: visible; line-height: normal; c
 :root:not([data-themed]) body { visibility: hidden; }
 
 /* Text smoothed in grey, not in colour, as the old page had it (a layer that may be see-through makes the engine do that). */
-#nav, #column, #tip { opacity: .999; }
+#nav, #column, #tip { opacity: .999; will-change: transform; }
 
 /* ---- The sections ---- */
 

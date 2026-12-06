@@ -5,7 +5,7 @@
 :root.private #bar { background: var(--PrivateFrame); }
 :root.mica #bar { background: transparent; }
 #body { flex: 1; display: flex; min-height: 0; position: relative; }
-#page { flex: 1; min-width: 0; }
+#page { flex: 1; min-width: 0; position: relative; }
 /* Room beside the page for the side panel (the window puts the panel itself there). Made once, no sliding: the page resizes once. */
 #drawer { flex: none; width: 0; order: 4; }
 :root.drawer-open #drawer { width: var(--drawer-w, 400px); }
@@ -532,4 +532,49 @@
 .sp-card, .k-list { --icons: var(--caption-icons); }
 /* The panel gets a layer of its own as it slides in: marked as possibly see-through, its text stays smoothed in grey (as the
    frame's, and as WPF drew it), not in colour. */
-.sp-card { opacity: .999; }
+.sp-card { opacity: .999; will-change: transform; }
+
+/* ---- All tabs (overview.js): the old WPF grid's measures ---- */
+.ov-root { position: absolute; inset: 0; z-index: 30; background: var(--BgColor); color: var(--TextColor); overflow: hidden; outline: none;
+  --icons: var(--caption-icons), 'Vireo Icons'; opacity: .999; will-change: transform; }
+/* The grid takes the keyboard (Esc) itself, with no ring around it, as the old one did. */
+.ov-root:focus-visible { outline: none; }
+.ov-head { position: relative; height: 64px; display: flex; align-items: center; justify-content: center; }
+.ov-pills { display: flex; align-items: center; }
+.ov-pill { display: flex; align-items: center; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: var(--Surface3Color); }
+.ov-count { display: grid; place-items: center; width: 24px; height: 24px; margin-right: 10px; border: 2px solid var(--TextColor); border-radius: 6px;
+  font: 600 12px var(--ui); }
+.ov-pill-text { font: 600 15px var(--ui); }
+.ov-mask { width: 48px; height: 40px; margin-left: 8px; }
+.ov-shred { position: absolute; left: 16px; width: 48px; height: 40px; }
+.ov-shred svg { width: 18px; height: 18px; fill: var(--TextColor); }
+.ov-close { position: absolute; right: 16px; }
+.ov-scroll { position: absolute; left: 0; right: 0; top: 64px; bottom: 0; overflow-y: auto; scrollbar-width: none; }
+.ov-scroll::-webkit-scrollbar { display: none; }
+.ov-grid { display: flex; flex-wrap: wrap; margin: 8px auto 32px; }
+.ov-card { width: 248px; margin: 0 16px 16px 0; cursor: pointer; }
+.ov-pic { position: relative; height: 156px; border-radius: 12px; background: var(--Surface2Color); }
+.ov-card:hover .ov-pic { background: var(--Surface3Color); }
+.ov-pic.shown { border: 2px solid var(--TextColor); }
+.ov-img { display: block; width: 100%; height: 100%; border-radius: 10px; object-fit: cover; object-position: center top; -webkit-user-drag: none; }
+.ov-none { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ov-none .glyph { font-size: 22px; line-height: 1; color: var(--Text3Color); }
+.ov-host { max-width: 216px; margin-top: 6px; font: 400 12px var(--ui); color: var(--Text2Color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-line { display: flex; align-items: center; height: 40px; }
+.ov-mark { width: 16px; height: 16px; margin: 0 8px 0 4px; flex: none; }
+.ov-mark.globe { width: auto; height: auto; font-size: 14px; line-height: 1; color: var(--Text3Color); }
+.ov-title { flex: 1; min-width: 0; font: 400 13px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-title.shown { font-weight: 600; }
+.ov-x { width: 32px; height: 32px; font-size: 16px; }
+.ov-add { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 248px; height: 196px; margin: 0 16px 16px 0;
+  border-radius: 8px; font: 400 13px var(--ui); color: var(--Text2Color); cursor: pointer; transition: background-color 220ms var(--out); }
+.ov-add:hover { background: var(--HoverColor); transition-duration: 140ms; }
+.ov-add .glyph { font-size: 24px; line-height: 1; margin-bottom: 6px; }
+.ov-tidy { display: flex; flex-wrap: wrap; justify-content: center; margin-bottom: 6px; }
+.ov-tidy-pill { display: flex; align-items: center; height: 36px; margin: 0 6px 6px; padding: 0 6px 0 14px; border-radius: 18px; background: var(--Surface2Color); }
+.ov-tidy-text { margin-right: 10px; font: 400 12.5px var(--ui); color: var(--Text2Color); }
+.ov-tidy-btn { height: 26px; padding: 0 12px; font-size: 12px; }
+.ov-fly { position: absolute; z-index: 5; border-radius: 12px; background-size: cover; background-position: center top; pointer-events: none; }
+.ov-stage { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.ov-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ov-canvas.goo { filter: url(#goo); }

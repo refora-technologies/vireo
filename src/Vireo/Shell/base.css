@@ -38,7 +38,7 @@
 /* As in Vireo's WPF look: a box's fill stops inside its border (a border never sits on its own fill), and text is smoothed in
    grey, not in colour (the interface's layers are marked as possibly see-through, which is what makes the engine do that). */
 *, *::before, *::after { box-sizing: border-box; background-clip: padding-box !important; }
-#frame, #layer, #tip { opacity: .999; }
+#frame, #layer, #tip { opacity: .999; will-change: transform; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; -webkit-user-select: none; cursor: default; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; outline: none; }
 button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--AccentColor); outline-offset: -2px; border-radius: 8px; }

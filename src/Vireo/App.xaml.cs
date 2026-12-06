@@ -156,7 +156,7 @@ public partial class App : Application
     {
         if (EndWhen != ShutdownMode.OnLastWindowClose || Vireo.Host.Surface.OpenCount > 0) return;
         // A window of WPF's own still on screen (the Apps popup, the tray's downloads) keeps Vireo, as WPF's rule did.
-        if (Current.Windows.OfType<Window>().Any(w => w.IsVisible && w is not Controls.Island && w.Width > 2)) return;
+        if (Current.Windows.OfType<Window>().Any(w => w.IsVisible && w.Width > 2)) return;
         Current.Shutdown();
     }
 

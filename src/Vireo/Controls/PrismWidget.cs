@@ -296,18 +296,40 @@ internal sealed partial class PrismWidget : Window
     // ---- Now playing (Prism's mini player) ----
 
     private string _nowPlaying = "";
+    private bool _askingNowPlaying;
 
-    /// <summary>The tab playing sound, with pause and play, while the widget shows (mostly in mini mode, the browser put away).</summary>
-    private void PushNowPlaying()
+    /// <summary>
+    /// The tab playing sound while the widget shows (mostly in mini mode, the browser put away): its site and icon, and what
+    /// the page tells the system about what it plays (title, artist, picture, where it is in it, previous and next), with
+    /// pause and play. Asked again every 2 seconds while the widget shows.
+    /// </summary>
+    private async void PushNowPlaying()
     {
-        var tab = Vireo.MainWindow.NowPlaying();
-        var data = tab is null ? null : new JsonObject
+        if (_askingNowPlaying) return;
+        JsonObject? data = null;
+        if (Vireo.MainWindow.NowPlaying() is { } now)
         {
-            ["title"] = tab.Value.Tab.DisplayTitle,
-            ["host"] = Uri.TryCreate(tab.Value.Tab.Url, UriKind.Absolute, out var u) ? u.Host : "",
-            ["playing"] = tab.Value.Playing,
-            ["muted"] = tab.Value.Tab.IsMuted,
-        };
+            var tab = now.Tab;
+            data = new JsonObject
+            {
+                ["title"] = tab.DisplayTitle,
+                ["host"] = Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) ? u.Host : "",
+                ["playing"] = now.Playing,
+                ["muted"] = tab.IsMuted,
+                ["icon"] = Vireo.MainWindow.IconUrl(tab.Favicon),
+            };
+            if (tab.View?.CoreWebView2 is { } core)
+            {
+                _askingNowPlaying = true;
+                try
+                {
+                    if (JsonNode.Parse(await Vireo.MainWindow.EvaluateQuietlyAsync(core, Vireo.MainWindow.NowPlayingScript)) is JsonObject page)
+                        data["page"] = page;
+                }
+                catch (Exception e) when (e is JsonException or InvalidOperationException or System.Runtime.InteropServices.COMException) { /* the page went away */ }
+                finally { _askingNowPlaying = false; }
+            }
+        }
         var key = data?.ToJsonString() ?? "";
         if (key == _nowPlaying) return;
         _nowPlaying = key;
@@ -407,6 +429,8 @@ internal sealed partial class PrismWidget : Window
                 return KeepBoth;
             case "mediaToggle": Vireo.MainWindow.ToggleNowPlaying(); _ = Task.Delay(400).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
             case "mediaMute": Vireo.MainWindow.ToggleNowPlayingMute(); _ = Task.Delay(150).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
+            case "mediaPrev": Vireo.MainWindow.PressNowPlaying("previoustrack"); _ = Task.Delay(700).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
+            case "mediaNext": Vireo.MainWindow.PressNowPlaying("nexttrack"); _ = Task.Delay(700).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
             case "savePrefs":
                 if (args.Count > 0 && args[0] is JsonObject patch)
                     foreach (var (k, v) in patch.ToList())

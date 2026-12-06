@@ -58,6 +58,7 @@ internal sealed partial class SelfTest
             await AppsEval("document.getElementById('btnPrefs').click()");
             await Task.Delay(500);
 
+            await RunAppsNowPlayingAsync(browser);
             await RunAppsPopupUseAsync(browser);
             PrismWidget.ShowWidget();
             await WaitFor(() => PrismWidget.IsShowing && PrismWidget.PageReadyForTest, 20000);

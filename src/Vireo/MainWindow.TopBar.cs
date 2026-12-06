@@ -171,7 +171,9 @@ public partial class MainWindow
         // screen, another program) and whether or not this window is in front, so it never stays down by itself. Heading down
         // into the page on purpose folds it at once; drifting off it, after a short grace; heading back up toward it keeps it.
         var barBottom = BarHeightPx / scale;
-        var onBar = insideX && fromTop > -2 && fromTop <= barBottom + LeaveMargin && c.Y <= bottom && mine;
+        // On the bar: over it (its top strip included), or in the few pixels above a window lower on the screen, which bring it.
+        var onBar = insideX && fromTop <= barBottom + LeaveMargin && c.Y <= bottom
+            && (fromTop >= 0 ? mine : fromEdge >= -above - 2 && Host.Win32.GetForegroundWindow() == Handle);
         var busy = Address.IsKeyboardFocused || _menuOpen || _findOpen || now < _holdUntil;
         if (onBar || busy) { _inPageSince = DateTime.MaxValue; return; }
         var below = fromTop - barBottom;

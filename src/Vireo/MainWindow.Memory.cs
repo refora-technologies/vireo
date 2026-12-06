@@ -412,6 +412,28 @@ public partial class MainWindow
         return null;
     }
 
+    /// <summary>
+    /// What the playing page tells the system about what it plays (as Windows' media panel shows it): title, artist, its
+    /// picture, where it is in it, and whether it answers previous and next. Null when the page cannot say.
+    /// </summary>
+    internal const string NowPlayingScript =
+        "(()=>{const ms=navigator.mediaSession,md=ms&&ms.metadata,v=window[Symbol.for('vireo.media')];" +
+        "const all=[...document.querySelectorAll('video,audio')];const m=all.find(x=>!x.paused&&x.currentTime>0)||all.filter(x=>x.currentTime>0).sort((a,b)=>b.currentTime-a.currentTime)[0];" +
+        "let art='';if(md&&md.artwork&&md.artwork.length){let best=0;for(const a of md.artwork){const n=parseInt(String(a.sizes||'').split(/[x ]/)[0])||96;" +
+        "if(a.src&&(!art||(n>best&&n<=640)||(best>640&&n<best))){art=a.src;best=n}}}" +
+        "const site=(document.querySelector('meta[property=\"og:site_name\"]')||{}).content||'';" +
+        "const ok=x=>typeof x==='number'&&isFinite(x)&&x>=0;" +
+        "return{t:md&&md.title||'',a:md&&md.artist||'',al:md&&md.album||'',art:/^https?:|^data:image[/]/.test(art)?art:'',site:site.slice(0,40)," +
+        "cur:m&&ok(m.currentTime)?m.currentTime:0,dur:m&&ok(m.duration)?m.duration:0,rate:m&&!m.paused?m.playbackRate:0," +
+        "prev:!!(v&&v.has('previoustrack')),next:!!(v&&v.has('nexttrack'))}})()";
+
+    /// <summary>Presses one of the page's own media buttons (previous, next), as a media key would.</summary>
+    internal static void PressNowPlaying(string action)
+    {
+        if (action is not ("previoustrack" or "nexttrack") || NowPlaying() is not { } now || now.Tab.View?.CoreWebView2 is not { } core) return;
+        try { RunQuietly(core, $"(()=>{{const v=window[Symbol.for('vireo.media')];if(v)v.press('{action}')}})()"); } catch { /* the page went away */ }
+    }
+
     internal static void ToggleNowPlaying()
     {
         if (NowPlaying() is not { } now) return;

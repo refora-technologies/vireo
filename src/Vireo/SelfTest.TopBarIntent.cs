@@ -192,6 +192,41 @@ internal sealed partial class SelfTest
             foldAt = -1;
             while (clock.Elapsed.TotalMilliseconds < 1500) { if (!win.BarWantedForTest) { foldAt = clock.Elapsed.TotalMilliseconds; break; } await Task.Delay(2); }
             Check("drifting off it, it folds soon after", foldAt >= 0 && foldAt <= 320, foldAt < 0 ? "never" : $"{foldAt:0} ms after");
+            // Resting at the very top (the edge, then the bar's top strip, which drags the window): it comes once and stays.
+            async Task<(int Flips, bool Shown)> Rest(double x, double y, int ms)
+            {
+                PointerTo(x, y);
+                var flips = 0;
+                var last = win.BarWantedForTest;
+                var clock2 = Stopwatch.StartNew();
+                while (clock2.Elapsed.TotalMilliseconds < ms)
+                {
+                    await Task.Delay(5);
+                    var now = win.BarWantedForTest;
+                    if (now != last) { flips++; last = now; }
+                }
+                return (flips, last);
+            }
+            await Reset();
+            var (top, _) = win.BarEdgesForTest();
+            var atEdge = await Rest(searchX, top, 2000);
+            var onStrip = await Rest(searchX, top + 6 * s, 2000);
+            Check("resting at the very top edge it comes once and stays", atEdge.Flips == 1 && atEdge.Shown, $"{atEdge.Flips} changes, shown at the end {atEdge.Shown}");
+            Check("and on the bar's top strip it stays", onStrip.Flips == 0 && onStrip.Shown, $"{onStrip.Flips} changes");
+
+            // A window lower on the screen: a few pixels above its top also bring the bar, and it stays while the pointer rests there.
+            win.WindowState = System.Windows.WindowState.Normal;
+            await Task.Delay(800);
+            win.RevealBarForTest(false);
+            PointerTo(searchX, Y(400));
+            await Task.Delay(500);
+            (top, _) = win.BarEdgesForTest();
+            var screenTop = Native.ScreenOf(win.Handle)?.Bounds.Y ?? int.MinValue;
+            if (top - 4 * s > screenTop)
+            {
+                var above = await Rest(searchX, top - 4 * s, 2000);
+                Check("resting just above a window lower down it does not flicker", above.Flips <= 1, $"{above.Flips} changes, shown at the end {above.Shown}");
+            }
         }
         finally
         {

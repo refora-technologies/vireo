@@ -57,6 +57,9 @@ public partial class MainWindow
     private static string? s_ambientGrain;
     private static string AmbientGrainScript => s_ambientGrain ??= ReadAsset("ambient-grain.js");
 
+    private static string? s_mediaActions;
+    private static string MediaActionsScript => s_mediaActions ??= ReadAsset("media-actions.js");
+
     private static string? s_playOnScript;
     private static string PlayOnScript => s_playOnScript ??= ReadAsset("playon.js").Replace("/*TEST*/false", SelfTesting ? "true" : "false");
 
@@ -69,6 +72,8 @@ public partial class MainWindow
         _ = core.AddScriptToExecuteOnDocumentCreatedAsync(YouTubeAmbientScript);
         // A fine grain in the glow, so its colours blend instead of stepping (Assets/ambient-grain.js; YouTube only).
         if (AmbientGrainScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(AmbientGrainScript);
+        // Which media buttons the page answers (previous, next), for the Now playing card (Assets/media-actions.js).
+        if (MediaActionsScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(MediaActionsScript);
         MainWindow O() => tab.Owner ?? this;
         core.WebResourceResponseReceived += (_, e) => O().OnMediaResponse(tab, core, e);
         WatchWorkers(tab, core);

@@ -190,9 +190,12 @@ on('reveal', d => {
   setReveal(!!d.on);
 });
 
-// The bar goes back up a moment after the pointer leaves it, unless something in it is still in use.
+// The bar is folded by the window, which sees the pointer everywhere: over the bar's top strip (which drags the window, so
+// Windows keeps the pointer there to itself) this page never sees it, and folding on its own would fold the bar under a
+// pointer resting at the top, which the window would then bring back, again and again. Only the "Exit full screen" pill of
+// a page's own full screen (which the window does not watch) goes back up here, a moment after the pointer leaves it.
 const busy = () => menu.isOpen() || document.activeElement === $('#address') || bar.matches(':hover') || $('#exit-full').matches(':hover');
-for (const e of [bar, $('#exit-full')]) {
+for (const e of [$('#exit-full')]) {
   e.addEventListener('pointerleave', () => {
     if (!reveal) return;
     clearTimeout(hideTimer);

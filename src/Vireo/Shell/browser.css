@@ -1,7 +1,10 @@
 /* A browser window's interface: the tab row, the toolbar, and where the page shows (left clear: the page is underneath). */
 
 #frame { position: fixed; inset: 0; display: flex; flex-direction: column; }
-#bar { flex: none; position: relative; z-index: 2; background: var(--StripColor); transition: transform var(--calm) var(--out); }
+/* The hidden bar comes quickly when asked for (180 ms, slowing as it lands), and the page moves with it in the same time. */
+#bar { flex: none; position: relative; z-index: 2; background: var(--StripColor); transition: transform var(--bar-slide) var(--out); }
+:root { --bar-slide: .18s; }
+:root.reduced { --bar-slide: 0s; }
 :root.private #bar { background: var(--PrivateFrame); }
 :root.mica #bar { background: transparent; }
 #body { flex: 1; display: flex; min-height: 0; position: relative; }
@@ -56,7 +59,7 @@
   animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.tab .title { flex: 1; min-width: 0; margin: 0 4px 0 9px; white-space: nowrap; overflow: hidden; mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
+.tab .title { flex: 1; min-width: 0; margin: 0 4px 0 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tab.asleep .title, .tab.asleep .fav { opacity: .55; }
 .tab .badge-icon { font: 14px/1 var(--icons); color: var(--Text3Color); padding: 2px; margin-right: 1px; border-radius: 4px; cursor: pointer; }
 .tab .badge-icon:hover { background: var(--Surface4Color); color: var(--TextColor); }
@@ -271,7 +274,7 @@
 .menu .item.disabled:not(.quiet) { color: var(--Text3Color); }
 .menu .item.disabled:not(.quiet) .ic { opacity: .5; }
 .menu .item.accent { color: var(--AccentTextColor); }
-.menu .ic { width: 20px; margin-right: 12px; flex: none; text-align: center; font: 18px/1 var(--caption-icons); color: var(--Text2Color); }
+.menu .ic { width: 20px; margin-right: 12px; flex: none; text-align: center; font: 18px/1 var(--icons); color: var(--Text2Color); }
 .menu .ic.img { width: 18px; height: 18px; margin: 0 13px 0 1px; object-fit: contain; }
 .menu .ic.end { order: 3; margin: 0 0 0 8px; }
 .menu .label { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -286,7 +289,7 @@
 /* The page's moves: a row of 40 px icon buttons sharing the width. */
 .menu .icons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 2px 2px 4px; }
 .menu .ibtn {
-  height: 40px; border-radius: 8px; font: 20px/1 var(--caption-icons); color: var(--TextColor); display: grid; place-items: center;
+  height: 40px; border-radius: 8px; font: 20px/1 var(--icons); color: var(--TextColor); display: grid; place-items: center;
   transition: background-color 160ms cubic-bezier(.215,.61,.355,1), transform 180ms cubic-bezier(.215,.61,.355,1);
 }
 .menu .ibtn:hover { background: var(--HoverColor); transition-duration: 100ms; }
@@ -304,7 +307,7 @@
 .menu .zoom { display: flex; align-items: center; margin: 1px 4px 1px 10px; height: 28px; }
 .menu .zlabel { flex: 1; }
 .menu .zbtn {
-  width: 28px; height: 28px; border-radius: 8px; font: 16px/1 var(--caption-icons); color: var(--TextColor); display: grid; place-items: center;
+  width: 28px; height: 28px; border-radius: 8px; font: 16px/1 var(--icons); color: var(--TextColor); display: grid; place-items: center;
   transition: background-color 160ms cubic-bezier(.215,.61,.355,1), transform 180ms cubic-bezier(.215,.61,.355,1);
 }
 .menu .zbtn:hover { background: var(--HoverColor); transition-duration: 100ms; }
@@ -330,7 +333,7 @@
 #suggest .row { display: flex; align-items: center; padding: 5px 8px 5px 6px; border-radius: 6px; cursor: pointer; transition: background-color 180ms var(--out); }
 #suggest .row.sel { background: var(--Surface3Color); }
 #suggest .smark { width: 28px; height: 28px; margin-right: 10px; flex: none; display: flex; align-items: center; justify-content: center; }
-#suggest .smark .glyph { font: 13px/1 var(--caption-icons); color: var(--Text3Color); }
+#suggest .smark .glyph { font: 13px/1 var(--icons); color: var(--Text3Color); }
 #suggest .smark.accent .glyph { color: var(--AccentColor); }
 #suggest .stext { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #suggest .stitle, #suggest .sdetail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -339,9 +342,6 @@
 #suggest .saction { flex: none; margin-left: auto; padding: 2px 8px; border-radius: 6px; background: var(--Surface3Color); color: var(--Text2Color); font-size: 11.5px; }
 #exit-full kbd { font: 500 11px var(--mono); color: var(--Text2Color); padding: 1px 5px; border: 1px solid var(--Line2Color); border-radius: 4px; }
 
-/* The right side of the toolbar keeps Windows' own icons, as Vireo has always drawn them there (the left side, the tabs and the
-   address box use Vireo's icons). */
-#actions .icon, #actions .glyph, #bookmark, #reader, #sound, .media .glyph { font-family: var(--caption-icons); }
 
 /* ---- The notice: one line, 48 px, bottom left of the page, in the window's opposite colour (Text on Bg ink) ---- */
 #toast {
@@ -351,7 +351,7 @@
 }
 #toast.actions { padding-right: 6px; }
 #toast.clickable { cursor: pointer; }
-#toast .mark { width: 20px; margin-right: 10px; flex: none; text-align: center; font: 20px/1 var(--caption-icons); }
+#toast .mark { width: 20px; margin-right: 10px; flex: none; text-align: center; font: 20px/1 var(--icons); }
 #toast.error .mark, #toast.error .head { color: var(--toast-danger); }
 #toast .what { display: flex; min-width: 0; align-items: center; }
 #toast .head { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 100%; }
@@ -374,7 +374,7 @@
   background: var(--Surface1Color); border: 1px solid var(--Line2Color); color: var(--TextColor); box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
   transform-origin: 100% 0; font: 400 13px var(--ui);
 }
-#zoom-note .zglyph { font: 14px/1 var(--caption-icons); color: var(--Text2Color); }
+#zoom-note .zglyph { font: 14px/1 var(--icons); color: var(--Text2Color); }
 #zoom-note .zfigure { min-width: 44px; margin: 0 10px 0 4px; font: 400 13px var(--mono); }
 #zoom-note .secondary, .secondary {
   height: 28px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--Line2Color); color: var(--TextColor); font: 500 12px var(--ui);
@@ -528,15 +528,13 @@
 .dl-check-input::placeholder { font-family: var(--ui); color: var(--Text3Color); opacity: 1; }
 .pbtn.secondary.dl-check-go { margin: 3px; padding: 3px 10px; font-size: 11.5px; }
 .dl-said { margin: 6px 0 0 2px; font: 400 11.5px var(--ui); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-/* The side panels and their lists drew Windows' own icons (Segoe Fluent), as the toolbar's right side does. */
-.sp-card, .k-list { --icons: var(--caption-icons); }
 /* The panel gets a layer of its own as it slides in: marked as possibly see-through, its text stays smoothed in grey (as the
    frame's, and as WPF drew it), not in colour. */
 .sp-card { opacity: .999; will-change: transform; }
 
 /* ---- All tabs (overview.js): the old WPF grid's measures ---- */
 .ov-root { position: absolute; inset: 0; z-index: 30; background: var(--BgColor); color: var(--TextColor); overflow: hidden; outline: none;
-  --icons: var(--caption-icons), 'Vireo Icons'; opacity: .999; will-change: transform; }
+  opacity: .999; will-change: transform; }
 /* The grid takes the keyboard (Esc) itself, with no ring around it, as the old one did. */
 .ov-root:focus-visible { outline: none; }
 .ov-head { position: relative; height: 64px; display: flex; align-items: center; justify-content: center; }

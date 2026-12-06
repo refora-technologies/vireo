@@ -342,11 +342,11 @@ public partial class MainWindow
 
         return
         [
-            ("Look", "", [looks]), // (the old page asked for a glyph Windows' icon font does not have: it showed an empty box)
+            ("Look", "", [looks]), // Vireo's own icons (the eye)
             ("Privacy and blocking", "", [BlockingCard(ui), privacy]),
             ("Search", "", [search]),
             ("Downloads", "", [downloads, manager]),
-            ("Tabs and memory", "", [tabs, startup, memory]), // (the same: it showed an empty box)
+            ("Tabs and memory", "", [tabs, startup, memory]),
             ("Browser", "", [yours]),
             ("Shortcuts", "", [ui.Slot("shortcuts", ShortcutCards)]),
             ("About", "", [about]),

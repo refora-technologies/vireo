@@ -5,8 +5,6 @@
 :root.light { background: #F1F4F2; }
 :root.black { background: #000000; }
 :root[data-themed] { background: var(--BgColor); }
-/* The old page's icons: Windows' own icon font first (as WPF found it), Vireo's for any it does not have. */
-:root { --icons: 'Segoe Fluent Icons', 'Segoe MDL2 Assets', 'Vireo Icons'; }
 html { height: auto; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; }
 body { height: auto; min-height: 100%; overflow: visible; line-height: normal; color: var(--TextColor); }

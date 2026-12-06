@@ -28,7 +28,7 @@ public partial class MainWindow
     /// menu stays open (the zoom buttons); <paramref name="closed"/> runs when it closes, picked or not.
     /// </summary>
     internal void ShowShellMenu(string id, double x, double y, IEnumerable<MenuEntry> items, Action<string, bool> pick,
-        bool alignRight = false, double? width = null, Action? closed = null, bool context = false)
+        bool alignRight = false, double? width = null, Action? closed = null, bool context = false, string? at = null)
     {
         var previous = _menuClosed;
         _menuId = id + "#" + ++_menuRun; // a late "closed" from a menu before this one is not this one's
@@ -36,7 +36,7 @@ public partial class MainWindow
         _menuClosed = closed;
         _menuOpen = true;
         previous?.Invoke();
-        Shell.Post("menu", new { id = _menuId, x, y, alignRight, width, context, items = items.ToArray() });
+        Shell.Post("menu", new { id = _menuId, x, y, at, alignRight, width, context, items = items.ToArray() });
     }
 
     internal void ShowShellMenu(string id, double x, double y, IEnumerable<MenuEntry> items, Action<string> pick, bool alignRight = false, double? width = null, Action? closed = null, bool context = false) =>

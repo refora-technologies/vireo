@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Windows.Input;
 using Vireo.Host;
 
@@ -63,6 +63,15 @@ internal sealed class OmniboxModel(MainWindow window)
         window.Shell.Post("focus-address", new { text = _text, start = _start, length = _length });
         // As the old box did: it counts as having the keyboard from here (its own word follows a moment later).
         if (!IsKeyboardFocused) { IsKeyboardFocused = true; GotKeyboardFocus?.Invoke(); }
+    }
+
+    /// <summary>
+    /// A page took the keyboard. The box counts as having it from the moment it is asked for (Focus), so if a page took the
+    /// keyboard before the interface's box ever got it, no word of it leaving would come: it is settled here.
+    /// </summary>
+    public void KeyboardWentToPage()
+    {
+        if (IsKeyboardFocused) { IsKeyboardFocused = false; LostKeyboardFocus?.Invoke(); }
     }
 
     private void Send() => window.Shell.Post("omni-set", new { text = _text, start = _start, length = _length });

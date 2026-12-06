@@ -87,8 +87,9 @@ function build(m, items, depth) {
 function place(card, x, y, alignRight) {
   card.style.visibility = 'hidden';
   $('#layer').append(card);
-  // Never taller than the window (it scrolls instead of running off the bottom).
-  card.style.maxHeight = `${Math.max(240, innerHeight - 12)}px`;
+  // It stays where it hangs (under its button, as the old menu did) and scrolls rather than run off the window's bottom; only
+  // with less than 240 px left below does it move up to fit.
+  card.style.maxHeight = `${Math.max(240, innerHeight - Math.max(6, y) - 6)}px`;
   const w = card.offsetWidth, h = card.offsetHeight, W = innerWidth, H = innerHeight;
   let left = alignRight ? x - w : x, top = y;
   left = Math.max(6, Math.min(left, W - w - 6));
@@ -118,6 +119,9 @@ function settle(card, origin) {
 /** Opens a menu the window describes: { id, x, y, alignRight, width, items: [...] }. */
 on('menu', m => {
   close(true);
+  // Hung from one of the interface's own buttons (at): x and y are then from its left and its bottom.
+  const at = m.at && $(m.at)?.getBoundingClientRect();
+  if (at) m = { ...m, x: at.left + (m.x ?? 0), y: at.bottom + (m.y ?? 0) };
   const card = build(m, m.items || [], 0);
   open = { id: m.id, card, subs: [] };
   place(card, m.x ?? 0, m.y ?? 0, !!m.alignRight);

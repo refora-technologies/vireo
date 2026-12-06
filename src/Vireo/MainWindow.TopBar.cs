@@ -17,11 +17,14 @@ namespace Vireo;
 // page, which the interface cannot see) and says when the bar is wanted.
 public partial class MainWindow
 {
-    private const double HotZone = 40;     // DIPs at the window's top that bring the bar down (deeper ones after a longer rest)
-    private const double EdgeZone = 8;     // the band right at the top: the bar comes almost at once
+    // Only the very edge brings the bar down, as Firefox's and macOS's hidden bars do: a band a few pixels deep at the window's
+    // top (on a maximized window, the screen's top, which the pointer cannot pass), and a little above a window that does not
+    // reach the screen's top, so a quick flick that overshoots still counts. Nothing lower: a site's own top buttons (an
+    // app's header, its search box) are never covered or moved by a bar that was not asked for.
+    private const double EdgeDepth = 3;    // DIPs down from the top edge
+    private const double EdgeAbove = 10;   // DIPs above a window's top edge (a window below the screen's top)
     private const double LeaveMargin = 24; // px below the bar before the pointer counts as "in the page"
-    private const double HotDwellMs = 60;  // at the very top: a pointer only passing over it does not bring the bar
-    private const double DeepDwellMs = 260; // lower in the band (a site's own top buttons are there): a real rest
+    private const double EdgeDwellMs = 50; // a pointer only passing over the edge (to another window) does not bring the bar
     private const double HideAfterMs = 400; // the pointer away from the bar this long: it folds away
 
     private DispatcherTimer? _barWatch;
@@ -41,7 +44,7 @@ public partial class MainWindow
     private void InitTopBar()
     {
         Address.GotKeyboardFocus += RevealBar;
-        _barWatch = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(30) };
+        _barWatch = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(16) };
         _barWatch.Tick += (_, _) => WatchPointer();
         Loaded += (_, _) => { ApplyBarMode(); UpdateBarWatch(); };
         IsVisibleChanged += (_, _) => UpdateBarWatch();
@@ -118,18 +121,18 @@ public partial class MainWindow
         var fromTop = (c.Y - origin.Y) / scale; // DIPs below the window's top edge
         var bottom = origin.Y + inside.Height;
         var now = DateTime.UtcNow;
-        // The top: the pointer has to rest there a moment (passing over it on the way somewhere else does nothing). Right at
-        // the edge (or above it, on a window that reaches past the screen's top) a short rest; lower in the band, where a
-        // site has its own top buttons, a longer one. Measured from the screen's top too, so a maximized window's band is
-        // not cut short by the part of the window beyond the screen.
+        // The edge: measured from the screen's top too, so a maximized window (whose top lies beyond the screen) has its band
+        // where the pointer stops. Above a window that sits lower on the screen, a few pixels of overshoot still count.
         var screenTop = Native.ScreenOf(Handle)?.Bounds.Y ?? int.MinValue;
-        var fromEdge = Math.Min(fromTop, (c.Y - Math.Max(origin.Y, screenTop)) / scale);
-        var hot = insideX && fromTop >= -2 && fromEdge <= HotZone && c.Y <= bottom && !_barWanted;
+        var edgeY = Math.Max(origin.Y, screenTop);
+        var fromEdge = (c.Y - edgeY) / scale;
+        var above = origin.Y > screenTop ? EdgeAbove : 0;
+        var hot = insideX && fromEdge >= -above && fromEdge <= EdgeDepth && !_barWanted;
         if (hot)
         {
-            // A button held (dragging by the strip, a double-click on it): the bar waits until it is let go.
+            // A button held (dragging the window by its edge, selecting text up to the top): the bar waits until it is let go.
             if (_hotSince == DateTime.MaxValue || (Host.Win32.GetAsyncKeyState(0x01) & 0x8000) != 0) _hotSince = now;
-            else if ((now - _hotSince).TotalMilliseconds >= (fromEdge <= EdgeZone ? HotDwellMs : DeepDwellMs)) RevealBar();
+            else if ((now - _hotSince).TotalMilliseconds >= EdgeDwellMs) RevealBar();
             return;
         }
         _hotSince = DateTime.MaxValue;

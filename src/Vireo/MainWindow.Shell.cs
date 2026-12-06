@@ -384,7 +384,6 @@ public partial class MainWindow
     private void OnShellCommand(string id, JsonElement m)
     {
         var none = new RoutedEventArgs();
-        if (id == "menu") _menuAnchor = (Num(m, "x"), Num(m, "y"), Num(m, "w"));
         if (m.TryGetProperty("x", out _)) _cmdAnchor = (Num(m, "x"), Num(m, "y"), Num(m, "w"));
         // A middle click on back, forward or reload: in a new tab, as in other browsers.
         if (Flag(m, "newTab") && Active is { } from)

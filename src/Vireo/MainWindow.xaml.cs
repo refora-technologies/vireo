@@ -626,7 +626,8 @@ public partial class MainWindow : Vireo.Host.Surface
         core.ContentLoading += (_, _) => O().ApplySiteZoom(tab); // before the page shows, not after it has loaded
         O().ApplySiteZoom(tab); // an app window's zoom, from its very first page
         view.ZoomFactorChanged += (_, _) => O().OnZoomChanged(tab);
-        view.GotFocus += (_, _) => O().CloseExtensionPopup(); // a click into the page
+        // A click into the page (or the page given the keyboard): the address box no longer has it, whatever the interface said.
+        view.GotFocus += (_, _) => { O().CloseExtensionPopup(); O().Address.KeyboardWentToPage(); };
         core.DownloadStarting += (_, e) => O().OnDownloadStarting(tab, core, e);
         core.NewWindowRequested += (_, e) => O().OnNewWindowRequested(tab, core, e);
         core.WindowCloseRequested += (_, _) => Dispatcher.InvokeAsync(() => O().CloseTabAsync(tab));

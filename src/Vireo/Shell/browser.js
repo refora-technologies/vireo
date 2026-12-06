@@ -161,7 +161,7 @@ function setReveal(on, quiet) {
 function tellPush(down, cancel) {
   const css = getComputedStyle(root);
   const reduced = root.classList.contains('reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const ms = reduced ? 0 : parseFloat(css.getPropertyValue('--calm')) * 1000 || 0;
+  const ms = reduced ? 0 : parseFloat(css.getPropertyValue('--bar-slide')) * 1000 || 0;
   const ease = (css.getPropertyValue('--out').match(/[\d.]+/g) || [.215, .61, .355, 1]).map(Number);
   send('push', { down, cancel: !!cancel, dy: bar.offsetHeight, ms, ease });
   return ms;

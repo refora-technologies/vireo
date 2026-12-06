@@ -163,14 +163,13 @@ public partial class MainWindow
     /// <summary>Opens the menu under its button (the old card's place: its right edge 16 px past the button's).</summary>
     internal void ShowMenu()
     {
-        var (x, y, _) = _menuAnchor;
         MenuFlowed = Motion.Reduced ? 0 : Math.Min(MainMenuItems().Count, 12);
-        ShowShellMenu("main", x - 248, y + 16, MainMenuItems(), OnMainMenu, width: 300);
+        // Hung from the menu button where it is now (opened by a key, or after the window was resized, as much as by a click):
+        // its left 248 px further left, 16 px below it.
+        ShowShellMenu("main", -248, 16, MainMenuItems(), OnMainMenu, width: 300, at: "#menu");
         RevealBar(); // the folded top bar stays down while the menu is open
     }
 
-    /// <summary>Where the menu button is (the interface's CSS pixels: its left, its bottom, its width).</summary>
-    private (double X, double Y, double W) _menuAnchor = (0, 48, 36);
 
     private void OnMainMenu(string item, bool keep)
     {

@@ -1,10 +1,12 @@
 /* A browser window's interface: the tab row, the toolbar, and where the page shows (left clear: the page is underneath). */
 
 #frame { position: fixed; inset: 0; display: flex; flex-direction: column; }
-/* The hidden bar comes quickly when asked for (180 ms, slowing as it lands), and the page moves with it in the same time. */
+/* The hidden bar comes quickly when asked for (150 ms, slowing as it lands) and goes quicker (130 ms, speeding up as it
+   leaves); the page moves with it in the same time. */
 #bar { flex: none; position: relative; z-index: 2; background: var(--StripColor); transition: transform var(--bar-slide) var(--out); }
-:root { --bar-slide: .18s; }
-:root.reduced { --bar-slide: 0s; }
+:root { --bar-slide: .15s; --bar-fold: .13s; --fold: cubic-bezier(.4, 0, 1, 1); }
+:root.reduced { --bar-slide: 0s; --bar-fold: 0s; }
+:root.bar-hidden:not(.bar-shown) #bar { transition-duration: var(--bar-fold); transition-timing-function: var(--fold); }
 :root.private #bar { background: var(--PrivateFrame); }
 :root.mica #bar { background: transparent; }
 #body { flex: 1; display: flex; min-height: 0; position: relative; }

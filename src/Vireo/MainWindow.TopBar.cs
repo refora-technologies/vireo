@@ -8,7 +8,8 @@ using Vireo.Services;
 namespace Vireo;
 
 // Zen's "tab mode": the top bar slides up out of the way while you are in the page (which then has the whole window,
-// edge to edge) and slides back down when the pointer rests in a small band at the window's top, when you press Alt,
+// edge to edge) and slides back down when the pointer reaches the window's top or the free space above the page's own top
+// buttons (Services/BarIntent.cs reads the pointer's way of moving), when you press Alt,
 // Ctrl+L or F6, while one of its menus is open, and for a moment when the window moves to another site. App windows hide
 // it by default; normal windows can, from Settings or the menu. In full screen the same bar comes down over the page.
 //
@@ -17,25 +18,29 @@ namespace Vireo;
 // page, which the interface cannot see) and says when the bar is wanted.
 public partial class MainWindow
 {
-    // Only the very edge brings the bar down, as Firefox's and macOS's hidden bars do: a band a few pixels deep at the window's
-    // top (on a maximized window, the screen's top, which the pointer cannot pass), and a little above a window that does not
-    // reach the screen's top, so a quick flick that overshoots still counts. Nothing lower: a site's own top buttons (an
-    // app's header, its search box) are never covered or moved by a bar that was not asked for.
-    private const double EdgeDepth = 3;    // DIPs down from the top edge
-    private const double EdgeAbove = 10;   // DIPs above a window's top edge (a window below the screen's top)
-    private const double LeaveMargin = 24; // px below the bar before the pointer counts as "in the page"
-    private const double EdgeDwellMs = 50; // a pointer only passing over the edge (to another window) does not bring the bar
-    private const double HideAfterMs = 400; // the pointer away from the bar this long: it folds away
-    // Wanting the bar before the edge is reached, read from how the pointer moves (it is not needed to find the exact edge):
-    // - thrown at the top: still fast (1.1 DIP/ms or more, not slowing) and due at the edge within 50 ms. A hand aiming
-    //   at a site's own button slows down as it nears it; one heading for the bar does not.
-    // - resting near the top (14 DIPs) for 350 ms where the page shows its plain arrow: over nothing it could click (a
-    //   site's button or link shows the hand, its text the I-beam), so the rest is for the bar.
-    private const double FlickBand = 40, FlickSpeed = 1.1, FlickDueMs = 50;
-    private const double RestBand = 14, RestMs = 350, RestSlack = 3;
-    private readonly List<(DateTime At, double Y, int X)> _trail = [];
-    private DateTime _restSince = DateTime.MaxValue;
-    private Host.Win32.POINT _restAt;
+    // The edge: a band a few pixels deep at the window's top (on a maximized window, the screen's top, which the pointer
+    // cannot pass), and a little above a window that does not reach the screen's top, so a flick that overshoots still counts.
+    // At the screen's top it works on contact; on a window lower down, after a moment (a pointer passing up over it to
+    // another window does not bring the bar). Never while going down.
+    private const double EdgeDepth = 3;     // DIPs down from the top edge
+    private const double EdgeAbove = 10;    // DIPs above a window's top edge (a window below the screen's top)
+    private const double LeaveMargin = 16;  // DIPs below the bar before the pointer counts as "in the page"
+    private const double EdgeDwellMs = 50;  // the edge of a window below the screen's top
+    private const double NearTop = 120;     // DIPs: the page's free space is measured once the pointer is this near the top
+    private const double GapFreshMs = 700;  // measured again after this (the page may have scrolled or changed)
+    private const int HistoryMs = 150;      // the pointer's way of moving is read over this much of its past
+    private const double WatchFrom = 250;   // DIPs: nearer the top than this, the pointer is sampled finely
+
+    private readonly BarIntent.Watch _intent = new();
+    private readonly List<BarIntent.Sample> _moves = [];
+    private double _movesNow;
+    private BarIntent.Gap? _gap;            // the free space at the top of the page in front
+    private BrowserTab? _gapFor;
+    private DateTime _gapAt;
+    private bool _gapAsking;
+    private int _gapAsks;
+    private string? _gapError;
+    private string? _revealedFor;
 
     private DispatcherTimer? _barWatch;
     private DateTime _holdUntil;            // kept shown until then (Alt, loading)
@@ -135,79 +140,100 @@ public partial class MainWindow
         // where the pointer stops. Above a window that sits lower on the screen, a few pixels of overshoot still count.
         var screenTop = Native.ScreenOf(Handle)?.Bounds.Y ?? int.MinValue;
         var edgeY = Math.Max(origin.Y, screenTop);
+        var atScreenTop = origin.Y <= screenTop;
         var fromEdge = (c.Y - edgeY) / scale;
-        var above = origin.Y > screenTop ? EdgeAbove : 0;
+        var above = atScreenTop ? 0 : EdgeAbove;
+        ReadMoves(c, origin.X, edgeY, scale, wanted: _barWanted || (insideX && fromEdge > -EdgeAbove - 4 && fromEdge < WatchFrom));
         // Only this window's own edge: not where another window lies over it (the pointer is working in that one), and the
         // few pixels above it only while this window is the one in use.
         var mine = PointerOverThisWindow(c);
-        var hot = insideX && fromEdge <= EdgeDepth && !_barWanted
-            && (fromEdge >= 0 ? mine : fromEdge >= -above && Host.Win32.GetForegroundWindow() == Handle);
         var held = (Host.Win32.GetAsyncKeyState(0x01) & 0x8000) != 0;
-        if (!hot && !_barWanted && insideX && mine && !held && WantsBarSoon(now, c, fromEdge)) { RevealBar(); _trail.Clear(); return; }
+        var down = BarIntent.MovingDown(_moves, _movesNow);
+        var hot = insideX && fromEdge <= EdgeDepth && !_barWanted && !down
+            && (fromEdge >= 0 ? mine : fromEdge >= -above && Host.Win32.GetForegroundWindow() == Handle);
+        if (!_barWanted && insideX && mine && fromEdge >= 0 && fromEdge < NearTop) MeasureGapSoon();
+        if (!hot && !_barWanted && insideX && mine && !held && _intent.Wants(_moves, _movesNow, GapDepthAt(c, origin, edgeY, scale)) is { } why)
+        {
+            _revealedFor = $"{why} at {fromEdge:0.#}";
+            RevealBar();
+            return;
+        }
         if (hot)
         {
             // A button held (dragging the window by its edge, selecting text up to the top): the bar waits until it is let go.
-            if (_hotSince == DateTime.MaxValue || (Host.Win32.GetAsyncKeyState(0x01) & 0x8000) != 0) _hotSince = now;
-            else if ((now - _hotSince).TotalMilliseconds >= EdgeDwellMs) RevealBar();
+            if (_hotSince == DateTime.MaxValue || held) _hotSince = now;
+            if (!held && (atScreenTop || (now - _hotSince).TotalMilliseconds >= EdgeDwellMs)) { _revealedFor = $"edge at {fromEdge:0.#}"; RevealBar(); }
             return;
         }
         _hotSince = DateTime.MaxValue;
+        if (!_barWanted) return;
         // Shown and not in use: it folds away once the pointer is off the bar, wherever it went (into the page, another
-        // screen, another program) and whether or not this window is in front, so it never stays down by itself.
+        // screen, another program) and whether or not this window is in front, so it never stays down by itself. Heading down
+        // into the page on purpose folds it at once; drifting off it, after a short grace; heading back up toward it keeps it.
         var barBottom = BarHeightPx / scale;
         var onBar = insideX && fromTop > -2 && fromTop <= barBottom + LeaveMargin && c.Y <= bottom && mine;
         var busy = Address.IsKeyboardFocused || _menuOpen || _findOpen || now < _holdUntil;
-        if (_barWanted && !onBar && !busy)
+        if (onBar || busy) { _inPageSince = DateTime.MaxValue; return; }
+        var below = fromTop - barBottom;
+        var inPage = insideX && mine && c.Y <= bottom;
+        if (inPage && below > LeaveMargin && BarIntent.MovingDown(_moves, _movesNow, BarIntent.DiveSpeed)) { AskBar(false); return; }
+        if (inPage && below < BarIntent.ReturnReach && BarIntent.UpwardSpeed(_moves, _movesNow, 2 * BarIntent.Stretch, 0) > BarIntent.ReturnSpeed)
         {
-            if (_inPageSince == DateTime.MaxValue) _inPageSince = now;
-            else if ((now - _inPageSince).TotalMilliseconds > HideAfterMs) AskBar(false);
+            _inPageSince = DateTime.MaxValue;
+            return;
         }
-        else _inPageSince = DateTime.MaxValue;
+        if (_inPageSince == DateTime.MaxValue) _inPageSince = now;
+        else if ((now - _inPageSince).TotalMilliseconds >= BarIntent.FoldGraceMs) AskBar(false);
     }
 
     /// <summary>
-    /// Whether the pointer's way of moving says the bar is wanted before it reaches the edge: thrown at the top, or resting
-    /// near it over nothing the page could click (see FlickBand and RestBand).
+    /// The pointer's recent way of moving, in DIPs from the window's left and below the top edge, times in ms on the
+    /// sampler's clock (_movesNow is now). Sampled every 4 ms with exact times (Host/PointerSampler.cs) while the pointer is
+    /// near the top or the bar is down; otherwise not at all.
     /// </summary>
-    private bool WantsBarSoon(DateTime now, Host.Win32.POINT c, double fromEdge)
+    private void ReadMoves(Host.Win32.POINT c, int left, int edgeY, double scale, bool wanted)
     {
-        _trail.Add((now, fromEdge, c.X));
-        while (_trail.Count > 0 && (now - _trail[0].At).TotalMilliseconds > 90) _trail.RemoveAt(0);
-        if (fromEdge < 0 || fromEdge > FlickBand) { _restSince = DateTime.MaxValue; return false; }
-
-        // Thrown: the speed over the last ~50 ms, and over its later half (still as fast: not braking for a target).
-        if (_trail.Count >= 3)
-        {
-            var (t0, y0, _) = _trail[0];
-            var (tm, ym, _) = _trail[_trail.Count / 2];
-            var span = (now - t0).TotalMilliseconds;
-            var late = (now - tm).TotalMilliseconds;
-            if (span >= 24 && late >= 10)
-            {
-                var speed = (y0 - fromEdge) / span;     // DIP/ms upward
-                var lateSpeed = (ym - fromEdge) / late;
-                if (speed >= FlickSpeed && lateSpeed >= speed * 0.8 && fromEdge / Math.Max(lateSpeed, 0.01) <= FlickDueMs) return true;
-            }
-        }
-
-        // Resting near the top, over nothing the page could click.
-        if (fromEdge > RestBand) { _restSince = DateTime.MaxValue; return false; }
-        if (_restSince == DateTime.MaxValue || Math.Abs(c.X - _restAt.X) > RestSlack || Math.Abs(c.Y - _restAt.Y) > RestSlack)
-        {
-            _restSince = now;
-            _restAt = c;
-            return false;
-        }
-        if ((now - _restSince).TotalMilliseconds < RestMs) return false;
-        _restSince = DateTime.MaxValue;
-        return PageShowsPlainArrow();
+        _moves.Clear();
+        var sampler = Host.PointerSampler.Shared;
+        if (wanted) sampler.Want();
+        var nowMs = sampler.Now;
+        _movesNow = nowMs;
+        foreach (var p in sampler.Recent(HistoryMs)) _moves.Add(new BarIntent.Sample(p.Ms, (p.X - left) / scale, (p.Y - edgeY) / scale));
+        // Where it is now, also when the sampler has only just started.
+        if (_moves.Count == 0 || _moves[^1].T < _movesNow - 2) _moves.Add(new BarIntent.Sample(_movesNow, (c.X - left) / scale, (c.Y - edgeY) / scale));
     }
 
-    /// <summary>The page under the pointer shows the plain arrow (not a hand over a link or button, nor the I-beam over text).</summary>
-    private bool PageShowsPlainArrow()
+    /// <summary>The page's free space under the pointer, in DIPs below the top edge (0: none, or not measured yet).</summary>
+    private double GapDepthAt(Host.Win32.POINT c, Host.Win32.POINT origin, int edgeY, double scale)
     {
-        try { return Active?.View?.Composition is { } c && c.SystemCursorId == 32512 /* IDC_ARROW */; }
-        catch { return false; }
+        if (_gap is null || _gapFor != Active) return 0;
+        var page = PageAreaPixels;
+        var depth = _gap.DepthAt(c.X - origin.X - page.Left);
+        if (depth <= 0) return 0;
+        return (origin.Y + page.Top + depth - edgeY) / scale;
+    }
+
+    /// <summary>Asks the page in front where its clickable things start along its top (see BarIntent.GapScript); the
+    /// answer comes back on its own, the window never waits for it.</summary>
+    private void MeasureGapSoon()
+    {
+        if (_gapAsking || Active is not { } tab || tab.View?.CoreWebView2 is not { } core) return;
+        if (_gapFor == tab && (DateTime.UtcNow - _gapAt).TotalMilliseconds < GapFreshMs) return;
+        _gapAsking = true;
+        _gapAsks++;
+        _ = MeasureGapAsync(core, tab);
+    }
+
+    private async Task MeasureGapAsync(CoreWebView2 core, BrowserTab tab)
+    {
+        try
+        {
+            var gap = BarIntent.ReadGap(await core.ExecuteScriptAsync(BarIntent.GapScript));
+            _gap = gap;
+            _gapFor = tab;
+        }
+        catch (Exception e) { _gap = null; _gapError = e.GetType().Name + ": " + e.Message; /* the page is going away */ }
+        finally { _gapAt = DateTime.UtcNow; _gapAsking = false; }
     }
 
     /// <summary>The pointer is over this window itself (or one of its own popups), not over another window lying on top of it.</summary>
@@ -224,6 +250,18 @@ public partial class MainWindow
 
     /// <summary>For tests and checks: whether the bar is down, and whether it is folded away at all.</summary>
     internal (double Reveal, bool OverPage, double CutDip) BarForTest() => (_barDown || !BarFoldedNow ? 1 : 0, BarFoldedNow, 0);
+    internal bool BarWantedForTest => _barWanted;
+    internal string? RevealedForTest => _revealedFor;
+    internal string IntentForTest => $"moves {_moves.Count} ({(_moves.Count > 0 ? _moves[0].T - _movesNow : 0):0}..0 ms, y {(_moves.Count > 0 ? _moves[^1].Y : 0):0.#}), gap {(_gap is null ? "none" : $"{_gap.Depths.Count} cols x {_gap.Column:0.#}, max {_gap.Depths.DefaultIfEmpty().Max():0}")} for {(_gapFor == Active ? "this tab" : "another")}, asked {_gapAsks}x {_gapError}";
+    internal double ScaleForTest => Scale;
+    /// <summary>The page's top-left corner on the screen, in pixels (for the self-test).</summary>
+    internal (int X, int Y) PageOriginForTest()
+    {
+        var origin = new Host.Win32.POINT(0, 0);
+        Host.Win32.ClientToScreen(Handle, ref origin);
+        var page = PageAreaPixels;
+        return (origin.X + page.Left, origin.Y + page.Top);
+    }
     internal void RevealBarForTest(bool down) { if (down) HoldBar(2500); else { _holdUntil = default; AskBar(false); } }
     internal double BarPushForTest => _barDown ? PageRect.Top : 0;
     internal string PushForTest => $"push {_frame.LastPush?.Dy:0.#} px over {_frame.LastPush?.Time.TotalMilliseconds:0} ms, page area top {_frame.PageArea.Top}, scale {Scale}/{Shell.Layout.Scale}";

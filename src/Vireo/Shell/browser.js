@@ -161,8 +161,8 @@ function setReveal(on, quiet) {
 function tellPush(down, cancel) {
   const css = getComputedStyle(root);
   const reduced = root.classList.contains('reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const ms = reduced ? 0 : parseFloat(css.getPropertyValue('--bar-slide')) * 1000 || 0;
-  const ease = (css.getPropertyValue('--out').match(/[\d.]+/g) || [.215, .61, .355, 1]).map(Number);
+  const ms = reduced ? 0 : parseFloat(css.getPropertyValue(down ? '--bar-slide' : '--bar-fold')) * 1000 || 0;
+  const ease = (css.getPropertyValue(down ? '--out' : '--fold').match(/[\d.]+/g) || (down ? [.215, .61, .355, 1] : [.4, 0, 1, 1])).map(Number);
   send('push', { down, cancel: !!cancel, dy: bar.offsetHeight, ms, ease });
   return ms;
 }
@@ -196,7 +196,8 @@ for (const e of [bar, $('#exit-full')]) {
   e.addEventListener('pointerleave', () => {
     if (!reveal) return;
     clearTimeout(hideTimer);
-    hideTimer = setTimeout(function check() { if (busy()) hideTimer = setTimeout(check, 300); else setReveal(false); }, 450);
+    // The window decides sooner (it sees where the pointer is heading); this is the fallback.
+    hideTimer = setTimeout(function check() { if (busy()) hideTimer = setTimeout(check, 300); else setReveal(false); }, 600);
   });
   e.addEventListener('pointerenter', () => clearTimeout(hideTimer));
 }

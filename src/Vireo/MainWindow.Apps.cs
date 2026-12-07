@@ -151,8 +151,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// The window's icon from the app's multi-size .ico: WPF picks the frame that fits each size Windows asks for (title bar,
-    /// taskbar, Alt+Tab at every scaling), instead of shrinking one large PNG, which looks soft at 16-24 px.
+    /// The window's icon from the app's .ico: its largest picture, which the window scales smoothly to each size Windows asks
+    /// for (title bar, taskbar, Alt+Tab at every scaling). The first frame, 16 px, looked small and soft stretched up.
     /// </summary>
     private static BitmapFrame? WindowIcon(string id)
     {
@@ -162,7 +162,7 @@ public partial class MainWindow
         {
             using var stream = File.OpenRead(path); // read now, so the file is never held open (it is replaced when the icon changes)
             var decoder = new IconBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            return decoder.Frames.Count > 0 ? decoder.Frames[0] : null;
+            return decoder.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault();
         }
         catch { return null; }
     }

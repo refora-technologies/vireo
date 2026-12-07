@@ -198,9 +198,12 @@ public static class WebApps
     public static void WriteIcons(string id, BitmapSource picture)
     {
         Directory.CreateDirectory(Folder);
+        // Edge to edge, as other browsers draw installed apps on the taskbar: a picture's empty margin is cut off first.
+        picture = Trimmed(picture);
         var big = Scaled(picture, 256);
         using (var f = File.Create(PngPath(id))) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(big)); e.Save(f); }
         WriteIco(id, Ico(picture));
+        try { File.WriteAllText(EdgeToEdgeMark(id), ""); } catch { /* drawn again next time */ }
         // An installed app's shortcuts point at the icon by path: they follow the new one.
         if (Find(id) is { Installed: true } app) RefreshShortcuts(app);
     }
@@ -238,6 +241,10 @@ public static class WebApps
     public static string EnsureIcons(string id, string? png)
     {
         var have = File.Exists(PngPath(id)) && File.Exists(IcoPath(id)) && IcoPath(id) != LegacyIcoPath(id);
+        // Icons drawn before they were edge to edge (with the picture's empty margin): drawn again once, from their picture.
+        if (have && !File.Exists(EdgeToEdgeMark(id)) && (png is null || !File.Exists(png)))
+            try { if (Load(File.ReadAllBytes(PngPath(id))) is { } own) { WriteIcons(id, own); return IcoPath(id); } } catch { /* the old icon stays */ }
+        if (have && !File.Exists(EdgeToEdgeMark(id))) have = false;
         // A newer picture in the catalogue (Vireo updated its Google app icons) replaces the one written before.
         var stale = have && png is not null && File.Exists(png) && File.GetLastWriteTimeUtc(png) > File.GetLastWriteTimeUtc(PngPath(id));
         if (have && !stale) return IcoPath(id);
@@ -385,6 +392,37 @@ public static class WebApps
         bmp.Render(visual);
         bmp.Freeze();
         return bmp;
+    }
+
+    /// <summary>Written once an app's icons are drawn edge to edge (icons from before are drawn again, once).</summary>
+    private static string EdgeToEdgeMark(string id) => Path.Combine(Folder, id + ".edge");
+
+    /// <summary>The picture without its empty (see-through) margin, so its shape fills the icon; the same picture when it
+    /// has none, or nothing but margin.</summary>
+    internal static BitmapSource Trimmed(BitmapSource src)
+    {
+        var bgra = src.Format == PixelFormats.Bgra32 || src.Format == PixelFormats.Pbgra32 ? src : new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
+        int w = bgra.PixelWidth, h = bgra.PixelHeight;
+        if (w < 8 || h < 8) return src;
+        var px = new byte[w * h * 4];
+        bgra.CopyPixels(px, w * 4, 0);
+        int left = w, top = h, right = -1, bottom = -1;
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+                if (px[(y * w + x) * 4 + 3] > 16)
+                {
+                    if (x < left) left = x;
+                    if (x > right) right = x;
+                    if (y < top) top = y;
+                    if (y > bottom) bottom = y;
+                }
+        if (right < left || bottom < top) return src; // nothing to see: left as it is
+        var cw = right - left + 1;
+        var ch = bottom - top + 1;
+        if (cw >= w - 1 && ch >= h - 1) return src; // no margin
+        var cut = new CroppedBitmap(bgra, new System.Windows.Int32Rect(left, top, cw, ch));
+        cut.Freeze();
+        return cut;
     }
 
     private static BitmapSource Scaled(BitmapSource src, int size)

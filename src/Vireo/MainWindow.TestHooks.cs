@@ -9,6 +9,14 @@ namespace Vireo;
 // points of the window.
 public partial class MainWindow
 {
+    /// <summary>For the README pictures: a start page with nothing left over from the other test steps.</summary>
+    internal void ForgetForShowcase()
+    {
+        ClearLearned();
+        _library.ClearHistory();
+        foreach (var w in s_windows) w._recentlyClosed.Clear();
+    }
+
     /// <summary>Runs a script in the interface and reads its answer (JSON) as <typeparamref name="T"/>.</summary>
     internal async Task<T?> ShellQueryAsync<T>(string script)
     {

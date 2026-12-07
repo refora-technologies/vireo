@@ -266,6 +266,27 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
             Check($"\"+\" never covers a tab (row scrolled to its {(end == "0" ? "start" : "end")})", under == "0", under ?? "no answer");
         }
         await w.ShellQueryAsync<string>("(() => { document.getElementById('tabs').scrollLeft = 0; return ''; })()");
+        // The wheel over a full row glides it along: one notch about a tab (120 px), in many small steps, settled quickly.
+        {
+            await Task.Delay(300);
+            await w.ShellQueryAsync<string>("""
+                (() => { const s = document.getElementById('tabs'); window.__glide = []; const t0 = performance.now();
+                  const f = () => { window.__glide.push(s.scrollLeft); if (performance.now() - t0 < 500) requestAnimationFrame(f); }; requestAnimationFrame(f);
+                  s.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, deltaMode: 0, bubbles: true, cancelable: true })); return ''; })()
+                """);
+            await Task.Delay(700);
+            var glide = await w.ShellQueryAsync<string>("""
+                (() => { const g = window.__glide || [], end = g[g.length - 1] ?? 0, max = document.getElementById('tabs').scrollWidth - document.getElementById('tabs').clientWidth;
+                  const steps = new Set(g.map(v => Math.round(v))).size, firstFull = g.findIndex(v => Math.abs(v - end) < 1);
+                  return JSON.stringify({ end: Math.round(end), steps, framesToSettle: firstFull, max: Math.round(max) }); })()
+                """) ?? "{}";
+            using var gd = System.Text.Json.JsonDocument.Parse(glide);
+            var gend = gd.RootElement.TryGetProperty("end", out var ge) ? ge.GetInt32() : 0;
+            var gmax = gd.RootElement.TryGetProperty("max", out var gm) ? gm.GetInt32() : 0;
+            var gsteps = gd.RootElement.TryGetProperty("steps", out var gs) ? gs.GetInt32() : 0;
+            Check("a wheel notch glides the full tab row along about one tab, in many small steps", gend >= Math.Min(110, gmax - 1) && gend <= 130 && gsteps >= 6, glide);
+            await w.ShellQueryAsync<string>("(() => { document.getElementById('tabs').scrollLeft = 0; return ''; })()");
+        }
 
         // A window that starts with many tabs at once (Vireo opening with the last session): the interface learns all of them
         // in one go, already crowded ("+" outside the row). Every tab shows, and the one you were on is in view.

@@ -111,16 +111,42 @@ function keepInView() {
   let by = 0;
   if (left < FADE) by = left - FADE;
   else if (right > end - FADE) by = right - (end - FADE);
-  if (Math.abs(by) > 0.5) strip.scrollBy({ left: by, behavior: document.documentElement.classList.contains('reduced') ? 'auto' : 'smooth' });
+  if (Math.abs(by) > 0.5) glideBy(by);
   fades();
 }
 
-// The wheel over the strip moves the row along (up and down as well as sideways), smoothly.
+// ---- Gliding along the row: frame by frame towards where it is going; quick wheel turns add up (each notch moves the
+// goal, the glide never starts again from a stop), and it settles in about 200 ms. ----
+
+let glide = null; // { pos, to, last }
+
+function glideBy(px) { glideTo((glide ? glide.to : strip.scrollLeft) + px); }
+
+function glideTo(x) {
+  const to = Math.max(0, Math.min(Math.max(0, strip.scrollWidth - strip.clientWidth), x));
+  if (document.documentElement.classList.contains('reduced')) { glide = null; strip.scrollLeft = to; return; }
+  if (glide) { glide.to = to; return; }
+  glide = { pos: strip.scrollLeft, to, last: performance.now() };
+  requestAnimationFrame(glideStep);
+}
+
+function glideStep(now) {
+  if (!glide) return;
+  const dt = Math.min(64, Math.max(0, now - glide.last));
+  glide.last = now;
+  const left = glide.to - glide.pos;
+  if (Math.abs(left) < 0.5) { strip.scrollLeft = glide.to; glide = null; return; }
+  glide.pos += left * (1 - Math.exp(-dt / 65));
+  strip.scrollLeft = glide.pos;
+  requestAnimationFrame(glideStep);
+}
+
+// The wheel over the strip moves the row along (up and down as well as sideways): one notch, about one tab.
 strip.addEventListener('wheel', ev => {
   if (vertical() || strip.scrollWidth <= strip.clientWidth) return;
   ev.preventDefault();
   const d = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
-  strip.scrollBy({ left: d * (ev.deltaMode === 1 ? 40 : 1) * 0.6, behavior: 'smooth' });
+  glideBy(d * (ev.deltaMode === 1 ? 40 : 1) * 1.2);
 }, { passive: false });
 // Scrolled: the fades follow, and the window learns where the tabs now are (it routes clicks by them).
 strip.addEventListener('scroll', () => { fades(); soon(); }, { passive: true });

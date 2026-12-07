@@ -334,6 +334,7 @@ internal sealed partial class PrismWidget : Window
                     ["playing"] = now.Playing,
                     ["muted"] = tab.IsMuted,
                     ["icon"] = Vireo.MainWindow.IconUrl(tab.Favicon),
+                    ["app"] = Vireo.MainWindow.AppNameOf(tab), // where it plays: an app's window by name, else a browser tab
                 };
                 if (page is not null) { page.Remove("kind"); data["page"] = page; }
             }
@@ -436,6 +437,7 @@ internal sealed partial class PrismWidget : Window
                 SavePrefs();
                 FollowBrowser(KeepBoth ? Vireo.MainWindow.LastActive : null);
                 return KeepBoth;
+            case "mediaShow": Vireo.MainWindow.ShowNowPlaying(); return true;
             case "mediaToggle": Vireo.MainWindow.ToggleNowPlaying(); _ = Task.Delay(400).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
             case "mediaMute": Vireo.MainWindow.ToggleNowPlayingMute(); _ = Task.Delay(150).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
             case "mediaPrev": Vireo.MainWindow.PressNowPlaying("previoustrack"); _ = Task.Delay(700).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;

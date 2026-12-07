@@ -436,6 +436,22 @@ public partial class MainWindow
         "cur:m&&ok(m.currentTime)?m.currentTime:0,dur:m&&ok(m.duration)?m.duration:0,rate:m&&!m.paused?m.playbackRate:0," +
         "prev:!!(v&&v.has('previoustrack')),next:!!(v&&v.has('nexttrack')),kind}})()";
 
+    /// <summary>The installed app (or Apps popup app) window the tab plays in, by its name; null for a browser tab.</summary>
+    internal static string? AppNameOf(BrowserTab tab) => s_apps.FirstOrDefault(w => w._tabs.Contains(tab))?._app?.Name;
+
+    /// <summary>
+    /// The Now playing card (or its "This tab" chip) was clicked: what plays comes in front. A browser tab: its window shows
+    /// (out of mini mode or the tray if put away) with that tab chosen. An app window: it comes in front.
+    /// </summary>
+    internal static void ShowNowPlaying()
+    {
+        if (NowPlaying() is not { } now || EveryWindow.FirstOrDefault(w => w._tabs.Contains(now.Tab)) is not { } owner) { ToggleMini(); return; }
+        if (owner.IsApp) { owner.OpenFromOutside(""); return; }
+        if (Parked) Unpark();
+        owner.OpenFromOutside("");
+        if (owner.Active != now.Tab) _ = owner.ActivateAsync(now.Tab);
+    }
+
     /// <summary>Presses one of the page's own media buttons (previous, next), as a media key would.</summary>
     internal static void PressNowPlaying(string action)
     {

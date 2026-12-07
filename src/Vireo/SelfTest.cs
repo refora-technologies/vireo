@@ -100,6 +100,10 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         Check("pages run on Windows' WebView2 Runtime", engineExe.Contains("EdgeWebView", StringComparison.OrdinalIgnoreCase)
             && !engineExe.StartsWith(AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase), $"engine {Engine.Version}");
         await Shot("01-start-page");
+        // The page sits inside the bar: its top corners curve, with the toolbar's colour in the curve (design/v130-bar-corners.png).
+        await Task.Delay(300);
+        var curve = PageCorner(w);
+        Check("the page's top corners curve, the toolbar's colour in the curve", curve.Curved, curve.Said);
 
         // 2. Real pages in tabs
         var urls = new[] { "/pages/file.html", "/pages/mixed.html", "/pages/spa.html?v=1", "/pages/hls.html" };

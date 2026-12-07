@@ -64,8 +64,6 @@ internal sealed partial class SelfTest
         var foldedTop = folded.LastOrDefault(f => f.Seen is not null).Seen is int ft ? originAtRest + ft : -1;
         var foldedHeight = Height();
         Check("with the bar folded away the page has the window from its top", Math.Abs(foldedTop - top) <= 1, $"page at {foldedTop}, window inside at {top:0}; {win.PushForTest}");
-        var square = PageCorner(win);
-        Check("folded away, the page's corners are square (it reaches the window's top)", !square.Curved, square.Said);
 
         var (downs, downHeights) = await Watch(true);
         var (_, barBottom) = win.BarEdgesForTest();
@@ -77,8 +75,6 @@ internal sealed partial class SelfTest
         Check("and is never resized, going down", downHeights.Count == 1 && Height() == foldedHeight, $"{string.Join(" ", downHeights)} -> {Height()} ({foldedHeight} with the bar away)");
         Check("down, the page keeps its size, its bottom past the window's", Height() == foldedHeight && view.Bounds.Top == (int)Math.Round(barBottom - top),
             $"{Height()} px tall from {view.Bounds.Top}, {foldedHeight} with the bar away");
-        var curved = PageCorner(win);
-        Check("with the bar down, the page's top corners curve under it, as in the browser", curved.Curved, curved.Said);
 
         var (ups, upHeights) = await Watch(false);
         var back = ups.Count > 0 ? ups[^1] : -1;

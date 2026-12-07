@@ -21,33 +21,6 @@ public sealed class BrowserFrame
     private readonly List<WebLayer> _layers = [];
     private bool _shellOnTop;
     private RECT _pageArea;
-    private readonly CompositionRoundedRectangleGeometry _corner;
-
-    /// <summary>The curve of the page's top corners, in DIPs.</summary>
-    public const float CornerDip = 10;
-
-    /// <summary>
-    /// The pages show only in the page's place, its top corners curved while a bar is above it: the page stands lower than the
-    /// window's top, or the pages' layer is pushed down. The curve follows the push on the compositor, frame by frame. The
-    /// bottom corners stay square (the clip reaches past the page's bottom; the window rounds its own corners).
-    /// </summary>
-    private void ShapePages()
-    {
-        var page = _pageArea;
-        var r = (float)(CornerDip * Window.Scale);
-        _corner.Offset = new System.Numerics.Vector2(page.Left, page.Top);
-        _corner.Size = new System.Numerics.Vector2(Math.Max(0, page.Right - page.Left), Math.Max(0, page.Bottom - page.Top) + r);
-        var c = Window.Compositor;
-        var curve = c.CreateExpressionAnimation("Vector2(R, R) * Clamp(p.Offset.Y + T, 0, 1)");
-        curve.SetReferenceParameter("p", _pages);
-        curve.SetScalarParameter("R", r);
-        curve.SetScalarParameter("T", page.Top);
-        _corner.StartAnimation("CornerRadius", curve);
-        CornersForTest = (r, page.Top);
-    }
-
-    /// <summary>For the self-test: the curve (pixels) and the page's top when last shaped.</summary>
-    public (float Radius, int Top) CornersForTest { get; private set; }
 
     public BrowserFrame(Surface window)
     {
@@ -55,10 +28,6 @@ public sealed class BrowserFrame
         Shell = new ShellView(window);
         _pages = window.Compositor.CreateContainerVisual();
         _pages.RelativeSizeAdjustment = System.Numerics.Vector2.One;
-        // The page sits inside the bar (design/v130-bar-corners.png, A): its top corners curve, the bar's colour in the curve,
-        // whenever a bar is above it (also while the hidden bar pushes it down); none where it reaches the window's top.
-        _corner = window.Compositor.CreateRoundedRectangleGeometry();
-        _pages.Clip = window.Compositor.CreateGeometricClip(_corner);
         window.Root.Children.InsertAbove(Shell.Visual, window.Backdrop);
         window.Root.Children.InsertAbove(_pages, Shell.Visual);
         window.HitTest = Shell.HitTest;
@@ -223,7 +192,6 @@ public sealed class BrowserFrame
                 Slide(was.Top - page.Top, 0, up.Time, up.Ease);
             }
             foreach (var layer in _layers) if (layer.IsVisible) layer.Bounds = page;
-            ShapePages();
             PageAreaChanged?.Invoke();
         }
         var onTop = l.Modal || l.Over.Length > 0;

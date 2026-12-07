@@ -10,14 +10,7 @@
 :root.private #bar { background: var(--PrivateFrame); }
 :root.mica #bar { background: transparent; }
 #body { flex: 1; display: flex; min-height: 0; position: relative; }
-/* The toolbar's colour in the curve of the page's top corners (Host/BrowserFrame.cs ShapePages, 10 px): only the two corner
-   squares outside the curve, never the page's place itself (the interface lies over the pages while a menu is open or the
-   hidden bar slides, and must not hide them). */
-#page { flex: 1; min-width: 0; position: relative;
-  background:
-    radial-gradient(circle at 100% 100%, transparent 9.5px, var(--TabLayerColor) 10px) left top / 10px 10px no-repeat,
-    radial-gradient(circle at 0 100%, transparent 9.5px, var(--TabLayerColor) 10px) right top / 10px 10px no-repeat; }
-:root.fullscreen #page { background: none; }
+#page { flex: 1; min-width: 0; position: relative; }
 /* Room beside the page for the side panel (the window puts the panel itself there). Made once, no sliding: the page resizes once. */
 #drawer { flex: none; width: 0; order: 4; }
 :root.drawer-open #drawer { width: var(--drawer-w, 400px); }

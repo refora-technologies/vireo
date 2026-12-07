@@ -49,7 +49,7 @@ Desktop's test pages work from the phone through `adb reverse tcp:4173 tcp:4173`
 open `http://127.0.0.1:4173/pages/hls.html` in Vireo, then the menu's Videos.
 
 Checked on a budget Android 13 phone: start 1.2 s, blocker ready in 0.5 s with 19 MB, CNN blocked, HLS and
-YouTube saved as MP4 (picture and sound joined), Page Grabber, downloads in the background, background play.
+Videos saved as MP4 (picture and sound joined), Page Grabber, downloads in the background, background play.
 
 ## Not done yet
 

@@ -204,6 +204,8 @@ public static class WebApps
         using (var f = File.Create(PngPath(id))) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(big)); e.Save(f); }
         WriteIco(id, Ico(picture));
         try { File.WriteAllText(EdgeToEdgeMark(id), ""); } catch { /* drawn again next time */ }
+        // Pinned on the taskbar: the pin follows the new icon (its old file is gone).
+        Shell.RepointPins(AppUserModelId(id), IcoPath(id));
         // An installed app's shortcuts point at the icon by path: they follow the new one.
         if (Find(id) is { Installed: true } app) RefreshShortcuts(app);
     }
@@ -532,10 +534,66 @@ internal static class Shell
         [FieldOffset(8)] private IntPtr _ptr;
         public static PropVariant FromString(string s) => new() { _vt = 31 /* VT_LPWSTR */, _ptr = Marshal.StringToCoTaskMemUni(s) };
         public static PropVariant Empty => new();
+        public string? AsString => _vt == 31 && _ptr != IntPtr.Zero ? Marshal.PtrToStringUni(_ptr) : null;
         public void Dispose() => PropVariantClear(ref this);
     }
 
     [DllImport("ole32.dll")] private static extern int PropVariantClear(ref PropVariant pvar);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern void SHChangeNotify(int eventId, uint flags, string? item1, IntPtr item2);
+
+    /// <summary>
+    /// Where Windows keeps taskbar pins: what the person pinned, and the shortcuts Windows makes for a pinned window (it
+    /// copies the window's relaunch icon path into them). The self-test and unit tests point this at a folder of their own.
+    /// </summary>
+    internal static string[] PinFolders = DefaultPinFolders();
+
+    private static string[] DefaultPinFolders()
+    {
+        var pinned = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned");
+        return [Path.Combine(pinned, "TaskBar"), Path.Combine(pinned, "ImplicitAppShortcuts")];
+    }
+
+    /// <summary>
+    /// An app's taskbar pins point at <paramref name="icon"/>. A pin keeps the icon path it was made with: when the app's icon
+    /// is drawn again under a new name and the old file goes, the pin shows a blank page.
+    /// Only shortcuts that carry this app's own id are touched. Returns how many were changed.
+    /// </summary>
+    public static int RepointPins(string appId, string icon)
+    {
+        var changed = 0;
+        foreach (var dir in PinFolders)
+        {
+            string[] files;
+            try { files = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.lnk", SearchOption.AllDirectories) : []; }
+            catch { continue; }
+            foreach (var file in files)
+            {
+                IShellLinkW? link = null;
+                try
+                {
+                    link = (IShellLinkW)new ShellLink();
+                    ((IPersistFile)link).Load(file, 2 /* STGM_READWRITE */);
+                    var key = Key(PidId);
+                    ((IPropertyStore)link).GetValue(ref key, out var v);
+                    string? id;
+                    try { id = v.AsString; } finally { v.Dispose(); }
+                    if (!string.Equals(id, appId, StringComparison.Ordinal)) continue;
+                    var now = new System.Text.StringBuilder(1024);
+                    link.GetIconLocation(now, now.Capacity, out _);
+                    if (string.Equals(now.ToString(), icon, StringComparison.OrdinalIgnoreCase)) continue;
+                    link.SetIconLocation(icon, 0);
+                    ((IPersistFile)link).Save(file, true);
+                    SHChangeNotify(0x00002000 /* SHCNE_UPDATEITEM */, 0x0005 /* SHCNF_PATHW */, file, IntPtr.Zero);
+                    changed++;
+                }
+                catch { /* not a shortcut Vireo can read or write: left as it is */ }
+                finally { if (link is not null) Marshal.ReleaseComObject(link); }
+            }
+        }
+        // The taskbar draws pins from its own cache: told that icons changed, it draws them again.
+        if (changed > 0) SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0, null, IntPtr.Zero);
+        return changed;
+    }
     [DllImport("shell32.dll")] private static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
 
     private static readonly Guid AppUserModel = new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");

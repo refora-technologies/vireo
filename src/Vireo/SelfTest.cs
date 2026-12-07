@@ -71,6 +71,8 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         w.Settings.Commit();
         // Nor does "start with Windows" ever touch Windows' real Run key, and the notification area's messages stay silent.
         MainWindow.AutoStartKey = TestRunKey;
+        // Nor Windows' real taskbar pins: the test's apps mend pins in a folder of its own.
+        Services.Shell.PinFolders = [Path.GetFullPath(Path.Combine(outDir, "test-pins"))];
         TrayIcon.SilentForTest = true;
         try { await RunStepsAsync(); }
         catch (Exception e) { Check("no crash", false, e.ToString()); }

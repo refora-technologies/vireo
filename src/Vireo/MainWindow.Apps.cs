@@ -129,6 +129,11 @@ public partial class MainWindow
     {
         if (_app is not { } app || Environment.ProcessPath is not { } exe) return;
         Services.Shell.SetWindowIdentity(Handle, WebApps.AppUserModelId(app.Id), $"\"{exe}\" {WebApps.Arguments(app.Id)}", app.Name, WebApps.IcoPath(app.Id) + ",0");
+        // A pin made before its icon was last drawn again points at a file that is gone (a blank page on the taskbar): mended
+        // once the window has settled.
+        var id = WebApps.AppUserModelId(app.Id);
+        var icon = WebApps.IcoPath(app.Id);
+        Dispatcher.BeginInvoke(() => Services.Shell.RepointPins(id, icon), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     private void ShowAppIcon()

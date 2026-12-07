@@ -88,7 +88,7 @@ public partial class MainWindow : Vireo.Host.Surface
         Input.Pressed += (target, kind, data) =>
         {
             // A click into the page closes what floats over it (the menu, an extension's popup), as a click outside a menu does.
-            if (target != Shell) { HideMenu(); CloseExtensionPopup(); return; }
+            if (target != Shell) { HideMenu(); ClosePageInfo(); CloseExtensionPopup(); return; }
             // The mouse's side buttons over Vireo's own toolbar and tabs (inside the page the engine handles them itself).
             if (kind is CoreWebView2MouseEventKind.XButtonDown or CoreWebView2MouseEventKind.XButtonDoubleClick)
             {
@@ -102,6 +102,7 @@ public partial class MainWindow : Vireo.Host.Surface
         {
             QueueWindow();
             HideMenu();
+            ClosePageInfo();
             HideSuggestions();
             HidePaletteHint();
             CloseExtensionPopup();

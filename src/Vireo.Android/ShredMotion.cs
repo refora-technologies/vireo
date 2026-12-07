@@ -761,6 +761,7 @@ internal sealed class ShredSplash : ShredPlay
     {
         public float T;
         public required Bead[] Ps;
+        public int Alive;
         public List<Splat> Splats { get; } = [];
         public float HeartY, HeartVy, HeartR;
         public bool HeartDead;
@@ -803,9 +804,11 @@ internal sealed class ShredSplash : ShredPlay
             Ticks.Add(_arr[i]);
         }
         var last = n > 0 ? _arr.Max() : 0;
-        _wash = last + 40; _washed = _wash + 300;
-        _gather = _washed - 40; _swell = _gather + 110;
-        _burst = _swell + 330; _rim = _burst - 230;
+        // No still moment between the melt and the burst: the teal comes in as the last tabs arrive, and the squash, the
+        // swell and the ripples follow straight on.
+        _wash = last - 60; _washed = _wash + 280;
+        _gather = _washed - 60; _swell = _gather + 100;
+        _burst = _swell + 300; _rim = _burst - 220;
         // The rim's ripples: several uneven waves that drift, so the bumps come up irregular.
         var qr = Seeded(31);
         _modes = new (int K, float A)[] { (3, .35f), (5, 1), (6, .55f), (8, .7f), (11, .4f), (13, .22f) }.Select(m => new Mode(m.K, m.A * (.7f + qr() * .6f), qr() * 6.283f, (qr() - .5f) * .006f)).ToArray();
@@ -814,10 +817,12 @@ internal sealed class ShredSplash : ShredPlay
         _rimMax = Math.Max(.001f, max);
         (_start, _rb) = Strands();
         Pop = _burst;
-        End = _burst + 320;
         var probe = Fresh();
-        while (probe.T < 4000 && (probe.Ps.Any(p => !p.Dead) || !probe.HeartDead)) Advance(probe);
+        while (probe.T < 4000 && (probe.Alive > 0 || !probe.HeartDead)) Advance(probe);
         Tail = _burst + probe.T + 300;
+        // The tabs and their data go once the last drop has landed: closing pages and making the new tab hold the screen's
+        // thread for a moment, which would stop the droplets in the air.
+        End = Tail;
     }
 
     private static Func<float> Seeded(int seed) { long s = seed; return () => (s = s * 16807 % 2147483647) / 2147483647f; }
@@ -937,6 +942,7 @@ internal sealed class ShredSplash : ShredPlay
     private Sim Fresh() => new()
     {
         Ps = _start.Select(p => new Bead { X = p.X, Y = p.Y, Vx = p.Vx, Vy = p.Vy, R = p.R, Ph = p.Ph }).ToArray(),
+        Alive = _start.Length,
         HeartY = _cy + 16 * _u, HeartVy = .03f * _u, HeartR = _rb * .3f,
     };
 
@@ -948,7 +954,7 @@ internal sealed class ShredSplash : ShredPlay
             if (p.Dead) continue;
             p.Vy += g * Step; p.Vx *= 1 - Drag * Step; p.Vy *= 1 - Drag * .6f * Step;
             p.X += p.Vx * Step; p.Y += p.Vy * Step;
-            if (p.Y + p.R * .8f >= S.Mouth) { p.Dead = true; sim.Splats.Add(new Splat(p.X, sim.T, p.R, p.Vx)); }
+            if (p.Y + p.R * .8f >= S.Mouth) { p.Dead = true; sim.Alive--; sim.Splats.Add(new Splat(p.X, sim.T, p.R, p.Vx)); }
         }
         if (sim.T > 240 && !sim.HeartDead)
         {

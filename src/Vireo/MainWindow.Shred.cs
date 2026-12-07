@@ -90,16 +90,36 @@ public partial class MainWindow
             BrowserTab? fresh = null;
             if (all || doomed.Count == _tabs.Count) fresh = await OpenTabAsync(null);
             foreach (var tab in doomed) await CloseTabAsync(tab, remember: false);
-            if (Active?.View is { } v) v.IsVisible = false; // still under All tabs
+            if (fresh is null && Active?.View is { } v) v.IsVisible = false; // still under All tabs
             var removed = doomed.Select(TabId).ToArray();
             foreach (var id in removed) _overviewTabs.Remove(id);
             if (fresh is not null) _overviewTabs[TabId(fresh)] = fresh;
-            Shell.Post("overview-closeup", new { removed, fresh = fresh is null ? null : OverviewCardOf(fresh), count = _tabs.Count });
+            Shell.Post("overview-closeup", new { removed, fresh = fresh is null ? null : OverviewCardOf(fresh), count = _tabs.Count, tidy = TidyItems() });
+            if (fresh is not null) _ = PictureFreshAsync(fresh);
             var n = doomed.Count;
             ShowToast(all ? "Shredded" : $"{site} shredded", all ? $"All {n} {(n == 1 ? "tab" : "tabs")} · a fresh start" : $"{n} {(n == 1 ? "tab" : "tabs")} closed");
         }
         catch (Exception e) { App.Log("shredding", e); finished.TrySetResult(); }
         finally { _shredding = false; }
+    }
+
+    /// <summary>
+    /// The fresh tab's card shows its real start page, not the empty "New tab" mark: its page loads under All tabs (which
+    /// covers it), is pictured once drawn, then steps aside as the page under All tabs always does.
+    /// </summary>
+    private async Task PictureFreshAsync(BrowserTab tab)
+    {
+        try
+        {
+            for (var i = 0; i < 40 && (tab.IsLoading || tab.View?.CoreWebView2 is null); i++) await Task.Delay(100);
+            if (!OverviewShowing || Active != tab || tab.View is not { } view) return;
+            view.IsVisible = true; // under All tabs, which covers it
+            await Task.Delay(350); // its first frames drawn
+            if (OverviewShowing && _tabs.Contains(tab) && await CapturePageAsync(tab, forCard: true) is not null && tab.Picture is { } picture)
+                Shell.Post("overview-picture", new { id = TabId(tab), picture });
+        }
+        catch (Exception e) { App.Log("fresh tab picture", e); }
+        finally { if (OverviewShowing && Active == tab && tab.View is { } v) v.IsVisible = false; }
     }
 
     /// <summary>

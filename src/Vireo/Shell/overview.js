@@ -223,8 +223,20 @@ on('overview-closeup', d => {
     c.el.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: 420, easing: QUINT_OUT });
   }
   if (d.count != null) v.count.textContent = d.count > 99 ? ':)' : String(d.count);
+  // Suggestions about tabs that are gone go with them.
+  if (d.tidy !== undefined) { v.scroll.querySelector('.ov-tidy')?.remove(); const t = tidy(d.tidy); if (t) v.scroll.prepend(t); }
   v.busy = false;
   soon();
+});
+
+/** A card's picture came (a fresh tab's page, once drawn): it fades in over the empty mark. */
+on('overview-picture', d => {
+  const c = view?.cards.get(d.id);
+  if (!c || !d.picture) return;
+  const img = el('img', { class: 'ov-img', src: d.picture, alt: '' });
+  c.pic.replaceChildren(img);
+  c.img = img;
+  if (!reduced()) img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: CUBIC_OUT });
 });
 
 new ResizeObserver(() => fit()).observe(document.documentElement);

@@ -510,9 +510,11 @@ class Splash extends Play {
       this.drips[i] = Array.from({ length: 5 }, (_, j) => ({ t0: gi + 40 + j * 55 + q() * 30, hang: 130 + q() * 90, fx: .12 + j / 4 * .76 + (q() - .5) * .1, r: (4.2 + q() * 3.2) * u, g: (.0012 + q() * .0006) * u }));
     }
     this.last = n ? Math.max(...this.arr) : 0;
-    this.wash = this.last + 40; this.washed = this.wash + 300;
-    this.gather = this.washed - 40; this.swell = this.gather + 110;
-    this.burst = this.swell + 330; this.rim = this.burst - 230;
+    // No still moment between the melt and the burst: the teal comes in as the last tabs arrive, and the squash, the
+    // swell and the ripples follow straight on.
+    this.wash = this.last - 60; this.washed = this.wash + 280;
+    this.gather = this.washed - 60; this.swell = this.gather + 100;
+    this.burst = this.swell + 300; this.rim = this.burst - 220;
     // The rim's ripples: several uneven waves that drift, so the bumps come up irregular.
     const qr = seeded(31);
     this.modes = [[3, .35], [5, 1], [6, .55], [8, .7], [11, .4], [13, .22]].map(([k, a]) => ({ k, a: a * (.7 + qr() * .6), ph: qr() * 6.283, dr: (qr() - .5) * .006 }));
@@ -520,7 +522,7 @@ class Splash extends Play {
     this.rimMax = Math.max(...Array.from({ length: 720 }, (_, i) => Math.abs(this.rimAt(i / 720 * 6.283, this.burst))));
     this.start = this.strands();
     this.sim = null;
-    this.end = this.burst + 320;
+    this.end = this.burst + 320; // (the window waits for the tail before it closes the tabs)
     // The tail: when the last drop has splashed into the edge.
     const probe = this.fresh();
     while (probe.t < 4000 && (probe.ps.some(p => !p.dead) || !probe.heart.dead)) this.step(probe);

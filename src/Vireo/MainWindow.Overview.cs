@@ -135,7 +135,7 @@ public partial class MainWindow
     /// A picture of a tab's page: full size for the flight (a data address), and (outside private windows) small for its
     /// card. Shrinking and saving happen off the window's thread.
     /// </summary>
-    private async Task<string?> CapturePageAsync(BrowserTab tab)
+    private async Task<string?> CapturePageAsync(BrowserTab tab, bool forCard = false)
     {
         if (tab.View?.CoreWebView2 is not { } core || !tab.View.IsVisible) return null;
         try
@@ -143,7 +143,7 @@ public partial class MainWindow
             using var shot = new System.IO.MemoryStream();
             await core.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Jpeg, shot);
             var bytes = shot.ToArray();
-            var keep = !_private && !tab.IsStartPage;
+            var keep = !_private && (!tab.IsStartPage || forCard);
             var small = await Task.Run(() =>
             {
                 if (!keep) return null;

@@ -43,6 +43,16 @@ internal sealed partial class SelfTest
             await Shot($"shred-{kind}-after");
             Check($"Shred ({kind}) leaves one new tab", w.AllTabs.Count == 1 && w.AllTabs[0].IsStartPage && w.OverviewCardCount == 1, $"{w.AllTabs.Count} tabs, {w.OverviewCardCount} cards, {w.ShredFrames} frames");
             Check($"Shred ({kind}) keeps nothing for Recently closed", w.RecentlyClosed.Count == closedBefore, $"{closedBefore} -> {w.RecentlyClosed.Count}");
+            if (kind == ShredMotion.Kinds[0])
+            {
+                // The fresh tab's card shows its real start page (not an empty mark), and no suggestion about the gone tabs stays.
+                string? fresh = null;
+                for (var i = 0; i < 30 && fresh != "picture"; i++) { await Task.Delay(100); fresh = await w.ShellQueryAsync<string>("document.querySelector('.ov-card .ov-img') ? 'picture' : document.querySelector('.ov-card .ov-none') ? 'empty mark' : 'no card'"); }
+                await Shot("shred-fresh-card");
+                Check("after a shred the new tab's card shows its page", fresh == "picture", fresh ?? "no answer");
+                var tidy = await w.ShellQueryAsync<int>("document.querySelectorAll('.ov-tidy-pill').length");
+                Check("and no suggestion about the shredded tabs stays", tidy == 0, $"{tidy} left");
+            }
             w.CloseOverview();
             var probe = await w.OpenTabAsync(baseUrl + "/pages/news.html");
             await WaitFor(() => !probe.IsLoading, 8000);

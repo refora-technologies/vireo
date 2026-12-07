@@ -120,7 +120,8 @@ internal sealed partial class SelfTest
             await WaitFor(() => MainWindow.AppWindowFor(app.Id) is null, 4000);
             MainWindow.OpenBrowserFromOutside(site.Base + "/app/?from=closed");
             var reopened = await WaitFor(() => MainWindow.AppWindowFor(app.Id) is { Active: { IsLoading: false } at } && at.Url.Contains("from=closed"), 10000);
-            Check("with the app closed, its link opens the app's window at that link", reopened && w.AllTabs.Count == tabsBefore, MainWindow.AppWindowFor(app.Id)?.Active?.Url ?? "no app window");
+            Check("with the app closed, its link opens the app's window at that link", reopened && w.AllTabs.Count == tabsBefore,
+                $"{MainWindow.AppWindowFor(app.Id)?.Active?.Url ?? "no app window"} loading {MainWindow.AppWindowFor(app.Id)?.Active?.IsLoading}; browser tabs {tabsBefore} -> {w.AllTabs.Count}: {string.Join(" | ", w.AllTabs.Select(t => t.Url))}");
             win = MainWindow.AppWindowFor(app.Id) ?? win;
             tab = win.Active!;
             win.NavigateActive(site.Base + "/app/");

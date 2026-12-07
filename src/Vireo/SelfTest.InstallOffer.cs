@@ -29,6 +29,18 @@ internal sealed partial class SelfTest
               return (c.top >= r.top - 0.5 && c.bottom <= r.bottom + 0.5 && r.top >= above.bottom - 0.5 ? 'inside' : 'spills') + ' row ' + Math.round(r.height) + ' card ' + Math.round(c.height); })()
             """) ?? "no answer";
         Check("the menu's install card sits inside its row", card.StartsWith("inside"), card);
+        // A row is lit only while the pointer is on it: moving from the row above onto the install card leaves one lit.
+        var lit = await w.ShellQueryAsync<string>("""
+            (() => { const install = document.querySelector('.menu .item.install'), above = install.previousElementSibling;
+              const go = (e, type) => e.dispatchEvent(new PointerEvent(type, { bubbles: false }));
+              go(above, 'pointerenter'); const before = above.classList.contains('sel');
+              go(above, 'pointerleave'); go(install, 'pointerenter');
+              const now = [...document.querySelectorAll('.menu .item.sel')];
+              go(install, 'pointerleave');
+              const after = document.querySelectorAll('.menu .item.sel').length;
+              return (before && now.length === 1 && now[0] === install && after === 0 ? 'one' : 'stuck') + ' lit ' + now.length + ', after leaving ' + after; })()
+            """) ?? "no answer";
+        Check("a menu row is lit only while the pointer is on it", lit.StartsWith("one"), lit);
         w.HideMenu();
 
         w.NavigateActive(site.Base + "/plain.html");

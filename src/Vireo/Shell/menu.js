@@ -46,12 +46,12 @@ function item(m, it, depth) {
     }
     case 'install':
       // Installing the site: set apart in a soft accent card with Apps' icon.
-      return el('div', { class: 'item install', role: 'menuitem', tabindex: '-1', 'data-id': it.id, onclick: () => pick(m, it.id) },
-        el('div', { class: 'well' }, glyph(it), el('div', { class: 'lines' }, el('span', { class: 'title', text: it.label || '' }), it.hint ? el('span', { class: 'sub', text: it.hint }) : null)));
+      return hovers(el('div', { class: 'item install', role: 'menuitem', tabindex: '-1', 'data-id': it.id, onclick: () => pick(m, it.id) },
+        el('div', { class: 'well' }, glyph(it), el('div', { class: 'lines' }, el('span', { class: 'title', text: it.label || '' }), it.hint ? el('span', { class: 'sub', text: it.hint }) : null))), depth);
     case 'tabs': {
       // The tabs: how many sleep and the memory they use, the grid of all of them, and Sleep other tabs.
-      const row = tipped(el('div', { class: 'item grow', role: 'menuitem', tabindex: '-1', 'data-id': it.id, onclick: () => pick(m, it.id) },
-        glyph(it), el('span', { class: 'label', text: it.label || '' })), it.hint);
+      const row = hovers(tipped(el('div', { class: 'item grow', role: 'menuitem', tabindex: '-1', 'data-id': it.id, onclick: () => pick(m, it.id) },
+        glyph(it), el('span', { class: 'label', text: it.label || '' })), it.hint), depth);
       return el('div', { class: 'tabsrow' }, row, it.button ? tipped(el('button', { class: 'secondary', text: it.button, onclick: ev => { ev.stopPropagation(); pick(m, `${it.id}:button`, true); } }), 'Puts the tabs you are not looking at to sleep') : null);
     }
   }
@@ -68,11 +68,19 @@ function item(m, it, depth) {
   if (it.sub) {
     row.addEventListener('click', () => openSub(m, row, it, depth));
     row.addEventListener('pointerenter', () => { select(row); clearTimeout(row._t); row._t = setTimeout(() => openSub(m, row, it, depth), 250); });
-    row.addEventListener('pointerleave', () => clearTimeout(row._t));
+    // Its submenu open, it stays lit (the way to what is shown); otherwise the highlight leaves with the pointer.
+    row.addEventListener('pointerleave', () => { clearTimeout(row._t); if (!open?.subs[depth]) row.classList.remove('sel'); });
   } else if (!it.disabled) {
     row.addEventListener('click', () => pick(m, it.id));
-    row.addEventListener('pointerenter', () => { closeSub(depth); select(row); });
+    hovers(row, depth);
   }
+  return row;
+}
+
+/** Lit only while the pointer is on it (arrow keys light a row the same way, until the pointer moves onto another). */
+function hovers(row, depth) {
+  row.addEventListener('pointerenter', () => { closeSub(depth); select(row); });
+  row.addEventListener('pointerleave', () => row.classList.remove('sel'));
   return row;
 }
 

@@ -77,7 +77,7 @@ button counts what a page offers and opens a Media panel with the same choices. 
 files, HLS streams (encrypted AES-128 ones too, and live streams that are recorded until you stop them)
 DASH streams (.mpd) and videos whose picture and sound come separately; those are fetched together and
 joined into one MP4 by Vireo's own joiner, with no outside tools. Streams made of MPEG-TS pieces (the most
-common kind) are converted to MP4 by Vireo's own converter too (H.264 video, AAC sound). YouTube works the same way: the video is found from
+common kind) are converted to MP4 by Vireo's own converter too (H.264 video, AAC sound). The biggest video site works the same way: the video is found from
 the page address, every quality up to 4K is listed, and "Audio only" saves an .m4a. The button can be
 set to Hover / Always / Off, and switched off per site, in Settings. Protected (DRM) streams are
 recognised and never downloaded.
@@ -102,9 +102,9 @@ video inside a player frame is fetched with that frame as the referer its host e
 answers per page are looked inside, so busy pages stay quick. Whatever a `<video>` or `<audio>` element itself loads is
 offered whatever its address or type, and any request whose path names a `.m3u8`/`.mpd` playlist is tried as one even
 when the server labels it oddly. The page's own text is read too: an `og:video` tag, a JSON-LD `contentUrl`, stream links
-written into its markup or scripts, and the DASH manifest Facebook embeds in its page; such links are only shown once they
+written into its markup or scripts, and the DASH manifest some social sites embed in their pages; such links are only shown once they
 answer as media. Addresses that list their qualities with commas (`video-,360p,720p,.mp4.urlset/master.m3u8`, the form
-nginx-vod and Akamai servers use) are read whole, so such a site's video is offered as soon as the page opens, before any
+many video servers use) are read whole, so such a site's video is offered as soon as the page opens, before any
 advert in front of it has finished. A video offered as two playlists, one per codec, is one entry: H.264 wherever it
 exists (it plays on every computer), AV1 or HEVC only for sizes that have nothing else, and each size names its codec.
 
@@ -121,13 +121,13 @@ script checks: those names are the bait sites use to detect blockers, and refusi
 ad blocker" walls. Video files and stream playlists are never refused, so players are not broken. Per-site and global
 switches; switch the community lists off for a much smaller footprint.
 
-**YouTube's own ads.** YouTube serves its ads from its own servers, so blocking addresses cannot stop them. Vireo does what
-Brave and uBlock Origin do (`src/Vireo/Assets/youtube.js`): the player's data loses its ad instructions before the player
+**Video ads.** Some video sites serve their ads from their own servers, so blocking addresses cannot stop them. Vireo does
+what the best blockers do (`src/Vireo/Assets/youtube.js`): the player's data loses its ad instructions before the player
 reads them (the data written into the page, and every answer fetched later), so there is nothing to play; ad boxes in the
 feed, banners and beside the video are hidden; and the "ad blockers are not allowed" box is removed. If an ad gets through
-anyway (YouTube changes often), it is skipped when it can be, or played muted at 16x speed, never by jumping to its end
-(an ad stitched into the video would take the real video with it). Ads removed count on the shield. Allowing ads on YouTube
-(the shield's switch for the site) takes the script away from the next page on. Embedded YouTube players on other sites
+anyway (the site changes often), it is skipped when it can be, or played muted at 16x speed, never by jumping to its end
+(an ad stitched into the video would take the real video with it). Ads removed count on the shield. Allowing ads on that site
+(the shield's switch for the site) takes the script away from the next page on. Its players embedded on other sites
 are covered too.
 
 **Privacy.** Tracking tags (utm_, fbclid, gclid...) are removed from links. Optional HTTPS-only with a

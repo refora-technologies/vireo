@@ -46,7 +46,7 @@ internal sealed partial class SelfTest
 
     private async Task Front()
     {
-        var hwnd = new WindowInteropHelper(w).Handle;
+        var hwnd = w.Handle;
         // Windows lets a window come to the front when the last input came from this process: a lone Alt tap does it.
         if (GetForegroundWindow() != hwnd) Press(Key.LeftAlt);
         w.Activate();
@@ -67,7 +67,7 @@ internal sealed partial class SelfTest
         var page = await w.OpenTabAsync(baseUrl + "/pages/long.html");
         await WaitFor(() => !page.IsLoading, 8000);
         await Front();
-        Check("the test can send keys to Vireo (it is the window in front)", GetForegroundWindow() == new WindowInteropHelper(w).Handle && _keysSent == _keysAsked, $"{_keysSent}/{_keysAsked} key events sent");
+        Check("the test can send keys to Vireo (it is the window in front)", GetForegroundWindow() == w.Handle && _keysSent == _keysAsked, $"{_keysSent}/{_keysAsked} key events sent");
 
         foreach (var where in new[] { "page", "address field" })
         {

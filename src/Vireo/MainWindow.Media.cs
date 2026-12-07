@@ -18,13 +18,47 @@ public partial class MainWindow
     private string _overlayScript = "";
     private int _mediaShown;
 
+    /// <summary>
+    /// The video button and menu drawn over pages: Vireo's teal, or Spectra's greys with the "Windows" colour theme (the
+    /// colours are set here, so pages are told nothing about which theme is on).
+    /// </summary>
+    internal static string OverlayColours(string script) => !App.WindowsTheme ? script : script
+        .Replace("rgba(15,23,22,.92)", "rgba(20,20,20,.92)").Replace("#EAF2F0", "#F0F0F0").Replace("rgba(61,219,185,.8)", "rgba(255,255,255,.34)")
+        .Replace("#3DDBB9", "#F0F0F0").Replace("#04241D", "#1C1C1C").Replace("#1F2928", "#272727").Replace("#2D3A38", "#2F2F2F")
+        .Replace("#A9BAB6", "#B5B5B5").Replace("#829591", "#9E9E9E");
+
     private void StartMedia()
     {
-        try { _overlayScript = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "overlay.js")); } catch { _overlayScript = ""; }
+        try { _overlayScript = OverlayColours(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "overlay.js"))); } catch { _overlayScript = ""; }
         _settings.Changed += () => Dispatcher.BeginInvoke(() => PostOverlayConfig());
     }
 
     internal static bool SelfTesting;
+
+    /// <summary>
+    /// YouTube's Ambient mode (the glow of the video around the player), stronger: its own glow layer is made brighter and
+    /// more colourful. Only on YouTube; turning Ambient mode off in YouTube still turns it off.
+    /// <para>
+    /// The glow layer is a box around the player (its canvases), and the brighter glow reached that box's edges, where it
+    /// stopped in a visible rectangle (across the page's header, beside the player). The outer band of each canvas now fades
+    /// softly to nothing, so the glow dies away the way it does further out; near the player its strength is the same.
+    /// </para>
+    /// </summary>
+    private const string AmbientFadeMask =
+        "linear-gradient(to right,transparent 0%,rgba(0,0,0,.18) 3%,rgba(0,0,0,.5) 7%,rgba(0,0,0,.82) 11%,#000 15%,#000 85%,rgba(0,0,0,.82) 89%,rgba(0,0,0,.5) 93%,rgba(0,0,0,.18) 97%,transparent 100%)," +
+        "linear-gradient(to bottom,transparent 0%,rgba(0,0,0,.18) 4%,rgba(0,0,0,.5) 9%,rgba(0,0,0,.82) 15%,#000 21%,#000 79%,rgba(0,0,0,.82) 85%,rgba(0,0,0,.5) 91%,rgba(0,0,0,.18) 96%,transparent 100%)";
+
+    private const string YouTubeAmbientScript =
+        "(()=>{if(!/(^|\\.)youtube\\.com$/.test(location.hostname))return;const add=()=>{if(document.getElementById('vireo-ambient'))return;" +
+        "const s=document.createElement('style');s.id='vireo-ambient';s.textContent='#cinematics{filter:brightness(1.6) saturate(1.5)}" +
+        "#cinematics canvas{-webkit-mask-image:" + AmbientFadeMask + ";mask-image:" + AmbientFadeMask + ";-webkit-mask-composite:source-in;mask-composite:intersect}';" +
+        "(document.head||document.documentElement).appendChild(s)};if(document.documentElement)add();else document.addEventListener('DOMContentLoaded',add,{once:true});})();";
+
+    private static string? s_ambientGrain;
+    private static string AmbientGrainScript => s_ambientGrain ??= ReadAsset("ambient-grain.js");
+
+    private static string? s_mediaActions;
+    private static string MediaActionsScript => s_mediaActions ??= ReadAsset("media-actions.js");
 
     private static string? s_playOnScript;
     private static string PlayOnScript => s_playOnScript ??= ReadAsset("playon.js").Replace("/*TEST*/false", SelfTesting ? "true" : "false");
@@ -35,6 +69,11 @@ public partial class MainWindow
         if (_overlayScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(_overlayScript);
         // Keeps playing in a hidden tab or a minimized window (Assets/playon.js; acts on YouTube only).
         if (PlayOnScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(PlayOnScript);
+        _ = core.AddScriptToExecuteOnDocumentCreatedAsync(YouTubeAmbientScript);
+        // A fine grain in the glow, so its colours blend instead of stepping (Assets/ambient-grain.js; YouTube only).
+        if (AmbientGrainScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(AmbientGrainScript);
+        // Which media buttons the page answers (previous, next), for the Now playing card (Assets/media-actions.js).
+        if (MediaActionsScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(MediaActionsScript);
         MainWindow O() => tab.Owner ?? this;
         core.WebResourceResponseReceived += (_, e) => O().OnMediaResponse(tab, core, e);
         WatchWorkers(tab, core);
@@ -228,6 +267,16 @@ public partial class MainWindow
         return result.RootElement.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v) ? v.GetRawText() : "null";
     }
 
+    /// <summary>Runs one of Vireo's own scripts in a page (a setting changed, a script that came late) without it counting as a click there.</summary>
+    internal static void RunQuietly(CoreWebView2 core, string script)
+    {
+        _ = Run();
+        async Task Run()
+        {
+            try { await EvaluateQuietlyAsync(core, script); } catch { /* the page went meanwhile */ }
+        }
+    }
+
     private async Task ProbeAsync(BrowserTab tab, CoreWebView2 core, DetectedMedia m)
     {
         try
@@ -357,29 +406,26 @@ public partial class MainWindow
     {
         using var _crumb = Breadcrumbs.Scope("media button");
         var count = Active?.Media.Count(m => m.Showable) ?? 0;
-        MediaCount.Text = count > 0 ? count.ToString() : "";
-        MediaCountHost.Visibility = Visibility.Collapsed; // the pill says it in words
-        MediaIcon.Foreground = count > 0 ? UiKit.Brush("AccentInk") : UiKit.Brush("Text");
-        MediaIcon.Text = ""; // the download icon, as the phone's Save chip
+        var b = _bar;
+        b.MediaCount = count; // the pill says it in words
+        b.MediaGlyph = ""; // the download icon, as the phone's Save chip
         var audioOnly = count > 0 && Active!.Media.Where(m => m.Showable).All(m => m.IsAudio);
-        MediaPillText.Text = count switch { 0 => "", 1 => audioOnly ? "Save audio" : "Save video", _ => $"{count} to save" };
-        MediaPillText.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        MediaPill.Background = count > 0 ? UiKit.Brush("AccentFill") : System.Windows.Media.Brushes.Transparent; // the one teal button
+        b.MediaText = count switch { 0 => "", 1 => audioOnly ? "Save audio" : "Save video", _ => $"{count} to save" };
         // The best quality on offer, as a small label beside the words: "4K", "1080p".
         var best = count == 0 ? 0 : Active!.Media.Where(m => m.Showable).SelectMany(m => m.Choices.Select(c => QualityOf(c.Label)).Append(m.Height ?? 0)).DefaultIfEmpty(0).Max();
         var quality = best >= 2160 ? "4K" : best >= 1440 ? "2K" : best > 0 ? $"{best}p" : "";
         var one = count == 1 ? Active!.Media.First(m => m.Showable) : null;
         var size = one?.Choices.Where(c => !c.AudioOnly).OrderByDescending(c => QualityOf(c.Label)).FirstOrDefault()?.SizeBytes ?? one?.Choices.FirstOrDefault()?.SizeBytes;
-        MediaQualityText.Text = string.Join(" · ", new[] { quality, size is > 0 ? Format.Bytes(size.Value) : "" }.Where(x => x.Length > 0));
-        MediaQuality.Visibility = MediaQualityText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        MediaButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        MediaButton.ToolTip = count > 0 ? $"{count} video or audio found on this page" : "Videos and audio on this page";
-        if (count > _mediaShown) PopIn(MediaPill);
+        b.MediaQuality = string.Join(" · ", new[] { quality, size is > 0 ? Format.Bytes(size.Value) : "" }.Where(x => x.Length > 0));
+        // Save video stays in the top bar (one of Vireo's headline features), lighting up when a page plays something; it
+        // lands like a droplet when more is found (the interface's own).
+        b.MediaHidden = count == 0;
+        b.MediaFound = count > _mediaShown;
+        b.MediaTip = count > 0 ? $"{count} video or audio found on this page" : "Videos and audio on this page";
         _mediaShown = count;
+        QueueToolbar();
     }
 
-    internal void ShowMedia() => OpenDrawer("Media", new MediaPanel(this));
-    private void OnMedia(object sender, RoutedEventArgs e) => ToggleDrawer("Media", ShowMedia);
 
     // ---- Starting a download ----
 
@@ -475,7 +521,7 @@ public partial class MainWindow
     private void SendConfigToTab(BrowserTab tab, CoreWebView2 core, CoreWebView2Frame? targetFrame = null)
     {
         var host = Uri.TryCreate(core.Source, UriKind.Absolute, out var u) ? u.Host : "";
-        var off = !_settings.ShowDownloadButtons || _settings.NoButtonSites.Contains(host, StringComparer.OrdinalIgnoreCase);
+        var off = !_settings.PageDownloadButtons || _settings.NoButtonSites.Contains(host, StringComparer.OrdinalIgnoreCase);
         var json = JsonSerializer.Serialize(new { t = "dl-config", mode = off ? "off" : _settings.DownloadButtonMode });
         if (targetFrame is not null)
         {

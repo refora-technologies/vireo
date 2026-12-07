@@ -67,6 +67,11 @@ internal sealed partial class SelfTest
         Check("the tab you were on comes back", w.Active == lazy && lazy.View?.CoreWebView2 is not null && await w.EvalAsync(lazy, "document.title") == "\"Plain\"");
         Check("with a different engine process", lazy.View!.CoreWebView2.BrowserProcessId != pid);
         Check("and the other tabs are asleep until clicked", w.AllTabs.Where(t => t != lazy).All(t => t.View is null));
+        // The interface ran on the engine that went: it starts again on the new one, with every tab in its row.
+        await WaitFor(() => w.Shell.IsLoaded, 15000);
+        await Task.Delay(800);
+        var drawn = w.Shell.CoreWebView2 is { } sh ? await sh.ExecuteScriptAsync("document.querySelectorAll('#tabs .tab').length") : "none";
+        Check("the tabs and the toolbar come back with it", w.Shell.IsLoaded && w.Shell.CoreWebView2?.BrowserProcessId != pid && drawn == w.AllTabs.Count.ToString(), $"loaded {w.Shell.IsLoaded}, {drawn} drawn of {w.AllTabs.Count}");
         await Shot("32-after-engine-restart");
     }
 }

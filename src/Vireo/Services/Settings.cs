@@ -16,6 +16,12 @@ public sealed class Settings
     // Tabs
     public TabSide TabSide { get; set; } = TabSide.Top;
     public bool VerticalCollapsed { get; set; }
+    /// <summary>The top bar folds away while you are in the page and comes back at the window's top edge (Zen's tab mode).</summary>
+    public bool HideTopBar { get; set; }
+    /// <summary>The same for app windows, where it is on unless turned off.</summary>
+    public bool HideTopBarInApps { get; set; } = true;
+    /// <summary>Off: no scrollbars in pages or in Vireo (the wheel and touch still scroll).</summary>
+    public bool ShowScrollbars { get; set; }
 
     // Memory
     public bool SleepHiddenTabs { get; set; } = true;
@@ -57,6 +63,20 @@ public sealed class Settings
     public string PrivateDownloadFolder { get; set; } = "";
     /// <summary>Closing Vireo while downloads run: "ask", "background" (keep downloading, browser closed) or "stop".</summary>
     public string CloseWithDownloads { get; set; } = "ask";
+    /// <summary>Closing the last browser window: "free" (the windows close and give their memory back; Vireo stays in the
+    /// notification area, the Apps popup and downloads carry on), "tray" (nothing closes: Vireo hides in the notification area
+    /// and music carries on) or "quit". See CloseRules.</summary>
+    public string CloseAction { get; set; } = "free";
+    /// <summary>Something is playing as the browser closes (with "free"): "ask", "keep" (it keeps playing, the window hides) or "close".</summary>
+    public string PlayingWhenClosing { get; set; } = "ask";
+    /// <summary>Closing the Apps popup: "free" (its memory goes back) or "ready" (it stays ready and opens at once).</summary>
+    public string AppsCloseAction { get; set; } = "free";
+    /// <summary>At sign-in (Start with Windows) the Apps popup is made ready in the background, so it opens at once.</summary>
+    public bool KeepAppsReadyAtSignIn { get; set; }
+    /// <summary>Alt+G (Apps) and Alt+M (mini mode) anywhere in Windows.</summary>
+    public bool GlobalShortcuts { get; set; } = true;
+    /// <summary>The "Vireo is still running in the tray" note has been shown once.</summary>
+    public bool CloseToTrayHintShown { get; set; }
     /// <summary>Download new versions in the background and install them when Vireo closes.</summary>
     public bool AutoUpdate { get; set; } = true;
 
@@ -80,6 +100,8 @@ public sealed class Settings
     public bool DarkPages { get; set; }
     /// <summary>The phone app's own look: "system" (follow the phone), "light" or "dark".</summary>
     public string Look { get; set; } = "system";
+    /// <summary>The colour theme: "vireo" (teal, the default) or "windows" (Windows' accent colour, Mica and greys; from Spectra).</summary>
+    public string ColorTheme { get; set; } = "vireo";
     /// <summary>What the phone app shows when it opens: "last" (the tab you were on) or "new" (a new tab in front, the others kept).</summary>
     public string OpenWith { get; set; } = "last";
     /// <summary>Android: text size of pages, in percent.</summary>
@@ -92,8 +114,8 @@ public sealed class Settings
     public bool PaletteHintShown { get; set; }
     /// <summary>Phone: Shred (every site's cookies, storage and cache) each time Vireo closes.</summary>
     public bool ShredOnExit { get; set; }
-    /// <summary>Phone: how the tabs go when shredded: bubble, ribbons, button, slash or crosscut.</summary>
-    public string ShredMotion { get; set; } = "bubble";
+    /// <summary>How the tabs go when shredded: splash, ribbons, button, slash or crosscut.</summary>
+    public string ShredMotion { get; set; } = "splash";
     /// <summary>The version whose "What's new" has been shown (or was installed fresh, with nothing to tell).</summary>
     public string WhatsNewSeen { get; set; } = "";
 
@@ -108,7 +130,11 @@ public sealed class Settings
     [JsonIgnore] public bool IsNew { get; private set; }
 
     // Buttons drawn on videos and audio in pages
-    public bool ShowDownloadButtons { get; set; } = true;
+    /// <summary>
+    /// The Download button over videos and audio on pages: off unless turned on (Settings, Downloads; or the media panel).
+    /// A new name in 1.3.0, so the button starts off for everyone once (1.2.0 saved it as on for everybody).
+    /// </summary>
+    public bool PageDownloadButtons { get; set; }
     /// <summary>"hover" shows the button when you move over a video; "always" keeps it visible.</summary>
     public string DownloadButtonMode { get; set; } = "hover";
     public List<string> NoButtonSites { get; set; } = [];
@@ -133,6 +159,28 @@ public sealed class Settings
     // Starting and remembering
     /// <summary>Open the tabs of the last visit when Vireo starts.</summary>
     public bool RestoreTabs { get; set; } = true;
+    /// <summary>"Start Vireo with Windows" was decided (turned on once for everyone in 1.3; the person can turn it off).
+    /// The switch itself is Windows' Run entry (see AutoStart).</summary>
+    public bool StartupDecided { get; set; }
+    /// <summary>Starting with Windows, the windows come back minimized to the taskbar (otherwise where they were, behind what you are doing).</summary>
+    public bool StartMinimized { get; set; }
+    /// <summary>Pages come back where you were: scroll position, and the time a video had reached (also when you reopen it later).</summary>
+    public bool RememberPlaces { get; set; } = true;
+    /// <summary>Memory saver: above this much memory for pages, the tabs you have not looked at longest are freed first. 0: off.</summary>
+    public int MemoryBudgetMB { get; set; }
+    /// <summary>"Save memory in mini mode": while the browser is put away (mini mode or the tray) its background tabs sleep. On by default, as GoogleAP did.</summary>
+    public bool SaveRamInMini { get; set; } = true;
+    /// <summary>Smooth scrolling with the mouse wheel: "off" (the engine's own, the default), "zen" (soft glide) or "quick".</summary>
+    public string SmoothScroll { get; set; } = "off";
+    /// <summary>The widget's apps and the start page's sites in order of real use (how often and how lately), not your own order.</summary>
+    public bool OrderByUse { get; set; }
+    /// <summary>The phone said once that translating sends the page's address to the translation service.</summary>
+    public bool TranslateNoticeSeen { get; set; }
+    /// <summary>The section of Settings last looked at.</summary>
+    public string SettingsSection { get; set; } = "";
+    /// <summary>The find bar's last search (the find bar opens with it, as in other browsers).</summary>
+    public string FindText { get; set; } = "";
+
     /// <summary>Let the engine's password manager offer to save passwords and fill them in.</summary>
     public bool SavePasswords { get; set; } = true;
     /// <summary>Fill in names, addresses and similar form fields.</summary>
@@ -141,8 +189,15 @@ public sealed class Settings
     // Pages
     /// <summary>Zoom chosen for a site (1.0 is not stored). Remembered like other browsers do, per site.</summary>
     public Dictionary<string, double> SiteZoom { get; set; } = [];
+    /// <summary>
+    /// Zoom chosen in an app window, by app (1.0 is not stored): it stays whichever of the app's sites it is on (a mail app
+    /// goes through a sign-in site and back), and is never pushed out by other sites' zooms.
+    /// </summary>
+    public Dictionary<string, double> AppZoom { get; set; } = [];
     /// <summary>What the person chose for each site: permissions, pop-ups, text size, desktop site (see <see cref="SiteSettings"/>).</summary>
     public Dictionary<string, SitePrefs> Sites { get; set; } = [];
+    /// <summary>Keyboard shortcuts the person changed (Settings, Shortcuts): a command's keys, only where they differ from its defaults.</summary>
+    public Dictionary<string, string[]> ShortcutKeys { get; set; } = [];
     public const int MaxSiteZooms = 300;
 
     [JsonIgnore] public string? Path { get; private set; }
@@ -174,6 +229,24 @@ public sealed class Settings
             if (s.DownloadConnections == 8) s.DownloadConnections = 0;
             s.Version = 3;
         }
+        if (s.Version < 4)
+        {
+            // GoogleAP's system arrived: going to mini mode puts the background tabs to sleep (the switch stays in Settings).
+            s.SaveRamInMini = true;
+            s.Version = 4;
+        }
+        if (s.Version < 5)
+        {
+            // Smooth scrolling is off unless chosen (the engine's own scrolling): "zen" was only ever the old default.
+            if (s.SmoothScroll == "zen") s.SmoothScroll = "off";
+            s.Version = 5;
+        }
+        if (s.Version < 6)
+        {
+            // The bubble became a splash in 1.3: whoever had it keeps it, under its new name.
+            if (s.ShredMotion == "bubble") s.ShredMotion = "splash";
+            s.Version = 6;
+        }
         if (!s.SearchTemplate.Contains("{0}")) s.SearchTemplate = UrlInput.DefaultSearch;
         s.CustomEngines.RemoveAll(e => e is null || !e.Template.Contains("{0}") || !e.Template.StartsWith("http", StringComparison.OrdinalIgnoreCase));
         s.Sites = s.Sites.Where(kv => kv.Value is not null && kv.Key.Length is > 0 and < 254).ToDictionary(kv => kv.Key, kv => kv.Value);
@@ -181,6 +254,10 @@ public sealed class Settings
             s.DownloadFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         s.DownloadConnections = Math.Clamp(s.DownloadConnections, 0, 32);
         s.MaxActiveDownloads = Math.Clamp(s.MaxActiveDownloads, 1, 10);
+#if !ANDROID // keyboard shortcuts are the desktop's (the phone shares this file)
+        s.ShortcutKeys = Vireo.Services.Shortcuts.Tidy(s.ShortcutKeys ?? []);
+        Vireo.Services.Shortcuts.Use(s.ShortcutKeys);
+#endif
         return s;
     }
 

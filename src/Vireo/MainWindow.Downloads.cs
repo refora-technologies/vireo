@@ -17,8 +17,6 @@ namespace Vireo;
 public partial class MainWindow
 {
     private DownloadEngine? _downloads;
-    private Popup? _toast;
-    private DispatcherTimer? _toastTimer;
     private readonly Dictionary<DownloadItem, DownloadState> _lastItemStates = new();
 
     // A private window's list is kept in memory only: no record of what it downloaded is written anywhere.
@@ -46,7 +44,7 @@ public partial class MainWindow
             if (AnswerPrivateFolderQuestion is { } answer) choice = answer() ?? "";
             else
             {
-                var ask = new Controls.PrivateFolderDialog(this, saved.DownloadFolder);
+                var ask = new Controls.PrivateFolderDialog(DialogOwner, saved.DownloadFolder);
                 ask.ShowDialog();
                 choice = ask.Choice ?? "";
             }
@@ -117,47 +115,22 @@ public partial class MainWindow
         UpdateDownloadsButton();
     }
 
-    internal void ShowDownloads() => OpenDrawer("Downloads", new DownloadsPanel(Downloads));
 
-    /// <summary>The toolbar button shows how many downloads are running, and the speed on hover.</summary>
+    /// <summary>The toolbar button shows how many downloads are running (a ring that fills), and the speed on hover.</summary>
     private void UpdateDownloadsButton()
     {
         if (_downloads is null) return;
         var active = _downloads.Items.Where(i => i.State is DownloadState.Downloading or DownloadState.Queued).ToList();
         var speed = active.Sum(i => i.Speed);
-        DownloadBadge.Text = active.Count.ToString();
-        DownloadBadgeHost.Visibility = Visibility.Collapsed; // the ring around the button says it
-        // The ring grows in once, when downloads start; after that it only fills.
-        var wasHidden = DownloadRing.Visibility != Visibility.Visible;
-        DownloadsButton.ToolTip = active.Count > 0 ? $"Downloads · {active.Count} active · {Format.Speed(speed)}" : "Downloads (Ctrl+J)";
-        // The ring: how far all running downloads together have got (spinning while their sizes are not known yet)
+        var b = _bar;
+        b.DownloadsActive = active.Count > 0;
+        b.DownloadsBadge = 0; // the ring around the button says it
+        b.DownloadsTip = active.Count > 0 ? $"Downloads · {active.Count} active · {Format.Speed(speed)}" : Shortcuts.Tip("Downloads", "downloads");
+        // The ring: how far all running downloads together have got (spinning while their sizes are not known yet). The
+        // interface glides it to each new amount, so it fills evenly instead of in steps.
         var sized = active.Where(i => i.Total > 0).ToList();
-        DownloadRing.Visibility = active.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (active.Count > 0 && wasHidden) PopIn(DownloadRing);
-        var target = sized.Count == 0 ? -1 : sized.Sum(i => (double)i.Downloaded) / Math.Max(1, sized.Sum(i => (double)i.Total));
-        var shown = DownloadRing.Value;
-        if (target >= 0 && shown >= 0 && target > shown && !wasHidden && !Motion.Reduced)
-            // It glides to the new amount in the time until the next update, so it fills evenly instead of in steps.
-            DownloadRing.BeginAnimation(ProgressRing.ValueProperty, new DoubleAnimation(target, TimeSpan.FromMilliseconds(900)));
-        else
-        {
-            DownloadRing.BeginAnimation(ProgressRing.ValueProperty, null);
-            DownloadRing.Value = target;
-        }
-        DownloadRing.InvalidateVisual();
-    }
-
-    private static void PopIn(FrameworkElement e)
-    {
-        e.RenderTransformOrigin = new Point(0.5, 0.5);
-        var scale = new ScaleTransform(0.7, 0.7);
-        e.RenderTransform = scale;
-        e.Opacity = 0;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var grow = new DoubleAnimation(1, Motion.Ms(240)) { EasingFunction = ease };
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
-        e.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Motion.Ms(180)));
+        b.DownloadsProgress = sized.Count == 0 ? -1 : sized.Sum(i => (double)i.Downloaded) / Math.Max(1, sized.Sum(i => (double)i.Total));
+        QueueToolbar();
     }
 
     // ---- A page started a download ----
@@ -168,7 +141,19 @@ public partial class MainWindow
     {
         var op = e.DownloadOperation;
         // Only plain web addresses can be fetched again by the engine; leave blob: and data: to the browser.
-        if (!Uri.TryCreate(op.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return;
+        if (!Uri.TryCreate(op.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+        {
+            // The engine runs this one: the tab is downloading until it ends (it is not put to sleep meanwhile).
+            tab.EngineDownloads++;
+            var counted = true;
+            op.StateChanged += (_, _) =>
+            {
+                if (!counted || op.State == CoreWebView2DownloadState.InProgress) return;
+                counted = false;
+                tab.EngineDownloads = Math.Max(0, tab.EngineDownloads - 1);
+            };
+            return;
+        }
         // A site that starts download after download by itself is held back after the third in a minute, as other browsers ask first.
         var site = Blocking.FilterEngine.SiteOf(HostOnly(core.Source));
         var now = DateTime.UtcNow;
@@ -215,24 +200,30 @@ public partial class MainWindow
     private (string Title, string Detail, Action? Click, bool IsError, (string Label, Action Do)[]? Actions)? _waitingToast;
     private bool _toastHooks;
     /// <summary>For tests: whether a notice is on screen now, and whether one is waiting for the window to come forward.</summary>
-    internal bool ToastShowing => _toast is { IsOpen: true };
+    internal bool ToastShowing => _toastShown;
     internal bool ToastWaiting => _waitingToast is not null;
-    /// <summary>For tests: the notice's gap to the page's left and bottom edges, as the screen has it.</summary>
+    /// <summary>For tests: the notice's gap to the page's left and bottom edges (from the interface's layout).</summary>
     internal (double Left, double Bottom) ToastGaps()
     {
-        if (ToastCard is not { IsVisible: true } card) return (-1, -1);
-        var c = card.PointToScreen(new Point(0, card.ActualHeight));
-        var p = Pages.PointToScreen(new Point(0, Pages.ActualHeight));
-        var scale = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
-        return ((c.X - p.X) / scale, (p.Y - c.Y) / scale);
+        if (!_toastShown) return (-1, -1);
+        var page = Shell.Layout.Page;
+        var s = Shell.Layout.Scale;
+        foreach (var r in Shell.Layout.Over)
+            if (r.Left >= page.Left && r.Bottom <= page.Bottom && r.Left - page.Left < 40 * s && page.Bottom - r.Bottom < 40 * s && r.Height < 70 * s)
+                return ((r.Left - page.Left) / s, (page.Bottom - r.Bottom) / s);
+        return (-1, -1);
     }
 
-    private FrameworkElement? ToastCard => (_toast?.Child as Border)?.Child as FrameworkElement;
-    internal double ToastHeight => ToastCard?.ActualHeight ?? 0;
+    internal double ToastHeight => _toastShown ? 48 : 0;
     /// <summary>For tests: behaves as if another program were in front (a test window is not always the foreground one).</summary>
     internal bool? ForegroundForTest;
 
     private bool IsForeground => ForegroundForTest ?? (IsActive && WindowState != WindowState.Minimized);
+
+    private bool _toastShown;
+    private int _toastId;
+    private Action? _toastClick;
+    private (string Label, Action Do)[]? _toastActions;
 
     /// <summary>
     /// A one-line notice at the bottom left of the page. <paramref name="click"/> is what clicking it does; <paramref name="actions"/>
@@ -253,122 +244,47 @@ public partial class MainWindow
         if (!IsForeground)
         {
             _waitingToast = (title, detail, click, isError, actions);
-            Native.FlashTaskbar(this);
+            Native.FlashTaskbar(Handle);
             return;
         }
-        _toastTimer?.Stop();
         // The notice (type A): one line, 48 px, bottom left of the page in the opposite colour of the window. A mark, what
         // happened in bold with its name beside it (the name is cut with "..." first), then a hairline and the actions as
-        // real buttons in teal. Everything sits on one centre line.
-        _toast ??= new Popup { AllowsTransparency = true, StaysOpen = true, PopupAnimation = PopupAnimation.None, Placement = PlacementMode.Relative, PlacementTarget = Pages };
-        var inkColor = ((SolidColorBrush)UiKit.Brush("Bg")).Color;
-        var ink = new SolidColorBrush(inkColor);
-        Brush Ink(byte alpha) => new SolidColorBrush(Color.FromArgb(alpha, inkColor.R, inkColor.G, inkColor.B));
-        var act = new SolidColorBrush(App.LightLook ? Color.FromRgb(0x3D, 0xDB, 0xB9) : Color.FromRgb(0x08, 0x70, 0x5C));
-        var danger = new SolidColorBrush(App.LightLook ? Color.FromRgb(0xFF, 0x7A, 0x93) : Color.FromRgb(0xB0, 0x14, 0x34));
-        var ui = (FontFamily)FindResource("UiFont");
-        var hasActions = actions is { Length: > 0 };
-
-        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        // real buttons in the ink, each on a faint tone of it. The interface draws it (Shell/toast.js); it says what was clicked.
         var markGlyph = isError ? 0xE7BA : title.StartsWith("Downloading", StringComparison.Ordinal) || title is "Recording" or "Carrying on" ? 0xE896 : 0xE73E;
-        row.Children.Add(new TextBlock
+        _toastId++;
+        _toastClick = click;
+        _toastActions = actions;
+        _toastShown = true;
+        Shell.Post("toast", new
         {
-            Text = ((char)markGlyph).ToString(), FontFamily = (FontFamily)FindResource("Icons"), FontSize = 20, Width = 20, TextAlignment = TextAlignment.Center,
-            Foreground = isError ? danger : act, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
+            id = _toastId,
+            title,
+            detail,
+            error = isError,
+            glyph = ((char)markGlyph).ToString(),
+            clickable = click is not null,
+            actions = actions?.Select(a => a.Label).ToArray() ?? [],
+            seconds = actions is { Length: > 0 } ? 7 : 3.5, // a notice with buttons stays longer, so there is time to use them
         });
-        // What happened, and its name: the name gives way first (the title too, only past the whole width).
-        var what = new DockPanel { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center, MaxWidth = Math.Max(160, Math.Min(hasActions ? 320 : 460, Pages.ActualWidth - (hasActions ? 260 : 80))) };
-        var head = new TextBlock { Text = title, FontFamily = ui, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = isError ? danger : ink, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(head, Dock.Left);
-        what.Children.Add(head);
-        if (!string.IsNullOrWhiteSpace(detail))
-            what.Children.Add(new TextBlock { Text = detail, FontFamily = ui, FontSize = 14, Foreground = ink, Margin = new Thickness(6, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = detail });
-        row.Children.Add(what);
-        if (hasActions)
-        {
-            row.Children.Add(new Border { Width = 1, Height = 24, Background = Ink(App.LightLook ? (byte)0x24 : (byte)0x1F), Margin = new Thickness(16, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
-            var first = true;
-            foreach (var (label, run) in actions!)
-            {
-                var b = new Button { Content = label, Style = ToastActionStyle(act, Ink(0x14)), Margin = new Thickness(first ? 0 : 4, 0, 0, 0), FontFamily = ui };
-                System.Windows.Automation.AutomationProperties.SetName(b, label);
-                b.Click += (_, e) => { e.Handled = true; _toast!.IsOpen = false; run(); };
-                row.Children.Add(b);
-                first = false;
-            }
-        }
-        var card = new Border
-        {
-            Padding = new Thickness(14, 0, hasActions ? 6 : 16, 0), Height = 48, CornerRadius = new CornerRadius(12), Background = UiKit.Brush("Text"),
-            Cursor = click is null ? null : System.Windows.Input.Cursors.Hand,
-            Child = row, Opacity = 0, RenderTransform = new TranslateTransform(0, 8),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 30, ShadowDepth = 10, Direction = 270, Opacity = 0.35, Color = Colors.Black },
-        };
-        System.Windows.Automation.AutomationProperties.SetName(card, string.IsNullOrWhiteSpace(detail) ? title : $"{title}: {detail}");
-        card.MouseLeftButtonUp += (_, _) => { _toast!.IsOpen = false; click?.Invoke(); }; // a button on it handles its own click
-        // The 16 px around the card (room for its shadow) belongs to a plain frame, not the card: a popup lines itself up
-        // by where its content starts, so a margin on the card itself (and its slide-in) would move the whole notice.
-        var room = new Border { Padding = new Thickness(16), Child = card };
-        _toast.Child = room;
-        // Measured here, in the window's own units, so the corner is exact whatever the screen's scaling.
-        room.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        _toast.IsOpen = false;
-        _toast.HorizontalOffset = 0; // the bottom left
-        _toast.VerticalOffset = Math.Max(0, Pages.ActualHeight - room.DesiredSize.Height);
-        _toast.IsOpen = true;
-        Native.KeepJustAbove(_toast, this);
-        Motion.CacheWhileMoving(card, 280); // its shadow is drawn once while it slides in
-        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)));
-        card.RenderTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-
-        // A notice with buttons stays longer, so there is time to use them (and while the pointer is on it).
-        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(actions is { Length: > 0 } ? 7 : 3.5) };
-        card.MouseEnter += (_, _) => _toastTimer?.Stop();
-        card.MouseLeave += (_, _) => _toastTimer?.Start();
-        _toastTimer.Tick += (_, _) =>
-        {
-            _toastTimer!.Stop();
-            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(220));
-            fade.Completed += (_, _) => _toast.IsOpen = false;
-            Motion.CacheWhileMoving(card, 220);
-            card.BeginAnimation(OpacityProperty, fade);
-        };
-        _toastTimer.Start();
     }
 
-    /// <summary>The notice's buttons: 36 px tall, 10 px at the sides, 8 px corners, teal text, a light tone of the ink under the pointer.</summary>
-    private static Style ToastActionStyle(Brush text, Brush hover)
+    /// <summary>What the notice said: clicked, a button pressed, or gone.</summary>
+    private void OnShellToast(string action, int id, int index)
     {
-        var bg = new FrameworkElementFactory(typeof(Border), "Bg");
-        bg.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
-        bg.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        bg.SetValue(Border.PaddingProperty, new Thickness(10, 0, 10, 0));
-        var content = new FrameworkElementFactory(typeof(ContentPresenter));
-        content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-        bg.AppendChild(content);
-        var template = new ControlTemplate(typeof(Button)) { VisualTree = bg };
-        foreach (var dp in new[] { UIElement.IsMouseOverProperty, UIElement.IsKeyboardFocusedProperty })
+        if (id != _toastId) return;
+        switch (action)
         {
-            var t = new Trigger { Property = dp, Value = true };
-            t.Setters.Add(new Setter(Border.BackgroundProperty, hover, "Bg"));
-            template.Triggers.Add(t);
+            case "click": _toastShown = false; _toastClick?.Invoke(); break;
+            case "action": _toastShown = false; if (_toastActions is { } a && index >= 0 && index < a.Length) a[index].Do(); break;
+            case "gone": _toastShown = false; break;
         }
-        var style = new Style(typeof(Button));
-        style.Setters.Add(new Setter(Control.TemplateProperty, template));
-        style.Setters.Add(new Setter(HeightProperty, 36.0));
-        style.Setters.Add(new Setter(Control.ForegroundProperty, text));
-        style.Setters.Add(new Setter(Control.FontSizeProperty, 14.0));
-        style.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
-        style.Setters.Add(new Setter(CursorProperty, System.Windows.Input.Cursors.Hand));
-        style.Setters.Add(new Setter(FocusVisualStyleProperty, null));
-        style.Seal();
-        return style;
     }
 
     private void HideToast()
     {
-        _toastTimer?.Stop();
-        if (_toast is not null) _toast.IsOpen = false;
+        if (!_toastShown) return;
+        _toastShown = false;
+        Shell.Post("toast-hide", new { id = _toastId });
     }
 
     internal void ShowWaitingToastForTest() => ShowWaitingToast();

@@ -30,6 +30,21 @@ internal sealed partial class SelfTest
         Check("and its real title and length", yt is not null && yt.Title.Contains("Never Gonna Give You Up") && yt.DurationSec is > 200 and < 225, $"{yt?.Title} {yt?.DurationSec}");
         Check("the toolbar button counts it", w.MediaBadge == "1", w.MediaBadge);
 
+        // The ambient glow behind the player: playing (muted), it is drawn, and Vireo's fine grain is in it so its colours
+        // blend instead of stepping. (The picture, 29-youtube-glow, is for the eye.)
+        await w.EvalAsync(tab, "(() => { const v = document.querySelector('video'); if (v) { v.muted = true; v.play(); } })()");
+        string glow = "";
+        for (var i = 0; i < 20; i++)
+        {
+            await Task.Delay(500);
+            glow = await w.EvalAsync(tab, "(() => { const c = document.getElementById('cinematics'); if (!c) return 'none'; const g = c.querySelector(':scope > canvas.vireo-grain'); return (g ? 'grain ' + g.width + 'x' + g.height : 'no grain') + ', ' + c.querySelectorAll('canvas').length + ' canvases'; })()");
+            if (glow.Contains("grain ") && !glow.Contains("grain 1x1")) break;
+        }
+        Check("YouTube's ambient glow has Vireo's fine grain in it", glow.Contains("grain ") && !glow.Contains("grain 1x1"), glow);
+        await Task.Delay(1500);
+        await Shot("29-youtube-glow");
+        await w.EvalAsync(tab, "(() => { const v = document.querySelector('video'); if (v) v.pause(); })()");
+
         // The button on YouTube's own player
         // YouTube lays its player out late when the computer is busy: keep moving over it until the button is there (up to 20 s).
         var state = await OverlayState(tab);

@@ -167,9 +167,15 @@ public sealed partial class BrowserActivity
             catch (Exception e) { Crash.Log("shredding", e); }
             // The cards left, where they are now, so they can glide into their new places.
             var before = _cards.Where(c => !doomed.Contains(c.Key)).ToDictionary(c => c.Key, c => Where(c.Value.Card));
+            var had = _tabs.ToHashSet();
             foreach (var t in doomed) Close(t, quiet: true, keep: false);
             if (!_tabs.Any(t => !t.Private)) NewTab(null, front: false);
+            // The fresh tab (made here, or when the last one closed) is the one you are on now: its page waits behind the tab
+            // screen, and its card shows it.
+            var fresh = _tabs.FirstOrDefault(t => !t.Private && !had.Contains(t));
+            if (fresh is not null) Show(fresh);
             RefreshTabGrid();
+            if (fresh is not null) PictureWhenDrawn(fresh);
             foreach (var (tab, (card, _)) in _cards)
             {
                 if (!before.TryGetValue(tab, out var was)) { card.Alpha = 0; card.ScaleX = card.ScaleY = .92f; card.Animate()!.Alpha(1).ScaleX(1).ScaleY(1).SetDuration(Spring.Default.Ms).SetInterpolator(Spring.Default).Start(); continue; }
@@ -185,6 +191,25 @@ public sealed partial class BrowserActivity
             Say(all ? $"All {n} {(n == 1 ? "tab" : "tabs")} shredded · a fresh start" : $"{site} shredded · {n} {(n == 1 ? "tab" : "tabs")} closed");
             _shredding = false;
         });
+    }
+
+    /// <summary>
+    /// A new tab's card shows its real page (the start page) as soon as the page has drawn behind the tab screen, instead
+    /// of an empty picture: it is looked at every 150 ms, for up to 4 s, and pictured a moment after it has loaded.
+    /// </summary>
+    private void PictureWhenDrawn(Tab tab, int tries = 0, int loadedFor = 0)
+    {
+        _tabGrid.PostDelayed(() =>
+        {
+            if (!_tabs.Contains(tab) || !_cards.TryGetValue(tab, out var c)) return;
+            var loaded = !tab.Loading && tab.Progress >= 100 && tab.View is { Width: > 0, Height: > 0 };
+            if ((!loaded || loadedFor < 300) && tries < 26) { PictureWhenDrawn(tab, tries + 1, loaded ? loadedFor + 150 : 0); return; }
+            tab.TakePicture();
+            if (tab.Picture is not { } p || c.Thumb.ChildCount == 0 || c.Thumb.GetChildAt(0) is not ImageView img) return;
+            img.Alpha = 0;
+            img.SetImageBitmap(p);
+            img.Animate()!.Alpha(1).SetDuration(180).Start();
+        }, 150);
     }
 
     /// <summary>"Shred when Vireo closes": every site's cookies, storage and cache go (history, bookmarks and downloads stay).</summary>
@@ -209,7 +234,7 @@ public sealed partial class BrowserActivity
     }
 
     /// <summary>
-    /// Plays the shred animation picked in Settings (Bubble unless changed; a plain fade with Android's animations off)
+    /// Plays the shred animation picked in Settings (Splash unless changed; a plain fade with Android's animations off)
     /// over the cards on screen, on three layers over the grid: the scene and the liquid end at the bottom row, so what
     /// leaves goes behind it. <paramref name="done"/> runs when the tabs are gone; the last bits finish falling after it.
     /// </summary>
@@ -227,6 +252,7 @@ public sealed partial class BrowserActivity
             {
                 var picture = Bitmap.CreateBitmap(card.Width, card.Height, Bitmap.Config.Argb8888!)!;
                 using (var canvas = new Canvas(picture)) card.Draw(canvas);
+                picture.PrepareToDraw(); // on to the graphics chip now, not in the middle of the melt
                 var (x, y) = Where(card);
                 cards.Add(ShredCard.From(picture, x - gx, y - gy, cards.Count));
                 card.Alpha = 0;
@@ -257,6 +283,18 @@ public sealed partial class BrowserActivity
                 goo.SetRenderEffect(RenderEffect.CreateColorFilterEffect(new ColorMatrixColorFilter(hard), RenderEffect.CreateBlurEffect(blur, blur, Shader.TileMode.Decal!)));
             }
             Add(goo);
+        }
+        if (play.Liquid2)
+        {
+            // The splash's own liquid: less blur, so thin strands and small droplets keep their shape and pinch off cleanly.
+            var goo2 = new ShredLayer(this, c => { c.Save(); c.ClipRect(0, top, scene.Width, mouth); play.Goo2(c, t); c.Restore(); });
+            if (OperatingSystem.IsAndroidVersionAtLeast(31))
+            {
+                var blur = Ui.Dp(this, 4);
+                var hard = new ColorMatrix([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 22, -9 * 255]);
+                goo2.SetRenderEffect(RenderEffect.CreateColorFilterEffect(new ColorMatrixColorFilter(hard), RenderEffect.CreateBlurEffect(blur, blur, Shader.TileMode.Decal!)));
+            }
+            Add(goo2);
         }
         Add(new ShredLayer(this, c => play.Over(c, t)));
 

@@ -17,7 +17,7 @@ internal sealed partial class SelfTest
     {
         var folder = Path.Combine(outDir, "background-downloads");
         Directory.CreateDirectory(folder);
-        foreach (var other in Application.Current.Windows.OfType<MainWindow>().Where(x => x != w).ToList()) other.Close();
+        foreach (var other in MainWindow.EveryWindow.Where(x => x != w).ToList()) other.Close();
         await Task.Delay(500);
 
         var item = w.Downloads.Add(new DownloadRequest(baseUrl + "/generated/30000000.bin?throttle=150", "background.bin", Folder: folder));
@@ -31,8 +31,8 @@ internal sealed partial class SelfTest
         w.Close();
         await WaitFor(() => MainWindow.InBackground, 5000);
         Check("closing with a download running asks what to do", asked == 1, $"asked {asked} times");
-        Check("keep downloading: the browser closes and only the downloader stays", MainWindow.InBackground && !Application.Current.Windows.OfType<MainWindow>().Any(),
-            $"{Application.Current.Windows.OfType<MainWindow>().Count()} windows");
+        Check("keep downloading: the browser closes and only the downloader stays", MainWindow.InBackground && !MainWindow.EveryWindow.Any(),
+            $"{MainWindow.EveryWindow.Count()} windows");
         Check("and the download carries on", item.State is DownloadState.Downloading or DownloadState.Queued, item.State.ToString());
 
         // The page engine and all its processes are gone.
@@ -66,8 +66,8 @@ internal sealed partial class SelfTest
         Check("and the tray icon says it is done", MainWindow.TrayTip == "Vireo: downloads finished", MainWindow.TrayTip);
 
         MainWindow.OpenBrowserFromBackground(null);
-        await WaitFor(() => Application.Current.Windows.OfType<MainWindow>().Any(x => x.IsLoaded), 15000);
-        var again = Application.Current.Windows.OfType<MainWindow>().FirstOrDefault();
+        await WaitFor(() => MainWindow.EveryWindow.Any(x => x.IsLoaded), 15000);
+        var again = MainWindow.EveryWindow.FirstOrDefault();
         Check("opening Vireo again brings the browser back", again is not null && !MainWindow.InBackground);
         Check("with the finished download in its list", again is not null && again.Downloads.Items.Any(i => i.Id == item.Id && i.State == DownloadState.Completed));
         MainWindow.AnswerCloseQuestion = null;

@@ -1,6 +1,6 @@
 /* Vireo's own phone pages (start page, Downloads, Settings, Bookmarks, History, Welcome) in Signal: near-monochrome with
-   a faint green, Vireo teal only for live work, Geist for words and Geist Mono for numbers. The look (light, dark or
-   private) is set on <html data-theme> by the app before the page draws; the tokens match Ui.cs. */
+   a faint green, Vireo teal only for live work, Geist for words and Geist Mono for numbers. The look (light, dark, black
+   or private) is set on <html data-theme> by the app before the page draws; the tokens match Ui.cs. */
 @font-face { font-family: "Geist"; src: url(fonts/Geist-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
 @font-face { font-family: "Geist"; src: url(fonts/Geist-Medium.woff2) format("woff2"); font-weight: 500; font-display: block; }
 @font-face { font-family: "Geist"; src: url(fonts/Geist-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: block; }
@@ -18,6 +18,13 @@
   --bg: #F1F4F2; --surface: #FFFFFF; --surface2: #E4EAE7; --pressed: #D6DEDA; --outline: #84908B; --text: #101614; --muted: #56625D;
   --sig: #3DDBB9; --sigtext: #08705C; --ink: #04241D; --warn: #8A5A00; --danger: #C21A3A; --chartoff: #C6CFCB; --charttoday: #08705C;
   --on: #101614; --onink: #F1F4F2; --scrim: rgba(0,0,0,.32);
+}
+/* Black: pure black behind everything, the surfaces only just lifted (as desktop's Black). */
+[data-theme="black"] {
+  color-scheme: dark;
+  --bg: #000000; --surface: #0D100F; --surface2: #161A19; --pressed: #1F2422; --outline: #6B7572; --text: #EEF3F1; --muted: #9FAAA6;
+  --sig: #3DDBB9; --sigtext: #3DDBB9; --ink: #04241D; --warn: #F5B83D; --danger: #FF5C7A; --chartoff: #1F2422; --charttoday: #3DDBB9;
+  --on: #EEF3F1; --onink: #000000; --scrim: rgba(0,0,0,.6);
 }
 [data-theme="private"] {
   color-scheme: dark;

@@ -173,6 +173,8 @@ internal sealed partial class SelfTest
         // ---- Pop-ups: only the ones you ask for ----
         var host = await w.OpenTabAsync(site.Base + "/popups.html");
         await WaitFor(() => !host.IsLoading && host.Title == "Popups");
+        // A tab after it, so "beside the page" and "at the end of the row" are told apart below.
+        var later = await w.OpenTabAsync(null, activate: false);
         var before = w.AllTabs.Count;
         var blockedBefore = host.Blocked;
         await Task.Delay(1500); // the page tries to open a window by itself after 400 ms
@@ -183,10 +185,14 @@ internal sealed partial class SelfTest
         await WaitFor(() => w.AllTabs.Any(t => t != host && t.Url.Contains("/target.html")), 8000);
         var popup = w.AllTabs.FirstOrDefault(t => t != host && t.Url.Contains("/target.html"));
         Check("opens the window the person asked for", popup is not null && w.AllTabs.Count == before + 1, $"{before} -> {w.AllTabs.Count}");
+        Check("right beside the tab that opened it (not at the end of the row)", popup is not null && w.AllTabs.ToList().IndexOf(popup) == w.AllTabs.ToList().IndexOf(host) + 1,
+            $"page at {w.AllTabs.ToList().IndexOf(host)}, new tab at {(popup is null ? -1 : w.AllTabs.ToList().IndexOf(popup))} of {w.AllTabs.Count}");
         if (popup is not null)
         {
             await WaitFor(() => popup.Title is "has-opener" or "no-opener", 6000);
             Check("which stays connected to the page, so sign-in answers can come back", popup.Title == "has-opener", popup.Title);
+            // The switch waits up to 90 ms for a picture of the page being left (the tab glide): the pop-up may load first.
+            await WaitFor(() => w.Active == popup, 2000);
             Check("and comes to the front", w.Active == popup);
             await Shot("30-popup-tab");
             await w.CloseTabAsync(popup);

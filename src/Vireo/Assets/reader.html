@@ -2,6 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src * data: blob:; media-src *; frame-src 'self' about:">
+<link rel="icon" href="data:,"><!-- no favicon.ico request (it is not there) -->
 <title>Reader</title>
 <style>
   /* No scrollbar to be seen: the wheel and the keyboard scroll. */
@@ -11,6 +12,11 @@
   /* Three looks for reading; the bar and its menu follow the one picked. */
   :root, [data-look="dark"] { --bg: #0A0D0C; --text: #EEF3F1; --muted: #9FAAA6; --line: rgba(238,243,241,.08); --card: #151918; --accent: #3DDBB9; --link: #6FE3CA; }
   [data-look="light"] { --bg: #F1F4F2; --text: #101614; --muted: #56625D; --line: rgba(0,0,0,.08); --card: #FFFFFF; --accent: #0E8C72; --link: #0B7A63; }
+  :root.win, :root.win [data-look="dark"] { --bg: #202020; --text: #FFFFFF; --muted: #C5C5C5; --line: rgba(255,255,255,.08); --card: #2B2B2B; --accent: #60CDFF; --link: #6FE3CA; }
+  :root.win [data-look="light"] { --bg: #F3F3F3; --text: #1A1A1A; --muted: #5C5C5C; --line: rgba(0,0,0,.08); --card: #FFFFFF; --accent: #0E8C72; --link: #0B7A63; }
+  /* Black (Vireo's look): the dark colours on pure black. */
+  :root.black [data-look="dark"] { --bg: #000000; --card: #0D100F; }
+  :root.win.black [data-look="dark"] { --bg: #000000; --card: #121212; }
   [data-look="sepia"] { --bg: #F4ECD8; --text: #3B3022; --muted: #7A6A55; --line: rgba(60,40,10,.12); --card: #FBF4E4; --accent: #8A5A1C; --link: #7A4B12; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent; }
@@ -19,9 +25,15 @@
   .bar .site { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   button { font: inherit; color: var(--text); background: none; border: 0; border-radius: 12px; min-width: 44px; height: 44px; padding: 0 12px; cursor: pointer; }
   button:hover, button:focus-visible { background: var(--card); outline: none; }
+  /* Liquid: hover fills ease in; a press gives a little (and prism/ripple.js sends a ripple from the point pressed). */
+  button { transition: background-color 160ms cubic-bezier(.2,.8,.2,1), border-color 160ms, color 160ms, box-shadow 200ms, transform 300ms cubic-bezier(.2,.8,.2,1); }
+  button:active { transform: scale(.97); transition-duration: 120ms; }
   button svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
   .look { position: absolute; right: 12px; top: 58px; width: min(300px, calc(100vw - 24px)); background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; box-shadow: 0 18px 40px -18px rgba(0,0,0,.5); display: none; }
   .look.open { display: block; }
+  /* Surface tension (motion.js "m-pop"): it opens out of the A A button's corner and settles, and closes quicker. */
+  .look.m-pop { display: block; transform-origin: 92% 0; }
+  @media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } }
   .row { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; }
   .row:last-child { margin-bottom: 2px; }
   .row .k { flex: 1; font-size: 13px; color: var(--muted); }
@@ -52,6 +64,8 @@
   <div class="row"><span class="k">Colours</span><div class="seg" id="looks"><button class="swatch" data-v="light" aria-label="Light">A</button><button class="swatch" data-v="sepia" aria-label="Sepia">A</button><button class="swatch" data-v="dark" aria-label="Dark">A</button></div></div>
 </div>
 <main id="main"><div class="none" id="wait">Getting the article ready...</div></main>
+<script src="motion.js"></script>
+<script src="prism/ripple.js" data-ripple="button"></script>
 <script>
   // Vireo's reader. The article is shown in a frame where nothing can run (no scripts, no forms); links in it open in the
   // browser. What the person picks here (size, font, colours) is remembered on this device.
@@ -62,6 +76,7 @@
   try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem('reader') || '{}')); } catch (e) { }
   // Until you pick colours here, the reader follows Vireo's look (light or dark).
   if (!prefs.lookChosen) prefs.look = location.hash === '#light' ? 'light' : 'dark';
+  if (location.hash === '#black') document.documentElement.classList.add('black');
   let article = null, frame = null;
 
   function save() { try { localStorage.setItem('reader', JSON.stringify(prefs)); } catch (e) { } }
@@ -124,10 +139,14 @@
     frame.srcdoc = `<!doctype html><html${a.lang ? ` lang="${esc(a.lang)}"` : ''}${a.dir ? ` dir="${esc(a.dir)}"` : ''}><head><meta charset="utf-8"><base href="${esc(a.url)}" target="_top"></head><body>${clean(a.html)}</body></html>`;
     frame.onload = () => {
       look();
+      // Flow: the article settles in after its heading (the frame rises 8 px and fades in).
+      if (window.VireoMotion) VireoMotion.flow([frame], { drift: 8, duration: 420 });
       for (const img of frame.contentDocument.images) img.addEventListener('load', fit);
       new ResizeObserver(fit).observe(frame.contentDocument.documentElement);
     };
     main.appendChild(frame);
+    // Flow: where it is from, the title and the byline come in one after another.
+    if (window.VireoMotion) VireoMotion.flow(main.querySelectorAll('.meta, .title, .byline'), { step: 40, drift: 6 });
   }
 
   function close() { if (wv) wv.postMessage({ t: 'reader-close', url: article && article.url }); else history.back(); }
@@ -140,6 +159,7 @@
   $('fonts').onclick = e => { const b = e.target.closest('button'); if (b) { prefs.font = b.dataset.v; save(); look(); } };
   $('looks').onclick = e => { const b = e.target.closest('button'); if (b) { prefs.look = b.dataset.v; prefs.lookChosen = true; save(); look(); } };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  if (window.VireoMotion) $('look').classList.add('m-pop');
   look();
   if (wv) {
     wv.addEventListener('message', e => { if (e.data && e.data.t === 'reader') show(e.data); });

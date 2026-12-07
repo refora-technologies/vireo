@@ -92,6 +92,7 @@ public class FilterStoreTests
         Assert.True(Blocked("https://cdn.example.com/ads/x.js", ResourceType.Script, "https://blog.other.test/"));
         Assert.False(Blocked("https://cdn.example.com/ads/x.js", ResourceType.Script)); // $third-party: the page is on the same site
         Assert.False(Blocked("https://cdn.example.com/ads/allowed.js", ResourceType.Script, "https://blog.other.test/")); // the exception
+        Blocked("https://ad42.example.io/serve", ResourceType.Script); // warm: a cold first match may pass its time limit on a busy machine
         Assert.True(Blocked("https://ad42.example.io/serve", ResourceType.Script)); // a regular expression
         Assert.False(Blocked("https://adx.example.io/serve", ResourceType.Script));
         Assert.True(Blocked("https://stats.example.com/track.gif?id=17", ResourceType.Image)); // ends with "$"

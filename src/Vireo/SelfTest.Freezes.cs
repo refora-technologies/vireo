@@ -20,6 +20,39 @@ internal sealed partial class SelfTest
         "https://www.speedtest.net/",
     ];
 
+    /// <summary>
+    /// A freeze of the kind found in real use (the window's thread waiting inside Windows, none of Vireo's own work running):
+    /// the window's thread sends a message to a window whose thread is busy for 2.6 s. The watchdog must notice it and say
+    /// what the thread was waiting for, so a freeze in the problem log names its cause.
+    /// </summary>
+    private async Task RunWaitChainStepAsync()
+    {
+        if (w.Watchdog is not { } dog) { Console.WriteLine("SKIP  waitchain (no watchdog)"); return; }
+        var target = IntPtr.Zero;
+        System.Windows.Threading.Dispatcher? other = null;
+        using var ready = new ManualResetEventSlim();
+        var thread = new Thread(() =>
+        {
+            var window = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("Vireo wait test") { Width = 0, Height = 0, WindowStyle = 0 });
+            window.AddHook((IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) => { if (msg == 0x8001) { Thread.Sleep(2600); handled = true; } return IntPtr.Zero; });
+            target = window.Handle;
+            other = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            ready.Set();
+            System.Windows.Threading.Dispatcher.Run();
+        }) { IsBackground = true, Name = "wait test window" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        ready.Wait(5000);
+        await Task.Delay(300);
+        dog.Reset();
+        Native.SendForTest(target, 0x8001); // the window's thread waits here, inside Windows
+        await Task.Delay(600);
+        var stall = dog.Stalls.OrderByDescending(s => s.Ms).FirstOrDefault();
+        Check("a freeze inside Windows is noticed", stall.Ms > 2000, $"{stall.Ms:0} ms");
+        Check("and the problem log says what it waited for", stall.Doing?.Contains("a message to a window") == true, stall.Doing ?? "(nothing)");
+        other?.InvokeShutdown();
+    }
+
     private async Task RunFreezeStepsAsync()
     {
         if (w.Watchdog is not { } dog) { Console.WriteLine("SKIP  freezes (no watchdog)"); return; }

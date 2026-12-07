@@ -82,6 +82,7 @@ public sealed partial class BrowserActivity
                 tiles.AddView(cell, new GridLayout.LayoutParams(GridLayout.InvokeSpec(GridLayout.Undefined), GridLayout.InvokeSpec(GridLayout.Undefined, 1f)) { Width = 0 });
             }
             Tile(Icons.Find, "Find", false, StartFind);
+            Tile(Icons.Reader, "Reader", false, () => ToggleReader(tab!));
             Tile(Icons.Desktop, "Desktop site", tab!.DesktopSite, () => { ToggleDesktop(tab); Say(tab.DesktopSite ? "Desktop site" : "Mobile site"); });
             Tile(Icons.Dark, "Dark pages", App.Settings.DarkPages, () =>
             {
@@ -100,6 +101,12 @@ public sealed partial class BrowserActivity
             Tile(Icons.TextSize, $"Text {App.Settings.TextZoom}%", App.Settings.TextZoom != 100, ShowTextSize);
             var blocking = App.Settings.BlockAds && !Sites.AdsAllowed(tab.Url);
             Tile(Icons.Shield, "Block ads here", blocking, () => { SetSiteBlocking(tab, !blocking); Say(!blocking ? "Blocking on for this site" : $"Ads allowed on {Sites.Short(tab.Url)}"); });
+            Tile(Icons.Print, "Print or PDF", false, () => PrintPage(tab));
+            if (!tab.Private) Tile(Icons.Translate, "Translate", false, () => TranslatePage(tab));
+            Tile(Icons.HomeScreen, "Add to Home screen", false, () => AddToHomeScreen(tab));
+            var muted = tab.Muted || SiteMuted(tab.Url);
+            if (CanMute && (tab.Playing || muted)) Tile(muted ? Icons.Muted : Icons.Sound, muted ? "Muted" : "Mute tab", muted, () => ToggleTabMute(tab));
+            if (CanFloat && tab.Playing) Tile(Icons.Pip, "Floating video", false, () => FloatVideo(tab));
             sheet.Add(tiles);
         }
 
@@ -270,6 +277,19 @@ public sealed partial class BrowserActivity
                 sheet.Dismiss();
                 Say($"Data for {Sites.Short(tab.Url)} cleared");
             }))));
+        if (CanMute)
+        {
+            var mute = new SignalSwitch(this, SiteMuted(tab.Url)) { ContentDescription = "Mute this site" };
+            mute.Toggled += v => { SetSiteMuted(tab.Url, v); Say(v ? $"{Sites.Short(tab.Url)} muted" : $"Sound on for {Sites.Short(tab.Url)}"); };
+            sheet.AddFull(Rows.Row(this, Icons.Muted, "Mute this site", "Every tab of it, also next time", mute));
+        }
+        if (!tab.Private)
+            foreach (var (kind, name, choice) in RememberedPermissions(tab.Url))
+            {
+                var row = Rows.Row(this, kind == Ask.Location ? Icons.Globe : Icons.Visibility, name, choice == SitePermission.Allow ? "Allowed" : "Blocked", null);
+                row.AddView(Rows.Tonal(this, "Forget", () => { ForgetPermission(tab.Url, kind); sheet.Dismiss(); Say($"{name}: {Sites.Short(tab.Url)} will ask again"); }));
+                sheet.AddFull(row);
+            }
         sheet.AddFull(Rows.Row(this, Icons.Copy, "Copy link", null, null, () => { sheet.Dismiss(); Copy(tab.Url); }));
 
         var week = BlockStats.Week().Sum();

@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Welcome to Vireo</title>
+<title>Welcome</title>
 <script>
   // The look before anything draws: the phone sets data-theme itself; the computer puts it after the # (light).
   if (!window.vireoHost && location.hash.indexOf('light') >= 0) document.documentElement.dataset.theme = 'light';
+  if (!window.vireoHost && location.hash.indexOf('black') >= 0) document.documentElement.classList.add('black');
 </script>
 <style>
   /* The welcome tour, the same file on the computer and the phone. One section a screen: a line folds into the bird,
@@ -29,6 +30,15 @@
     --bg: #F1F4F2; --s1: #FFFFFF; --s2: #E4EAE7; --line: #D3DBD7; --off: #C6CFCB; --outline: #84908B; --text: #101614;
     --muted: #56625D; --sigtext: #08705C;
   }
+  /* The grey colour theme (as Spectra had it): neutral greys, light marks instead of teal. */
+  :root.grey { --bg: #1C1C1C; --s1: #242424; --s2: #2B2B2B; --line: #333333; --off: #3A3A3A; --outline: #6E6E6E; --text: #F0F0F0;
+    --muted: #A8A8A8; --sig: #E6E6E6; --sigtext: #E6E6E6; --ink: #141414; }
+  :root.grey[data-theme="light"] { --bg: #F3F3F3; --s1: #FFFFFF; --s2: #EBEBEB; --line: #DADADA; --off: #CFCFCF; --outline: #8A8A8A;
+    --text: #1A1A1A; --muted: #5C5C5C; --sig: #1A1A1A; --sigtext: #1A1A1A; --ink: #FFFFFF; }
+  /* Black (Settings, Look; the phone sets data-theme="black"): pure black behind everything, the surfaces only just lifted. */
+  :root.black:not([data-theme="light"]), :root[data-theme="black"] { --bg: #000000; --s1: #0D100F; --s2: #161A19; --line: #1F2422; --off: #272E2C; }
+  :root.grey.black:not([data-theme="light"]) { --bg: #000000; --s1: #121212; --s2: #1A1A1A; --line: #242424; --off: #2E2E2E; }
+  body { transition: background-color .45s var(--ease, ease), color .45s var(--ease, ease); }
   * { box-sizing: border-box; scrollbar-width: none; } *::-webkit-scrollbar { display: none; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
   body { background: var(--bg); color: var(--text); font: 400 14px/20px Geist, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
@@ -163,11 +173,25 @@
   /* Hello: the line becomes the bird, then the name */
   .sec.hello { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0; padding-bottom: 60px; }
   .hello canvas { width: 340px; height: 210px; display: block; }
-  .hello h1 { font: 500 44px/1.1 Geist; letter-spacing: -.03em; margin: 8px 0 0; }
-  .hello p { margin: 12px auto 30px; max-width: 360px; }
+  .hello p { margin: 18px auto 30px; max-width: 360px; }
   .hello > :not(canvas) { opacity: 0; transform: translateY(10px); transition: opacity .7s, transform .8s var(--ease); }
   .hello.in > :not(canvas) { opacity: 1; transform: none; }
-  .hello.in h1 { transition-delay: 1.6s; } .hello.in p { transition-delay: 1.8s; } .hello.in .next { transition-delay: 2s; }
+  /* The colour question, in place of the first button. */
+  .pick { display: flex; gap: 14px; justify-content: center; }
+  .pick[hidden], .pick-q[hidden], .hello .next[hidden] { display: none; }
+  .pick button { width: 156px; padding: 14px 14px 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--s1); color: var(--text);
+    cursor: pointer; text-align: left; font: 500 14px Geist; transition: border-color .2s, transform .25s var(--ease); }
+  .pick button:hover { border-color: var(--outline); transform: translateY(-2px); }
+  .pick button small { display: block; margin-top: 2px; font: 400 12px/1.35 Geist; color: var(--muted); }
+  .pick .sw8 { display: flex; gap: 6px; margin-bottom: 12px; }
+  .pick .sw8 i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(127,127,127,.25); }
+  .pick-q { margin: -14px auto 16px; font: 500 15px Geist; color: var(--text); }
+  .pick button[aria-pressed="true"] { border-color: var(--sig); box-shadow: 0 0 0 1px var(--sig); }
+  .pick-note { margin: 14px auto 0; font: 400 12.5px Geist; color: var(--muted); }
+  #pickGo { margin-top: 18px; }
+  .pick-note[hidden], #pickGo[hidden] { display: none; }
+  .pick-q[hidden] { display: none; }
+  .hello.in p { transition-delay: 1.6s; } .hello.in .next { transition-delay: 2s; }
 
   /* The look: the screen split down the middle; the side you pick fills it */
   .sec.look { display: block; padding: 0; max-width: none; overflow: hidden; }
@@ -175,6 +199,7 @@
   .split .side { flex: 1 1 0; min-width: 0; border: 0; margin: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px;
     padding: 0 0 110px; transition: flex-grow .8s var(--ease); overflow: hidden; font-family: Geist; }
   .split .side.dark { background: #0A0D0C; color: #EEF3F1; }
+  .split .side.black { background: #000000; color: #EEF3F1; }
   .split .side.light { background: #F1F4F2; color: #101614; }
   .split .side .big { font: 600 28px Geist; letter-spacing: -.02em; white-space: nowrap; }
   .split .side .small { font: 400 13px Geist; opacity: .6; white-space: nowrap; }
@@ -197,6 +222,19 @@
     opacity: 0; visibility: hidden; transition: opacity .5s .1s, visibility 0s .6s; }
   .look.done .finish { opacity: 1; visibility: visible; transition: opacity .5s .1s; }
   .finish p { margin: 16px auto 28px; }
+  /* Two quiet choices on the computer, under the words: starting with Windows, and what Apps shows. */
+  .setup { width: min(420px, 100%); margin: -8px auto 26px; border-top: 1px solid var(--line); text-align: left; }
+  .setup[hidden] { display: none; }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
+  .opt b { display: block; font: 500 14px Geist; color: var(--text); }
+  .opt small { display: block; font: 400 12.5px/1.4 Geist; color: var(--muted); margin-top: 2px; }
+  .tog { width: 40px; height: 24px; flex: none; border-radius: 12px; border: 0; padding: 0; background: var(--off); position: relative; cursor: pointer; transition: background .25s; }
+  .tog i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text); transition: transform .3s var(--ease), background .25s; }
+  .tog[aria-checked="true"] { background: var(--sig); }
+  .tog[aria-checked="true"] i { transform: translateX(16px); background: var(--ink); }
+  .segw { display: inline-flex; flex: none; background: var(--s2); border-radius: 16px; padding: 3px; }
+  .segw button { height: 28px; padding: 0 12px; border: 0; border-radius: 13px; background: none; color: var(--muted); font: 500 12.5px Geist; cursor: pointer; transition: background .2s, color .2s; }
+  .segw button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 
   /* The phone, or a narrow window: one column, the site under the words */
   @media (max-width: 759px) {
@@ -214,8 +252,7 @@
     .dlbody { padding: 10px 16px 4px; }
     .player { aspect-ratio: 16 / 8; }
     .hello canvas { width: 300px; height: 190px; }
-    .hello h1 { font-size: 34px; }
-    .hello p { margin: 10px auto 26px; }
+    .hello p { margin: 14px auto 26px; }
     .split .side { padding-bottom: 90px; }
     .look-hd { top: 18%; }
     .look-hd h2 { font-size: 44px; }
@@ -231,9 +268,15 @@
 <main id="pages">
   <section class="sec hello" data-i="0" aria-label="Welcome">
     <canvas aria-hidden="true"></canvas>
-    <h1 id="title">Vireo</h1>
     <p>A quiet, fast browser. Here are four things it does that others don’t.</p>
-    <button class="next primary" id="show">Show me <span aria-hidden="true">→</span></button>
+    <button class="next primary" id="show">Get started <span aria-hidden="true">→</span></button>
+    <div class="pick-q" id="pickQ" hidden>First, your colours</div>
+    <div class="pick" id="pick" hidden role="group" aria-label="Colours">
+      <button data-c="vireo"><span class="sw8"><i style="background:#0A0D0C"></i><i style="background:#3DDBB9"></i><i style="background:#EEF3F1"></i></span>Teal<small>Vireo's own colours</small></button>
+      <button data-c="windows"><span class="sw8"><i style="background:#1C1C1C"></i><i style="background:#8A8A8A"></i><i style="background:#F0F0F0"></i></span>Grey<small>Neutral greys, frosted glass</small></button>
+    </div>
+    <p class="pick-note" id="pickNote" hidden>Pick one to see it, everywhere. Nothing is kept until you continue.</p>
+    <button class="next primary" id="pickGo" hidden><span class="t">Continue</span> <span aria-hidden="true">→</span></button>
   </section>
 
   <section class="sec" data-i="1" aria-label="Blocking">
@@ -287,12 +330,20 @@
 
   <section class="sec look" data-i="5" aria-label="Your look">
     <div class="split">
+      <button class="side black" data-t="black"><span class="big">Black</span><span class="small">Pure black</span></button>
+      <div class="seam"></div>
       <button class="side dark" data-t="dark"><span class="big">Dark</span><span class="small">Always dark</span></button>
       <div class="seam"><button class="auto" data-t="system"><span>Automatic</span></button></div>
       <button class="side light" data-t="light"><span class="big">Light</span><span class="small">Always light</span></button>
     </div>
     <div class="look-hd"><div class="kick">05 · Your look</div><h2>Pick a <em>side.</em></h2><p id="lookText">Click one. Automatic follows Windows. Change it any time in Settings.</p></div>
     <div class="finish"><div class="kick">All set</div><h2>You’re <em>set.</em></h2><p id="doneText">Blocking is on and downloads go through Vireo. Change any of it in Settings.</p>
+      <div class="setup" id="setup" hidden>
+        <div class="opt"><span><b>Start with Windows</b><small>Just a small icon by the clock, about 10 MB</small></span>
+          <button class="tog" id="optStart" role="switch" aria-checked="true" aria-label="Start with Windows"><i></i></button></div>
+        <div class="opt"><span><b>Apps shows</b><small>Alt+G, or Vireo Apps pinned on the taskbar</small></span>
+          <span class="segw" role="group" aria-label="Apps shows"><button data-v="all" aria-pressed="true">All</button><button data-v="favs" aria-pressed="false">Favorites</button></span></div>
+      </div>
       <button class="next primary" id="done">Start browsing <span aria-hidden="true">→</span></button></div>
   </section>
 </main>
@@ -307,11 +358,13 @@
   const touch = matchMedia('(pointer: coarse)').matches;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const secs = $$('.sec'), S = i => secs[i];
-  const startLight = () => root.dataset.theme === 'light';
-  const wasLight = startLight();
+  // The look it opened in: light, black (the computer says so after the #) or dark.
+  const wasLook = root.dataset.theme === 'light' ? 'light' : root.classList.contains('black') ? 'black' : 'dark';
   let sysLight = matchMedia('(prefers-color-scheme: light)').matches;
 
   if (phone) $('#lookText').textContent = 'Tap one. Automatic follows your phone. Change it any time in Settings.';
+  // Black is the computer's (the phone's app has light and dark): the phone shows two sides.
+  if (phone) { const b = $('.split .side.black'); b.nextElementSibling.remove(); b.remove(); }
 
   /* timers that one call stops (each section's demo runs only while it is on screen) */
   const ids = new Set();
@@ -402,11 +455,12 @@
     const real = t === 'system' ? (sysLight ? 'light' : 'dark') : t;
     $$('.side', look).forEach(s => s.classList.remove('hot'));
     look.classList.add('chosen'); $('.side.' + real, look).classList.add('win');
-    $('.side.' + (real === 'dark' ? 'light' : 'dark'), look).classList.add('gone');
+    $$('.side', look).forEach(s => { if (!s.classList.contains(real)) s.classList.add('gone'); });
     if (phone) send({ t: 'set', k: 'look', v: t }); else send({ t: 'welcome-look', look: t });
-    if (!phone && (real === 'light') !== wasLight) $('#doneText').textContent = 'Blocking is on and downloads go through Vireo. Vireo opens again once, in its new look.';
+    if (!phone && real !== wasLook) $('#doneText').textContent = 'Blocking is on and downloads go through Vireo. Vireo opens again once, in its new look.';
     sc.after(still ? 0 : 800, () => {
-      if (!phone || t !== 'system') root.dataset.theme = real; // for Automatic the phone's app sets the real one itself
+      // For Automatic the phone's app sets the real one itself. Black is the dark look on pure black.
+      if (!phone || t !== 'system') { root.dataset.theme = real === 'black' ? 'dark' : real; root.classList.toggle('black', real === 'black'); }
       look.classList.add('done');
       requestAnimationFrame(() => $('#done').focus({ preventScroll: true }));
     });
@@ -491,9 +545,9 @@
     () => {
       // A nudge that the halves answer: each leans in once, until the pointer is there.
       if (chosen || hinted || touch) return;
-      sc.after(1400, () => !hinted && $('.side.dark', look).classList.add('hot'));
-      sc.after(2400, () => { if (hinted) return; $('.side.dark', look).classList.remove('hot'); $('.side.light', look).classList.add('hot'); });
-      sc.after(3400, () => $('.side.light', look).classList.remove('hot'));
+      const order = $$('.side', look);
+      order.forEach((s, k) => sc.after(1400 + k * 1000, () => { if (hinted) return; if (k) order[k - 1].classList.remove('hot'); s.classList.add('hot'); }));
+      sc.after(1400 + order.length * 1000, () => order[order.length - 1].classList.remove('hot'));
     }
   ];
 
@@ -509,14 +563,64 @@
   const seen = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) show(+e.target.dataset.i); }, { root: $('#pages'), threshold: .6 });
   secs.forEach(s => seen.observe(s));
   const go = i => S(i).scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
-  $('#show').addEventListener('click', () => go(1));
+  // The welcome always starts in Vireo's teal (whatever colour theme is set). On the computer, Get started asks the colours
+  // first; the choice recolours the page at once and the tour goes on in it (the window follows on Start browsing).
+  const startedGrey = root.classList.contains('win'); // the colours this window opened in
+  root.classList.remove('win');
+  for (const k of ['--sig', '--sigtext', '--ink', '--charttoday', '--accent', '--accent-strong']) root.style.removeProperty(k);
+  $('#show').addEventListener('click', () => {
+    if (phone) { go(1); return; }
+    $('#show').hidden = true; $('#pickQ').hidden = false; $('#pick').hidden = false; $('#pickNote').hidden = false; // with the choices, not before
+  });
+  // A pick shows the colours and the bird at once (the page here, and Vireo's own bird everywhere); Continue keeps it.
+  let picked = null;
+  $$('#pick button').forEach(b => b.addEventListener('click', () => {
+    picked = b.dataset.c;
+    $$('#pick button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    const swap = () => { root.classList.toggle('grey', picked === 'windows'); drawBird(3); };
+    if (still) swap();
+    else cv.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).onfinish = () => {
+      swap(); cv.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, fill: 'forwards' });
+    };
+    send({ t: 'welcome-color-preview', theme: picked });
+    const go1 = $('#pickGo');
+    $('.t', go1).textContent = picked === 'windows' ? 'Continue with Grey' : 'Continue with Teal';
+    go1.hidden = false;
+  }));
+  $('#pickGo').addEventListener('click', () => {
+    if (!picked) return;
+    send({ t: 'welcome-color', theme: picked });
+    if (!phone && (picked === 'windows') !== startedGrey) $('#doneText').textContent = 'Blocking is on and downloads go through Vireo. Vireo opens again once, in its new look.';
+    go(1);
+  });
   $$('.sec .go .next').forEach(b => b.addEventListener('click', () => go(+b.closest('.sec').dataset.i + 1)));
   addEventListener('resize', () => { if (cur === 0) drawBird(Math.min(birdT, 3)); });
   // The phone's app sets the look itself (also for Automatic); the bird follows it.
   new MutationObserver(() => { if (cur === 0 || birdT >= 3) drawBird(Math.min(birdT, 3)); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 
   if (wv) {
-    wv.addEventListener('message', ev => { const d = ev.data; if (d && d.t === 'welcome' && typeof d.sysLight === 'boolean') sysLight = d.sysLight; });
+    wv.addEventListener('message', ev => {
+      const d = ev.data;
+      if (!d || d.t !== 'welcome') return;
+      if (typeof d.sysLight === 'boolean') sysLight = d.sysLight;
+      // The computer's two choices, shown as they are now (Start with Windows is on unless it was turned off).
+      if (typeof d.startup === 'boolean') {
+        document.getElementById('setup').hidden = false;
+        document.getElementById('optStart').setAttribute('aria-checked', d.startup ? 'true' : 'false');
+        document.querySelectorAll('.segw button[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === (d.appsHome === 'favs' ? 'favs' : 'all') ? 'true' : 'false'));
+
+      }
+    });
+    document.getElementById('optStart').addEventListener('click', () => {
+      const t = document.getElementById('optStart'), on = t.getAttribute('aria-checked') !== 'true';
+      t.setAttribute('aria-checked', on ? 'true' : 'false');
+      send({ t: 'welcome-startup', on });
+    });
+    document.querySelectorAll('.segw button[data-v]').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('.segw button[data-v]').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+      send({ t: 'welcome-apps', home: b.dataset.v });
+    }));
+
     if (!phone) send({ t: 'welcome-hello' });
   }
   if (window.vireoDrawn) window.vireoDrawn();

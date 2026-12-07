@@ -1,4 +1,5 @@
-﻿using Microsoft.Web.WebView2.Core;
+﻿using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
 using Vireo.Models;
 using Vireo.Services;
 
@@ -27,26 +28,16 @@ public partial class MainWindow
     internal CoreWebView2TrackingPreventionLevel TrackingLevelNow =>
         _tabs.Select(t => t.View?.CoreWebView2?.Profile).FirstOrDefault(p => p is not null)?.PreferredTrackingPreventionLevel ?? CoreWebView2TrackingPreventionLevel.None;
 
-    /// <summary>Picks a choice by its label in the Settings page or the open panel (a short list's entry, or a segment).</summary>
-    internal bool PickInPanel(string label)
+    /// <summary>Picks a choice by its label in the Settings page (its short list's entry), as a click would.</summary>
+    internal async Task<bool> PickInSettingsAsync(string label)
     {
-        bool Find(System.Windows.DependencyObject parent)
-        {
-            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
-            {
-                var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
-                if (child is System.Windows.Controls.RadioButton r && Equals(r.Content, label)) { r.IsChecked = true; return true; }
-                if (child is System.Windows.Controls.Button { Tag: UiKit.ChoiceTag tag } && tag.Pick.TryGetValue(label, out var pick)) { pick(); return true; }
-                if (Find(child)) return true;
-            }
-            return false;
-        }
-        if (SettingsShowing) SettingsHost.UpdateLayout(); // a page just shown is laid out first
-        return (SettingsShowing && Find(SettingsHost)) || Find(DrawerBody);
+        var uses = _settingsUses;
+        var picked = await SettingsEvalAsync("(() => { const L = " + JsonSerializer.Serialize(label) + "; for (const b of document.querySelectorAll('.k-choice')) { b.click(); " +
+            "const item = [...document.querySelectorAll('.k-list .item')].find(i => i.querySelector('.label').textContent === L); if (item) { item.click(); return true; } } " +
+            "document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return false; })()") == "true";
+        for (var i = 0; picked && i < 40 && _settingsUses == uses; i++) await Task.Delay(25); // the choice has come to Vireo
+        return picked;
     }
-
-    internal System.Windows.DependencyObject DrawerBodyForTest => DrawerBody;
-
 
     internal bool HttpAllowedFor(string host) => _httpAllowed.Contains(host);
 
@@ -57,9 +48,9 @@ public partial class MainWindow
         return win;
     }
 
-    internal bool BookmarkFilled => (string?)BookmarkButton.Content == Glyph.StarFilled;
+    internal bool BookmarkFilled => _bar.Bookmarked;
     internal int SuggestionCount => _suggestions.Count;
-    internal bool SuggestionsOpen => _suggest is { IsOpen: true };
+    internal bool SuggestionsOpen => _suggestShown;
     internal List<Suggestion> Suggestions => [.. _suggestions];
     internal string FirstSuggestionUrl => _suggestions.FirstOrDefault()?.Url ?? "";
     internal bool FirstSuggestionIsBookmark => _suggestions.FirstOrDefault()?.IsBookmark ?? false;
@@ -71,9 +62,9 @@ public partial class MainWindow
         Address.Text = text;
     }
 
-    internal void ClearAddressFocus() => Active?.View?.Focus();
+    internal void ClearAddressFocus() => FocusPage(Active?.View);
 
-    internal string MediaBadge => MediaCount.Text;
+    internal string MediaBadge => _bar.MediaCount > 0 ? _bar.MediaCount.ToString() : "";
 
     internal async Task ShowMediaAndWait()
     {

@@ -1,0 +1,140 @@
+/* Vireo's parts (kit.js), as the WPF kit drew them (UiKit.cs, Themes/Theme.xaml): shared by the window's interface and
+   Vireo's own pages (Settings). */
+
+/* An on/off switch (WPF's Switch): 36 x 20, a 2 px edge, a 14 px knob that slides 16 px. */
+.switch { position: relative; width: 36px; height: 20px; flex: none; padding: 0; border-radius: 10px; box-sizing: border-box; border: 2px solid var(--KnobOffColor); background: transparent; cursor: pointer;
+  transition: background-color 150ms cubic-bezier(.215,.61,.355,1), border-color 150ms cubic-bezier(.215,.61,.355,1); }
+.switch .knob { position: absolute; left: 1px; top: 1px; width: 14px; height: 14px; border-radius: 7px; background: var(--KnobOffColor);
+  transition: translate 180ms cubic-bezier(.215,.61,.355,1), background-color 150ms cubic-bezier(.215,.61,.355,1); }
+.switch.on { background: var(--TextColor); border-color: var(--TextColor); }
+.switch.on .knob { translate: 16px 0; background: var(--KnobOnColor); }
+
+/* Buttons: primary (accent, 12.5 semibold, 6/14, 9 px corners), secondary (outlined, 12 medium, 5/12), ghost (12 medium, 5/9).
+   The hover tone eases in over 140 ms and drains over 220 ms. */
+.pbtn { position: relative; flex: none; line-height: normal; cursor: pointer; white-space: nowrap;
+  transition: background-color 220ms cubic-bezier(.215,.61,.355,1), color 220ms cubic-bezier(.215,.61,.355,1); }
+.pbtn:hover { transition-duration: 140ms; }
+.pbtn.primary { height: auto; padding: 6px 14px; border: 0; border-radius: 9px; font: 600 12.5px var(--ui); background: var(--AccentColor); color: var(--AccentInkColor); }
+.pbtn.primary:hover { background: var(--AccentHoverColor); }
+.pbtn.primary:active { opacity: .8; }
+.pbtn.secondary { height: auto; padding: 5px 12px; border: 1px solid var(--Line2Color); border-radius: 9px; font: 500 12px var(--ui); color: var(--TextColor); background: transparent; }
+.pbtn.secondary:hover { background: var(--HoverColor); }
+.pbtn.secondary:active { background: var(--PressColor); }
+.pbtn.ghost { padding: 5px 9px; border-radius: 8px; font: 500 12px var(--ui); color: var(--Text2Color); }
+.pbtn.ghost:hover { background: var(--HoverColor); color: var(--TextColor); }
+.pbtn[disabled] { opacity: .45; pointer-events: none; }
+.pbtn.ghost[disabled] { opacity: .4; }
+
+/* The empty state: an outline icon (32, Text2), a line (16 semibold, 14 above, 4 below), a hint (13, Text2, at most 280). */
+.sp-empty { display: flex; flex-direction: column; align-items: center; margin: 56px 30px 0; text-align: center; }
+.sp-empty-ic { font-size: 32px; line-height: 1; color: var(--Text2Color); }
+.sp-empty-title { margin: 14px 0 4px; font: 600 16px var(--ui); }
+.sp-empty-hint { max-width: 280px; font: 400 13px/18px var(--ui); color: var(--Text2Color); }
+
+/* ---- Vireo's parts (kit.js), as the WPF kit drew them (UiKit.cs, Theme.xaml) ---- */
+.k-text { white-space: normal; overflow-wrap: anywhere; }
+.k-text.nowrap { white-space: nowrap; }
+.k-text.trim { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.k-stack { display: flex; flex-direction: column; min-width: 0; }
+.k-stack.h { flex-direction: row; }
+.k-cols { display: grid; align-items: center; min-width: 0; }
+.k-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.k-scroll::-webkit-scrollbar { display: none; }
+.k-card-row { display: flow-root; background: var(--Surface2Color); }
+.k-row { display: grid; grid-template-columns: minmax(150px, 1fr) auto; align-items: center; min-height: 28px; margin: 12px 14px 12px 16px; }
+.k-words { margin-right: 14px; min-width: 0; }
+.k-label { font: 500 14px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-hint { margin-top: 2px; font: 400 12px/16px var(--ui); color: var(--Text2Color); }
+.k-block { margin: 12px 14px 14px 16px; }
+.k-block > :not(.k-words) { margin-top: 10px; }
+.k-rule { height: 1px; background: var(--LineColor); flex: none; }
+.k-glyph { line-height: 1; }
+.pbtn.danger { padding: 5px 9px; border-radius: 8px; font: 500 12px var(--ui); color: var(--DangerColor); }
+.pbtn.danger:hover { background: var(--HoverColor); }
+.k-choice { display: inline-flex; align-items: center; height: 32px; padding: 0 6px 0 10px; }
+.k-choice-label { font: 600 13px var(--ui); }
+.k-chev { margin-left: 4px; font-size: 16px; color: var(--Text2Color); }
+.k-track { display: flex; background: var(--BgColor); border-radius: 10px; padding: 3px; }
+.k-seg { margin: 1px; padding: 6px 4px; border-radius: 7px; font: 500 12px var(--ui); color: var(--Text2Color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: background-color 220ms cubic-bezier(.215,.61,.355,1), color 140ms; cursor: pointer; }
+.k-seg:hover { color: var(--TextColor); }
+.k-seg.on { background: var(--Surface4Color); color: var(--TextColor); font-weight: 600; transition-duration: 180ms; }
+.k-stepper { display: flex; align-items: center; }
+.k-step { width: 32px; height: 32px; font-size: 18px; }
+.k-step-value { min-width: 84px; text-align: center; font: 400 12.5px var(--mono); }
+.k-input { width: 100%; min-width: 0; padding: 6px 8px; font: 400 13.5px var(--ui); color: var(--TextColor); background: var(--BgColor); caret-color: var(--AccentColor);
+  border: 1px solid var(--Line2Color); border-radius: 0; outline: none; user-select: text; -webkit-user-select: text; }
+.k-input:focus { border-color: var(--AccentColor); }
+.k-swatches { display: flex; }
+.k-dot { width: 22px; height: 22px; margin-right: 8px; border-radius: 11px; border: 2px solid transparent; cursor: pointer; flex: none; }
+.k-dot.on { border-color: var(--TextColor); }
+.k-badge { display: inline-grid; place-items: center; flex: none; color: var(--AccentInkColor); font-weight: 700; }
+.k-img { flex: none; object-fit: contain; }
+.k-tile { display: inline-grid; place-items: center; flex: none; color: #fff; font-weight: 600; }
+.k-typebadge { display: inline-grid; place-items: center; flex: none; border-radius: 8px; background: var(--Surface3Color); font-family: var(--mono); font-weight: 500; }
+.k-frame { display: flex; flex-direction: column; min-width: 0; }
+.k-check { display: inline-flex; align-items: center; font: 400 13px var(--ui); color: var(--TextColor); cursor: pointer; }
+.k-check[disabled] { opacity: .45; pointer-events: none; }
+.k-box { position: relative; width: 16px; height: 16px; flex: none; border-radius: 4px; border: 1.5px solid var(--Text3Color); display: grid; place-items: center; }
+.k-check:hover .k-box { border-color: var(--Text2Color); }
+.k-drop { position: absolute; inset: 0; border-radius: 2.5px; background: var(--AccentFillColor, var(--AccentColor)); opacity: 0; }
+.k-tick { position: relative; font-size: 10px; color: var(--AccentInkColor); visibility: hidden; }
+.k-check.on .k-box { border-color: var(--AccentColor); }
+.k-check.on .k-drop { opacity: 1; }
+.k-check.on .k-tick { visibility: visible; }
+.k-check-text { margin-left: 8px; }
+.k-slot { display: contents; }
+/* The Signal search field: Surface2, 40 tall, 10 px corners, a 2 px edge that shows (Text) only while typing. */
+.k-search { position: relative; display: flex; align-items: center; height: 40px; border-radius: 10px; border: 2px solid transparent; background: var(--Surface2Color); cursor: text; }
+.k-search:focus-within { border-color: var(--TextColor); }
+.k-search-glass { position: absolute; left: 12px; font-size: 18px; line-height: 1; color: var(--Text2Color); }
+.k-search-input { flex: 1; min-width: 0; margin: 0 8px 0 38px; padding: 0; border: 0; outline: none; background: transparent; color: var(--TextColor); caret-color: var(--AccentColor);
+  font: 400 14px var(--ui); user-select: text; -webkit-user-select: text; }
+.k-search-input::placeholder { color: var(--Text2Color); opacity: 1; }
+/* A page in a list: 7/10 inside (4 on the right), 8 px corners; its mark a 28 px Surface2 tile (6 px corners) 12 px from the words. */
+.k-entry { display: flex; align-items: center; padding: 7px 4px 7px 10px; border-radius: 8px; cursor: pointer; }
+.k-entry:hover { background: var(--HoverColor); }
+.k-entry-mark { width: 28px; height: 28px; flex: none; margin-right: 12px; border-radius: 6px; background: var(--Surface2Color); display: grid; place-items: center; }
+.k-entry-mark img { width: 16px; height: 16px; object-fit: contain; }
+.k-entry-mark .glyph { font-size: 13px; line-height: 1; color: var(--Text3Color); }
+.k-entry-words { flex: 1; min-width: 0; margin-right: 8px; }
+.k-entry-title { font: 400 14px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-entry-sub { margin-top: 1px; font: 400 12px var(--ui); color: var(--Text2Color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-entry-time { flex: none; margin-right: 6px; font: 400 12px var(--mono); color: var(--Text2Color); }
+.k-entry-x { width: 28px; height: 28px; font-size: 16px; opacity: 0; }
+.k-entry:hover .k-entry-x, .k-entry-x:focus-visible { opacity: 1; }
+.k-split { display: flex; height: 4px; }
+.k-split-a { background: var(--AccentColor); }
+.k-split-b { background: var(--AccentColor); opacity: .45; border-radius: 0 2px 2px 0; }
+/* A share row: at least 44 tall, the words 16 px in (56 from the right), the count 16 px from the right; the share's bar keeps to the
+   card row's corners and rounds its right end only when it is full. */
+.k-share { position: relative; display: flex; align-items: center; min-height: 44px; overflow: hidden; border-radius: inherit; }
+.k-card-row:has(> .k-share) { overflow: hidden; }
+.k-share-bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--AccentColor); }
+.k-share-words { position: relative; flex: 1; min-width: 0; margin: 0 56px 0 16px; font: 400 14px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-share-sub { color: var(--Text2Color); }
+.k-share-site { font-weight: 500; }
+.k-share-n { position: absolute; right: 16px; font: 600 12px var(--ui); font-variant-numeric: tabular-nums; }
+
+.k-bar { position: relative; height: 3px; border-radius: 1.5px; background: var(--Surface4Color); overflow: hidden; }
+.k-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 1.5px; }
+/* A video's picture: Surface2 with a Line edge, 6 px corners, the picture cropped to fill over its glyph (18, Text3). */
+.k-thumb { position: relative; flex: none; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--LineColor); background: var(--Surface2Color); overflow: hidden; }
+.k-thumb-ic { font-size: 18px; line-height: 1; color: var(--Text3Color); }
+.k-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.k-hover:hover { background: var(--HoverColor); }
+
+/* A short list of choices or things to do (the old right-click menu's look: Surface2, 10 px corners, 4 px inside, at
+   least 200 wide; rows of 13 px words, 6/10 inside, 7 px corners). Words only, as the old one. */
+.k-list { position: fixed; z-index: 60; min-width: 200px; padding: 4px; border-radius: 10px; border: 1px solid var(--Line2Color);
+  background: var(--Surface2Color); box-shadow: 0 4px 16px rgba(0, 0, 0, .3); color: var(--TextColor); font: 400 13px var(--ui); outline: none; }
+.k-list .rows { display: flex; flex-direction: column; }
+.k-list .item { display: flex; align-items: center; padding: 6px 10px; border-radius: 7px; line-height: 18px; white-space: nowrap; cursor: pointer;
+  transition: background-color 120ms cubic-bezier(.215,.61,.355,1); }
+.k-list .item:hover { background: var(--HoverColor); transition-duration: 100ms; }
+.k-list .ic { display: none; }
+.k-list .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Folded parts (release notes) and the link that unfolds them. */
+.k-fold { overflow: hidden; }
+.k-fold-link { align-self: flex-start; margin-top: 10px; font: 600 13px var(--ui); color: var(--AccentColor); cursor: pointer; }

@@ -15,9 +15,12 @@ public partial class MainWindow
     private readonly List<double> _speeds = [];
     private const int SpeedSamples = 60;
     private string _homeTopKey = "";
+    private string _homeContinueKey = "";
+    private string _homeSuggestKey = "";
+    private static readonly Dictionary<string, string> s_appIconUris = [];
 
     /// <summary>The start page's address; the look rides along after the #, so the page is drawn in it from the first frame.</summary>
-    internal string StartPageUrl => $"https://{StartHost}/newtab.html" + (_private ? "#private" : App.LightLook ? "#light" : "");
+    internal string StartPageUrl => $"https://{StartHost}/newtab.html" + (_private ? "#private" : App.LightLook ? "#light" : App.BlackLook ? "#black" : "");
 
     /// <summary>A picture of a page once it has loaded (320 px wide, a JPEG), for "Jump back in". Never in a private window.</summary>
     internal async Task KeepPictureAsync(BrowserTab tab, CoreWebView2 core, bool settle = true)
@@ -76,11 +79,6 @@ public partial class MainWindow
                 _settings.WhatsNewSeen = Updater.Label(Updater.Current);
                 _settings.Commit();
                 return true;
-            case "whatsnew-all":
-                _settings.WhatsNewSeen = Updater.Label(Updater.Current);
-                _settings.Commit();
-                _ = OpenTabAsync($"{Updater.ReleasesPage}/tag/v{Updater.Label(Updater.Current)}");
-                return true;
             case "home-hello":
                 SendHome(core);
                 return true;
@@ -123,6 +121,14 @@ public partial class MainWindow
             case "home-tabs":
                 ShowAllTabs();
                 return true;
+            case "home-private":
+                // The mask at the top right of the start page (not in a private window, which has none).
+                if (!_private) OpenPrivateWindow();
+                return true;
+            case "home-app":
+                // "Continue where you left off": an installed app opens in its own window.
+                if (root.TryGetProperty("id", out var ai) && ai.GetString() is { } appId && WebApps.Find(appId) is { Installed: true } app) _ = OpenAppAsync(app);
+                return true;
             case "home-free":
                 _ = Dispatcher.InvokeAsync(async () => { await FreeMemoryNowAsync(); SendHome(core); });
                 return true;
@@ -148,7 +154,8 @@ public partial class MainWindow
 
         // Only the sites the person put there with "Add site" (up to ten): the start page is theirs, not a list of their
         // history. (It used to fill the rest with the most visited sites; history stays in History, Ctrl+H.)
-        var top = _settings.PinnedSites.Select(p => new { title = p.Title, url = p.Url, pinned = true }).Take(10).ToList();
+        // With "Order by use" on, they come by real use (history's frecency of each site), most used first.
+        var top = SitesInOrder().Select(p => new { title = p.Title, url = p.Url, pinned = true }).ToList();
         // The sites (with their icons) only travel when they change or a page has just opened: they are the heavy part.
         var topKey = string.Join("|", top.Select(t => t.title + "@" + t.url + (t.pinned ? "!" : "") + (SiteIcons.DataUri(t.url) is null ? "" : "*")));
         var sendTop = only is not null || topKey != _homeTopKey;
@@ -160,6 +167,18 @@ public partial class MainWindow
         var recent = _tabs.Where(t => t != Active && !t.IsStartPage && t.Url.StartsWith("http", StringComparison.Ordinal) && !(Uri.TryCreate(t.Url, UriKind.Absolute, out var own) && own.Host == StartHost))
             .OrderByDescending(t => t.HiddenSince ?? DateTime.MinValue).Take(4)
             .Select(t => new { i = _tabs.IndexOf(t), url = t.Url, title = t.DisplayTitle, host = Uri.TryCreate(t.Url, UriKind.Absolute, out var hu) ? hu.Host.Replace("www.", "") : "", icon = SiteIcons.DataUri(t.Url), pic = t.Picture }).ToList();
+        // "Continue where you left off": only what really happened, newest first. The video left part-way and the article
+        // part-read (Remember places), then the tabs closed in this window, then installed apps not open now. Nothing that is
+        // already open in a tab (that is "Jump back in"). Sent only when it changes (the app icons are pictures).
+        var cont = ContinueItems();
+        var contKey = string.Join("|", cont.Select(c => c.kind + c.url + c.id + c.left + c.progress + (c.icon is null ? "" : "*")));
+        var sendCont = only is not null || contKey != _homeContinueKey;
+        _homeContinueKey = contKey;
+        // "Suggested for now": GoogleAP's habits (by hour, day and what usually comes next), sent only when they change.
+        var suggest = HabitSuggestions();
+        var suggestKey = System.Text.Json.JsonSerializer.Serialize(suggest);
+        var sendSuggest = only is not null || suggestKey != _homeSuggestKey;
+        _homeSuggestKey = suggestKey;
         var week = BlockDays.Week();
         var (todayAds, todayTrackers) = BlockDays.Today();
         var kinds = BlockDays.WeekKinds();
@@ -168,13 +187,66 @@ public partial class MainWindow
         var json = JsonSerializer.Serialize(new
         {
             // Downloads are not on the start page (they are in the toolbar and on Ctrl+J): it is not sent them.
-            t = "home", top = topWithIcons,
+            t = "home", top = topWithIcons, cont = sendCont ? cont : null, suggest = sendSuggest ? suggest : null,
             week, weekTotal = week.Sum(), weekAds = kinds.Ads, weekTrackers = kinds.Trackers, lastWeek = kinds.LastWeek, today = todayAds + todayTrackers, asleep, awake, recent,
             ads = BrowserTab.TotalAds, trackers = BrowserTab.TotalTrackers, found = _tabs.Sum(t => t.Media.Count(m => m.Status == MediaStatus.Ready)),
             engine = SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search",
             whatsNew = WhatsNew(),
+            privKeys = Shortcuts.Label("private"),
         });
         foreach (var core in targets) try { core.PostWebMessageAsJson(json); } catch { /* going away */ }
+    }
+
+    private sealed record ContinueItem(string kind, string title, string meta, string? url, string? id, string? icon, double progress, string left);
+
+    private List<ContinueItem> ContinueItems()
+    {
+        var items = new List<ContinueItem>();
+        if (_private) return items;
+        bool Open(string url) => _tabs.Any(t => SameAddress(t.Url, url)) || items.Any(i => i.url is { } u && SameAddress(u, url));
+        static bool Web(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host != StartHost; // not Vireo's own pages
+        static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? (u.Host.StartsWith("www.") ? u.Host[4..] : u.Host) : "";
+        if (_settings.RememberPlaces && s_places is { } places)
+            foreach (var p in places.Recent(12))
+            {
+                if (items.Count >= 4) break;
+                if (!Web(p.Url) || Open(p.Url)) continue;
+                var title = p.Title.Length > 0 ? p.Title : Host(p.Url);
+                if (p.Video > 0 && p.Duration > 0)
+                {
+                    var left = TimeSpan.FromSeconds(Math.Max(0, p.Duration - p.Video));
+                    var leftText = left.TotalHours >= 1 ? $"{(int)left.TotalHours}:{left.Minutes:00}:{left.Seconds:00} left" : $"{left.Minutes}:{left.Seconds:00} left";
+                    items.Add(new("video", title, Host(p.Url), p.Url, null, SiteIcons.DataUri(p.Url), Math.Round(p.Video / p.Duration, 3), leftText));
+                }
+                else items.Add(new("article", title, Host(p.Url), p.Url, null, SiteIcons.DataUri(p.Url), 0, "Reading"));
+            }
+        foreach (var c in _recentlyClosed)
+        {
+            if (items.Count >= 4) break;
+            if (!Web(c.Url) || Open(c.Url)) continue;
+            items.Add(new("closed", c.Title.Length > 0 ? c.Title : Host(c.Url), Host(c.Url), c.Url, null, SiteIcons.DataUri(c.Url), 0, "Closed tab"));
+        }
+        if (items.Count < 4)
+            foreach (var a in WebApps.All().Where(a => a.Installed && AppWindowFor(a.Id) is null))
+            {
+                if (items.Count >= 4) break;
+                items.Add(new("app", a.Name, Host(a.Url), null, a.Id, AppIconUri(a.Id), 0, "App"));
+            }
+        return items;
+    }
+
+    /// <summary>An installed app's icon as a picture the start page can show (read once per app).</summary>
+    private static string? AppIconUri(string id)
+    {
+        if (s_appIconUris.TryGetValue(id, out var known)) return known;
+        try
+        {
+            var path = WebApps.PngPath(id);
+            var uri = System.IO.File.Exists(path) ? "data:image/png;base64," + Convert.ToBase64String(System.IO.File.ReadAllBytes(path)) : null;
+            if (uri is not null) s_appIconUris[id] = uri;
+            return uri;
+        }
+        catch { return null; }
     }
 
     /// <summary>
@@ -187,8 +259,10 @@ public partial class MainWindow
         if (_private || _settings.WhatsNewSeen == version) return null;
         var updatedInTest = SelfTesting && _settings.WhatsNewSeen.Length > 0; // the self-test plays an update by naming an older version
         if (!updatedInTest && (_settings.IsNew || _settings.WhatsNewSeen.Length == 0 && WelcomeIsDue)) { _settings.WhatsNewSeen = version; _settings.Commit(); return null; }
-        var points = ReleaseNotes.Highlights(ReleaseNotes.Parse(ReleaseNotes.Bundled()), 3, skip: ["On the phone"]);
-        return points.Count == 0 ? null : new { version, points };
+        // This computer's part of the notes only (the phone's is on the phone; GitHub's release page has both).
+        var notes = ReleaseNotes.Parse(ReleaseNotes.Bundled(), ReleaseNotes.Platform.Desktop);
+        var points = ReleaseNotes.Highlights(notes, 3);
+        return points.Count == 0 ? null : new { version, points, all = ReleaseNotes.ToHtml(notes) };
     }
 
     private static string SiteName(HistoryEntry h)

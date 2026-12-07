@@ -45,7 +45,7 @@ internal sealed partial class SelfTest
             Check("its content script runs in pages", await w.EvalAsync(tab, "document.documentElement.getAttribute('data-vireo-ext')") == "\"yes\"", await w.EvalAsync(tab, "String(document.documentElement.getAttribute('data-vireo-ext'))"));
 
             Check("it gets a button next to the address bar", w.ExtensionStripCount == 1, w.ExtensionStripCount.ToString());
-            await w.OpenExtensionAsync(ext, w.ExtensionStripFirst!);
+            await w.OpenExtensionAsync(w.ExtensionStripFirst!);
             string text = "";
             for (var i = 0; i < 40 && !text.Contains("its script ran"); i++)
             {

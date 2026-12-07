@@ -234,8 +234,6 @@ public static class TsRemuxer
             return u;
         }
 
-        private long _lastPts = long.MinValue;
-
         // ---- Video: pictures are rebuilt from the byte stream, not taken one transport packet at a time ----
         // Some encoders cut one picture into several PES packets (and some put several pictures in one), so the
         // bytes of all of them are joined, split into NAL units at their start codes, and grouped into pictures.

@@ -19,8 +19,6 @@ namespace Vireo;
 public partial class MainWindow
 {
     private Library _library = new(null);
-    private Popup? _suggest;
-    private StackPanel? _suggestList;
     private List<Suggestion> _suggestions = [];
     private int _suggestIndex = -1;
     private bool _suggesting = true;
@@ -39,8 +37,105 @@ public partial class MainWindow
         Closed += (_, _) => { _library.Changed -= Changed; if (_private) _library.Dispose(); };
     }
 
-    internal void ShowHistory() => OpenDrawer("History", new LibraryPanel(_library, history: true, OpenInActive));
-    internal void ShowBookmarks() => OpenDrawer("Bookmarks", new LibraryPanel(_library, history: false, OpenInActive));
+    internal void ShowHistory() => ShowLibrary(history: true);
+    internal void ShowBookmarks() => ShowLibrary(history: false);
+
+    private string _libraryQuery = "";
+    private bool _libraryWatching;
+
+    /// <summary>
+    /// The History and Bookmarks panels: a search box above a list (grouped by day for history); a click opens a page, the
+    /// cross on hover removes it, a right-click on a visit offers removing it or its whole site. History has Clear at the top.
+    /// </summary>
+    private void ShowLibrary(bool history)
+    {
+        _libraryQuery = "";
+        var title = history ? "History" : "Bookmarks";
+        OpenPanel(title, ui => LibraryPanelBody(ui, history));
+        if (_libraryWatching) return;
+        // The list follows the library while its panel is open (a visit, a bookmark added elsewhere).
+        _libraryWatching = true;
+        void Changed() => Dispatcher.BeginInvoke(() =>
+        {
+            if (IsDrawerShowing("History")) RedrawPanel("History", "list");
+            else if (IsDrawerShowing("Bookmarks")) RedrawPanel("Bookmarks", "list");
+        });
+        var lib = _library;
+        lib.Changed += Changed;
+        Closed += (_, _) => lib.Changed -= Changed;
+    }
+
+    private IEnumerable<UiNode?> LibraryPanelBody(Ui ui, bool history)
+    {
+        var title = history ? "History" : "Bookmarks";
+        var search = ui.Search(history ? "Search history" : "Search bookmarks", _libraryQuery, q => { _libraryQuery = q; RedrawPanel(title, "list"); }, focus: true);
+        // Clear, always at the top: how far back (the choice in its list is the confirmation; bookmarks stay).
+        var clear = history ? ui.MenuButton("Clear\u2026",
+        [
+            ("Clear the last hour", () => _library.RemoveHistorySince(DateTime.Now.AddHours(-1))),
+            ("Clear today", () => _library.RemoveHistorySince(DateTime.Today)),
+            ("Clear the last 7 days", () => _library.RemoveHistorySince(DateTime.Now.AddDays(-7))),
+            ("Clear the last 4 weeks", () => _library.RemoveHistorySince(DateTime.Now.AddDays(-28))),
+            ("Clear all history", () => { _library.ClearHistory(); BlockDays.Clear(); }),
+        ], hint: "Clear history from a time you choose").With("h", 40).Margin(8, 0, 0, 0) : null;
+        yield return ui.Columns(history ? "minmax(0, 1fr) auto" : "minmax(0, 1fr)", search, clear).Margin(12, 0, 12, 8);
+        yield return ui.Slot("list", u => LibraryList(u, history));
+    }
+
+    /// <summary>The group a visit is under: Today, Yesterday, the days of this week by name, then whole months.</summary>
+    private static string LibraryDay(DateTime t)
+    {
+        var today = DateTime.Now.Date;
+        if (t.Date == today) return "Today";
+        if (t.Date == today.AddDays(-1)) return "Yesterday";
+        if (t.Date > today.AddDays(-7)) return t.ToString("dddd, d MMMM");
+        return t.ToString("MMMM yyyy");
+    }
+
+    private UiNode LibraryList(Ui ui, bool history)
+    {
+        var lib = _library;
+        var query = _libraryQuery.Trim();
+        var visits = new Dictionary<string, int>();
+        if (history) foreach (var h in lib.History) visits[h.Url] = h.Visits;
+        var rows = new List<(string Url, string Title, DateTime? When)>();
+        if (query.Length > 0)
+        {
+            rows.AddRange(lib.Search(query, 80).Select(h => (h.Url, h.Title, (DateTime?)null)));
+            if (!history) rows = rows.Where(r => lib.IsBookmarked(r.Url)).ToList();
+        }
+        else if (history) rows.AddRange(lib.History.Take(800).Select(h => (h.Url, h.Title, (DateTime?)h.LastVisit)));
+        else rows.AddRange(lib.Bookmarks.Select(b => (b.Url, b.Title, (DateTime?)b.AddedAt)));
+
+        if (rows.Count == 0)
+            return ui.List(history
+                ? ui.Empty(0xE81C, query.Length > 0 ? "No matches" : "No history yet", query.Length > 0 ? "Try different words." : "Pages you visit show up here. Private windows leave nothing.")
+                : ui.Empty(0xE734, query.Length > 0 ? "No matches" : "No bookmarks yet", query.Length > 0 ? "Try different words." : "Press the star in the address bar (Ctrl+D) to keep a page.")).Padding(10, 0, 10, 20);
+
+        var list = new List<UiNode>();
+        string? day = null;
+        foreach (var (url, title, when) in rows)
+        {
+            if (history && when is { } w && query.Length == 0 && LibraryDay(w) != day)
+            {
+                day = LibraryDay(w);
+                list.Add(ui.Text(day, 13, 600, "Text2").Margin(10, 20, 0, 6));
+            }
+            var u = Uri.TryCreate(url, UriKind.Absolute, out var parsed) ? parsed : null;
+            var host = u is not null ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : url;
+            // The site, not the whole address (that is in the row's tip), as in the Classic layout.
+            var site = u is not null && u.Host.Length > 0 ? (u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host) : host;
+            var count = history && when is not null && visits.TryGetValue(url, out var v) ? v : 0;
+            string? time = history && when is { } t ? (t.Date > DateTime.Now.Date.AddDays(-7) ? t.ToString("HH:mm") : t.ToString("d MMM HH:mm")) : null;
+            var target = url;
+            List<(string, Action)>? menu = history && u is not null && u.Host.Length > 0
+                ? [("Remove from history", () => lib.RemoveHistory(target)), ($"Remove everything from {u.Host.Replace("www.", "")}", () => lib.RemoveHistoryOfSite(u.Host))]
+                : null;
+            list.Add(ui.Entry(url, string.IsNullOrWhiteSpace(title) ? host : title, site + (count > 1 ? $" \u00b7 {count} visits" : ""),
+                () => OpenInActive(target), () => { if (history) lib.RemoveHistory(target); else lib.RemoveBookmark(target); }, time, menu));
+        }
+        return ui.List(list).Padding(10, 0, 10, 20);
+    }
 
     private void OpenInActive(string url)
     {
@@ -52,7 +147,7 @@ public partial class MainWindow
     {
         if (Active is not { IsStartPage: false } tab || string.IsNullOrEmpty(tab.Url) || !tab.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
         var added = _library.ToggleBookmark(tab.Url, tab.Title);
-        PopIn(BookmarkButton);
+        Shell.Post("pop", new { id = "bookmark" }); // a droplet landing
         ShowToast(added ? "Bookmarked" : "Bookmark removed", tab.DisplayTitle, added ? ShowBookmarks : null);
     }
 
@@ -60,9 +155,9 @@ public partial class MainWindow
     {
         var url = Active?.Url ?? "";
         var on = url.StartsWith("http", StringComparison.OrdinalIgnoreCase) && _library.IsBookmarked(url);
-        BookmarkButton.Content = on ? Glyph.StarFilled : Glyph.Star;
-        BookmarkButton.Foreground = on ? UiKit.Brush("Accent") : UiKit.Brush("Text2");
-        BookmarkButton.ToolTip = on ? "Remove bookmark (Ctrl+D)" : "Bookmark this page (Ctrl+D)";
+        _bar.Bookmarked = on;
+        _bar.BookmarkTip = Shortcuts.Tip(on ? "Remove bookmark" : "Bookmark this page", "bookmark");
+        QueueToolbar();
     }
 
     /// <summary>Remembers a page once it has loaded.</summary>
@@ -71,22 +166,11 @@ public partial class MainWindow
         if (_private || tab.IsStartPage || IsSettingsUrl(core.Source) || IsReaderUrl(core.Source) || !core.Source.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
         using var _crumb = Breadcrumbs.Scope("history");
         _library.Visit(core.Source, core.DocumentTitle);
+        LearnHabit(core.Source, core.DocumentTitle);
+        MaybeOfferApp(tab, core.Source);
     }
 
     // ---- Suggestions under the address bar ----
-
-    private void EnsureSuggest()
-    {
-        if (_suggest is not null) return;
-        _suggestList = new StackPanel { Margin = new Thickness(5) };
-        var card = new Border
-        {
-            Background = UiKit.Brush("Surface2"), CornerRadius = new CornerRadius(10), Child = _suggestList, Margin = new Thickness(12),
-            BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 28, ShadowDepth = 8, Opacity = 0.5, Color = Colors.Black },
-        };
-        _suggest = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Bottom, PlacementTarget = OmniBox, PopupAnimation = PopupAnimation.None, Child = card, Focusable = false };
-    }
 
     private string GetEngineName() => SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search";
 
@@ -106,6 +190,8 @@ public partial class MainWindow
 
     private void UpdateSuggestions()
     {
+        if (_inlineFilling) return; // Vireo finishing a site's name is not typing
+        _inlineTyped = null;
         if (!_suggesting || (!Address.IsKeyboardFocused && !SelfTesting)) { CloseSuggestions(); return; }
         var text = Address.Text.Trim();
         if (text.Length == 0) { CloseSuggestions(); return; }
@@ -120,11 +206,16 @@ public partial class MainWindow
         var asSearch = UrlInput.Resolve(text, _settings.SearchTemplate);
         var typed = asSearch is not null && asSearch.StartsWith(_settings.SearchTemplate[.._settings.SearchTemplate.IndexOf("{0}", StringComparison.Ordinal)], StringComparison.OrdinalIgnoreCase)
             ? new Suggestion(asSearch, text, false, IsSearch: true) : null;
+        // A sum's answer comes first ("12*4" → "= 48"); an app whose name was typed comes after your best page.
+        var sum = SumSuggestion(text);
+        var app = AppSuggestion(text);
         List<Suggestion> With(List<Suggestion> mine)
         {
-            var l = new List<Suggestion>(mine);
+            var l = MarkOpenTabs(mine);
+            if (app is not null) l.Insert(Math.Min(l.Count, 1), app);
             if (keyword is not null) l.Insert(0, keyword);
             if (typed is not null) l.Insert(Math.Min(l.Count, 3), typed); // after the best of your own pages
+            if (sum is not null) l.Insert(0, sum);
             return l;
         }
         _suggestions = With([]);
@@ -138,9 +229,10 @@ public partial class MainWindow
                 var mine = await localTask;
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || Address.Text.Trim() != text) return;
+                    if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || QueryText() != text) return;
                     _suggestions = With(mine);
                     RenderSuggestions();
+                    if (sum is null) TryInlineComplete(text, mine);
                 });
             }
             catch { /* typed on: a newer search took over */ }
@@ -155,12 +247,12 @@ public partial class MainWindow
                     await Task.Delay(90, ct);
                     var engineQueries = await (SuggestSource?.Invoke(text, ct) ?? FetchEngineSuggestionsAsync(text, ct));
                     if (ct.IsCancellationRequested || engineQueries.Count == 0) return;
-                    var local = With(await localTask);
+                    var mine = await localTask;
 
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || Address.Text.Trim() != text) return;
-                        var combined = new List<Suggestion>(local);
+                        if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || QueryText() != text) return;
+                        var combined = With(mine); // on the window's thread: it looks at the open tabs
                         foreach (var q in engineQueries)
                         {
                             if (!combined.Any(s => s.Title.Equals(q, StringComparison.OrdinalIgnoreCase)))
@@ -178,67 +270,55 @@ public partial class MainWindow
         }
     }
 
+    private bool _suggestShown;
+
+    /// <summary>The list under the address box, drawn by the interface (Shell/toolbar.js) from what is sent here.</summary>
     private void RenderSuggestions()
     {
         if (_suggestions.Count == 0) { HideSuggestions(); return; }
-        EnsureSuggest();
-        _suggestList!.Children.Clear();
         _suggestIndex = -1;
-        for (var i = 0; i < _suggestions.Count; i++) _suggestList.Children.Add(SuggestionRow(_suggestions[i], i));
-        ((Border)_suggest!.Child).Width = Math.Max(300, OmniBox.ActualWidth + 24);
-        if (!_suggest.IsOpen)
-        {
-            _suggest.IsOpen = true;
-            Native.KeepJustAbove(_suggest, this);
-            var card = (Border)_suggest.Child;
-            card.Opacity = 0;
-            card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
-        }
+        Shell.Post("suggest", new { items = _suggestions.Select(SuggestionItem).ToArray(), sel = _suggestIndex, reduced = Motion.Reduced });
+        _suggestShown = true;
     }
 
-    private UIElement SuggestionRow(Suggestion s, int index)
+    private object SuggestionItem(Suggestion s)
     {
         var isSearch = s.IsSearch;
-        var host = isSearch
-            ? $"Search with {s.Engine ?? GetEngineName()}"
-            : (Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : s.Url);
-
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = s.Title, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 13, Foreground = UiKit.Brush("Text"), TextTrimming = TextTrimming.CharacterEllipsis });
-        text.Children.Add(new TextBlock { Text = host, FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 11.5, Foreground = UiKit.Brush("Text3"), TextTrimming = TextTrimming.CharacterEllipsis });
-
-        var iconCode = isSearch ? 0xE721 : s.IsBookmark ? 0xE735 : 0xE81C;
-        var iconFg = s.IsBookmark ? "Accent" : "Text3";
-        // A page Vireo has an icon for shows that icon; searches and the rest show a glyph.
-        UIElement mark = !isSearch && Services.SiteIcons.For(s.Url) is { } img ? new Image { Source = img, Width = 16, Height = 16 } : UiKit.Icon(iconCode, 13, iconFg);
-        var icon = new Border { Width = 28, Height = 28, Margin = new Thickness(0, 0, 10, 0), Child = mark };
-
-        var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(text, 1);
-        row.Children.Add(icon);
-        row.Children.Add(text);
-        var card = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 5, 8, 5), Child = row, Background = Brushes.Transparent, Cursor = Cursors.Hand, Tag = index };
-        card.MouseEnter += (_, _) => Highlight(index);
-        card.MouseLeftButtonDown += (_, e) =>
+        var address = Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : s.Url;
+        var detail = isSearch ? $"Search with {s.Engine ?? GetEngineName()}"
+            : s.Answer is not null ? "Calculator · Enter copies the answer"
+            : s.AppId is not null ? $"Open in app window · {(u?.Host ?? s.Url).Replace("www.", "")}"
+            : s.OpenTab ? $"Switch to tab · {address}"
+            : address;
+        var glyph = isSearch ? "" : s.Answer is not null ? "" : s.AppId is not null ? "" : s.OpenTab ? "" : s.IsBookmark ? "" : "";
+        // A page Vireo has an icon for shows that icon (an app its own); searches, sums and the rest show a glyph.
+        string? img = null;
+        var imgSize = 16;
+        if (s.AppId is { } appId && Controls.PrismWidget.CatalogIcon(appId) is { } appIcon)
         {
-            e.Handled = true;
-            _suggesting = false;
-            CloseSuggestions();
-            OpenInActive(s.Url);
-            Active?.View?.Focus();
-            _suggesting = true;
-        };
-        return card;
+            img = IconUrl(new System.Windows.Media.Imaging.BitmapImage(new Uri(appIcon)));
+            imgSize = 18;
+        }
+        else if (s.AppId is null && s.Answer is null && !isSearch && SiteIcons.For(s.Url) is { } site) img = IconUrl(site);
+        return new { title = s.Title, detail, glyph, accent = s.IsBookmark, img, imgSize };
     }
 
     private void Highlight(int index)
     {
         _suggestIndex = index;
-        if (_suggestList is null) return;
-        foreach (var b in _suggestList.Children.OfType<Border>())
-            b.Background = (int)b.Tag == index ? UiKit.Brush("Surface3") : Brushes.Transparent;
+        Shell.Post("suggest-sel", new { sel = index });
+    }
+
+    /// <summary>The interface's row under the pointer (it lights it itself; Enter then picks it).</summary>
+    private void OnSuggestionHovered(int index) => _suggestIndex = index >= 0 && index < _suggestions.Count ? index : -1;
+
+    /// <summary>A row clicked.</summary>
+    private void OnSuggestionPicked(int index, ModifierKeys mods)
+    {
+        if (index < 0 || index >= _suggestions.Count) return;
+        _suggesting = false;
+        PickSuggestion(_suggestions[index]);
+        _suggesting = true;
     }
 
     /// <summary>Closes the list and stops any request for ideas that is still on its way.</summary>
@@ -251,25 +331,26 @@ public partial class MainWindow
     /// <summary>Closes the list only. (The request for the engine's ideas must survive this: it is what fills the list again.)</summary>
     private void HideSuggestions()
     {
-        if (_suggest is { IsOpen: true }) _suggest.IsOpen = false;
+        if (_suggestShown) { _suggestShown = false; Shell.Post("suggest", new { items = Array.Empty<object>() }); }
         _suggestIndex = -1;
     }
 
     /// <summary>Arrow keys move through suggestions; Enter on a highlighted one opens it. Returns true when the key was used.</summary>
     private bool SuggestionKey(Key key)
     {
-        if (_suggest is not { IsOpen: true } || _suggestions.Count == 0) return false;
+        if (!_suggestShown || _suggestions.Count == 0) return false;
         switch (key)
         {
             case Key.Down: Highlight((_suggestIndex + 1) % _suggestions.Count); return true;
             case Key.Up: Highlight(_suggestIndex <= 0 ? _suggestions.Count - 1 : _suggestIndex - 1); return true;
             case Key.Enter when _suggestIndex >= 0:
-                var url = _suggestions[_suggestIndex].Url;
-                CloseSuggestions();
-                OpenInActive(url);
-                Active?.View?.Focus();
+                PickSuggestion(_suggestions[_suggestIndex]);
                 return true;
-            case Key.Delete when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && _suggestIndex >= 0 && !_suggestions[_suggestIndex].IsSearch:
+            case Key.Enter when _suggestions[0].Answer is not null && QueryText() == Address.Text.Trim():
+                // A sum: Enter copies its answer (as the row says), rather than searching for the sum.
+                PickSuggestion(_suggestions[0]);
+                return true;
+            case Key.Delete when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && _suggestIndex >= 0 && _suggestions[_suggestIndex] is { IsSearch: false, AppId: null, Answer: null }:
                 // Shift+Delete: forget this page, as other browsers do.
                 _library.RemoveHistory(_suggestions[_suggestIndex].Url);
                 UpdateSuggestions();
@@ -279,81 +360,48 @@ public partial class MainWindow
         return false;
     }
 
-    // ---- Find in page ----
+    // ---- Find in page: the interface draws the bar (Shell/find.js), the engine finds ----
 
-    private Popup? _findPopup;
-    private TextBox? _findBox;
-    private TextBlock? _findCount;
-
-    private void UpdateFindPosition()
-    {
-        if (_findPopup is not null) _findPopup.HorizontalOffset = Math.Max(0, Pages.ActualWidth - 410);
-    }
+    private bool _findOpen;
+    private string _findText = "";
+    private string _findCountText = "";
 
     internal void ShowFind()
     {
         if (Active?.View?.CoreWebView2 is not { } core) return;
-        if (_findPopup is null) BuildFind();
-        _findPopup!.PlacementTarget = Pages;
-        UpdateFindPosition();
-        _findPopup.VerticalOffset = 6;
-        _findPopup.IsOpen = true;
-        Native.KeepJustAbove(_findPopup, this);
-        var card = UiKit.CardOf<Border>(_findPopup)!;
-        card.Opacity = 0;
-        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
-        _findBox!.Focus();
-        _findBox.SelectAll();
-        if (_findBox.Text.Length > 0) _ = StartFindAsync(core);
+        // Open already: Ctrl+F again only selects what is typed (the interface does that).
+        if (!_findOpen)
+        {
+            _findOpen = true;
+            if (!_private && _findText.Length == 0) _findText = _settings.FindText; // the last search, as other browsers keep it
+        }
+        Shell.Post("find", new { text = _findText });
+        Shell.Focus();
+        if (_findText.Length > 0) _ = StartFindAsync(core);
     }
 
-    private void BuildFind()
+    /// <summary>The bar's words changed, or Previous, Next or Close was pressed on it.</summary>
+    private void OnShellFind(string action, System.Text.Json.JsonElement m)
     {
-        _findBox = new TextBox { Width = 190, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = UiKit.Brush("Text"), CaretBrush = UiKit.Brush("Accent"), FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = (FontFamily)FindResource("UiFont"), Margin = new Thickness(12, 0, 6, 0) };
-        _findCount = new TextBlock { FontFamily = (FontFamily)FindResource("MonoFont"), FontSize = 11.5, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center, MinWidth = 42, TextAlignment = TextAlignment.Center };
-        Button Make(int glyph, string tip, Action click)
+        var core = Active?.View?.CoreWebView2;
+        switch (action)
         {
-            var b = new Button { Style = (Style)FindResource("IconButton"), Content = ((char)glyph).ToString(), ToolTip = tip, Width = 28, Height = 28, FontSize = 11 };
-            b.Click += (_, _) => click();
-            return b;
+            case "type":
+                _findText = Str(m, "text");
+                if (core is null) return;
+                if (_findText.Length == 0) { core.Find.Stop(); ShowFindCount("", false); return; }
+                _ = StartFindAsync(core);
+                break;
+            case "next": core?.Find.FindNext(); break;
+            case "prev": core?.Find.FindPrevious(); break;
+            case "close": CloseFind(); break;
         }
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Height = 36 };
-        row.Children.Add(_findBox);
-        row.Children.Add(_findCount);
-        row.Children.Add(Make(0xE70E, "Previous (Shift+Enter)", () => Active?.View?.CoreWebView2?.Find.FindPrevious()));
-        row.Children.Add(Make(0xE70D, "Next (Enter)", () => Active?.View?.CoreWebView2?.Find.FindNext()));
-        row.Children.Add(Make(0xE711, "Close (Esc)", CloseFind));
-        var card = new Border
-        {
-            Background = UiKit.Brush("Surface2"), CornerRadius = new CornerRadius(8), Child = row, Margin = new Thickness(14), Padding = new Thickness(0, 0, 4, 0),
-            BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 22, ShadowDepth = 5, Opacity = 0.5, Color = Colors.Black },
-        };
-        _findPopup = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative, PopupAnimation = PopupAnimation.None, Child = UiKit.Room(card) };
-        Pages.SizeChanged += (_, _) => UpdateFindPosition();
-
-        _findBox.TextChanged += async (_, _) =>
-        {
-            if (Active?.View?.CoreWebView2 is not { } core) return;
-            if (_findBox.Text.Length == 0) { core.Find.Stop(); _findCount.Text = ""; return; }
-            await StartFindAsync(core);
-        };
-        _findBox.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape) { CloseFind(); e.Handled = true; }
-            else if (e.Key == Key.Enter)
-            {
-                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) Active?.View?.CoreWebView2?.Find.FindPrevious();
-                else Active?.View?.CoreWebView2?.Find.FindNext();
-                e.Handled = true;
-            }
-        };
     }
 
     private async Task StartFindAsync(CoreWebView2 core)
     {
         var options = _env!.CreateFindOptions();
-        options.FindTerm = _findBox!.Text;
+        options.FindTerm = _findText;
         options.SuppressDefaultFindDialog = true;
         options.ShouldHighlightAllMatches = true;
         await core.Find.StartAsync(options);
@@ -368,24 +416,28 @@ public partial class MainWindow
 
     private void UpdateFindCount(CoreWebView2 core)
     {
-        if (_findCount is null) return;
+        if (!_findOpen) return;
         var total = core.Find.MatchCount;
-        _findCount.Text = _findBox!.Text.Length == 0 ? "" : total == 0 ? "No matches" : $"{Math.Max(1, core.Find.ActiveMatchIndex)} of {total}";
-        _findCount.Foreground = UiKit.Brush(total == 0 && _findBox.Text.Length > 0 ? "Danger" : "Text3");
+        ShowFindCount(_findText.Length == 0 ? "" : total == 0 ? "No matches" : $"{Math.Max(1, core.Find.ActiveMatchIndex)} of {total}", total == 0 && _findText.Length > 0);
     }
 
-    /// <summary>The find bar was open when another program came in front: it comes back when Vireo does.</summary>
-    private bool _findWaiting;
+    private void ShowFindCount(string text, bool none)
+    {
+        _findCountText = text;
+        Shell.Post("find-count", new { text, none });
+    }
 
     internal void CloseFind()
     {
-        _findWaiting = false;
-        if (_findPopup is { IsOpen: true }) _findPopup.IsOpen = false;
+        if (!_findOpen) return;
+        _findOpen = false;
+        Shell.Post("find", new { open = false });
+        if (!_private && _findText != _settings.FindText && _findText.Length <= 200) { _settings.FindText = _findText; _settings.Commit(); }
         Active?.View?.CoreWebView2?.Find.Stop();
-        Active?.View?.Focus();
+        FocusPage(Active?.View);
     }
 
-    internal bool FindOpen => _findPopup is { IsOpen: true };
-    internal string FindCountText => _findCount?.Text ?? "";
-    internal void TypeInFind(string text) { if (_findBox is not null) _findBox.Text = text; }
+    internal bool FindOpen => _findOpen;
+    internal string FindCountText => _findCountText;
+    internal void TypeInFind(string text) { if (_findOpen) Shell.Post("find-type", new { text }); }
 }

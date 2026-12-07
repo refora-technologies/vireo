@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.Web.WebView2.Core;
@@ -14,6 +14,8 @@ public partial class MainWindow
 {
     /// <summary>The normal (not private) windows, in the order they were opened. The first one owns the saved session.</summary>
     private static readonly List<MainWindow> s_windows = [];
+    /// <summary>Private windows: in no session and never "the" browser window, but they take every setting as it changes.</summary>
+    private static readonly List<MainWindow> s_privates = [];
     private static Settings? s_settings;
     private static Library? s_library;
     private static DownloadEngine? s_downloads;
@@ -27,12 +29,21 @@ public partial class MainWindow
     /// <summary>What a newly opened window does once it is ready (show a tab it was given, bring back a saved window, ...).</summary>
     private Func<MainWindow, Task>? _fill;
 
-    private bool IsFirstWindow => !_private && s_windows.Count > 0 && s_windows[0] == this;
+    private bool IsFirstWindow => !_private && !IsApp && s_windows.Count > 0 && s_windows[0] == this;
 
     private void JoinWindows()
     {
-        Activated += (_, _) => { if (!_private) LastActive = this; };
-        if (_private) return;
+        Activated += (_, _) => { if (!_private && !IsApp) { LastActive = this; Controls.PrismWidget.FollowBrowser(this); } };
+        // Minimizing the browser leaves Apps on screen: it lets go of the browser first (Windows minimizes the windows a
+        // window owns along with it), and takes hold again when the browser comes back (Activated, above).
+        Minimizing += (_, _) => Controls.PrismWidget.LetGoOf(this);
+        if (_private)
+        {
+            s_privates.Add(this);
+            Closed += (_, _) => s_privates.Remove(this);
+            return;
+        }
+        if (IsApp) { JoinApps(); return; }
         s_windows.Add(this);
         LastActive ??= this;
         Closed += (_, _) =>
@@ -47,40 +58,163 @@ public partial class MainWindow
                 if (wasFirst) s_windows[0].StartSession();
                 return;
             }
-            // The last window: the shared things go away with it (and are made afresh if a window opens again in this process).
-            s_library?.Dispose();
-            s_library = null;
-            if (s_keepDownloading && s_downloads is { } engine) { EnterBackground(engine); return; } // the downloads go on
-            LeaveTray();
-            s_downloads?.Dispose();
-            s_downloads = null;
+            ReleaseSharedIfLast();
         };
     }
 
-    /// <summary>One environment for every window of this profile (the engine allows only one set of options per folder).</summary>
-    private Task<CoreWebView2Environment> EnvironmentFor(string data, bool lowEnd)
+    /// <summary>
+    /// The last window of any kind (browser or app) has closed: the shared things go away with it (and are made afresh if a
+    /// window opens again in this process).
+    /// </summary>
+    private static void ReleaseSharedIfLast()
     {
-        var arguments = BrowserArguments(lowEnd);
-        return s_env ??= Create();
-        async Task<CoreWebView2Environment> Create()
+        if (s_windows.Count > 0 || s_apps.Count > 0) return;
+        s_parked = null;
+        s_library?.Dispose();
+        s_library = null;
+        // "Free memory" (the default) or "Keep running": Vireo stays by the clock, the Apps popup (if open) and downloads carry
+        // on, and the page engine goes unless the popup uses it. "Quit" ends everything, the popup too.
+        var quitting = s_quitting || s_leaving || EndingSession || (SelfTesting && !SelfTestClosesForReal);
+        // Apps was open when the browser's close button was pressed (that click alone hid it): it stays, and comes back.
+        var appsStay = Controls.PrismWidget.IsShowing || Controls.PrismWidget.HiddenByClickJustNow;
+        if (!quitting && (StaysInTray || s_keepDownloading || appsStay))
         {
-            var options = new CoreWebView2EnvironmentOptions(arguments) { AreBrowserExtensionsEnabled = true };
-            return await CoreWebView2Environment.CreateAsync(null, data, options);
+            EnterBackground(SharedDownloads(App.ProfileFolder(), SettingsNow), announce: !appsStay);
+            if (Controls.PrismWidget.HiddenByClickJustNow) Controls.PrismWidget.ShowWidget();
+            return;
+        }
+        if (s_keepDownloading && s_downloads is { } engine) { EnterBackground(engine); return; } // the downloads go on
+        Controls.PrismWidget.CloseForGood();
+        HideParkTray();
+        LeaveTray();
+        s_downloads?.Dispose();
+        s_downloads = null;
+    }
+
+    /// <summary>For the self-test's Apps steps: closing the last window behaves as for a person (Vireo stays by the clock).</summary>
+    internal static bool SelfTestClosesForReal;
+
+    /// <summary>For tests: whether the page engine is running.</summary>
+    internal static bool EngineRunning => s_env is not null;
+
+    /// <summary>Vireo's settings as last saved (read once, shared by every window and the popup).</summary>
+    internal static Settings SettingsNow => s_settings ??= Settings.Load(App.ProfileFolder());
+
+    /// <summary>
+    /// The Apps popup closed for real (its memory went back). With no browser or app window, Vireo stays by the clock (and
+    /// the page engine goes), or ends when "When you close the browser" is "Quit Vireo".
+    /// </summary>
+    internal static void AppsPopupFreed()
+    {
+        DropEngineIfUnused();
+        if (s_windows.Count > 0 || s_apps.Count > 0 || InBackground) return;
+        if (StaysInTray) EnterBackground(SharedDownloads(App.ProfileFolder(), SettingsNow), announce: false);
+        else Application.Current.Shutdown();
+    }
+
+    /// <summary>Every open browser and app window (for things that refresh them all).</summary>
+    internal static IEnumerable<MainWindow> EveryWindow => s_windows.Concat(s_apps).Concat(s_privates).ToList();
+
+    /// <summary>One environment for every window of this profile (the engine allows only one set of options per folder).</summary>
+    private Task<CoreWebView2Environment> EnvironmentFor(string data, bool lowEnd) => SharedEnvironmentAsync();
+
+    /// <summary>
+    /// The page engine every browser window, app window and the Apps popup share (one per profile). Started by whichever
+    /// needs it first, so the popup works with no browser window open; dropped when none of them is left (see
+    /// <see cref="DropEngineIfUnused"/>), and started again when one opens.
+    /// </summary>
+    /// <summary>The engine <paramref name="dead"/> stopped: the next page to ask starts a new one (unless that already happened).</summary>
+    internal static void ForgetEngine(CoreWebView2Environment? dead)
+    {
+        if (dead is not null && s_env is { IsCompletedSuccessfully: true } env && env.Result == dead) s_env = null;
+    }
+
+    internal static Task<CoreWebView2Environment> SharedEnvironmentAsync()
+    {
+        return s_env ??= Create();
+        static async Task<CoreWebView2Environment> Create()
+        {
+            await s_engineGone; // the last engine has finished closing (a few seconds at most)
+            var data = App.ProfileFolder();
+            var settings = s_settings ??= Settings.Load(data);
+            var lowEnd = SuspensionPolicy.ForMemory(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes) == SuspensionSettings.LowEnd;
+            var options = new CoreWebView2EnvironmentOptions(BrowserArguments(lowEnd, settings)) { AreBrowserExtensionsEnabled = true };
+            if (Engine.LastUsedBy(data) is { } last && Engine.Version is { } ours && last > ours)
+                App.Log($"The profile was last opened by engine {last}, newer than Windows' runtime {ours}", null); // for diagnosis
+            var env = await CoreWebView2Environment.CreateAsync(null, data, options); // Windows' WebView2 Runtime
+            WatchAudio(env); // its sound is called "Vireo" in Windows' volume mixer
+            return env;
         }
     }
 
-    /// <summary>A new normal window beside this one (or at <paramref name="at"/>, in screen units), doing <paramref name="fill"/> once ready.</summary>
-    internal MainWindow OpenWindow(Func<MainWindow, Task>? fill = null, Point? at = null)
+    /// <summary>
+    /// Nothing uses the page engine any more (no browser or app window, the Apps popup closed): it is let go, so its
+    /// processes end and their memory goes back to Windows. The next window or the popup starts it again.
+    /// </summary>
+    internal static void DropEngineIfUnused()
     {
-        var win = new MainWindow(false) { _fill = fill, Width = Width, Height = Height, WindowStartupLocation = WindowStartupLocation.Manual };
+        if (s_windows.Count > 0 || s_apps.Count > 0 || Controls.PrismWidget.IsAlive) return;
+        if (s_env is null) return;
+        s_env = null;
+        // Its processes take a moment to end. Until they have, a new start in the same folder would join the old engine as
+        // it closes (and that page would die with it): the next start waits for it (see SharedEnvironmentAsync).
+        var pid = s_enginePid;
+        s_enginePid = 0;
+        s_engineGone = pid == 0 ? Task.CompletedTask : Task.Run(async () =>
+        {
+            try
+            {
+                using var old = System.Diagnostics.Process.GetProcessById(pid);
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await old.WaitForExitAsync(limit.Token);
+            }
+            catch { /* already gone, or it took too long: go on */ }
+        });
+    }
+
+    /// <summary>The page engine's main process (noted when a page starts on it), and the wait for an old one to end.</summary>
+    private static int s_enginePid;
+    private static Task s_engineGone = Task.CompletedTask;
+
+    /// <summary>A page started on the shared engine: its main process is noted (see DropEngineIfUnused).</summary>
+    internal static void NoteEngineProcess(Microsoft.Web.WebView2.Core.CoreWebView2 core)
+    {
+        try { s_enginePid = (int)core.BrowserProcessId; } catch { /* the page went away */ }
+    }
+
+    /// <summary>A new normal window beside this one (or at <paramref name="at"/>, in screen units), doing <paramref name="fill"/> once ready.</summary>
+    internal MainWindow OpenWindow(Func<MainWindow, Task>? fill = null, Point? at = null, WindowPlace? place = null)
+    {
+        var normal = NormalBounds;
+        var win = new MainWindow(false) { _fill = fill, _place = place, Width = normal.Width, Height = normal.Height };
         if (at is { } p) { win.Left = p.X; win.Top = p.Y; }
-        else { win.Left = Left + 36; win.Top = Top + 36; }
-        if (WindowState == WindowState.Maximized && at is null) win.WindowState = WindowState.Maximized;
+        else { win.Left = normal.Left + 36; win.Top = normal.Top + 36; }
+        if (WindowState == WindowState.Maximized && at is null && place is null) win.WindowState = WindowState.Maximized;
+        if (QuietStart) win.ShowActivated = false;
         win.Show();
+        win.KeepOnScreen();
         return win;
     }
 
-    private void OnMenuNewWindow(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; OpenWindow(); }
+    /// <summary>This window's normal (not maximized or full screen) place and size, for a new window opened beside it.</summary>
+    private Rect NormalBounds => WindowState == WindowState.Normal || RestoreBounds.IsEmpty ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+
+    /// <summary>A window opened where a tab was dropped stays whole on that screen (near its right or bottom edge it moves in).</summary>
+    private void KeepOnScreen()
+    {
+        var hwnd = Handle;
+        if (hwnd == IntPtr.Zero || WindowState != WindowState.Normal) return;
+        var r = Native.PixelBounds(hwnd);
+        var screens = Native.Screens();
+        if ((WindowMemory.ScreenFor(r, screens) ?? screens.FirstOrDefault(s => s.Primary)) is not { } screen) return;
+        var work = screen.Work;
+        var w = Math.Min(r.Width, work.Width);
+        var h = Math.Min(r.Height, work.Height);
+        var fit = new PixelRect(Math.Clamp(r.X, work.X, work.Right - w), Math.Clamp(r.Y, work.Y, work.Bottom - h), w, h);
+        if (fit != r) Native.MoveWindow(hwnd, fit);
+    }
+
+    private void OnMenuNewWindow(object sender, RoutedEventArgs e) { HideMenu(); OpenWindow(); }
 
     // ---- Moving a tab to a window of its own ----
 
@@ -94,8 +228,7 @@ public partial class MainWindow
         Point? at = null;
         if (screen is { } s)
         {
-            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-            at = new Point(s.X / dpi.DpiScaleX - 120, s.Y / dpi.DpiScaleY - 18); // the tab lands under the mouse
+            at = new Point(s.X / Scale - 120, s.Y / Scale - 18); // the tab lands under the mouse
         }
         var done = new TaskCompletionSource<MainWindow>();
         OpenWindow(async w => { await w.AdoptAsync(tab, this); done.TrySetResult(w); }, at);
@@ -109,7 +242,7 @@ public partial class MainWindow
         tab.Owner = this;
         _tabs.Add(tab);
         AttachHeader(tab);
-        if (tab.View is { } view) Pages.Children.Add(view);
+        if (tab.View is { } view) { _frame.Attach(view); view.IsVisible = false; }
         await ActivateAsync(tab);
         SaveAnySession();
     }
@@ -125,9 +258,10 @@ public partial class MainWindow
             await ActivateAsync(next);
         }
         _tabs.Remove(tab);
-        if (_headers.Remove(tab, out var header)) Tabs.Children.Remove(header);
-        if (tab.View is { } view) Pages.Children.Remove(view);
+        QueueTabs();
+        if (tab.View is { } view) _frame.Detach(view);
         if (Active == tab) Active = null;
+        if (_onScreen == tab) _onScreen = null;
     }
 
     // ---- Dragging a tab between windows ----
@@ -136,15 +270,45 @@ public partial class MainWindow
     private System.Windows.Controls.Image? _ghostPicture;
     private BrowserTab? _ghostTab;
 
-    /// <summary>While a tab is dragged away from the strip, a small picture of it follows the mouse.</summary>
+    /// <summary>While a tab is dragged away from the strip, a small picture of it follows the mouse (screen pixels).</summary>
     private void OnTabDragMoving(BrowserTab tab, Point screen, bool outside)
     {
         if (!outside || _private) { HideGhost(); return; }
         if (_ghost is null || _ghostTab != tab) ShowGhost(tab);
-        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-        _ghost!.Left = screen.X / dpi.DpiScaleX - 24;
-        _ghost.Top = screen.Y / dpi.DpiScaleY - 18;
+        Host.Win32.SetWindowPos(new System.Windows.Interop.WindowInteropHelper(_ghost!).Handle, IntPtr.Zero,
+            (int)(screen.X - 24 * Scale), (int)(screen.Y - 18 * Scale), 0, 0, Host.Win32.SWP_NOACTIVATE | Host.Win32.SWP_NOZORDER | Host.Win32.SWP_NOSIZE);
     }
+
+    /// <summary>
+    /// The interface let go of a tab pulled out of the strip: the window follows the mouse from here (the picture of the tab
+    /// under it) until the button is let go, then drops the tab onto another window's tabs, or into a window of its own.
+    /// </summary>
+    private Task DetachTabAsync(BrowserTab tab, Point screen, double offset)
+    {
+        if (_private || _tabDragTimer is not null) return Task.CompletedTask;
+        var done = new TaskCompletionSource();
+        _tabDragTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(15) };
+        _tabDragTimer.Tick += async (_, _) =>
+        {
+            if (!Host.Win32.GetCursorPos(out var c)) return;
+            var at = new Point(c.X, c.Y);
+            var held = (Host.Win32.GetAsyncKeyState(0x01) & 0x8000) != 0;
+            var cancelled = (Host.Win32.GetAsyncKeyState(0x1B) & 0x8000) != 0; // Esc: the tab stays where it was
+            if (held && !cancelled) { OnTabDragMoving(tab, at, true); return; }
+            _tabDragTimer?.Stop();
+            _tabDragTimer = null;
+            if (cancelled) HideGhost();
+            else await OnTabDragEndedAsync(tab, at, true);
+            done.TrySetResult();
+        };
+        OnTabDragMoving(tab, CursorNow(), true);
+        _tabDragTimer.Start();
+        return done.Task;
+    }
+
+    private System.Windows.Threading.DispatcherTimer? _tabDragTimer;
+
+    private static Point CursorNow() => Host.Win32.GetCursorPos(out var c) ? new Point(c.X, c.Y) : default;
 
     private void ShowGhost(BrowserTab tab)
     {
@@ -158,13 +322,14 @@ public partial class MainWindow
         _ghost = new Window
         {
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = System.Windows.Media.Brushes.Transparent, ShowInTaskbar = false, Topmost = true,
-            ShowActivated = false, Focusable = false, IsHitTestVisible = false, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, Owner = this,
+            ShowActivated = false, Focusable = false, IsHitTestVisible = false, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize,
             Content = new System.Windows.Controls.Border
             {
                 Margin = new Thickness(16), CornerRadius = new CornerRadius(10), Background = UiKit.Brush("Surface2"), BorderBrush = UiKit.Brush("Line2"), BorderThickness = new Thickness(1),
                 Opacity = 0.94, Child = card, Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Opacity = 0.5 },
             },
         };
+        new System.Windows.Interop.WindowInteropHelper(_ghost).Owner = Handle;
         _ghost.Show();
         _ = PictureOfAsync(tab);
     }
@@ -227,11 +392,12 @@ public partial class MainWindow
     /// <summary>Where this window's tabs are on the screen, in pixels, with a little room around them.</summary>
     internal Rect? TabStripScreenRect()
     {
-        if (!Tabs.IsVisible || Tabs.ActualWidth < 1) return null;
-        var topLeft = Tabs.PointToScreen(new Point(0, 0));
-        var bottomRight = Tabs.PointToScreen(new Point(Tabs.ActualWidth, Tabs.ActualHeight));
-        var r = new Rect(topLeft, bottomRight);
-        r.Inflate(24, 24);
+        var t = Shell.Layout.Tabs;
+        if (t.Width < 1 || t.Height < 1 || Handle == IntPtr.Zero) return null;
+        var p = new Host.Win32.POINT(t.Left, t.Top);
+        Host.Win32.ClientToScreen(Handle, ref p);
+        var r = new Rect(p.X, p.Y, t.Width, t.Height);
+        r.Inflate(24 * Scale, 24 * Scale);
         return r;
     }
 
@@ -241,9 +407,13 @@ public partial class MainWindow
         if (target._private || !_tabs.Contains(tab)) return;
         var lastOne = _tabs.Count == 1;
         await target.AdoptAsync(tab, this);
-        // Its place among the target's tabs: where the mouse was.
-        var at = target.Tabs.PointFromScreen(screen);
-        target.DragTab(tab, at);
+        // Its place among the target's tabs: where the mouse was (the tabs share the strip evenly).
+        if (target.TabStripScreenRect() is { } strip && target._tabs.Count > 1)
+        {
+            var vertical = target._settings.TabSide is TabSide.Left or TabSide.Right;
+            var share = vertical ? (screen.Y - strip.Top) / Math.Max(1, strip.Height) : (screen.X - strip.Left) / Math.Max(1, strip.Width);
+            target.MoveTab(tab, (int)Math.Round(Math.Clamp(share, 0, 1) * (target._tabs.Count - 1)));
+        }
         target.Activate();
         if (lastOne) Close();
     }

@@ -29,7 +29,7 @@ VIREO_LIVE=1 dotnet test tests/Vireo.Tests --filter RealStreamTests   # public t
 `Vireo.exe --selftest <out-dir> <base-url>` opens a window and drives itself for several minutes: it opens pages, uses the
 keyboard, moves the tabs to every side, puts tabs to sleep and measures memory, saves a download from a signed-in page over
 several connections, blocks ads on a local shop page, tests the privacy features and a private window, finds and saves
-videos and streams, and checks bookmarks, history, suggestions and find. It also opens a real YouTube page (skipped
+videos and streams, and checks bookmarks, history, suggestions and find. It also opens a real public video page (skipped
 offline), presses the button on its player and checks the saved file plays. It writes screenshots and `selftest.json` to
 the out folder, and exits 0 when everything passed. Anything it downloads goes into the out folder.
 
@@ -100,7 +100,7 @@ node make-images.mjs
 ```
 src/Vireo/
   Downloads/   segmented download engine, speed limiter, naming
-  Media/       finding videos on pages, HLS, YouTube, the MP4 joiner
+  Media/       finding videos on pages, HLS, video sites, the MP4 joiner
   Blocking/    filter engine (Adblock Plus syntax), list updater
   Services/    settings, library (bookmarks + history), URL input and cleaning, tab sleep policy
   Controls/    tab strip, tab header, download rows and panel, library panel

@@ -9,14 +9,18 @@ published by hand. Installed copies of Vireo only ever see published releases.
 2. Set the version in `src/Vireo/Vireo.csproj` (`<Version>1.2.0</Version>`). Versions are `major.minor.patch`:
    patch for fixes, minor for new features, major for changes that break something people rely on. The Android app takes
    the same version from there (and its build number, 1.2.0 = 10200): every release carries both apps.
-3. Write `release-notes/1.2.0.md`: what changed, in plain words, for the people using Vireo.
+3. Write `release-notes/1.2.0.md`: what changed, in plain words, for the people using Vireo. One file covers both
+   apps (GitHub's release page shows it all), but each app shows only its own part: a line `<!-- for: desktop -->`,
+   `<!-- for: phone -->` or `<!-- for: both -->` (hidden on GitHub) says whose the text after it is, until the next
+   such line; with none, text is for both. A section headed `### On the phone` is always the phone's alone. Give
+   each app an opening paragraph of its own, as `release-notes/1.3.0.md` does.
 4. Run everything on a Windows machine:
 
    ```
    dotnet test tests/Vireo.Tests
    node tests/server/server.mjs                     # in a second window
    set VIREO_DATA=.data\selftest
-   src\Vireo\bin\Release\net10.0-windows\Vireo.exe --selftest out\shots http://127.0.0.1:4173
+   src\Vireo\bin\Release\net10.0-windows10.0.19041.0\Vireo.exe --selftest out\shots http://127.0.0.1:4173
    ```
 
    The self-test must end with exit code 0. Look through `out\shots` for anything that looks wrong.

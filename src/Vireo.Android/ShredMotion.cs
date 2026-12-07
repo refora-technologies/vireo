@@ -7,8 +7,8 @@ using Path = Android.Graphics.Path;
 namespace Vireo.Mobile;
 
 /// <summary>
-/// How tabs go when they are shredded (Settings > Tabs and pages > Shred animation). Bubble is the default: the tabs melt
-/// into one drop of liquid that swells into a bubble and pops. The others: Ribbons (slit into curling strips), Into the
+/// How tabs go when they are shredded (Settings > Tabs and pages > Shred animation). Splash is the default: the tabs melt
+/// into one drop of liquid that turns teal, swells and bursts into droplets. The others: Ribbons (slit into curling strips), Into the
 /// button (the cards fly into the shred button), Slash (one cut, the halves fall away) and Cross-cut (paper confetti).
 /// Each one is a timeline in milliseconds, drawn on three layers over the tab grid: the scene (cut off at the bottom row,
 /// so everything that leaves goes behind it), the liquid (blurred and cut back to a hard edge, so drops join with a neck
@@ -16,7 +16,7 @@ namespace Vireo.Mobile;
 /// </summary>
 public static class ShredMotion
 {
-    public static readonly string[] Kinds = ["bubble", "ribbons", "button", "slash", "crosscut"];
+    public static readonly string[] Kinds = ["splash", "ribbons", "button", "slash", "crosscut"];
 
     internal static ShredPlay Make(string kind, ShredScene s) => kind switch
     {
@@ -24,7 +24,7 @@ public static class ShredMotion
         "button" => new ShredIntoButton(s),
         "slash" => new ShredSlash(s),
         "crosscut" => new ShredCrossCut(s),
-        _ => new ShredBubble(s),
+        _ => new ShredSplash(s), // "splash", and "bubble" from before 1.3
     };
 }
 
@@ -118,6 +118,8 @@ internal abstract class ShredPlay
     public List<float> Ticks { get; } = [];
     public float Pop { get; protected set; } = -1;
     public virtual bool Liquid => false;
+    /// <summary>A second, tighter liquid (Splash's strands and droplets).</summary>
+    public virtual bool Liquid2 => false;
 
     protected ShredPlay(ShredScene s)
     {
@@ -131,6 +133,7 @@ internal abstract class ShredPlay
     public virtual void Scene(Canvas c, float t) { }
     public virtual void Goo(Canvas c, float t) { }
     public virtual float GooAlpha(float t) => 1;
+    public virtual void Goo2(Canvas c, float t) { }
     public virtual void Over(Canvas c, float t) { }
     /// <summary>How much the shred button is chewing (0-1).</summary>
     public virtual float Chew(float t) => 0;
@@ -738,89 +741,133 @@ internal sealed class ShredSlash : ShredPlay
 }
 
 /// <summary>
-/// Bubble: each tab melts as it flies to the middle (corners round off, it takes its page's colour, drops run from its
-/// bottom edge pulling necks of liquid behind them); the tabs run together into one drop whose colours swirl, wobbling as
-/// each one joins; it thins into a clear bubble with a rainbow film, rises a little, swells once more and pops into a
-/// flash ring, curling bits of film and a spray of droplets that fall behind the bottom row.
+/// Splash: each tab melts as it flies to the middle in its page's colour, drips hanging from its bottom edge and falling;
+/// the tabs run together into one drop whose colours swirl, wobbling as each one joins. Vireo's teal spreads through it
+/// from the middle like ink (the teal and flat highlight of pull to refresh). It gathers itself (a small squash), swells
+/// on a spring, and its rim ripples, unevenly, as liquid does; where the ripples crest, strands stretch out, thin and
+/// pinch off into droplets that fly, slow in the air, fall, wobble round and splash flat into the bottom row. The core
+/// sags as it empties and draws together into a last drop that falls after them. The same as the computer's
+/// (Shell/shred.js); the splash is a small simulation (gravity, air drag) stepped in fixed steps.
 /// </summary>
-internal sealed class ShredBubble : ShredPlay
+internal sealed class ShredSplash : ShredPlay
 {
-    private const float Melt = 220, Stiff = 11;
+    private const float Melt = 220, Step = 4, Drag = .0016f;
+    private static readonly Color Teal = Color.ParseColor("#3DDBB9"), Shine = Color.ParseColor("#B4F6E5");
     private sealed record Drip(float T0, float Hang, float Fx, float R, float G);
-    private sealed record Drop(float A, float V, float Sz, float G, float Life, Color? Col);
-    private sealed record Shard(float A, float Len, float V, float Spin, int Hue);
-    private readonly float[] _g, _arr, _ph;
+    private sealed record Mode(int K, float A, float Ph, float Dr);
+    private sealed class Bead { public float X, Y, Vx, Vy, R, Ph; public bool Dead; }
+    private sealed record Splat(float X, float T, float R, float Vx);
+    private sealed class Sim
+    {
+        public float T;
+        public required Bead[] Ps;
+        public int Alive;
+        public List<Splat> Splats { get; } = [];
+        public float HeartY, HeartVy, HeartR;
+        public bool HeartDead;
+    }
+
+    private readonly float[] _g, _arr;
     private readonly Drip[][] _drips;
-    private readonly float _cx, _cy, _ru, _last, _i0, _i1, _r0, _r1;
-    private readonly (float T, float Dx, float R)[] _ballDrips;
-    private readonly Drop[] _drops;
-    private readonly Shard[] _shards;
-    private readonly Path _blob = new();
+    private readonly float _cx, _cy, _ru, _u, _wash, _washed, _gather, _swell, _burst, _rim, _rimMax = 1;
+    private readonly Mode[] _modes;
+    private readonly Bead[] _start;
+    private readonly float _rb;
+    private Sim? _sim;
+    private readonly Path _path = new();
     private readonly Paint _fill = new(PaintFlags.AntiAlias);
     private readonly Paint _pic = new(PaintFlags.AntiAlias | PaintFlags.FilterBitmap);
     private readonly Matrix _m = new();
     private readonly BitmapShader[] _shaders;
-    private static readonly Color[] Hues = [Color.ParseColor("#FF5C7A"), Color.ParseColor("#FFD45A"), Color.ParseColor("#3DDBB9"), Color.ParseColor("#8FA3FF")];
 
     public override bool Liquid => true;
+    public override bool Liquid2 => true;
 
-    public ShredBubble(ShredScene s) : base(s)
+    public ShredSplash(ShredScene s) : base(s)
     {
         var n = Cards.Count;
         _ru = 24 * D;
+        _u = _ru / 18;
         _cx = S.Width / 2;
         _cy = S.Top + (S.Mouth - S.Top) * .42f;
-        _g = new float[n]; _arr = new float[n]; _ph = new float[n];
+        _g = new float[n]; _arr = new float[n];
         _drips = new Drip[n][];
         _shaders = new BitmapShader[n];
         for (var i = 0; i < n; i++)
         {
-            var q = new Random(700 + i * 11);
-            float Q() => q.NextSingle();
-            _g[i] = 60 + i * 55;
+            var q = Seeded(700 + i * 11);
+            _g[i] = 60 + Math.Min(i, 12) * 50;
             _arr[i] = _g[i] + Melt * .7f + 420;
-            _ph[i] = Q() * 6.28f;
             var gi = _g[i];
-            _drips[i] = Enumerable.Range(0, 7).Select(j => new Drip(gi + 30 + j * 50 + Q() * 30, 140 + Q() * 90, .1f + j / 6f * .8f + (Q() - .5f) * .1f, (5 + Q() * 4) * D, (.0012f + Q() * .0007f) * D)).ToArray();
+            _drips[i] = Enumerable.Range(0, 5).Select(j => new Drip(gi + 40 + j * 55 + q() * 30, 130 + q() * 90, .12f + j / 4f * .76f + (q() - .5f) * .1f, (4.2f + q() * 3.2f) * _u, (.0012f + q() * .0006f) * _u)).ToArray();
             _shaders[i] = new BitmapShader(Cards[i].Img, Shader.TileMode.Clamp!, Shader.TileMode.Clamp!);
             Ticks.Add(_arr[i]);
         }
-        _last = _arr.Max();
-        _i0 = _last + 60;
-        _i1 = _i0 + 300;
-        Pop = _i1 + 170;
-        _r0 = _ru * MathF.Sqrt(n);
-        _r1 = _r0 * 1.45f + 8 * D;
-        _ballDrips = [(_last - 130, -.28f, 7 * D), (_last + 10, .2f, 6 * D)];
-        var r = new Random(707);
-        float R() => r.NextSingle();
-        _drops = Enumerable.Range(0, 44).Select(_ => new Drop(R() * 6.28f, (.16f + R() * .34f) * D, (1.2f + R() * 2.8f) * D, (.0016f + R() * .0008f) * D, 450 + R() * 380, R() < .45f ? Cards[r.Next(n)].Col : null)).ToArray();
-        _shards = Enumerable.Range(0, 12).Select(j => new Shard(j / 12f * 6.28f + R() * .3f, .22f + R() * .3f, (.1f + R() * .12f) * D, (R() - .5f) * .006f, j % 4)).ToArray();
-        End = Pop + 320;
-        Tail = Pop + 900;
+        var last = n > 0 ? _arr.Max() : 0;
+        // No still moment between the melt and the burst: the teal comes in as the last tabs arrive, and the squash, the
+        // swell and the ripples follow straight on.
+        _wash = last - 60; _washed = _wash + 280;
+        _gather = _washed - 60; _swell = _gather + 100;
+        _burst = _swell + 300; _rim = _burst - 220;
+        // The rim's ripples: several uneven waves that drift, so the bumps come up irregular.
+        var qr = Seeded(31);
+        _modes = new (int K, float A)[] { (3, .35f), (5, 1), (6, .55f), (8, .7f), (11, .4f), (13, .22f) }.Select(m => new Mode(m.K, m.A * (.7f + qr() * .6f), qr() * 6.283f, (qr() - .5f) * .006f)).ToArray();
+        var max = 0f;
+        for (var i = 0; i < 720; i++) max = Math.Max(max, Math.Abs(RimAt(i / 720f * 6.283f, _burst)));
+        _rimMax = Math.Max(.001f, max);
+        (_start, _rb) = Strands();
+        Pop = _burst;
+        var probe = Fresh();
+        while (probe.T < 4000 && (probe.Alive > 0 || !probe.HeartDead)) Advance(probe);
+        Tail = _burst + probe.T + 300;
+        // The tabs and their data go once the last drop has landed: closing pages and making the new tab hold the screen's
+        // thread for a moment, which would stop the droplets in the air.
+        End = Tail;
+    }
+
+    private static Func<float> Seeded(int seed) { long s = seed; return () => (s = s * 16807 % 2147483647) / 2147483647f; }
+
+    /// <summary>An underdamped spring from 0 to 1 (f: cycles a second, z: damping ratio): it overshoots and settles.</summary>
+    private static float SpringU(float ms, float f, float z)
+    {
+        if (ms <= 0) return 0;
+        float t = ms / 1000, w = 2 * MathF.PI * f, wd = w * MathF.Sqrt(1 - z * z);
+        return 1 - MathF.Exp(-z * w * t) * (MathF.Cos(wd * t) + z * w / wd * MathF.Sin(wd * t));
+    }
+
+    private float RimAt(float th, float t)
+    {
+        var w = 0f;
+        foreach (var m in _modes) w += m.A * MathF.Cos(m.K * th + m.Ph + m.Dr * (t - _burst));
+        return w / _rimMax;
     }
 
     private (float M, float P, float X, float Y, float W, float H, float Rad) Shape(int i, float t)
     {
         var k = Cards[i];
         var m = EaseInOut(Clamp((t - _g[i]) / Melt));
-        var p = SpringP(t - _g[i] - Melt * .7f, Stiff);
+        var p = SpringP(t - _g[i] - Melt * .7f, 11);
         var q = EaseOut(p);
-        var sag = 12 * D * m * (1 - p);
+        var sag = 12 * _u * m * (1 - p);
         return (m, p, Lerp(k.X + k.W / 2, _cx, p), Lerp(k.Y + k.H / 2 + sag / 2, _cy, p), Lerp(k.W * (1 - .04f * m), 2 * _ru, q), Lerp(k.H + sag, 2 * _ru, q), Lerp(12 * D + 16 * D * m, _ru, q));
     }
 
-    private float BallR(float t)
+    private float Arrived(float t)
     {
         float a = 0;
-        foreach (var arr in _arr) a += EaseOut(Clamp((t - arr + 90) / 170));
-        var rr = _ru * MathF.Sqrt(a);
-        if (t > _i0) rr = Lerp(rr, _r1, EaseOut(Clamp((t - _i0) / (_i1 - _i0))));
-        if (t > Pop - 90) rr *= 1 + .05f * EaseIn(Clamp((t - Pop + 90) / 90));
-        return rr;
+        foreach (var v in _arr) a += EaseOut(Clamp((t - v + 90) / 170));
+        return a;
     }
 
-    private float BallY(float t) => _cy - 10 * D * EaseInOut(Clamp((t - _i0) / (Pop - _i0)));
+    /// <summary>The drop before the burst: its size, its squash, and the time (for its wobble).</summary>
+    private (float R, float Sx, float Sy) Drop(float t)
+    {
+        var b = _ru * .82f * MathF.Sqrt(Math.Min(Arrived(t), 9));
+        var ga = Clamp((t - _gather) / (_swell - _gather));
+        var squash = t < _swell ? MathF.Sin(MathF.PI * ga) : 0;
+        var r = b * (1 - .03f * squash) * (1 + .3f * SpringU(t - _swell, 3.1f, .42f));
+        return (r, 1 + .07f * squash, 1 - .09f * squash);
+    }
 
     private float Wob(float th, float t)
     {
@@ -828,35 +875,143 @@ internal sealed class ShredBubble : ShredPlay
         for (var i = 0; i < Cards.Count; i++)
         {
             if (t <= _arr[i] - 40) continue;
-            var amp = .06f * MathF.Exp(-(t - _arr[i] + 40) / 240);
-            w += amp * MathF.Sin(2 * th + _ph[i] + t * .018f) + amp * .5f * MathF.Sin(3 * th - _ph[i] + t * .025f);
+            float e = t - _arr[i] + 40, amp = .065f * MathF.Exp(-e / 230);
+            if (amp < .002f) continue;
+            w += amp * MathF.Cos(e * .021f) * MathF.Sin(2 * th + i * 1.7f) + amp * .5f * MathF.Cos(e * .03f) * MathF.Sin(3 * th - i);
         }
-        if (t > _i0) w += .06f * MathF.Exp(-(t - _i0) / 320) * MathF.Sin(2 * th + t * .02f);
-        if (t > Pop - 90) w += .03f * MathF.Sin(2 * th + 1.2f) * Clamp((t - Pop + 90) / 90);
+        if (t > _swell) { var e = t - _swell; w += .05f * MathF.Exp(-e / 200) * MathF.Cos(e * .03f) * MathF.Cos(2 * th - MathF.PI / 2); }
+        var rimA = t > _rim ? Math.Min(.085f, .005f * MathF.Exp((t - _rim) / 64)) : 0;
+        if (rimA > 0) w += rimA * RimAt(th, t) + .012f * MathF.Sin(2 * th + t * .05f) * (rimA / .085f);
         return w;
     }
 
-    private Path Blob(float cx, float cy, float rr, float t)
+    private Path DropPath(float t)
     {
-        _blob.Reset();
-        for (var i = 0; i <= 64; i++)
+        var (r, sx, sy) = Drop(t);
+        _path.Reset();
+        for (var i = 0; i < 120; i++)
         {
-            var th = i / 64f * MathF.PI * 2;
-            var k = rr * (1 + Wob(th, t));
-            float x = cx + MathF.Cos(th) * k, y = cy + MathF.Sin(th) * k;
-            if (i == 0) _blob.MoveTo(x, y); else _blob.LineTo(x, y);
+            var th = i / 120f * MathF.PI * 2;
+            var k = r * (1 + Wob(th, t));
+            float x = _cx + MathF.Cos(th) * k * sx, y = _cy + MathF.Sin(th) * k * sy + r * (1 - sy);
+            if (i == 0) _path.MoveTo(x, y); else _path.LineTo(x, y);
         }
-        _blob.Close();
-        return _blob;
+        _path.Close();
+        return _path;
     }
 
-    public override float GooAlpha(float t) => 1 - Clamp((t - _i0) / (_i1 - _i0));
+    /// <summary>
+    /// The strands at the burst: only where the rim crests, so they come out uneven in number, angle and strength. Each
+    /// is a thick base, a thin neck and a heavier bulb; the outer beads move faster, so it stretches until the liquid can
+    /// no longer hold it and pinches into droplets. Each bead leaves at its own slight angle and speed and the strand
+    /// bends, so the drops scatter rather than stand in lines. And a spray of small drops between the strands.
+    /// </summary>
+    private (Bead[], float) Strands()
+    {
+        var q = Seeded(4242);
+        var rb = Drop(_burst - 1).R * 1.04f;
+        var ps = new List<Bead>();
+        const int N = 720;
+        var v = new float[N];
+        for (var i = 0; i < N; i++) v[i] = RimAt(i / (float)N * 6.283f, _burst);
+        var j = 0;
+        for (var i = 0; i < N; i++)
+        {
+            if (!(v[i] > .22f && v[i] >= v[(i + 1) % N] && v[i] > v[(i + N - 1) % N])) continue;
+            float h = v[i], th = i / (float)N * 6.283f + (q() - .5f) * .1f, up = Math.Max(0, -MathF.Sin(th));
+            float pow = (.55f + .65f * h) * (.8f + q() * .4f) * (1 - .42f * up) * _u, bend = (q() - .5f) * .9f;
+            int K = 2 + Math.Min(3, (int)MathF.Floor(h * 2 + q() * 1.6f));
+            var tip = .1f + .08f * h * (.8f + q() * .4f);
+            for (var b = 0; b < K; b++)
+            {
+                float f = b / (float)(K - 1), dd = .84f + .44f * f;
+                var r = b == 0 ? .19f : b == K - 1 ? tip : Lerp(.13f, .08f, f) * (.75f + q() * .5f);
+                float a = th + bend * f * f + (q() - .5f) * .5f * f, sp = (.035f + .28f * f) * pow * (.7f + q() * .6f);
+                ps.Add(new Bead { X = _cx + MathF.Cos(th) * rb * dd, Y = _cy + MathF.Sin(th) * rb * dd, Vx = MathF.Cos(a) * sp, Vy = MathF.Sin(a) * sp + (-.015f + .03f * f * q()) * _u, R = rb * r, Ph = b + j });
+            }
+            j++;
+        }
+        for (var i = 0; i < 16; i++)
+        {
+            float a = q() * 6.283f, sp = (.14f + q() * .26f) * _u;
+            ps.Add(new Bead { X = _cx + MathF.Cos(a) * rb * .96f, Y = _cy + MathF.Sin(a) * rb * .96f, Vx = MathF.Cos(a) * sp, Vy = MathF.Sin(a) * sp - .02f * _u, R = rb * (.035f + q() * .045f), Ph = i });
+        }
+        return (ps.ToArray(), rb);
+    }
+
+    private Sim Fresh() => new()
+    {
+        Ps = _start.Select(p => new Bead { X = p.X, Y = p.Y, Vx = p.Vx, Vy = p.Vy, R = p.R, Ph = p.Ph }).ToArray(),
+        Alive = _start.Length,
+        HeartY = _cy + 16 * _u, HeartVy = .03f * _u, HeartR = _rb * .3f,
+    };
+
+    private void Advance(Sim sim)
+    {
+        var g = .0015f * _u;
+        foreach (var p in sim.Ps)
+        {
+            if (p.Dead) continue;
+            p.Vy += g * Step; p.Vx *= 1 - Drag * Step; p.Vy *= 1 - Drag * .6f * Step;
+            p.X += p.Vx * Step; p.Y += p.Vy * Step;
+            if (p.Y + p.R * .8f >= S.Mouth) { p.Dead = true; sim.Alive--; sim.Splats.Add(new Splat(p.X, sim.T, p.R, p.Vx)); }
+        }
+        if (sim.T > 240 && !sim.HeartDead)
+        {
+            sim.HeartVy += g * .9f * Step; sim.HeartY += sim.HeartVy * Step;
+            if (sim.HeartY + sim.HeartR * .8f >= S.Mouth) { sim.HeartDead = true; sim.Splats.Add(new Splat(_cx, sim.T, sim.HeartR, 0)); }
+        }
+        sim.T += Step;
+    }
+
+    /// <summary>The splash as it is <paramref name="e"/> ms after the burst (stepped on from the last frame).</summary>
+    private Sim At(float e)
+    {
+        if (_sim is null || e < _sim.T - Step) _sim = Fresh();
+        while (_sim.T + Step <= e) Advance(_sim);
+        return _sim;
+    }
+
+    private (float Y, float Rx, float Ry) Heart(float e, Sim sim)
+    {
+        var cy = _cy + 16 * _u * EaseIn(Clamp(e / 240));
+        var y = e < 240 ? cy : sim.HeartY;
+        float age = Math.Max(0, e - 120), wob = .22f * MathF.Exp(-age / 260) * MathF.Cos(age * .03f), sp = Math.Min(.35f, Math.Abs(sim.HeartVy) / _u * .9f);
+        var sy = 1 + wob + sp;
+        return (y, sim.HeartR / MathF.Sqrt(sy), sim.HeartR * sy);
+    }
+
+    /// <summary>The flat highlight of pull to refresh: a small crescent and a dot, top left of a drop.</summary>
+    private void ShineOn(Canvas c, float x, float y, float rx, float ry, float alpha)
+    {
+        if (rx < 3.2f * _u || alpha <= 0) return;
+        float hx = x - rx * .42f, hy = y - ry * .2f, a = rx * .5f, b = ry * .62f;
+        _fill.Color = Alpha(Shine, alpha);
+        _path.Reset();
+        _path.MoveTo(hx, hy + b * .35f);
+        _path.QuadTo(hx - a * .25f, hy - b * .55f, hx + a * .55f, hy - b * .72f);
+        _path.QuadTo(hx + a * .05f, hy - b * .35f, hx, hy + b * .35f);
+        _path.Close();
+        c.DrawPath(_path, _fill);
+        if (rx > 6 * _u) c.DrawCircle(hx + a * .95f, hy - b * .55f, Math.Max(1.1f * D, rx * .06f), _fill);
+    }
+
+    private void Oval(Canvas c, float x, float y, float rx, float ry, float rot)
+    {
+        if (rx <= 0 || ry <= 0) return;
+        if (rot == 0) { c.DrawOval(x - rx, y - ry, x + rx, y + ry, _fill); return; }
+        c.Save();
+        c.Rotate(Deg(rot), x, y);
+        c.DrawOval(x - rx, y - ry, x + rx, y + ry, _fill);
+        c.Restore();
+    }
 
     public override void Scene(Canvas c, float t)
     {
         for (var i = 0; i < Cards.Count; i++) if (t < _g[i]) Card(c, Cards[i], Cards[i].X, Cards[i].Y);
     }
 
+    // The melt and the drop, in the soft liquid.
     public override void Goo(Canvas c, float t)
     {
         _fill.SetStyle(Paint.Style.Fill);
@@ -875,7 +1030,7 @@ internal sealed class ShredBubble : ShredPlay
                 {
                     var s = Shape(i, t);
                     var k = EaseOut(a / d.Hang);
-                    float x = s.X - s.W / 2 + s.W * d.Fx, y0 = s.Y + s.H / 2 - 4 * D, y = y0 + 4 * D + 14 * D * k, r = d.R * (.45f + .55f * k);
+                    float x = s.X - s.W / 2 + s.W * d.Fx, y0 = s.Y + s.H / 2 - 4 * _u, y = y0 + (4 + 14 * k) * _u, r = d.R * (.45f + .55f * k);
                     Line.StrokeWidth = r * 1.1f;
                     c.DrawLine(x, y0, x, y, Line);
                     c.DrawCircle(x, y, r, _fill);
@@ -884,8 +1039,8 @@ internal sealed class ShredBubble : ShredPlay
                 {
                     var s = Shape(i, d.T0 + d.Hang);
                     var a2 = a - d.Hang;
-                    float x = s.X - s.W / 2 + s.W * d.Fx, y = s.Y + s.H / 2 + 14 * D + .5f * d.G * a2 * a2, r = d.R * (1 - Clamp(a2 / 1000));
-                    if (y > S.Mouth + 14 * D || r < .6f * D) continue;
+                    float x = s.X - s.W / 2 + s.W * d.Fx, y = s.Y + s.H / 2 + 14 * _u + .5f * d.G * a2 * a2, r = d.R * (1 - Clamp(a2 / 1000));
+                    if (y > S.Mouth + 14 * _u || r < .6f * D) continue;
                     var stretch = 1 + Clamp(a2 / 300) * .25f;
                     c.DrawOval(x - r * .9f, y - r * stretch, x + r * .9f, y + r * stretch, _fill);
                 }
@@ -895,49 +1050,93 @@ internal sealed class ShredBubble : ShredPlay
             var inset = 3 * D;
             c.DrawRoundRect(sh.X - sh.W / 2 + inset, sh.Y - sh.H / 2 + inset, sh.X + sh.W / 2 - inset, sh.Y + sh.H / 2 - inset, Math.Max(0, sh.Rad - inset), Math.Max(0, sh.Rad - inset), _fill);
         }
-        var rr = BallR(t);
-        var cy = BallY(t);
-        if (rr <= 1 || t >= Pop) return;
+        if (t >= _burst) return;
+        var (r0, _, _) = Drop(t);
+        if (r0 <= 1) return;
+        // The colours of the tabs that joined swirl inside; teal spreads from the middle like ink, with a wavy front.
         var inn = Enumerable.Range(0, Cards.Count).Where(i => t > _arr[i] - 90).ToList();
         _fill.Color = Cards[inn.Count > 0 ? inn[^1] : 0].Col;
-        c.DrawPath(Blob(_cx, cy, rr, t), _fill);
+        c.DrawPath(DropPath(t), _fill);
         c.Save();
-        c.ClipPath(Blob(_cx, cy, rr, t));
+        c.ClipPath(DropPath(t));
         for (var n = 0; n < inn.Count; n++)
         {
             var i = inn[n];
-            var f = EaseOut(Clamp((t - _arr[i] + 90) / 220));
-            var an = _ph[i] + t * .0032f * (n % 2 == 1 ? 1 : -1);
+            float f = EaseOut(Clamp((t - _arr[i] + 90) / 220)), an = i * 1.7f + t * .0034f * (n % 2 == 1 ? 1 : -1);
             _fill.Color = Cards[i].Col;
-            c.DrawCircle(_cx + MathF.Cos(an) * rr * .42f, cy + MathF.Sin(an) * rr * .42f, rr * .5f * f, _fill);
+            Oval(c, _cx + MathF.Cos(an) * r0 * .42f, _cy + MathF.Sin(an) * r0 * .42f, r0 * .52f * f, r0 * .46f * f, an);
             _fill.Color = Cards[i].Pc;
-            c.DrawCircle(_cx - MathF.Cos(an) * rr * .3f, cy - MathF.Sin(an) * rr * .3f, rr * .22f * f, _fill);
+            c.DrawCircle(_cx - MathF.Cos(an * 1.3f) * r0 * .3f, _cy - MathF.Sin(an * 1.3f) * r0 * .3f, r0 * .2f * f, _fill);
+        }
+        var w = Clamp((t - _wash) / (_washed - _wash));
+        if (w > 0)
+        {
+            var front = r0 * 1.25f * EaseInOut(w);
+            _fill.Color = Teal;
+            _path.Reset();
+            for (var i = 0; i < 72; i++)
+            {
+                var th = i / 72f * MathF.PI * 2;
+                var k = front * (1 + .09f * MathF.Sin(5 * th + t * .01f) + .05f * MathF.Sin(8 * th - t * .013f));
+                float x = _cx + MathF.Cos(th) * k, y = _cy + MathF.Sin(th) * k;
+                if (i == 0) _path.MoveTo(x, y); else _path.LineTo(x, y);
+            }
+            _path.Close();
+            c.DrawPath(_path, _fill);
         }
         c.Restore();
-        _fill.Color = Cards[^1].Col;
-        foreach (var (bt, dx, br) in _ballDrips)
+    }
+
+    // The splash, in the tighter liquid: strands and small drops keep their shape and pinch off cleanly.
+    public override void Goo2(Canvas c, float t)
+    {
+        var e = t - _burst;
+        if (e < 0) return;
+        var sim = At(e);
+        _fill.SetStyle(Paint.Style.Fill);
+        _fill.Color = Teal;
+        // The core empties into the strands, sagging as it goes, and draws together into the last drop.
+        float ck = EaseInOut(Clamp(e / 230)), coreR = Lerp(_rb * .95f, _rb * .3f, ck), cy = _cy + 16 * _u * EaseIn(Clamp(e / 240));
+        if (e < 240)
         {
-            var a = t - bt;
-            var x = _cx + dx * rr;
-            if (a < 0 && a > -160) { var k = 1 + a / 160; c.DrawCircle(x, cy + rr * .82f + k * 7 * D, br * k, _fill); }
-            else if (a >= 0)
+            _path.Reset();
+            for (var i = 0; i < 96; i++)
             {
-                float y = cy + rr * .82f + 7 * D + .5f * .0013f * D * a * a, r = br * (1 - Clamp(a / 1100));
-                if (y < S.Mouth + 12 * D) c.DrawCircle(x, y, r, _fill);
+                var th = i / 96f * MathF.PI * 2;
+                var k = coreR * (1 + .085f * (1 - ck) * RimAt(th, t) + .1f * ck * (1 - ck) * MathF.Sin(th));
+                float x = _cx + MathF.Cos(th) * k * (1 + .06f * ck), y = cy + MathF.Sin(th) * k * (1 - .04f * ck);
+                if (i == 0) _path.MoveTo(x, y); else _path.LineTo(x, y);
             }
+            _path.Close();
+            c.DrawPath(_path, _fill);
+        }
+        if (!sim.HeartDead) { var h = Heart(e, sim); Oval(c, _cx, h.Y, h.Rx, h.Ry, 0); }
+        foreach (var p in sim.Ps)
+        {
+            if (p.Dead) continue;
+            var st = 1 + Math.Min(.55f, MathF.Sqrt(p.Vx * p.Vx + p.Vy * p.Vy) / _u * 1.6f) + .18f * MathF.Exp(-e / 320) * MathF.Cos(e * .045f + p.Ph);
+            Oval(c, p.X, p.Y, p.R * st, p.R / MathF.Sqrt(st), MathF.Atan2(p.Vy, p.Vx));
+        }
+        // Splashes on the bottom row: the drop flattens and spreads into it.
+        foreach (var s in sim.Splats)
+        {
+            var a = e - s.T;
+            if (a < 0 || a > 260) continue;
+            float k = Clamp(a / 180), wdt = s.R * (1.1f + 2.4f * EaseOut(k)), hh = s.R * 1.1f * (1 - k) + 1.4f * _u * (1 - Clamp((a - 180) / 80)), lean = s.Vx / _u, bottom = S.Mouth;
+            _path.Reset();
+            _path.MoveTo(s.X - wdt + lean * 20 * _u, bottom + 2 * D);
+            _path.QuadTo(s.X - wdt * .6f, bottom - hh * 1.2f, s.X + lean * 30 * _u, bottom - hh * 1.35f);
+            _path.QuadTo(s.X + wdt * .6f, bottom - hh * 1.2f, s.X + wdt + lean * 20 * _u, bottom + 2 * D);
+            _path.Close();
+            c.DrawPath(_path, _fill);
         }
     }
 
     public override void Over(Canvas c, float t)
     {
-        var rr = BallR(t);
-        var cy = BallY(t);
-        var thin = Clamp((t - _i0) / (_i1 - _i0));
-        var ink = S.Light ? new Color(16, 22, 20) : Color.White;
         c.Save();
         c.ClipRect(0, S.Top, S.Width, S.Mouth);
         _fill.SetStyle(Paint.Style.Fill);
-
         // The tabs as they melt, over their liquid.
         for (var i = 0; i < Cards.Count; i++)
         {
@@ -955,91 +1154,34 @@ internal sealed class ShredBubble : ShredPlay
             _fill.Color = Alpha(k.Col, Clamp(s.M * .3f + s.P * .9f) * .85f * a);
             c.DrawRoundRect(Dst, s.Rad, s.Rad, _fill);
         }
-
-        // A glint on the liquid.
-        if (rr > 8 * D && t < _i1)
+        if (t < _burst)
         {
-            var ga = (1 - thin) * Clamp(rr / _r0);
-            _fill.Color = Alpha(Color.White, .75f * ga);
-            Oval(c, _cx - rr * .36f + MathF.Sin(t * .004f) * 2 * D, cy - rr * .42f, rr * .2f, rr * .1f, -.6f, _fill);
-            _fill.Color = Alpha(Color.White, .3f * ga);
-            c.DrawCircle(_cx + rr * .4f, cy + rr * .42f, rr * .06f, _fill);
+            var (r, sx, sy) = Drop(t);
+            if (r > 1) ShineOn(c, _cx, _cy + r * (1 - sy), r * sx, r * sy, Clamp((t - _wash - 150) / 200));
+            c.Restore();
+            return;
         }
-
-        // The bubble's film.
-        if (t >= _i0 && t < Pop)
+        var e = t - _burst;
+        var sim = At(e);
+        if (!sim.HeartDead) { var h = Heart(e, sim); ShineOn(c, _cx, h.Y, h.Rx, h.Ry, Clamp((e - 120) / 150)); }
+        foreach (var p in sim.Ps)
         {
-            var dark = !S.Light;
-            _fill.SetShader(new RadialGradient(_cx - rr * .25f, cy - rr * .3f, MathF.Max(1, rr * 1.02f),
-                [Alpha(ink, .02f * thin).ToArgb(), Alpha(ink, .05f * thin).ToArgb(), Alpha(ink, (dark ? .16f : .1f) * thin).ToArgb(), Alpha(ink, (dark ? .34f : .22f) * thin).ToArgb()],
-                [0, .7f, .93f, 1], Shader.TileMode.Clamp!));
-            c.DrawPath(Blob(_cx, cy, rr, t), _fill);
-            _fill.SetShader(null);
-            var film = new SweepGradient(_cx, cy, Hues.Append(Hues[0]).Select(h => Alpha(h, .6f).ToArgb()).ToArray(), [0, .25f, .5f, .75f, 1]);
-            _m.SetRotate(Deg(t * .002f), _cx, cy);
-            film.SetLocalMatrix(_m);
-            _fill.SetShader(film);
-            _fill.Alpha = (int)(thin * .14f * 255);
-            c.DrawPath(Blob(_cx, cy, rr * .97f, t), _fill);
-            _fill.Alpha = 255;
-            Line.SetShader(film);
-            Line.Alpha = (int)(thin * 255);
-            Line.StrokeWidth = 2.2f * D;
-            c.DrawPath(Blob(_cx, cy, rr - D, t), Line);
-            Line.SetShader(null);
-            Line.Alpha = 255;
-            _fill.SetShader(null);
-            _fill.Color = Alpha(Color.White, .85f * thin);
-            Oval(c, _cx - rr * .4f, cy - rr * .44f, rr * .18f, rr * .08f, -.65f, _fill);
-            _fill.Color = Alpha(Color.White, .45f * thin);
-            Oval(c, _cx + rr * .42f, cy + rr * .46f, rr * .07f, rr * .035f, -.65f, _fill);
+            if (p.Dead || p.R < 4.2f * _u) continue;
+            var st = 1 + Math.Min(.55f, MathF.Sqrt(p.Vx * p.Vx + p.Vy * p.Vy) / _u * 1.6f);
+            ShineOn(c, p.X, p.Y, p.R / MathF.Sqrt(st), p.R * Math.Min(st, 1.2f), Clamp((e - 140) / 160));
         }
-
-        // The pop.
-        var pa = t - Pop;
-        if (pa >= 0 && pa < 900)
+        // A speck or two jumps off the bigger splashes.
+        _fill.Color = Teal;
+        foreach (var s in sim.Splats)
         {
-            var r1 = _r1 * 1.05f;
-            var pcy = BallY(Pop);
-            if (pa < 240)
+            var a = e - s.T;
+            if (a < 0 || a > 240 || s.R <= 4 * _u) continue;
+            foreach (var side in new[] { -1, 1 })
             {
-                var k = pa / 240;
-                Line.Color = Alpha(ink, .55f * (1 - k));
-                Line.StrokeWidth = (2 * (1 - k) + .3f) * D;
-                c.DrawCircle(_cx, pcy, r1 * (1 + .45f * EaseOut(k)), Line);
-            }
-            foreach (var s in _shards)
-            {
-                var k = pa / 300;
-                if (k >= 1) continue;
-                var rad = r1 + s.V * pa;
-                var a0 = s.A + s.Spin * pa;
-                Line.Color = Alpha(Hues[s.Hue], .8f * (1 - k));
-                Line.StrokeWidth = Math.Max(.5f, 2 * (1 - k) * D);
-                Dst.Set(_cx - rad, pcy - rad, _cx + rad, pcy + rad);
-                c.DrawArc(Dst, Deg(a0), Deg(s.Len * (1 - k)), false, Line);
-            }
-            var mist = S.Light ? new Color(120, 150, 145) : new Color(220, 240, 236);
-            foreach (var d in _drops)
-            {
-                if (pa > d.Life) continue;
-                var k = pa / d.Life;
-                var rad = r1 + d.V * pa;
-                float x = _cx + MathF.Cos(d.A) * rad, y = pcy + MathF.Sin(d.A) * rad + .5f * d.G * pa * pa, sz = d.Sz * (1 - k * .4f);
-                _fill.Color = d.Col is { } col ? Alpha(col, 1 - k) : Alpha(mist, .85f * (1 - k));
-                c.DrawCircle(x, y, sz, _fill);
-                _fill.Color = Alpha(Color.White, .7f * (1 - k));
-                c.DrawCircle(x - sz * .3f, y - sz * .3f, sz * .3f, _fill);
+                float x = s.X + side * (s.R * .9f + .07f * _u * a), y = S.Mouth - 3 * _u - .2f * _u * a + .0011f * _u * a * a, r = 1.6f * _u * (1 - a / 300);
+                if (y < S.Mouth) c.DrawCircle(x, y, r, _fill);
             }
         }
-        c.Restore();
-    }
-
-    private static void Oval(Canvas c, float cx, float cy, float rx, float ry, float rot, Paint p)
-    {
-        c.Save();
-        c.Rotate(Deg(rot), cx, cy);
-        c.DrawOval(cx - rx, cy - ry, cx + rx, cy + ry, p);
         c.Restore();
     }
 }

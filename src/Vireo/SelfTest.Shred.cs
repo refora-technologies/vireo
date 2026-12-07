@@ -35,7 +35,7 @@ internal sealed partial class SelfTest
             await OpenGrid();
             w.ShredSpeed = 0.3;
             var run = w.ShredAsync(all: true, site: null, motion: kind);
-            for (var i = 1; i <= 3; i++) { await Task.Delay(kind == "bubble" ? 1500 : 1000); await Shot($"shred-{kind}-{i}"); }
+            for (var i = 1; i <= 3; i++) { await Task.Delay(kind == "splash" ? 1500 : 1000); await Shot($"shred-{kind}-{i}"); }
             await run;
             if (w.ShredFinished is { } done) await done;
             w.ShredSpeed = 1;
@@ -43,6 +43,16 @@ internal sealed partial class SelfTest
             await Shot($"shred-{kind}-after");
             Check($"Shred ({kind}) leaves one new tab", w.AllTabs.Count == 1 && w.AllTabs[0].IsStartPage && w.OverviewCardCount == 1, $"{w.AllTabs.Count} tabs, {w.OverviewCardCount} cards, {w.ShredFrames} frames");
             Check($"Shred ({kind}) keeps nothing for Recently closed", w.RecentlyClosed.Count == closedBefore, $"{closedBefore} -> {w.RecentlyClosed.Count}");
+            if (kind == ShredMotion.Kinds[0])
+            {
+                // The fresh tab's card shows its real start page (not an empty mark), and no suggestion about the gone tabs stays.
+                string? fresh = null;
+                for (var i = 0; i < 30 && fresh != "picture"; i++) { await Task.Delay(100); fresh = await w.ShellQueryAsync<string>("document.querySelector('.ov-card .ov-img') ? 'picture' : document.querySelector('.ov-card .ov-none') ? 'empty mark' : 'no card'"); }
+                await Shot("shred-fresh-card");
+                Check("after a shred the new tab's card shows its page", fresh == "picture", fresh ?? "no answer");
+                var tidy = await w.ShellQueryAsync<int>("document.querySelectorAll('.ov-tidy-pill').length");
+                Check("and no suggestion about the shredded tabs stays", tidy == 0, $"{tidy} left");
+            }
             w.CloseOverview();
             var probe = await w.OpenTabAsync(baseUrl + "/pages/news.html");
             await WaitFor(() => !probe.IsLoading, 8000);
@@ -75,9 +85,9 @@ internal sealed partial class SelfTest
         // At full speed the animation keeps its frames coming (the default one, on a full grid).
         await Fill("127.0.0.1");
         await OpenGrid();
-        await w.ShredAsync(all: true, site: null, motion: "bubble");
+        await w.ShredAsync(all: true, site: null, motion: "splash");
         if (w.ShredFinished is { } last) await last;
-        Check("Bubble draws smoothly", w.ShredFrames > 40 && w.ShredWorstGapMs < 120, $"{w.ShredFrames} frames, worst gap {w.ShredWorstGapMs:0} ms");
+        Check("Splash draws smoothly", w.ShredFrames > 40 && w.ShredWorstGapMs < 120, $"{w.ShredFrames} frames, worst gap {w.ShredWorstGapMs:0} ms");
         w.CloseOverview();
     }
 }

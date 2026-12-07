@@ -1,4 +1,4 @@
-# Builds the Vireo installer: out\installer\VireoSetup.exe and its checksum, VireoSetup.exe.sha256.
+﻿# Builds the Vireo installer: out\installer\VireoSetup.exe and its checksum, VireoSetup.exe.sha256.
 #
 #   powershell -ExecutionPolicy Bypass -File build.ps1
 #

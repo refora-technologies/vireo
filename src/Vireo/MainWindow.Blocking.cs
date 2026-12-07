@@ -104,13 +104,13 @@ public partial class MainWindow
                 {
                     // The copy already on disk first (quick), then a fresh download when it is due (it can take a while).
                     var built = Rebuild();
-                    await Dispatcher.InvokeAsync(() => { _filters = built; FilterStatus = Describe(); foreach (var w in s_windows.ToList()) w.UpdateShield(); });
+                    await Dispatcher.InvokeAsync(() => { _filters = built; FilterStatus = Describe(); foreach (var w in EveryWindow) w.UpdateShield(); });
                     s_filtersReady.TrySetResult();
                     var extrasFresh = await RefreshExtrasAsync();
                     if ((_lists.NeedsUpdate(TimeSpan.FromDays(4)) && await _lists.UpdateAsync()) || extrasFresh)
                     {
                         var fresh = Rebuild();
-                        _ = Dispatcher.InvokeAsync(() => { _filters = fresh; FilterStatus = Describe(); foreach (var w in s_windows.ToList()) w.UpdateShield(); });
+                        _ = Dispatcher.InvokeAsync(() => { _filters = fresh; FilterStatus = Describe(); foreach (var w in EveryWindow) w.UpdateShield(); });
                         _settings.ListsUpdatedAt = DateTime.Now;
                     }
                 }
@@ -305,7 +305,7 @@ public partial class MainWindow
         {
             try
             {
-                var box = new ScriptDialogWindow(this, origin, kind, message, preset);
+                var box = new ScriptDialogWindow(DialogOwner, origin, kind, message, preset);
                 box.ShowDialog();
                 if (box.Accepted)
                 {
@@ -357,6 +357,15 @@ public partial class MainWindow
             var root = doc.RootElement;
             var type = root.GetProperty("t").GetString() ?? "";
             if (type is "reader-hello" or "reader-close" && OnReaderMessage(tab, core, type)) return;
+            if (type == "bg-link") { OnBackgroundClickMessage(root); return; }
+            if (type == "mem") { if (frame is null) OnMemMessage(tab, root); return; }
+            if (type == "cap") { OnCaptureMessage(tab, frame, root); return; }
+            if (type == "docpip" && frame is null)
+            {
+                static double N(JsonElement r, string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+                tab.PipAsked = (DateTime.UtcNow, N(root, "w"), N(root, "h"));
+                return;
+            }
             if (type == "readerable" && frame is null) { OnReaderable(tab, root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True); return; }
             if (type == "guard-hello")
             {
@@ -380,6 +389,7 @@ public partial class MainWindow
                 if (frame is null && IsWelcomeAddress(e.Source)) HandleWelcomeMessage(tab, core, root, type);
                 return;
             }
+            if (OnSettingsMessage(tab, core, frame, e.Source, root, type)) return;
             if (HandleHomeMessage(tab, core, root, type)) return;
             if (OnYouTubeAdMessage(tab, core, type, root)) return;
             if (type == "search" && Uri.TryCreate(core.Source, UriKind.Absolute, out var from) && from.Host == StartHost)
@@ -441,23 +451,33 @@ public partial class MainWindow
         var tab = Active;
         var on = _settings.BlockAds && tab is not null && !IsAllowedSite(tab.Url);
         var count = on ? tab!.Blocked : 0;
-        ShieldCount.Text = count > 0 ? (count > 999 ? "999+" : count.ToString()) : "";
-        ShieldCount.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ShieldIcon.Foreground = on ? (count > 0 ? UiKit.Brush("Accent") : UiKit.Brush("Text2")) : UiKit.Brush("Text3");
-        ShieldButton.ToolTip = !_settings.BlockAds ? "Blocking is off" : on ? $"{count} blocked on this page" : "Blocking is off for this site";
+        var b = _bar;
+        b.Blocked = count;
+        b.ShieldOff = !on;
+        b.ShieldTip = !_settings.BlockAds ? "Blocking is off" : on ? $"{count} blocked on this page" : "Blocking is off for this site";
+        QueueToolbar();
         // A small pop when the number first appears on a page; never on every increase (that made it bounce).
-        if (_shownCount <= 0 && count > 0) PopIn(ShieldCount);
+        if (_shownCount <= 0 && count > 0) Shell.Post("pop", new { id = "shield-count" });
         _shownCount = count;
     }
 
     internal int ActiveBlocked => Active?.Blocked ?? 0;
-    internal string ShieldText => ShieldCount.Text;
+    internal string ShieldText => _bar.Blocked > 0 ? (_bar.Blocked > 999 ? "999+" : _bar.Blocked.ToString()) : "";
 
-    internal void ShowShield() => OpenDrawer("Privacy", BuildPrivacy());
+    internal void ShowShield()
+    {
+        _allBlockedHosts = false;
+        OpenPanel("Privacy", PrivacyPanelBody);
+    }
 
     private bool _allBlockedHosts;
 
-    private UIElement BuildPrivacy()
+    /// <summary>
+    /// The Privacy panel: this page's count (the number first, teal while blocking works), what it was, one bar for ads then
+    /// trackers and this site's switch, in one card; the sites most blocked here, each with its share behind it; then
+    /// blocking everywhere.
+    /// </summary>
+    private IEnumerable<UiNode?> PrivacyPanelBody(Ui ui)
     {
         var tab = Active;
         var host = tab is null ? "" : HostOnly(tab.Url);
@@ -466,84 +486,83 @@ public partial class MainWindow
         var allowed = hasSite && IsAllowedSite(tab!.Url);
         var blocked = tab?.Blocked ?? 0;
 
-        // The summary: the number first (teal while blocking works), what it was, one bar for ads then trackers, and
-        // this site's switch, all in one card.
-        var sum = new StackPanel { Margin = new Thickness(16, 14, 16, 16) };
-        var line = new StackPanel { Orientation = Orientation.Horizontal };
-        var number = new TextBlock { Text = blocked.ToString("N0"), FontSize = 44, FontWeight = FontWeights.SemiBold, Foreground = UiKit.Brush(blocked > 0 && !allowed ? "Accent" : "Text2"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 12, 0) };
-        System.Windows.Documents.Typography.SetNumeralAlignment(number, FontNumeralAlignment.Tabular);
-        line.Children.Add(number);
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 7) };
-        words.Children.Add(new TextBlock { Text = blocked > 0 ? "blocked on this page" : "Nothing blocked on this page", FontSize = 14, FontWeight = FontWeights.Medium });
-        words.Children.Add(new TextBlock { Text = blocked > 0 ? $"{Plural(tab!.BlockedAds, "ad")}, {Plural(tab.BlockedTrackers, "tracker")}" : "Nothing has tried yet", FontSize = 12, Foreground = UiKit.Brush("Text2"), Margin = new Thickness(0, 2, 0, 0) });
-        line.Children.Add(words);
-        sum.Children.Add(line);
-        if (blocked > 0) sum.Children.Add(SplitBar(tab!.BlockedAds, tab.BlockedTrackers, dim: allowed));
-        var top = new List<UIElement> { sum };
+        var sum = ui.Stack(
+            ui.Across(
+                ui.Text(blocked.ToString("N0"), 44, 600, blocked > 0 && !allowed ? "Accent" : "Text2", wrap: false).With("tabular", true).With("lh", 44).Margin(0, 0, 12, 0),
+                ui.Stack(
+                    ui.Text(blocked > 0 ? "blocked on this page" : "Nothing blocked on this page", 14, 500),
+                    ui.Text(blocked > 0 ? $"{Plural(tab!.BlockedAds, "ad")}, {Plural(tab.BlockedTrackers, "tracker")}" : "Nothing has tried yet", 12, color: "Text2").Margin(0, 2, 0, 0)).Margin(0, 0, 0, 7))
+                .With("align", "flex-end"),
+            blocked > 0 ? new UiNode("split").With("a", tab!.BlockedAds).With("b", tab.BlockedTrackers).With("dim", allowed ? true : null).Margin(0, 14, 0, 0) : null).Margin(16, 14, 16, 16);
+        var top = new List<UiNode?> { sum };
         if (hasSite)
-            top.Add(UiKit.Row($"Block on {site}", allowed ? "Blocking is off here" : "Turn off if the site breaks", UiKit.Switch(!allowed, on =>
+            top.Add(ui.Row($"Block on {site}", allowed ? "Blocking is off here" : "Turn off if the site breaks", ui.Switch(!allowed, on =>
             {
                 _settings.AdAllowSites.RemoveAll(d => d == site);
                 if (!on) _settings.AdAllowSites.Add(site);
                 _settings.Commit();
                 tab!.View?.CoreWebView2?.Reload();
                 UpdateShield();
-                OpenDrawer("Privacy", BuildPrivacy());
+                RefreshPanel("Privacy");
             })));
-        var children = new List<UIElement> { UiKit.Card([.. top]) };
+        var page = new List<UiNode?> { ui.Card([.. top]) };
 
         if (blocked > 0 && tab!.BlockedHosts.Count > 0)
         {
             // Each site's share of this page's total as a bar behind its row; five, then all on request.
-            children.Add(UiKit.Heading("Most blocked here"));
+            page.Add(ui.Heading("Most blocked here"));
             var hosts = tab.BlockedHosts.OrderByDescending(kv => kv.Value).ToList();
             var total = Math.Max(1, hosts.Sum(kv => kv.Value));
-            var picked = hosts.Take(_allBlockedHosts ? 50 : 5).ToList();
-            var last = picked.Count - 1 + (hosts.Count > 5 && !_allBlockedHosts ? 1 : 0);
-            var rows = picked.Select((kv, i) => (UIElement)ShareRow(kv.Key, kv.Value, total, i == 0 ? 12 : 4, i == last ? 12 : 4)).ToList();
-            if (hosts.Count > 5 && !_allBlockedHosts)
+            var rows = new List<UiNode?>();
+            foreach (var (h, count) in hosts.Take(_allBlockedHosts ? 50 : 5))
             {
-                var more = new Button { Style = (Style)FindResource("GhostButton"), Content = $"Show all {hosts.Count}", HorizontalAlignment = HorizontalAlignment.Stretch, Height = 40 };
-                more.Click += (_, _) => { _allBlockedHosts = true; OpenDrawer("Privacy", BuildPrivacy()); };
-                rows.Add(more);
+                var hs = FilterEngine.SiteOf(h);
+                var sub = h.Length > hs.Length && h.EndsWith(hs, StringComparison.OrdinalIgnoreCase) ? h[..^hs.Length] : "";
+                if (sub.Length > 26) sub = "\u2026" + sub[^25..];
+                rows.Add(new UiNode("share").With("sub", sub).With("site", hs.Length > 0 ? hs : h).With("count", count.ToString("N0")).With("share", (double)count / total).With("light", App.LightLook ? true : null));
             }
-            children.Add(UiKit.Card([.. rows]));
+            if (hosts.Count > 5 && !_allBlockedHosts)
+                rows.Add(ui.Button($"Show all {hosts.Count}", () => { _allBlockedHosts = true; RefreshPanel("Privacy"); }, "ghost").With("h", 40).With("self", "stretch"));
+            page.Add(ui.Card([.. rows]));
         }
 
-        children.Add(UiKit.Heading("Everywhere"));
-        children.Add(BlockingCard());
-        return UiKit.Page([.. children]);
+        page.Add(ui.Heading("Everywhere"));
+        page.Add(BlockingCard(ui));
+        yield return ui.Scroll([.. page]).Padding(12, 0, 12, 28);
     }
 
+    private bool _listsUpdating;
+
+    /// <summary>Blocking everywhere (the Privacy panel, and Settings): the switches, and the lists with their Update button.</summary>
     /// <summary>Blocking everywhere (Settings and the Privacy panel): the switches, and the lists with their Update button.</summary>
-    private Border BlockingCard()
-    {
-        var children = new List<UIElement>();
-        children.Add(UiKit.Card(
-            UiKit.Row("Block ads and trackers", "Before they load; leftover boxes hidden.", UiKit.Switch(_settings.BlockAds, on => { _settings.BlockAds = on; _settings.Commit(); UpdateShield(); })),
-            UiKit.Row("Block pop-up windows", "Unwanted new windows and tabs.", UiKit.Switch(_settings.BlockPopups, on => { _settings.BlockPopups = on; _settings.Commit(); })),
-            UiKit.Row("Use the community lists", "Far more coverage, a little more memory.", UiKit.Switch(_settings.UseCommunityLists, on => { _settings.UseCommunityLists = on; _settings.Commit(); })),
-            // The same two choices as on the phone (they use the community lists' cookie and nag lists).
-            UiKit.Row("Hide cookie notices", "The \"we use cookies\" boxes.", UiKit.Switch(_settings.HideCookieNotices, on => { _settings.HideCookieNotices = on; _settings.Commit(); })),
-            UiKit.Row("Hide nags", "\"Get our app\" bars and pop-overs.", UiKit.Switch(_settings.HideAnnoyances, on => { _settings.HideAnnoyances = on; _settings.Commit(); })),
-            // The one place the rule count shows: where the lists are updated.
-            UiKit.Row("Filter lists", FilterStatus, new Button { Style = (Style)FindResource("SecondaryButton"), Content = "Update now", Tag = "update" })));
-        if (UiKit.FindTagged<Button>(children[^1], "update") is { } update)
-            update.Click += async (_, _) =>
+    private UiNode BlockingCard(Ui ui) => ui.Card(
+        ui.Row("Block ads and trackers", "Before they load; leftover boxes hidden.", ui.Switch(_settings.BlockAds, on => { _settings.BlockAds = on; _settings.Commit(); UpdateShield(); })),
+        ui.Row("Block pop-up windows", "Unwanted new windows and tabs.", ui.Switch(_settings.BlockPopups, on => { _settings.BlockPopups = on; _settings.Commit(); })),
+        ui.Row("Use the community lists", "Far more coverage, a little more memory.", ui.Switch(_settings.UseCommunityLists, on => { _settings.UseCommunityLists = on; _settings.Commit(); })),
+        // The same two choices as on the phone (they use the community lists' cookie and nag lists).
+        ui.Row("Hide cookie notices", "The \"we use cookies\" boxes.", ui.Switch(_settings.HideCookieNotices, on => { _settings.HideCookieNotices = on; _settings.Commit(); })),
+        ui.Row("Hide nags", "\"Get our app\" bars and pop-overs.", ui.Switch(_settings.HideAnnoyances, on => { _settings.HideAnnoyances = on; _settings.Commit(); })),
+        // The one place the rule count shows: where the lists are updated.
+        ui.Row("Filter lists", FilterStatus, ui.Button(_listsUpdating ? "Updating\u2026" : "Update now", async () =>
+        {
+            if (_listsUpdating) return;
+            _listsUpdating = true;
+            RefreshPanel("Privacy");
+            RefreshSettings();
+            try
             {
-                update.Content = "Updating…";
-                update.IsEnabled = false;
                 await Task.Run(async () => { if (_lists is not null) await _lists.UpdateAsync(); });
                 _settings.UseCommunityLists = true;
                 _settings.ListsUpdatedAt = DateTime.Now;
                 _settings.Commit();
                 _filters = await Task.Run(Rebuild);
                 FilterStatus = Describe();
-                if (IsDrawerShowing("Privacy")) OpenDrawer("Privacy", BuildPrivacy());
-            };
-
-        return (Border)children[^1];
-    }
+            }
+            catch (Exception e) { App.Log("filter lists update", e); }
+            finally { _listsUpdating = false; }
+            RefreshPanel("Privacy");
+            RefreshSettings();
+        }, disabled: _listsUpdating)));
 
     private static string Plural(int n, string word) => $"{n:N0} {word}{(n == 1 ? "" : "s")}";
 

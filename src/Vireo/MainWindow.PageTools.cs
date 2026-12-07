@@ -15,7 +15,7 @@ public partial class MainWindow
     private string? AskWhereToKeep(string title, string name, string filter)
     {
         var dialog = new Microsoft.Win32.SaveFileDialog { Title = title, FileName = name, Filter = filter, InitialDirectory = KeepFolder, AddExtension = true };
-        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        return dialog.ShowDialog(DialogOwner) == true ? dialog.FileName : null;
     }
 
     private void Kept(string what, string path) =>
@@ -67,6 +67,6 @@ public partial class MainWindow
 
     private static string PageName(Models.BrowserTab tab) => tab.DisplayTitle is { Length: > 0 } t ? t : "page";
 
-    private void OnMenuSavePdf(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; _ = SaveAsPdfAsync(); }
-    private void OnMenuScreenshot(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; _ = ScreenshotAsync(); }
+    private void OnMenuSavePdf(object sender, RoutedEventArgs e) { HideMenu(); _ = SaveAsPdfAsync(); }
+    private void OnMenuScreenshot(object sender, RoutedEventArgs e) { HideMenu(); _ = ScreenshotAsync(); }
 }

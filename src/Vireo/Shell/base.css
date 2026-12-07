@@ -1,0 +1,79 @@
+﻿/* Vireo's interface: what every window's interface shares. The colours are the look's own (Themes/Palette.*.xaml): the
+   window sends them as --*Color variables, so the interface and the rest of Vireo can never disagree. */
+
+@font-face { font-family: Geist; src: url(fonts/Geist-Regular.woff2) format('woff2'); font-weight: 400; font-display: block; }
+@font-face { font-family: Geist; src: url(fonts/Geist-Medium.woff2) format('woff2'); font-weight: 500; font-display: block; }
+@font-face { font-family: Geist; src: url(fonts/Geist-SemiBold.woff2) format('woff2'); font-weight: 600; font-display: block; }
+@font-face { font-family: 'Geist Mono'; src: url(fonts/GeistMono-Regular.woff2) format('woff2'); font-weight: 400; font-display: block; }
+@font-face { font-family: 'Geist Mono'; src: url(fonts/GeistMono-Medium.woff2) format('woff2'); font-weight: 500; font-display: block; }
+/* Vireo Icons (Material Symbols at Segoe Fluent Icons' code points), then Windows' own icon fonts. */
+@font-face { font-family: 'Vireo Icons'; src: url(fonts/VireoIcons.ttf) format('truetype'); font-display: block; }
+
+:root {
+  /* Signal, dark (Palette.Dark.xaml), until the window sends its look. */
+  --BgColor: #0A0D0C; --Surface1Color: #151918; --Surface2Color: #1E2321; --Surface3Color: #283029; --Surface4Color: #2E3634;
+  --LineColor: #EEF3F114; --Line2Color: #EEF3F12B; --TextColor: #EEF3F1; --Text2Color: #9FAAA6; --Text3Color: #808A86;
+  --AccentColor: #3DDBB9; --AccentHoverColor: #5FE6C8; --AccentInkColor: #04241D; --AccentSoftColor: #3DDBB924;
+  --WarnColor: #F5B83D; --DangerColor: #FF5C7A; --HoverColor: #EEF3F114; --PressColor: #EEF3F124; --StripColor: #0A0D0C;
+  --TabLayerColor: #1E2321; --OmniFillColor: #283029; --AccentTextColor: #3DDBB9; --PrivateFrame: #0B0F1A;
+
+  --ui: Geist, 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  --mono: 'Geist Mono', Consolas, monospace;
+  --icons: 'Vireo Icons', 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
+  --caption-icons: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
+  /* Motion: Vireo's ease-out (WPF's CubicEase out) and its quintic glide. */
+  --out: cubic-bezier(.215, .61, .355, 1);
+  --glide: cubic-bezier(.23, 1, .32, 1);
+  --fast: .1s; --quick: .16s; --calm: .26s; --slow: .36s;
+
+  color-scheme: dark;
+  font: 400 14px/1.3 var(--ui);
+  color: var(--TextColor);
+  -webkit-font-smoothing: antialiased;
+}
+:root.light { color-scheme: light; }
+:root.reduced { --fast: 0s; --quick: 0s; --calm: 0s; --slow: 0s; }
+:root.reduced *, :root.reduced *::before, :root.reduced *::after { animation: none !important; transition-duration: 0s !important; }
+
+/* As in Vireo's WPF look: a box's fill stops inside its border (a border never sits on its own fill), and text is smoothed in
+   grey, not in colour (the interface's layers are marked as possibly see-through, which is what makes the engine do that). */
+*, *::before, *::after { box-sizing: border-box; background-clip: padding-box !important; }
+#frame, #layer, #tip { opacity: .999; will-change: transform; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; -webkit-user-select: none; cursor: default; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; outline: none; }
+button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--AccentColor); outline-offset: -2px; border-radius: 8px; }
+img { -webkit-user-drag: none; }
+[hidden] { display: none !important; }
+
+/* An icon button (WPF's IconButton): 36 px, the icon 20 px, a soft round fill on hover, a small press. */
+.icon {
+  width: 36px; height: 36px; flex: none; display: inline-grid; place-items: center; position: relative;
+  font-family: var(--icons); font-size: 20px; line-height: 1; color: var(--TextColor); border-radius: 8px;
+  transition: background-color var(--calm) var(--out), transform var(--calm) var(--out);
+}
+.icon:hover { background: var(--HoverColor); transition-duration: var(--fast); }
+.icon:active { transform: scale(.94); background: var(--PressColor); transition-duration: var(--fast); }
+.icon[disabled] { color: var(--Text3Color); pointer-events: none; opacity: .55; }
+.icon.small { width: 28px; height: 28px; font-size: 18px; border-radius: 6px; }
+.icon img { width: 18px; height: 18px; }
+.glyph { font-family: var(--icons); }
+
+.badge {
+  position: absolute; top: 1px; right: 0; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px;
+  background: var(--AccentColor); color: var(--AccentInkColor); font: 600 9.5px/14px var(--mono); text-align: center;
+}
+
+/* Menus and popups: cards over the page. */
+.card {
+  background: var(--Surface1Color); border: 1px solid var(--Line2Color); border-radius: 12px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .38), 0 2px 8px rgba(0, 0, 0, .22);
+}
+:root.light .card { box-shadow: 0 12px 36px rgba(0, 0, 0, .16), 0 2px 8px rgba(0, 0, 0, .08); }
+
+#tip {
+  position: fixed; z-index: 100; pointer-events: none; padding: 5px 9px; border-radius: 6px; font-size: 12px;
+  background: var(--Surface3Color); color: var(--TextColor); border: 1px solid var(--Line2Color); white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .3); opacity: 0; transition: opacity var(--quick) var(--out);
+}
+#tip.on { opacity: 1; }
+#tip kbd { font: 500 11px var(--mono); color: var(--Text2Color); margin-left: 8px; }

@@ -40,13 +40,14 @@ public partial class MainWindow
         _grabTab = tab;
         _grabRows = PageGrab.Collect(tab.Media, json, tab.DisplayTitle, tab.Url);
 
-        MenuPopup.IsOpen = false;
+        HideMenu();
         CloseDrawer();
 
         // One window over the page: the dim (a click on it closes) and the card in its middle. The page draws the card,
         // corners and all, on a clear background; the dim and the shadow are here.
-        var width = Math.Min(980, Body.ActualWidth - 48);
-        var height = Math.Min(700, Body.ActualHeight - 48);
+        var body = BodyScreenRect();
+        var width = Math.Min(980, body.Width - 48);
+        var height = Math.Min(700, body.Height - 48);
         var view = new WebView2 { Width = width, Height = height, DefaultBackgroundColor = System.Drawing.Color.Transparent };
         var card = new Border
         {
@@ -54,14 +55,14 @@ public partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 40, ShadowDepth = 12, Opacity = 0.5, Color = Colors.Black },
         };
-        var dim = new Grid { Width = Body.ActualWidth, Height = Body.ActualHeight, Background = new SolidColorBrush(Color.FromArgb(App.LightLook && !_private ? (byte)0x66 : (byte)0x99, 0, 0, 0)) };
+        var dim = new Grid { Width = body.Width, Height = body.Height, Background = new SolidColorBrush(Color.FromArgb(App.LightLook && !_private ? (byte)0x66 : (byte)0x99, 0, 0, 0)) };
         dim.Children.Add(card);
         dim.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == dim) CloseGrabber(); };
         dim.KeyDown += (_, e) => { if (e.Key == Key.Escape) CloseGrabber(); };
-        var popup = new Popup { AllowsTransparency = true, StaysOpen = true, PopupAnimation = PopupAnimation.Fade, Placement = PlacementMode.Relative, PlacementTarget = Body, Child = dim };
+        var popup = new Popup { AllowsTransparency = true, StaysOpen = true, PopupAnimation = PopupAnimation.Fade, Placement = PlacementMode.Absolute, HorizontalOffset = body.X, VerticalOffset = body.Y, Child = dim };
         _grabPopup = popup;
         _grabView = view;
-        Native.KeepWithWindow(popup, this);
+        Native.KeepWithWindow(popup, Handle);
         popup.IsOpen = true;
         // It sits over the page: moving or resizing the window, or leaving it minimized, closes it.
         LocationChanged += GrabberGone;
@@ -71,6 +72,7 @@ public partial class MainWindow
         try
         {
             await view.EnsureCoreWebView2Async(_env);
+            TellVisibilityWhenAnswering(view);
             if (_grabView != view) return; // closed while it started
             var c = view.CoreWebView2;
             c.Settings.AreDefaultContextMenusEnabled = false;
@@ -80,7 +82,7 @@ public partial class MainWindow
             c.SetVirtualHostNameToFolderMapping(StartHost, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
             c.NewWindowRequested += (_, e) => e.Handled = true;
             c.WebMessageReceived += (_, e) => OnGrabberMessage(view, e.WebMessageAsJson);
-            var look = "desk" + (_private ? ",private" : App.LightLook ? ",light" : "");
+            var look = "desk" + (_private ? ",private" : App.LightLook ? ",light" : App.BlackLook ? ",black" : "");
             c.Navigate($"https://{StartHost}/grabber.html#{look}");
             view.Focus();
         }
@@ -124,7 +126,7 @@ public partial class MainWindow
         popup.IsOpen = false;
         popup.Child = null;
         view?.Dispose();
-        Active?.View?.Focus();
+        FocusPage(Active?.View);
     }
 
     private void GrabberGone(object? sender, EventArgs e) => CloseGrabber();

@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
 using Vireo.Models;
@@ -14,35 +14,59 @@ public partial class MainWindow
 
     public MainWindow() : this(false) { }
 
-    public MainWindow(bool isPrivate)
+    public MainWindow(bool isPrivate) : this(isPrivate, null) { }
+
+    /// <summary>A window for an app (see <see cref="WebApp"/>): one tab, no tab strip, its own taskbar button.</summary>
+    internal MainWindow(WebApp app) : this(false, app) { }
+
+    private MainWindow(bool isPrivate, WebApp? app)
     {
         _private = isPrivate;
+        _app = app;
+        Address = new OmniboxModel(this);
         var outer = UiKit.Scope;
         if (isPrivate)
         {
-            // Navy, whatever the look: the theme is loaded again on the private colours (its StaticResources find them here).
-            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Palette.Private.xaml") });
-            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
-            UiKit.Scope = this;
-            Activated += (_, _) => UiKit.Scope = this;
-            Closed += (_, _) => { if (UiKit.Scope == this) UiKit.Scope = null; };
+            // Navy, whatever the look: the theme is loaded again on the private colours (its StaticResources find them in the
+            // scope's own resources), for this window's interface and for what Vireo still draws itself for it.
+            _privateLook = new System.Windows.Controls.Border();
+            _privateLook.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(App.WindowsTheme ? "Windows" : "")}Private.xaml") });
+            _privateLook.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
+            UiKit.Scope = _privateLook;
+            Activated += (_, _) => UiKit.Scope = _privateLook;
+            Closed += (_, _) => { if (UiKit.Scope == _privateLook) UiKit.Scope = null; };
         }
         else Activated += (_, _) => UiKit.Scope = null;
+        // The grey colour theme wears its black-and-white mark on the taskbar too (the exe's own icon is the teal one).
+        if (App.GreyMark && System.IO.File.Exists(App.IconPath)) SetIcon(App.IconPath);
         try
         {
-            InitializeComponent();
+            BuildFrame();
             Construct();
             JoinWindows();
+            InitTopBar();
+            InitMemory();
         }
         finally { if (isPrivate) UiKit.Scope = outer; }
     }
 
     internal bool IsPrivate => _private;
 
+    /// <summary>A private window's colours (null: the application's own look).</summary>
+    private System.Windows.Controls.Border? _privateLook;
+
+    /// <summary>A colour or brush of this window's look (a private window's own, else Vireo's).</summary>
+    internal FrameworkElement? PrivateLook => _privateLook;
+    internal object Look(string key) => _privateLook?.TryFindResource(key) ?? Application.Current.FindResource(key);
+
     internal void OpenPrivateWindow()
     {
-        var win = new MainWindow(true) { Left = Left + 36, Top = Top + 36, Width = Width, Height = Height };
+        // Beside this window at its normal size (a maximized window's size is the whole screen and more), maximized like it.
+        var normal = NormalBounds;
+        var win = new MainWindow(true) { Left = normal.Left + 36, Top = normal.Top + 36, Width = normal.Width, Height = normal.Height };
+        if (WindowState == WindowState.Maximized) win.WindowState = WindowState.Maximized;
         win.Show();
+        win.KeepOnScreen();
     }
 
     private static bool IsLocalAddress(Uri u)
@@ -147,7 +171,7 @@ public partial class MainWindow
         }
     }
 
-    private string BrowserArguments(bool lowEnd)
+    private static string BrowserArguments(bool lowEnd, Settings settings)
     {
         // Fewer helper processes and a smaller disk cache keep memory down. Tabs of one site sharing a process only on small
         // computers, where the saving matters more than a crash in one tab taking its neighbours of the same site along.
@@ -158,33 +182,11 @@ public partial class MainWindow
             "--disable-features=Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider"
         };
         if (lowEnd) { args.Add("--enable-low-end-device-mode"); args.Add("--process-per-site"); }
-        if (_settings.BlockWebRtcLeak) args.Add("--force-webrtc-ip-handling-policy=default_public_interface_only");
+        if (settings.BlockWebRtcLeak) args.Add("--force-webrtc-ip-handling-policy=default_public_interface_only");
         return string.Join(' ', args);
     }
 
     // ---- Clearing data by hand ----
-
-    private System.Windows.UIElement ClearButtons()
-    {
-        var row = new System.Windows.Controls.WrapPanel { Margin = new System.Windows.Thickness(0, 4, 0, 0) };
-        void Add(string label, string what)
-        {
-            var b = new System.Windows.Controls.Button { Style = (System.Windows.Style)FindResource("SecondaryButton"), Content = label, Height = 28, FontSize = 12, Padding = new System.Windows.Thickness(12, 0, 12, 0), Margin = new System.Windows.Thickness(0, 0, 6, 6) };
-            b.Click += async (_, _) =>
-            {
-                b.IsEnabled = false;
-                await ClearBrowsingDataAsync(what);
-                b.IsEnabled = true;
-                ShowToast("Cleared", label, null);
-            };
-            row.Children.Add(b);
-        }
-        Add("History", "history");
-        Add("Cookies and site data", "cookies");
-        Add("Cache", "cache");
-        Add("Passwords", "passwords");
-        return row;
-    }
 
     /// <summary>Removes one kind of data: "history", "cookies", "cache" or "passwords".</summary>
     internal async Task ClearBrowsingDataAsync(string what)
@@ -196,6 +198,7 @@ public partial class MainWindow
             {
                 case "history":
                     _library.ClearHistory();
+                    ForgetHabits(); // habits are learned from history: they go with it
                     BlockDays.Clear();
                     if (profile is not null) await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.BrowsingHistory | CoreWebView2BrowsingDataKinds.DownloadHistory);
                     break;
@@ -220,10 +223,15 @@ public partial class MainWindow
     protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         base.OnClosing(e);
+        Controls.PrismWidget.LetGoOf(this); // (it takes hold again if this window stays)
+        // "Keep running in the tray": the last browser window hides instead of closing (its music and downloads carry on).
+        if (!e.Cancel && HideInsteadOfClosing()) { e.Cancel = true; return; }
+        // An app window playing music (YouTube as an app, say) hides to the tray too, so the music carries on.
+        if (!e.Cancel && HideAppInsteadOfClosing()) { e.Cancel = true; return; }
         // A private window forgets its downloads when it closes, so one still running would be lost: say so first.
         if (!e.Cancel && _private && !SelfTesting && _downloads is { } dl && dl.Items.Count(i => i.State is Vireo.Downloads.DownloadState.Downloading or Vireo.Downloads.DownloadState.Queued) is var running and > 0)
         {
-            var answer = MessageBox.Show(this,
+            var answer = MessageBox.Show(DialogOwner,
                 $"{running} download{(running == 1 ? " is" : "s are")} still running in this private window.\n\nClosing it cancels {(running == 1 ? "it" : "them")} and deletes what was saved so far. Close anyway?",
                 "Vireo (Private)", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) { e.Cancel = true; return; }
@@ -232,13 +240,13 @@ public partial class MainWindow
         // (Self-tests are asked only when a test answers the question.)
         var mayAsk = !SelfTesting || AnswerCloseQuestion is not null;
         if (!e.Cancel && !_private && mayAsk && !DecideClosingWithDownloads()) { e.Cancel = true; return; }
-        if (!e.Cancel && !_private)
+        if (!e.Cancel && !_private && !IsApp)
         {
             if (_settings.ClearDataOnExit) SessionStore.Delete(SessionPath);
             else SaveSession();
         }
-        // Forget everything clears all; Shred when Vireo closes clears what sites keep (cookies, storage, cache) and leaves history.
-        if (e.Cancel || _cleared || _private || !(_settings.ClearDataOnExit || _settings.ShredOnExit)) return;
+        // Forget everything clears all; Shred when closing clears what sites keep (cookies, storage, cache) and leaves history.
+        if (e.Cancel || _cleared || _private || IsApp || !(_settings.ClearDataOnExit || _settings.ShredOnExit)) return;
         var profile = _tabs.Select(t => t.View?.CoreWebView2?.Profile).FirstOrDefault(p => p is not null);
         if (profile is null) return;
         e.Cancel = true;

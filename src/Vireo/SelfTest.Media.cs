@@ -50,7 +50,7 @@ internal sealed partial class SelfTest
         if (Directory.Exists(folder)) Directory.Delete(folder, true);
         Directory.CreateDirectory(folder);
         w.Settings.DownloadFolder = folder;
-        w.Settings.ShowDownloadButtons = true;
+        w.Settings.PageDownloadButtons = true;
         w.Settings.DownloadButtonMode = "hover";
         w.Settings.BlockAds = false;
         w.Settings.Commit();
@@ -89,14 +89,14 @@ internal sealed partial class SelfTest
         Check("the saved file is the whole video", d1 is not null && File.Exists(d1.FinalPath) && new FileInfo(d1.FinalPath).Length == file!.SizeBytes, d1?.FileName);
 
         // ---- Settings turn the buttons off ----
-        w.Settings.ShowDownloadButtons = false;
+        w.Settings.PageDownloadButtons = false;
         w.Settings.Commit();
         await Task.Delay(600);
         await w.EvalAsync(tab, "window.__vireoTest.hover()");
         await Task.Delay(500);
         state = await OverlayState(tab);
         Check("switching the buttons off hides them", state.GetProperty("buttons").GetInt32() == 0, state.ToString());
-        w.Settings.ShowDownloadButtons = true;
+        w.Settings.PageDownloadButtons = true;
         w.Settings.Commit();
 
         // ---- A stream with qualities ----

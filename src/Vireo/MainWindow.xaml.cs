@@ -17,14 +17,12 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace Vireo;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Vireo.Host.Surface
 {
     private const string StartHost = "vireo.test";
 
     private readonly List<BrowserTab> _tabs = [];
-    private readonly Dictionary<BrowserTab, TabHeader> _headers = [];
     private readonly DispatcherTimer _sweep = new() { Interval = TimeSpan.FromSeconds(5) };
-    private Button _newTabButton = null!;
     private CoreWebView2Environment? _env;
     private bool _fullscreen;
     private WindowState _beforeFullscreen;
@@ -33,62 +31,119 @@ public partial class MainWindow : Window
     private bool _lowEnd;
     internal UiWatchdog? Watchdog { get; private set; }
 
+    /// <summary>
+    /// The "Windows" colour theme on Vireo's own pages (start page, settings, welcome, reader, Page Grabber): their root gets
+    /// class "win" (Spectra's greys, see each page's :root.win) and Windows' accent colour, only on Vireo's own host. Null with
+    /// Vireo's own colour theme (the pages keep their teal).
+    /// </summary>
+    private static string? WindowsAccentScript => !App.WindowsTheme ? null :
+        // Runs at document creation, before <html> exists: it waits for the root element (a MutationObserver, so the colours
+        // still land before the first paint) instead of reading document.documentElement too early.
+        "(() => { if (location.host !== '" + StartHost + "') return;" +
+        (App.WindowsAccent is { } a
+            ? $"const fill = '{Hex(a.Fill)}', hover = '{Hex(a.Hover)}', ink = '{Hex(a.Ink)}', text = '{Hex(((System.Windows.Media.SolidColorBrush)UiKit.Brush("Accent")).Color)}';" +
+              "const accent = (r) => { for (const [k, v] of [['--sig', fill], ['--sigtext', text], ['--ink', ink], ['--charttoday', fill], ['--accent', fill], ['--accent-strong', hover]]) r.setProperty(k, v); };"
+            : "const accent = () => {};") +
+        "const apply = () => { document.documentElement.classList.add('win'); accent(document.documentElement.style); };" +
+        "if (document.documentElement) apply(); else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); apply(); } }).observe(document, { childList: true }); })();";
+
+    private static string Hex(System.Windows.Media.Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+
+    /// <summary>Windows draws the Mica material behind the window (the frame and toolbar are see-through over it).</summary>
+    internal bool Mica { get; private set; }
+
+    /// <summary>This window's page engine (the Prism widget shares it, and with it the sign-ins).</summary>
+    internal CoreWebView2Environment? Env => _env;
+
     public BrowserTab? Active { get; private set; }
     public IReadOnlyList<BrowserTab> AllTabs => _tabs;
     public Task Ready => _ready.Task;
     private readonly TaskCompletionSource _ready = new();
 
+    /// <summary>The "+" beside the tabs, clicked (for the self-test).</summary>
+    internal void ClickNewTabForTest() => _ = OpenTabAsync(null);
+
     private void Construct()
     {
-        _newTabButton = new Button { Style = (Style)FindResource("IconButton"), Content = Glyph.Add, ToolTip = "New tab (Ctrl+T)" };
-        _newTabButton.Click += async (_, _) => await OpenTabAsync(null);
-        Tabs.Children.Add(_newTabButton);
-
-        SourceInitialized += (_, _) => Native.StyleWindow(this);
-        // Files (and links) dropped on the tabs, the toolbar or a panel open in tabs, as in other browsers. (A file dropped
-        // on the page itself is the engine's: it opens there.)
-        AllowDrop = true;
-        DragOver += (_, e) => { e.Effects = DroppedTargets(e.Data).Count > 0 ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
-        Drop += (_, e) => { var targets = DroppedTargets(e.Data); if (targets.Count > 0) { OpenDropped(targets); e.Handled = true; } };
+        // Windows 11: the frame is Mica, drawn by Windows behind the window; the interface leaves the frame see-through over
+        // it. A private window keeps its own solid colour, so it is never mistaken. The black look stays pure black: Mica
+        // would tint it with the wallpaper.
+        var wantMica = !_private && App.WindowsTheme && !App.BlackLook && Host.Surface.CanUseMaterial && Environment.GetEnvironmentVariable("VIREO_NOMICA") != "1";
+        SetBackground(((SolidColorBrush)Look("FrameBrush")).Color);
+        DarkFrame = !App.LightLook;
+        if (wantMica)
+        {
+            Mica = true;
+            Material = (int)Native.Backdrop.Mica;
+        }
         StateChanged += (_, _) => OnStateChanged();
-        PreviewKeyDown += (_, e) => { if (HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true; };
+        DpiChanged += (_, _) => OnStateChanged();
+        Loaded += (_, _) => { if (SelfTesting) Native.KeepOnTestScreen(Handle); }; // a test run stays on its own screen
         Loaded += async (_, _) => await StartAsync();
         Closed += (_, _) => _sweep.Stop();
-        SizeChanged += (_, _) => { if (_drawerOpen) Drawer.Width = TargetDrawerWidth; };
+        SizeChanged += (_, _) => { if (_drawerOpen) Shell.Post("drawer", new { open = true, width = TargetDrawerWidth }); };
         _sweep.Tick += async (_, _) => await SweepNowAsync();
-        MenuPopup.Opened += (_, _) => OnMenuOpened();
-        MenuPopup.Closed += (_, _) => _menuClosedAt = MenuButton.IsMouseOver ? Environment.TickCount64 : 0;
-        // A click anywhere else closes an extension's popup, as in other browsers.
-        PreviewMouseDown += (_, e) => { if (_extensionPopup is { } p && !IsWithin(e.OriginalSource as DependencyObject, p.PlacementTarget)) CloseExtensionPopup(); };
-        Deactivated += (_, _) => CloseExtensionPopup();
-        Native.KeepWithWindow(MenuPopup, this);
-        // Vireo's floating parts (menu, suggestions, find bar) are windows Windows keeps on top of everything: they must never
-        // stay over another program. Switching away hides them; coming back brings the find bar back where it was.
+        // The interface's own keys (the address box, the tab strip) go through the same shortcuts as a page's.
+        WireKeys(Shell);
+        Input.Pressed += (target, kind, data) =>
+        {
+            // A click into the page closes what floats over it (the menu, an extension's popup), as a click outside a menu does.
+            if (target != Shell) { HideMenu(); ClosePageInfo(); CloseExtensionPopup(); return; }
+            // The mouse's side buttons over Vireo's own toolbar and tabs (inside the page the engine handles them itself).
+            if (kind is CoreWebView2MouseEventKind.XButtonDown or CoreWebView2MouseEventKind.XButtonDoubleClick)
+            {
+                if (data == 1) OnBack(this, new RoutedEventArgs());
+                else if (data == 2) OnForward(this, new RoutedEventArgs());
+            }
+        };
+        Activated += (_, _) => QueueWindow();
+        // Vireo's floating parts close when the window is left, as menus do.
         Deactivated += (_, _) =>
         {
-            MenuPopup.IsOpen = false;
+            QueueWindow();
+            HideMenu();
+            ClosePageInfo();
             HideSuggestions();
             HidePaletteHint();
-            if (_findPopup is { IsOpen: true }) { _findPopup.IsOpen = false; _findWaiting = true; }
+            CloseExtensionPopup();
         };
         Activated += (_, _) =>
         {
             CheckUpdatesIfStale();
-            if (_findWaiting && _findPopup is not null) { _findPopup.IsOpen = true; Native.KeepJustAbove(_findPopup, this); }
-            _findWaiting = false;
         };
-        // The mouse's side buttons over Vireo's own toolbar and tabs (inside the page the engine handles them itself).
-        PreviewMouseDown += (_, e) =>
+        Address.TextChanged += () => { UpdateAddressView(); if (_typed) UpdateSuggestions(); };
+        Address.TextInput += () => { _typed = true; _inlineArmed = true; }; // a letter typed: the site's name may be finished
+        Address.Pasted += () => { _typed = true; _inlineArmed = false; };
+        Address.GotKeyboardFocus += OnAddressFocus;
+        Address.LostKeyboardFocus += OnAddressBlur;
+        Address.KeyDown += OnAddressKey;
+        Address.ContextMenuRequested += ShowAddressMenu;
+        Address.SuggestionClicked += OnSuggestionPicked;
+        Address.SuggestionHovered += OnSuggestionHovered;
+    }
+
+    /// <summary>
+    /// The keys a web view did not take (pages, the interface) come to Vireo's shortcuts first, the way the window's own keys
+    /// did: Ctrl+T, Ctrl+W, F11 and the rest work wherever the keyboard is.
+    /// </summary>
+    private void WireKeys(Host.WebLayer layer)
+    {
+        void Hook()
         {
-            if (e.ChangedButton == MouseButton.XButton1) { OnBack(this, new RoutedEventArgs()); e.Handled = true; }
-            else if (e.ChangedButton == MouseButton.XButton2) { OnForward(this, new RoutedEventArgs()); e.Handled = true; }
-        };
-        Address.TextChanged += (_, _) => { UpdateHint(); UpdateAddressView(); if (_typed) UpdateSuggestions(); };
-        Address.PreviewTextInput += (_, _) => _typed = true;
-        Address.PreviewMouseLeftButtonDown += OnAddressMouseDown;
-        Address.ContextMenu = AddressMenu();
-        System.Windows.DataObject.AddPastingHandler(Address, (_, _) => _typed = true);
-        AnimateOmni(false);
+            if (layer.Controller is not { } c) return;
+            c.AcceleratorKeyPressed += (_, e) =>
+            {
+                if (e.KeyEventKind is not (CoreWebView2KeyEventKind.KeyDown or CoreWebView2KeyEventKind.SystemKeyDown)) return;
+                // The mouse's side buttons are the engine's own inside a page; keys only here.
+                var key = KeyInterop.KeyFromVirtualKey((int)e.VirtualKey);
+                if (key == Key.None) return;
+                // Settings, Shortcuts is waiting for keys: they are judged there, and nothing else sees them.
+                if (CapturingKeys) { e.Handled = true; CaptureKey(key, Keyboard.Modifiers); return; }
+                if (HandleShortcut(key, Keyboard.Modifiers)) e.Handled = true;
+            };
+        }
+        if (layer.Controller is not null) Hook();
+        else layer.CoreWebView2InitializationCompleted += (_, _) => Hook();
     }
 
     // ---- Startup ----
@@ -102,13 +157,19 @@ public partial class MainWindow : Window
         if (!_private && BlockDays.Folder.Length == 0) BlockDays.Folder = data;
         // Every normal window works on the same settings; a private window has its own copy that is never saved.
         _settings = _private ? Settings.Load(data) : (s_settings ??= Settings.Load(data));
-        if (_private) { _settings.Detach(); Title = "Vireo (Private)"; PrivatePill.Visibility = Visibility.Visible; }
+        ApplyScrollbarLook();
+        if (_private) { _settings.Detach(); Title = "Vireo (Private)"; QueueWindow(); }
         // The welcome (a first start, or once after an update) opens with the window maximized, so it is seen whole.
-        else if (s_windows.Count <= 1 && _settings.WelcomeSeen < WelcomeVersion && !SelfTest.TryParse(Environment.GetCommandLineArgs(), out _, out _))
+        else if (!IsApp && s_windows.Count <= 1 && _settings.WelcomeSeen < WelcomeVersion && !SelfTest.TryParse(Environment.GetCommandLineArgs(), out _, out _))
             WindowState = WindowState.Maximized;
-        else SiteIcons.Use(data);
+        if (!_private) SiteIcons.Use(data); // (was skipped on the welcome's start, so that session kept no site icons)
         ApplyTabSide(_settings.TabSide, animate: false);
         StartLibrary(data);
+        // Menus and tips show the keys in effect, and follow them when they change in Settings.
+        ApplyShortcutLabels();
+        void KeysChanged() => Dispatcher.BeginInvoke(ApplyShortcutLabels);
+        Shortcuts.Changed += KeysChanged;
+        Closed += (_, _) => Shortcuts.Changed -= KeysChanged;
         StartDownloads();
         if (!_private) ApplyDownloadManagerChoices(); // the downloader's icon, for someone who uses Vireo as their download manager
         StartBlocking();
@@ -117,11 +178,15 @@ public partial class MainWindow : Window
         _lowEnd = SuspensionPolicy.ForMemory(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes) == SuspensionSettings.LowEnd;
         // Every window of a profile shares one engine (it allows one set of options per folder); private windows simply do not offer extensions.
         _env = await EnvironmentFor(data, _lowEnd);
+        // The window's interface (the tabs, the toolbar, everything around the page) on the same engine as its pages.
+        await _frame.StartAsync(_env);
         _sweep.Start();
 
         var args = Environment.GetCommandLineArgs();
         var selfTest = SelfTest.TryParse(args, out var outDir, out var baseUrl);
         SelfTesting = selfTest;
+        var crashed = false;
+        SessionState? restoredSession = null;
         if (_fill is not null || !IsFirstWindow)
         {
             // A window opened for something (a tab moved here, a window of the last session) or a plain new window.
@@ -130,23 +195,36 @@ public partial class MainWindow : Window
         }
         else
         {
-            var first = selfTest ? null : args.Skip(1).FirstOrDefault(a => !a.StartsWith("--") && !App.IsOptionValue(a));
+            // The link Vireo was started with is opened once: a browser opened again later (from the tray) does not open it again.
+            var first = selfTest || s_startLinkUsed ? null : args.Skip(1).FirstOrDefault(a => !a.StartsWith("--") && !App.IsOptionValue(a));
+            s_startLinkUsed = true;
             // The first pages wait (briefly) for the ad and tracker lists, so none of them loads before blocking is complete.
             await FiltersReady(TimeSpan.FromSeconds(3));
-            var restored = !selfTest && !_private && _settings.RestoreTabs && await RestoreSessionAsync();
+            if (!selfTest) { s_places ??= new PlaceMemory(Path.Combine(data, "places.json")); crashed = CheckCrashMarker(); }
+            var last = selfTest ? null : LastSession();
+            restoredSession = last;
+            var restored = !selfTest && !_private && _settings.RestoreTabs && last is not null && await RestoreSessionAsync(last);
             if (first is not null) await OpenTabAsync(UrlInput.Resolve(first, _settings.SearchTemplate));
             // "When Vireo opens: a new tab (tabs kept)": your tabs wait asleep, with a new one in front (as on the phone).
             else if (!restored || (_settings.OpenWith == "new" && Active is not { IsStartPage: true })) await OpenTabAsync(null);
-            // Once: the welcome (a first start, or the update that brings something new). Not when a link was being opened.
-            if (first is null && WelcomeDue) await OpenWelcomeAsync();
+            // Once, always: the welcome (a first start, or the update that brings something new), as a tab beside the restored
+            // ones. In front, unless a link was being opened or Windows started Vireo quietly: then it waits as the next tab
+            // (it comes back with the session until it is closed).
+            if (WelcomeDue) await OpenWelcomeAsync(inFront: first is null && !QuietStart);
+            if (crashed && restored) ShowToast("Vireo closed unexpectedly", "Your tabs are back.");
         }
         if (IsFirstWindow) { StartSession(); StartUpdates(); ForgetOldSync(); }
+        if (IsFirstWindow && !selfTest) AfterRestore(restoredSession);
         StartHome();
         if (IsFirstWindow) { Watchdog = new UiWatchdog(Dispatcher); Closed += (_, _) => Watchdog?.Dispose(); }
         _ = RefreshExtensionsAsync();
         _settings.Changed += () => Dispatcher.BeginInvoke(ApplyEngineSettings);
+        ApplyStartFullscreen();
         _ready.TrySetResult();
-        if (selfTest && IsFirstWindow) _ = new SelfTest(this, outDir, baseUrl).RunAsync();
+        ScheduleSpare(4000); // the next new tab's start page, made ahead once the start has settled
+        if (IsFirstWindow && !selfTest) ReopenApps(); // the apps that were open when Vireo closed come back (Prism's memory)
+        // Once per run: a browser opened again later (from the tray or Apps) is the first window again, but not a new test.
+        if (selfTest && IsFirstWindow && !s_selfTestStarted) { s_selfTestStarted = true; _ = new SelfTest(this, outDir, baseUrl).RunAsync(); }
     }
 
     // ---- Tabs ----
@@ -156,11 +234,38 @@ public partial class MainWindow : Window
     /// <paramref name="lazy"/> makes a sleeping tab that shows <paramref name="title"/> and loads when clicked (used to bring back a
     /// session without starting a page process for every tab).
     /// </summary>
-    public async Task<BrowserTab> OpenTabAsync(string? url, bool activate = true, CoreWebView2NewWindowRequestedEventArgs? popup = null, bool lazy = false, string? title = null, bool pinned = false)
+    public async Task<BrowserTab> OpenTabAsync(string? url, bool activate = true, CoreWebView2NewWindowRequestedEventArgs? popup = null, bool lazy = false, string? title = null, bool pinned = false, Action<BrowserTab>? prepare = null, BrowserTab? from = null)
     {
+        // An app window keeps its one tab: anything more (links to new windows, Ctrl+T, pop-ups) goes to the browser.
+        if (IsApp && _tabs.Count > 0) return await (await BrowserForAppsAsync()).OpenTabAsync(url, activate, popup, lazy, title, pinned, prepare);
+        var newStart = url is null && popup is null && !lazy;
+        if (newStart && activate && TakeSpare() is { } spare)
+        {
+            // The start page made ahead (MainWindow.Spare.cs): on screen at once.
+            spare.IsPinned = pinned;
+            prepare?.Invoke(spare);
+            _tabs.Add(spare);
+            AttachHeader(spare);
+            PlaceBeside(spare, from);
+            var showing = ActivateAsync(spare); // the new tab is the active one from here
+            if (spare.View?.CoreWebView2 is { } home) SendHome(home); // what it shows, as of now (it was made a while ago)
+            await showing;
+            ScheduleSpare(400); // the next one is made as soon as the window is calm again
+            return spare;
+        }
         var tab = new BrowserTab { IsStartPage = url is null && popup is null, Url = url ?? "", OpenedByPage = popup is not null, IsPinned = pinned, Owner = this, CountsDays = !_private };
+        // Its icon from the start (the site's, kept from an earlier visit; Settings wears Vireo's mark), so a sleeping tab
+        // brought back with the session is not a row of grey globes.
+        // A link opened in a new tab shows its site's name and icon while it loads, not "New tab" and a grey globe; the start
+        // page wears Vireo's mark.
+        var first = url ?? popup?.Uri;
+        if (first is not null) tab.Favicon = IsSettingsUrl(first) ? (ImageSource)Look("AppMark") : SiteIcons.For(first);
+        else if (tab.IsStartPage) tab.Favicon = (ImageSource)Look("AppMark");
+        if (popup is not null && Uri.TryCreate(popup.Uri, UriKind.Absolute, out var pu)) tab.Title = SiteName(pu);
+        prepare?.Invoke(tab); // a restored tab knows where it was before its page loads
         _tabs.Add(tab);
         AttachHeader(tab);
+        PlaceBeside(tab, from);
 
         if (lazy)
         {
@@ -170,6 +275,14 @@ public partial class MainWindow : Window
             if (!_private && url is not null) tab.Favicon = SiteIcons.For(url);
             return tab;
         }
+        // A tab opened in front is selected at once (its header lit, the address bar ready for typing), and its page is made
+        // while it shows: making a page can take the engine a moment (more when it is busy), and a click must answer at once.
+        if (activate && popup is null)
+        {
+            await ActivateAsync(tab);
+            if (newStart) ScheduleSpare(400); // none was ready: the next one will be
+            return tab;
+        }
         await EnsureViewAsync(tab);
         if (popup is not null && tab.View?.CoreWebView2 is { } adopted) popup.NewWindow = adopted; // the page that asked loads into this tab
         else Navigate(tab, url);
@@ -177,35 +290,14 @@ public partial class MainWindow : Window
         return tab;
     }
 
-    /// <summary>The tab's header in the strip, with everything it can do.</summary>
+    /// <summary>The tab joins the strip (the interface draws it, growing into its place).</summary>
     private void AttachHeader(BrowserTab tab, bool grow = true)
     {
-        var header = new TabHeader(tab);
-        header.Selected += async t => await ActivateAsync(t);
-        header.CloseRequested += async t => await CloseTabAsync(t);
-        header.DuplicateRequested += t => _ = OpenTabAsync(t.Url);
-        header.PinToggled += TogglePin;
-        // Pinned tabs stay when the others are closed in bulk, as in other browsers.
-        header.CloseOthersRequested += async t => await CloseOthersAsync(t);
-        header.CloseRightRequested += async t => await CloseRightAsync(t);
-        header.MoveToWindowRequested += t => _ = MoveToNewWindowAsync(t);
-        header.CanMoveToWindow = () => !_private && _tabs.Count > 1;
-        header.ApplyLayout(_settings.TabSide, Compact);
-        _headers[tab] = header;
-        header.Dragged += DragTab;
-        header.DragMoving += OnTabDragMoving;
-        header.DragEnded += (t, screen, outside) => _ = OnTabDragEndedAsync(t, screen, outside);
-        TabStrip.SetPresence(header, 0);
-        Tabs.Children.Insert(Tabs.Children.Count - 1, header);
-        if (grow) GrowHeader(tab);
+        WatchTab(tab);
+        QueueTabs();
     }
 
-    /// <summary>The tab's header grows into its place in the strip (once).</summary>
-    private void GrowHeader(BrowserTab tab)
-    {
-        if (!_headers.TryGetValue(tab, out var header) || TabStrip.GetPresence(header) > 0) return;
-        header.BeginAnimation(TabStrip.PresenceProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-    }
+    private static bool IsWebTab(BrowserTab tab) => Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && !tab.IsStartPage;
 
     private readonly PopupPolicy _popups = new();
 
@@ -216,6 +308,47 @@ public partial class MainWindow : Window
     private void OnNewWindowRequested(BrowserTab tab, CoreWebView2 core, CoreWebView2NewWindowRequestedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(e.Uri)) { e.Handled = true; return; }
+        // A blank window may be the page's own picture in picture (Meet's call while you present). The page's word on it
+        // (capture.js) can arrive just after the request when the page is busy, so it is waited for briefly before deciding.
+        if (e.Uri == "about:blank" && !PipJustAsked(tab) && _env is not null)
+        {
+            var held = e.GetDeferral();
+            _ = Dispatcher.InvokeAsync(async () =>
+            {
+                for (var i = 0; i < 24 && !PipJustAsked(tab); i++) await Task.Delay(25);
+                try { DecideNewWindow(tab, core, e, held); }
+                catch { e.Handled = true; held.Complete(); }
+            });
+            return;
+        }
+        DecideNewWindow(tab, core, e, null);
+    }
+
+    private static bool PipJustAsked(BrowserTab tab) => tab.PipAsked is { } a && DateTime.UtcNow - a.At < TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Opens, or blocks, what the page asked for. <paramref name="held"/>: the request is already waiting (its deferral), and
+    /// is let go here once decided.
+    /// </summary>
+    private void DecideNewWindow(BrowserTab tab, CoreWebView2 core, CoreWebView2NewWindowRequestedEventArgs e, CoreWebView2Deferral? held)
+    {
+        // The page's own picture-in-picture window: a small window on top, as in other browsers, never a tab (in an app window
+        // it went to the browser as a blank tab, in front of everything, and into the screen being shared).
+        if (e.Uri == "about:blank" && PipJustAsked(tab) && tab.PipAsked is { } asked && _env is { } env && tab.View is { } view)
+        {
+            tab.PipAsked = null;
+            var site = Uri.TryCreate(core.Source, UriKind.Absolute, out var su) ? SiteName(su) : "Picture in picture";
+            var pipDeferral = held ?? e.GetDeferral();
+            _ = Dispatcher.InvokeAsync(async () =>
+            {
+                // "Back to the tab": this window comes in front with the page's tab shown (the small window stays).
+                void Back() { OpenFromOutside(""); if (_tabs.Contains(tab)) _ = ActivateAsync(tab); }
+                try { await Controls.PagePipWindow.OpenAsync(env, _private, e, Handle, view, core, site, tab.Favicon ?? Icon, !App.LightLook, new Size(asked.Width, asked.Height), Back); }
+                catch { e.Handled = true; }
+                finally { pipDeferral.Complete(); }
+            });
+            return;
+        }
         var frame = e.OriginalSourceFrameInfo;
         var fromFrame = frame?.ParentFrameInfo is not null;
         var frameSource = frame?.Source;
@@ -224,23 +357,42 @@ public partial class MainWindow : Window
         var listed = _settings.BlockAds && !IsAllowedSite(core.Source)
             && (_filters.Check(e.Uri, core.Source, Blocking.ResourceType.Popup).Block || _filters.Check(e.Uri, core.Source, Blocking.ResourceType.Other).Block);
 
-        var verdict = _popups.Decide(new PopupRequest(e.IsUserInitiated, fromFrame, otherSite, listed), BlockPopupsOn(core.Source), _settings.BlockAds);
+        // Right after picture in picture (a click Vireo made for the engine), a window the page asks for is not the person's.
+        var userInitiated = e.IsUserInitiated && DateTime.UtcNow >= _pipClickUntil;
+        var verdict = _popups.Decide(new PopupRequest(userInitiated, fromFrame, otherSite, listed), BlockPopupsOn(core.Source), _settings.BlockAds);
         if (verdict != PopupVerdict.Open)
         {
             e.Handled = true;
+            held?.Complete();
             RecordPopupBlocked(tab, e.Uri);
             return;
         }
 
         // Open it as a tab, in front when the person clicked for it, and keep the link to the page that asked.
-        var deferral = e.GetDeferral();
+        // Ctrl+click and middle click: behind, as every browser does.
+        var inFront = e.IsUserInitiated && !OpensInBackground(e.IsUserInitiated);
+        var deferral = held ?? e.GetDeferral();
         _ = Dispatcher.InvokeAsync(async () =>
         {
-            try { await OpenTabAsync(null, activate: e.IsUserInitiated, popup: e); }
+            try { await OpenTabAsync(null, activate: inFront, popup: e, from: tab); }
             catch { e.Handled = true; }
             finally { deferral.Complete(); }
         });
     }
+
+    private static bool s_selfTestStarted;
+    private static bool s_startLinkUsed;
+    /// <summary>The link Vireo started with went elsewhere (an installed app): the browser, when it opens later, does not open it.</summary>
+    internal static void StartLinkTaken() => s_startLinkUsed = true;
+
+    private int _activateRun;
+    private int _closedAt = -1; // where the tab being closed was in the row (it is out of it by the time the next one shows)
+
+    /// <summary>The tab whose page is on screen (during a switch, still the one being left until the new page takes over).</summary>
+    private BrowserTab? _onScreen;
+
+    /// <summary>How the last switch went, stage by stage (for the self-test).</summary>
+    internal static string LastSwitch = "";
 
     public async Task ActivateAsync(BrowserTab tab)
     {
@@ -248,48 +400,113 @@ public partial class MainWindow : Window
         CloseExtensionPopup();
         if (Active == tab || !_tabs.Contains(tab)) return;
         var previous = Active;
+        var run = ++_activateRun;
+        // Another tab while a page is full screen (a video): that ends, as in Chrome (F11's full screen stays).
+        if (_fullscreenFromPage) SetFullscreen(false);
+
+        // The tab is the active one at once: its header, the address bar, the keys (a second Ctrl+Tab or Ctrl+W goes on from
+        // it). Its page takes the screen a moment later, once it has drawn (ShowPageAsync).
         if (previous is not null)
         {
-            if (previous.View is { } pv)
-            {
-                pv.Visibility = Visibility.Collapsed;
-                if (pv.CoreWebView2 is { } pc) TrySetMemory(pc, CoreWebView2MemoryUsageTargetLevel.Low);
-            }
             previous.HiddenSince = DateTime.UtcNow;
+            previous.LastShown = DateTime.UtcNow;
             previous.Life = TabLife.Background;
             // Background play off: what played in the tab you left stops (on, it goes on, as before).
             if (!_settings.BackgroundPlay && previous.IsPlayingAudio) PauseMedia(previous);
-            _headers[previous].SetActive(false);
         }
-
+        var wasSuspended = tab.Life == TabLife.Suspended;
         Active = tab;
         tab.HiddenSince = null;
-        var wasFreed = tab.View is null;
-        if (wasFreed) await EnsureViewAsync(tab);
-        if (tab.View?.CoreWebView2 is { } core)
-        {
-            if (tab.Life == TabLife.Suspended)
-            {
-                if (tab.View is not null && ControllerOf(tab.View) is { } controller) controller.IsVisible = true;
-                core.Resume();
-            }
-            TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Normal);
-        }
-        if (wasFreed && !string.IsNullOrEmpty(tab.Url)) Navigate(tab, tab.Url);
-        if (tab.View is { } view) view.Visibility = Visibility.Visible;
-        UpdateSettingsHost(tab);
-        UpdateBookmarksBar();
-        if (OverviewShowing && tab.View is { } under) under.Visibility = Visibility.Collapsed; // the grid is still over it
+        tab.LastShown = DateTime.UtcNow;
         tab.Life = TabLife.Active;
-        _headers[tab].SetActive(true);
-        Tabs.KeepInView(_headers[tab]); // with more tabs than room, the row scrolls to the one shown
+        QueueTabs(); // its header lit (the strip keeps it in view)
         if (FindOpen) CloseFind();
         RefreshToolbar();
         UpdateShield();
         UpdateMediaButton();
-        if (IsSettingsUrl(tab.Url)) _settingsPage?.Focus();
-        else if ((tab.IsStartPage || string.IsNullOrEmpty(tab.Url)) && !tab.OpenedByPage) Address.Focus();
-        else tab.View?.Focus();
+        UpdateBookmarksBar();
+
+        var wasFreed = tab.View is null;
+        if (wasFreed)
+        {
+            // A start page being made: typing can begin now (what is typed and entered meanwhile is opened once it is made).
+            if (tab.IsStartPage && !tab.OpenedByPage && run == _activateRun) FocusAddressBar();
+            // The click is answered first (the tab lit and drawn, the address field ready); making its page, which can hold
+            // the window a moment when many pages are busy, comes in the next turn.
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            if (!_tabs.Contains(tab)) return; // closed meanwhile
+            if (tab.View is null)
+            {
+                await EnsureViewAsync(tab);
+                if (!string.IsNullOrEmpty(tab.Url) || tab.IsStartPage) Navigate(tab, tab.Url);
+            }
+        }
+        // Waking a sleeping page and showing it are calls the engine is waited on: they wait (without holding the window) until
+        // it answers. Almost always at once (MainWindow.EngineCalls.cs).
+        if (tab.View is { } waking && !await EngineAnswersAsync(waking)) return;
+        if (run != _activateRun || !await ShowPageAsync(tab, run, wasSuspended)) return; // a newer switch took over
+        ApplySiteZoom(tab); // its site's (or app's) zoom, also when it was changed in another tab meanwhile
+        if ((tab.IsStartPage || string.IsNullOrEmpty(tab.Url)) && !tab.OpenedByPage) FocusAddressBar();
+        else if (tab.View is { } shown && shown.IsVisible) FocusPage(shown);
+    }
+
+    /// <summary>
+    /// The active tab's page takes the screen from the one on it: it draws unseen over it first (so it never comes up
+    /// empty), then glides in (Zen Glide), or shows at once (reduced motion, or it was slow to draw). False: a newer switch
+    /// took over meanwhile.
+    /// </summary>
+    private async Task<bool> ShowPageAsync(BrowserTab tab, int run, bool wasSuspended)
+    {
+        var leaving = _onScreen;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        if (leaving?.View is { } stillGliding) SettleGlide(stillGliding); // a glide still running ends where it is
+        var drawn = await PrepareAsync(tab);
+        var tIn = clock.ElapsedMilliseconds;
+        if (run != _activateRun)
+        {
+            if (Active != tab) PutAway(tab);
+            return false;
+        }
+        var glide = drawn && !Motion.Reduced && !OverviewShowing && leaving is not null && leaving != tab && leaving.View is { IsVisible: true };
+        LastSwitch = $"new page {(drawn ? "drawn" : "not drawn")} at {tIn} ms, {(glide ? "glide" : "at once")} from {clock.ElapsedMilliseconds} ms";
+
+        if (CoreOf(tab) is { } core)
+        {
+            if (wasSuspended && !drawn)
+            {
+                if (tab.View is { } waking) waking.IsVisible = true;
+                try { core.Resume(); } catch { /* resumes as it shows */ }
+            }
+            TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Normal);
+        }
+        _onScreen = tab;
+        // The page left goes out of sight once the new one covers it (at once, or when the glide is over).
+        void HideLeaving()
+        {
+            if (leaving is null || leaving == _onScreen || leaving.View is not { } pv) return;
+            SettleGlide(pv);
+            pv.IsVisible = false;
+            if (pv.CoreWebView2 is { } pc) TrySetMemory(pc, CoreWebView2MemoryUsageTargetLevel.Low);
+        }
+        if (tab.View is { } view)
+        {
+            view.IsVisible = true;
+            _frame.BringToFront(view);
+            if (glide)
+            {
+                var vertical = _settings.TabSide is TabSide.Left or TabSide.Right;
+                var from = leaving is not null && _tabs.Contains(leaving) ? _tabs.IndexOf(leaving) : _closedAt;
+                Glide(view, _tabs.IndexOf(tab) >= from ? 1 : -1, vertical, HideLeaving);
+            }
+            else
+            {
+                view.Visual.Opacity = 1;
+                HideLeaving();
+            }
+        }
+        else HideLeaving();
+        if (OverviewShowing && !_overviewLeaving && tab.View is { } under) under.IsVisible = false; // the grid is still over it
+        return true;
     }
 
     public async Task CloseTabAsync(BrowserTab tab, bool remember = true)
@@ -298,34 +515,38 @@ public partial class MainWindow : Window
         var index = _tabs.IndexOf(tab);
         if (_tabs.Count == 1)
         {
-            // Closing the last tab ends the visit; the next start is a fresh one, as in other browsers.
+            // Closing the last tab ends the visit; the next start is a fresh one, as in other browsers (the window's place and
+            // the recently closed tabs are still remembered).
+            if (!tab.IsStartPage && !string.IsNullOrEmpty(tab.Url)) RememberClosed(tab);
+            _visitEnded = true;
+            SaveSession();
             _noSessionSave = true;
-            SessionStore.Delete(SessionPath);
             Close();
             return;
         }
         if (remember && !tab.IsStartPage && !string.IsNullOrEmpty(tab.Url)) RememberClosed(tab);
 
         _tabs.Remove(tab);
+        foreach (var t in _tabs) if (t.OpenedFrom == tab) t.OpenedFrom = null; // nothing holds on to a closed tab
+        var wasShown = _onScreen == tab;
+        if (tab.View is { } quiet) { try { if (quiet.CoreWebView2 is { } c) c.IsMuted = true; } catch { /* not started */ } }
         if (Active == tab)
         {
+            // The closing page stays on screen until the next one glides in over it (see ShowPageAsync).
             Active = null;
+            _closedAt = index;
             await ActivateAsync(_tabs[Math.Min(index, _tabs.Count - 1)]);
         }
 
-        var header = _headers[tab];
-        _headers.Remove(tab);
-        var shrink = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(200)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
-        // The page goes out of sight (and silent) at once; its engine is freed after the header has shrunk away, so the work of
-        // freeing it does not land in the middle of the animation.
-        if (tab.View is { } closing)
-        {
-            closing.Visibility = Visibility.Collapsed;
-            try { if (closing.CoreWebView2 is { } c) c.IsMuted = true; } catch { /* not started */ }
-        }
-        shrink.Completed += (_, _) => { Tabs.Children.Remove(header); DisposeView(tab); };
-        header.IsHitTestVisible = false;
-        header.BeginAnimation(TabStrip.PresenceProperty, shrink);
+        // A page not on screen goes out of sight at once; the one that was on screen goes when the next one covers it (the
+        // glide's end hides it: hiding it sooner would show the empty window through the page fading in). Its engine is
+        // freed after that and after the header has shrunk away in the strip, so the freeing does not land mid-animation.
+        if (tab.View is { } closing && !wasShown) closing.IsVisible = false;
+        QueueTabs();
+        var until = Environment.TickCount64 + (Motion.Reduced ? 0 : 600);
+        await Task.Delay(Motion.Reduced ? 0 : 220);
+        while (tab.View is { IsVisible: true } && Environment.TickCount64 < until) await Task.Delay(16);
+        DisposeView(tab);
     }
 
     private async Task ReopenClosedAsync()
@@ -339,22 +560,15 @@ public partial class MainWindow : Window
         tab.View = null;
         tab.YouTubeAdsText = null; // a new engine for this tab starts without the script
         tab.YouTubeAdsScript = null;
-        Pages.Children.Remove(view);
+        (tab.Owner ?? this)._frame.Detach(view);
+        _frame.Detach(view);
+        Controls.PagePipWindow.CloseFor(view); // the page's own picture in picture goes with it
         view.Dispose();
     }
 
     // ---- Pages ----
 
-    /// <summary>The page's corners follow its card (square in full screen). The web page is a window of its own, so it is cut to shape.</summary>
-    private void RoundPage(WebView2 view)
-    {
-        if (!view.IsVisible || view.ActualWidth < 2) return;
-        var dpi = VisualTreeHelper.GetDpi(view);
-        Native.RoundWindow(view.Handle, (int)Math.Ceiling(view.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(view.ActualHeight * dpi.DpiScaleY),
-            0); // Signal: the page is flat, edge to edge under the toolbar (no rounded card)
-    }
-
-    private async Task EnsureViewAsync(BrowserTab tab)
+    private async Task EnsureViewAsync(BrowserTab tab, bool quiet = false)
     {
         if (tab.View is not null || _env is null) return;
         CoreWebView2ControllerOptions? controllerOptions = null;
@@ -365,90 +579,102 @@ public partial class MainWindow : Window
         }
         // Right after the engine of an earlier run was killed (a crash, the task manager) it can still be letting go of the profile:
         // "the resource is in use". That passes in a second or two, so the view is made again a few times before giving up.
-        WebView2 view;
+        Host.PageView view;
         for (var attempt = 1; ; attempt++)
         {
-            view = new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = App.LightLook ? System.Drawing.Color.FromArgb(255, 255, 255, 255) : System.Drawing.Color.FromArgb(255, 21, 25, 24) };
-            var shown = view;
-            view.SizeChanged += (_, _) => (tab.Owner ?? this).RoundPage(shown);
-            view.IsVisibleChanged += (_, _) => (tab.Owner ?? this).RoundPage(shown);
-            Pages.Children.Add(view);
+            view = new Host.PageView(this) { DefaultBackgroundColor = App.LightLook ? System.Drawing.Color.FromArgb(255, 255, 255, 255) : App.BlackLook ? System.Drawing.Color.FromArgb(255, 0, 0, 0) : System.Drawing.Color.FromArgb(255, 32, 32, 32) };
+            _frame.Attach(view);
             tab.View = view;
             try { await view.EnsureCoreWebView2Async(_env, controllerOptions); break; }
             catch (System.Runtime.InteropServices.COMException e) when (attempt < 8 && (e.HResult == unchecked((int)0x800700AA) || e.HResult == unchecked((int)0x8007139F)))
             {
-                Pages.Children.Remove(view);
+                _frame.Detach(view);
                 tab.View = null;
                 try { view.Dispose(); } catch { /* never started */ }
                 await Task.Delay(600 * attempt);
             }
             catch
             {
-                ShowToast("Browser engine", "Could not start. Close other Vireo windows and try again.", null, isError: true);
+                if (!quiet) ShowToast("Browser engine", "Could not start. Close other Vireo windows and try again.", null, isError: true);
                 throw;
             }
         }
         var core = view.CoreWebView2;
+        WireKeys(view); // Vireo's shortcuts while the page has the keyboard
+        NoteEngineProcess(core);
         // The start page's files are for the start page: other sites may not load or frame them.
         core.SetVirtualHostNameToFolderMapping(StartHost, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
+        if (!_private && WindowsAccentScript is { } accentScript) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(accentScript);
+        if (ScrollbarsHidden) HideScrollbarsIn(core); // no scrollbars to be seen (Settings: Show scrollbars)
         // Microsoft Defender SmartScreen: known phishing and malware sites and downloads are stopped with a warning.
         try { core.Settings.IsReputationCheckingRequired = true; } catch { /* an older engine has it on by default */ }
 
         // Every event of the page goes to the window the tab is in *now*: a tab can be dragged to another window.
         MainWindow O() => tab.Owner ?? this;
         AttachBlocking(tab, core);
-        await UpdateYouTubeAdsAsync(tab, core); // before the first page loads, so YouTube's first page is covered too
+        // Page scripts: added without waiting for each in turn (every wait is a round trip to the engine, and a new tab waits
+        // on them). They are in place before the first page loads all the same: see the last line.
+        _ = UpdateYouTubeAdsAsync(tab, core); // YouTube's first page is covered too
         AttachMedia(tab, core);
+        AttachMemory(tab, core);
+        AttachSmoothScroll(core);
+        AttachFeatures(core);
+        AttachSound(tab, core);
         core.NavigationStarting += (_, e) => O().OnPrivacyNavigation(tab, core, e);
         core.NavigationCompleted += (_, e) => O().OnPrivacyNavigated(tab, core, e);
+        core.NavigationStarting += (_, _) => { if (tab.Installable) { tab.Installable = false; if (tab == O().Active) O().UpdateInstallOffer(); } };
+        core.NavigationCompleted += (_, e) => { if (e.IsSuccess) _ = O().CheckInstallableAsync(tab, core); };
         ApplyEngineSettings();
         core.ContextMenuRequested += (_, e) => O().OnContextMenuRequested(tab, core, e);
         core.ProcessFailed += (_, e) => O().OnProcessFailed(tab, core, e);
         core.NavigationCompleted += (_, _) => O().ApplySiteZoom(tab);
+        core.ContentLoading += (_, _) => O().ApplySiteZoom(tab); // before the page shows, not after it has loaded
+        O().ApplySiteZoom(tab); // an app window's zoom, from its very first page
         view.ZoomFactorChanged += (_, _) => O().OnZoomChanged(tab);
-        view.GotFocus += (_, _) => O().CloseExtensionPopup(); // a click into the page
+        // A click into the page (or the page given the keyboard): the address box no longer has it, whatever the interface said.
+        view.GotFocus += (_, _) => { O().CloseExtensionPopup(); O().Address.KeyboardWentToPage(); };
         core.DownloadStarting += (_, e) => O().OnDownloadStarting(tab, core, e);
         core.NewWindowRequested += (_, e) => O().OnNewWindowRequested(tab, core, e);
         core.WindowCloseRequested += (_, _) => Dispatcher.InvokeAsync(() => O().CloseTabAsync(tab));
-        core.DocumentTitleChanged += (_, _) => { tab.Title = core.DocumentTitle; if (!_private && !tab.IsStartPage) _library.UpdateTitle(core.Source, core.DocumentTitle); };
-        core.SourceChanged += (_, _) => O().OnSource(tab, core.Source);
-        core.NavigationStarting += (_, _) => { tab.IsLoading = true; if (tab == O().Active) O().RefreshToolbar(); };
+        // A page closing itself (window.close(): a sign-in pop-up when it is done, a call's own window when you stop
+        // presenting) closes its tab, above, and only its tab.
+        core.DocumentTitleChanged += (_, _) => { tab.Title = core.DocumentTitle; if (tab == Active) UpdateAppChrome(); if (!_private && !tab.IsStartPage) _library.UpdateTitle(core.Source, core.DocumentTitle); };
+        core.SourceChanged += (_, _) => { tab.SoundKind = null; O().OnSource(tab, core.Source); };
+        core.NavigationStarting += (_, _) => { tab.IsLoading = true; tab.InCall = false; if (tab == O().Active) O().RefreshToolbar(); };
         core.NavigationCompleted += (_, e) => { tab.IsLoading = false; UpdateHistory(tab, core); if (e.IsSuccess) { O().RecordVisit(tab, core); O().MaybeShowPaletteHint(); } if (tab == O().Active) O().RefreshToolbar(); };
         core.HistoryChanged += (_, _) => { UpdateHistory(tab, core); if (tab == O().Active) O().RefreshToolbar(); };
         core.IsDocumentPlayingAudioChanged += (_, _) => tab.IsPlayingAudio = core.IsDocumentPlayingAudio;
         core.FaviconChanged += async (_, _) =>
         {
             // Vireo's own Settings page wears Vireo's mark.
-            if (IsSettingsUrl(core.Source)) { tab.Favicon = (ImageSource)FindResource("AppMark"); return; }
-            tab.Favicon = await LoadFaviconAsync(core);
+            if (IsSettingsUrl(core.Source) || tab.IsStartPage) { tab.Favicon = (ImageSource)Look("AppMark"); return; }
+            tab.Favicon = await LoadFaviconAsync(core) ?? SiteIcons.For(core.Source);
             if (!_private) SiteIcons.Remember(core.Source, tab.Favicon);
         };
-        core.ContainsFullScreenElementChanged += (_, _) => O().SetFullscreen(core.ContainsFullScreenElement);
-        view.CoreWebView2InitializationCompleted += (_, _) => { };
+        core.ContainsFullScreenElementChanged += (_, _) => O().SetFullscreen(core.ContainsFullScreenElement, fromPage: true);
 
-        // Shortcuts must work while the page has the keyboard too.
-        if (ControllerOf(view) is { } controller)
+        // The page scripts above are added without waiting. A page loaded at once (an app window loads its site straight
+        // away) could start before they are in place, and a site that never reloads (a call, a mail app) would go on without
+        // them all along: no picture-in-picture window, no microphone and camera indicator. The engine takes them in order,
+        // so once this last one is in, all are.
+        try { await core.AddScriptToExecuteOnDocumentCreatedAsync("void 0"); } catch { /* the view went away */ }
+    }
+
+    /// <summary>The tab's engine, or null when it has none yet, or its engine has gone (the control throws then).</summary>
+    private static CoreWebView2? CoreOf(BrowserTab tab)
+    {
+        try { return tab.View?.CoreWebView2; }
+        catch (InvalidOperationException) { return null; } // the engine went: its crash handler brings the tab back
+    }
+
+    internal void Navigate(BrowserTab tab, string? url)
+    {
+        if (CoreOf(tab) is not { } core)
         {
-            controller.AcceleratorKeyPressed += (_, e) =>
-            {
-                if (e.KeyEventKind is not (CoreWebView2KeyEventKind.KeyDown or CoreWebView2KeyEventKind.SystemKeyDown)) return;
-                var key = KeyInterop.KeyFromVirtualKey((int)e.VirtualKey);
-                if (O().HandleShortcut(key, Keyboard.Modifiers)) e.Handled = true;
-            };
+            // Its page is still being made (a new tab, typed into at once): it opens this when it is made (ActivateAsync).
+            if (!string.IsNullOrEmpty(url) && url != StartPageUrl) { tab.Url = url; tab.IsStartPage = false; }
+            return;
         }
-    }
-
-    /// <summary>The WPF control keeps its controller internal; read it so keys pressed inside a page still reach us.</summary>
-    private static CoreWebView2Controller? ControllerOf(WebView2 view)
-    {
-        const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-        try { return view.GetType().GetProperty("CoreWebView2Controller", any)?.GetValue(view) as CoreWebView2Controller; }
-        catch { return null; }
-    }
-
-    private void Navigate(BrowserTab tab, string? url)
-    {
-        if (tab.View?.CoreWebView2 is not { } core) return;
         var target = string.IsNullOrEmpty(url) ? StartPageUrl : url;
         try { core.Navigate(target); }
         catch (ArgumentException)
@@ -466,9 +692,14 @@ public partial class MainWindow : Window
         tab.IsStartPage = onStart;
         tab.Url = onStart ? "" : source;
         if (onStart) tab.Title = "";
-        if (IsSettingsUrl(source)) tab.Favicon = (ImageSource)FindResource("AppMark");
-        if (tab == Active) { RefreshToolbar(); UpdateSettingsHost(tab); UpdateBookmarksBar(); }
+        var mark = (ImageSource)Look("AppMark");
+        if (onStart || IsSettingsUrl(source)) tab.Favicon = mark;
+        else if (tab.Favicon == mark || tab.Favicon is null) tab.Favicon = SiteIcons.For(source); // from the start page to a site
+        if (tab == Active) { RefreshToolbar(); UpdateBookmarksBar(); }
     }
+
+    /// <summary>A short name for a site while its page has no title yet: "youtube.com" for www.youtube.com.</summary>
+    internal static string SiteName(Uri u) => u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host;
 
     private static void UpdateHistory(BrowserTab tab, CoreWebView2 core)
     {
@@ -485,17 +716,18 @@ public partial class MainWindow : Window
     {
         try
         {
-            // The engine's stream cannot be read the way a picture decoder reads (it seeks): copied into memory first.
-            using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
-            if (stream is null) return null;
-            var copy = new System.IO.MemoryStream();
-            await stream.CopyToAsync(copy);
-            if (copy.Length == 0) return null;
-            copy.Position = 0;
+            using var source = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
+            if (source is null) return null;
+            // The engine's stream cannot seek, and a picture read from such a stream cannot be frozen (it decoded later, on
+            // its own): copied first, so every tab, the start page and the saved icons get their site's icon.
+            using var stream = new System.IO.MemoryStream();
+            await source.CopyToAsync(stream);
+            if (stream.Length == 0) return null;
+            stream.Position = 0;
             var bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.StreamSource = copy;
+            bmp.StreamSource = stream;
             bmp.EndInit();
             bmp.Freeze();
             return bmp;
@@ -519,14 +751,17 @@ public partial class MainWindow : Window
             // and clicks and keys must get in between, not wait for the whole sweep.
             await Task.Delay(30);
         }
+        ApplyMemoryBudget();
     }
 
     public async Task SuspendAsync(BrowserTab tab)
     {
-        if (tab.Life != TabLife.Background || tab.View?.CoreWebView2 is not { } core) return;
+        if (tab.Life != TabLife.Background || tab.View is null) return;
         try
         {
-            if (tab.View is not null && ControllerOf(tab.View) is { } controller) controller.IsVisible = false;
+            // A view whose engine has just crashed throws here; its crash handler brings the tab back.
+            if (tab.View.CoreWebView2 is not { } core) return;
+            if (tab.View is { } asleep) asleep.IsVisible = false;
             TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Low);
             if (await core.TrySuspendAsync()) tab.Life = TabLife.Suspended;
         }
@@ -536,6 +771,8 @@ public partial class MainWindow : Window
     public void Discard(BrowserTab tab)
     {
         if (tab == Active || tab.Life == TabLife.Discarded) return;
+        // Freed to save memory: when it wakes, the page goes back to where you were in it.
+        if (tab.ScrollY > 0 || tab.VideoTime > 0) tab.RestorePending = SameAddress(tab.MemUrl, tab.Url);
         DisposeView(tab);
         tab.IsLoading = false;
         tab.IsPlayingAudio = false;
@@ -547,6 +784,7 @@ public partial class MainWindow : Window
     /// <summary>Puts every hidden tab to sleep now, except music, loading and pinned tabs.</summary>
     public async Task FreeNowAsync()
     {
+        DropSpare(); // made again when it is next needed
         foreach (var tab in _tabs.ToList())
         {
             if (tab == Active) continue;
@@ -579,21 +817,23 @@ public partial class MainWindow : Window
         using var _crumb = Breadcrumbs.Scope("toolbar");
         var tab = Active;
         if (tab is null) return;
-        BackButton.IsEnabled = tab.CanGoBack;
-        ForwardButton.IsEnabled = tab.CanGoForward;
-        ReloadButton.Content = tab.IsLoading ? Glyph.Stop : Glyph.Reload;
-        ReloadButton.ToolTip = tab.IsLoading ? "Stop (Esc)" : "Reload (F5)";
+        var b = _bar;
+        b.CanBack = tab.CanGoBack;
+        b.CanForward = tab.CanGoForward;
+        b.Loading = tab.IsLoading;
+        b.ReloadTip = tab.IsLoading ? "Stop (Esc)" : Shortcuts.Tip("Reload", "reload");
         if (!Address.IsKeyboardFocused) Address.Text = UrlInput.Display(tab.Url);
-        UpdateHint();
         UpdateBookmarkButton();
-        OmniIcon.Text = IconFor(tab.Url);
         var web = (tab.Url.StartsWith("http://", StringComparison.Ordinal) || tab.Url.StartsWith("https://", StringComparison.Ordinal)) && !IsSettingsUrl(tab.Url) && !IsReaderUrl(tab.Url);
-        if (IsReaderUrl(tab.Url)) OmniIcon.Text = "\uF001";
+        b.Icon = IsSettingsUrl(tab.Url) ? "" : IsReaderUrl(tab.Url) ? "\uF001" : IconFor(tab.Url);
         UpdateReaderButton();
-        if (IsSettingsUrl(tab.Url)) OmniIcon.Text = "";
-        ShieldButton.Visibility = web && !tab.IsStartPage ? Visibility.Visible : Visibility.Collapsed;
-        OmniIcon.Visibility = ShieldButton.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        SetLoadingBar(tab.IsLoading);
+        UpdateInstallOffer();
+        b.Web = web && !tab.IsStartPage;
+        UpdateAddressView();
+        UpdateAppChrome();
+        UpdateSoundChrome();
+        NoteLoadingForBar();
+        QueueToolbar();
     }
 
     /// <summary>Lock for secure pages, a warning for plain http on the open internet, a globe for the rest.</summary>
@@ -609,129 +849,109 @@ public partial class MainWindow : Window
     /// <summary>The address as other browsers show it at rest: "youtube.com" bright, "/watch?v=…" quieter; "http://" in amber.</summary>
     private void UpdateAddressView()
     {
+        var parts = new List<object>();
+        void Part(string text, string tone, string? tip = null) => parts.Add(new { t = text, k = tone, tip });
         var text = Address.Text;
         // Vireo's own pages read "Vireo / Settings" and "Reader / the article's site".
         if (!Address.IsKeyboardFocused && Active is { } own && (IsSettingsUrl(own.Url) || IsReaderUrl(own.Url)))
         {
-            AddressView.Inlines.Clear();
             var reader = IsReaderUrl(own.Url);
             var site = reader && own.ReaderArticle is { } art && System.Text.Json.JsonDocument.Parse(art).RootElement.TryGetProperty("site", out var sp) ? sp.GetString() ?? "" : "";
-            AddressView.Inlines.Add(new System.Windows.Documents.Run(reader ? "Reader" : "Vireo") { Foreground = UiKit.Brush("Text") });
-            AddressView.Inlines.Add(new System.Windows.Documents.Run(reader ? (site.Length > 0 ? " / " + site : "") : " / Settings") { Foreground = UiKit.Brush("Text3") });
-            AddressView.Visibility = Visibility.Visible;
-            Address.Opacity = 0;
-            return;
+            Part(reader ? "Reader" : "Vireo", "site");
+            Part(reader ? (site.Length > 0 ? " / " + site : "") : " / Settings", "dim");
         }
-        if (Address.IsKeyboardFocused || text.Length == 0 || Active is not { } tab || !Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https"))
+        else if (!Address.IsKeyboardFocused && text.Length > 0 && Active is { } tab && Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https")
         {
-            AddressView.Visibility = Visibility.Collapsed;
-            Address.Opacity = 1;
-            return;
+            var host = u.Host + (u.IsDefaultPort ? "" : ":" + u.Port);
+            var at = text.IndexOf(host, StringComparison.OrdinalIgnoreCase);
+            if (at >= 0)
+            {
+                // No "https://" at rest (the site is what matters); a plain connection on the open internet says so with a warning.
+                if (IconFor(tab.Url) == Glyph.Warning) Part(Glyph.Warning + " ", "warn", "Not secure: what you send here can be read on the way");
+                if (at > 0 && !text[..at].Contains("://")) Part(text[..at], "dim");
+                Part(host, "site");
+                if (at + host.Length < text.Length) Part(text[(at + host.Length)..], "dim");
+            }
         }
-        var host = u.Host + (u.IsDefaultPort ? "" : ":" + u.Port);
-        var at = text.IndexOf(host, StringComparison.OrdinalIgnoreCase);
-        if (at < 0) { AddressView.Visibility = Visibility.Collapsed; Address.Opacity = 1; return; }
-        AddressView.Inlines.Clear();
-        // No "https://" at rest (the site is what matters); a plain connection on the open internet says so with a warning.
-        if (IconFor(tab.Url) == Glyph.Warning)
-            AddressView.Inlines.Add(new System.Windows.Documents.Run(Glyph.Warning + " ") { FontFamily = (FontFamily)FindResource("Icons"), Foreground = UiKit.Brush("Warn"), ToolTip = "Not secure: what you send here can be read on the way" });
-        if (at > 0 && !text[..at].Contains("://")) AddressView.Inlines.Add(new System.Windows.Documents.Run(text[..at]) { Foreground = UiKit.Brush("Text3") });
-        AddressView.Inlines.Add(new System.Windows.Documents.Run(host) { Foreground = UiKit.Brush("Text") });
-        if (at + host.Length < text.Length) AddressView.Inlines.Add(new System.Windows.Documents.Run(text[(at + host.Length)..]) { Foreground = UiKit.Brush("Text3") });
-        AddressView.Visibility = Visibility.Visible;
-        Address.Opacity = 0; // still there for the click that starts editing
+        _bar.AddressParts = [.. parts];
+        QueueToolbar();
     }
 
-    private void UpdateHint() => Hint.Visibility = Address.Text.Length == 0 && !Address.IsKeyboardFocused ? Visibility.Visible : Visibility.Collapsed;
-
-    private void OnAddressFocus(object sender, KeyboardFocusChangedEventArgs e)
+    private void OnAddressFocus()
     {
-        AnimateOmni(true);
         if (Active is { } tab) Address.Text = tab.Url;
         Address.SelectAll();
-        UpdateHint();
         UpdateAddressView();
+        RevealBar();
     }
 
-    private void OnAddressBlur(object sender, KeyboardFocusChangedEventArgs e)
+    private void OnAddressBlur()
     {
-        AnimateOmni(false);
         _typed = false;
         Dispatcher.BeginInvoke(CloseSuggestions, System.Windows.Threading.DispatcherPriority.Background);
         if (Active is { } tab) Address.Text = UrlInput.Display(tab.Url);
-        UpdateHint();
         UpdateAddressView();
     }
 
     private bool _typed;
-    private long _addressFocusClickAt;
 
-    /// <summary>
-    /// As in other browsers: the first click into the address selects all of it (so typing replaces it), and a quick second
-    /// click keeps it all selected. Once you are editing, clicks place the caret and a double-click picks a word.
-    /// </summary>
-    private void OnAddressMouseDown(object sender, MouseButtonEventArgs e)
+    /// <summary>The address box's own menu: cut, copy, paste, paste and go, select all.</summary>
+    private void ShowAddressMenu(double x, double y)
     {
-        if (!Address.IsKeyboardFocusWithin)
+        var selected = Address.SelectionLength > 0;
+        var canPaste = Clipboard.ContainsText();
+        ShowShellMenu("address", x, y,
+        [
+            new MenuEntry("cut", "Cut", Key: "Ctrl+X", Disabled: !selected),
+            new MenuEntry("copy", "Copy", Key: "Ctrl+C", Disabled: !selected),
+            new MenuEntry("paste", "Paste", Key: "Ctrl+V", Disabled: !canPaste),
+            new MenuEntry("paste-go", "Paste and go", Disabled: !canPaste),
+            MenuEntry.Line,
+            new MenuEntry("select-all", "Select all", Key: "Ctrl+A"),
+        ], item =>
         {
-            Address.Focus();
-            Address.SelectAll();
-            _addressFocusClickAt = Environment.TickCount64;
-            e.Handled = true;
-        }
-        else if (e.ClickCount == 2 && Environment.TickCount64 - _addressFocusClickAt < 700)
-        {
-            Address.SelectAll();
-            e.Handled = true;
-        }
-        else if (e.ClickCount >= 3)
-        {
-            Address.SelectAll();
-            e.Handled = true;
-        }
+            switch (item)
+            {
+                case "cut":
+                    if (Address.SelectedText is { Length: > 0 } cut) { Clipboard.SetText(cut); Address.ReplaceSelection(""); }
+                    Address.Focus();
+                    break;
+                case "copy":
+                    if (Address.SelectedText is { Length: > 0 } copy) Clipboard.SetText(copy);
+                    break;
+                case "paste":
+                    Address.Focus();
+                    Address.ReplaceSelection(Clipboard.GetText());
+                    break;
+                case "paste-go":
+                    var text = Clipboard.GetText().Trim();
+                    if (text.Length == 0 || Active is not { } tab) return;
+                    if (TypedTarget(text) is { } target) { Navigate(tab, target); FocusPage(tab.View); }
+                    break;
+                case "select-all":
+                    Address.Focus();
+                    Address.SelectAll();
+                    break;
+            }
+        });
     }
 
-    private ContextMenu AddressMenu()
+    /// <summary>A key the address box gave the window: true when it was used.</summary>
+    private bool OnAddressKey(Key key, ModifierKeys mods)
     {
-        var menu = new ContextMenu();
-        MenuItem Item(string header, string? keys, Action run, Func<bool>? enabled = null)
-        {
-            var m = new MenuItem { Header = header, InputGestureText = keys ?? "" };
-            m.Click += (_, _) => run();
-            menu.Opened += (_, _) => m.IsEnabled = enabled?.Invoke() ?? true;
-            menu.Items.Add(m);
-            return m;
-        }
-        Item("Cut", "Ctrl+X", () => Address.Cut(), () => Address.SelectionLength > 0);
-        Item("Copy", "Ctrl+C", () => Address.Copy(), () => Address.SelectionLength > 0);
-        Item("Paste", "Ctrl+V", () => Address.Paste(), () => Clipboard.ContainsText());
-        Item("Paste and go", null, () =>
-        {
-            var text = Clipboard.GetText().Trim();
-            if (text.Length == 0 || Active is not { } tab) return;
-            if (TypedTarget(text) is { } target) { Navigate(tab, target); tab.View?.Focus(); }
-        }, () => Clipboard.ContainsText());
-        menu.Items.Add(new Separator());
-        Item("Select all", "Ctrl+A", () => { Address.Focus(); Address.SelectAll(); });
-        return menu;
-    }
-
-    private void OnAddressKey(object sender, KeyEventArgs e)
-    {
-        if (e.Key is Key.Back or Key.Delete) _typed = true;
-        if (SuggestionKey(e.Key)) { e.Handled = true; return; }
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is Key.Back or Key.Delete) { _typed = true; _inlineArmed = false; } // deleting never brings the finished name back
+        if (SuggestionKey(key)) return true;
         if (key == Key.Enter)
         {
             var typed = Address.Text.Trim();
             // Ctrl+Enter: "example" becomes www.example.com, as in other browsers.
-            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && typed.Length > 0 && !typed.Contains('.') && !typed.Contains(' ') && !typed.Contains('/'))
+            if (mods.HasFlag(ModifierKeys.Control) && typed.Length > 0 && !typed.Contains('.') && !typed.Contains(' ') && !typed.Contains('/'))
                 typed = $"https://www.{typed}.com/";
             var target = TypedTarget(typed);
             if (target is not null && Active is { } tab)
             {
                 // Alt+Enter: in a new tab, leaving this one as it is.
-                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
+                if (mods.HasFlag(ModifierKeys.Alt))
                 {
                     Address.Text = UrlInput.Display(tab.Url);
                     _ = OpenTabAsync(target);
@@ -739,18 +959,19 @@ public partial class MainWindow : Window
                 else
                 {
                     Navigate(tab, target);
-                    tab.View?.Focus();
+                    FocusPage(tab.View);
                 }
             }
             CloseSuggestions();
-            e.Handled = true;
+            return true;
         }
-        else if (e.Key == Key.Escape)
+        if (key == Key.Escape)
         {
             if (Active is { } tab) Address.Text = tab.Url;
-            Active?.View?.Focus();
-            e.Handled = true;
+            FocusPage(Active?.View);
+            return true;
         }
+        return false;
     }
 
     /// <summary>Where typed text goes: an address as it is, anything else to the search engine chosen in Settings.</summary>
@@ -760,33 +981,6 @@ public partial class MainWindow : Window
     {
         var target = TypedTarget(typed);
         if (target is not null && Active is { } tab) Navigate(tab, target);
-    }
-
-    private void AnimateOmni(bool focused)
-    {
-        // Signal: typing is shown by a 2 px outline in the text colour; the field keeps its tone.
-        var to = focused ? (Color)FindResource("TextColor") : Colors.Transparent;
-        OmniBorder.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(to, TimeSpan.FromMilliseconds(140)));
-    }
-
-    private void SetLoadingBar(bool on)
-    {
-        if (on && _loadStory is null)
-        {
-            var slide = new DoubleAnimation(-180, Math.Max(ActualWidth, 800), TimeSpan.FromMilliseconds(1100)) { RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
-            Storyboard.SetTarget(slide, LoadBar);
-            Storyboard.SetTargetProperty(slide, new PropertyPath("(UIElement.RenderTransform).(TranslateTransform.X)"));
-            _loadStory = new Storyboard();
-            _loadStory.Children.Add(slide);
-            _loadStory.Begin(this, true);
-            LoadTrack.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(120)));
-        }
-        else if (!on && _loadStory is not null)
-        {
-            _loadStory.Stop(this);
-            _loadStory = null;
-            LoadTrack.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(280)));
-        }
     }
 
     // A tab whose page engine has just gone (freed, or the engine restarting) has nothing to go back or reload: no error.
@@ -806,80 +1000,100 @@ public partial class MainWindow : Window
 
     // ---- Keyboard ----
 
-    /// <summary>Browser shortcuts. Returns true when the key was used.</summary>
+    /// <summary>
+    /// Menus and tips show the keys in effect. Run at start and whenever the keys change in Settings.
+    /// </summary>
+    private void ApplyShortcutLabels()
+    {
+        PushTips();
+        if (!CapturingKeys) RedrawSettings("shortcuts");
+        if (Active is not null) { RefreshToolbar(); UpdateBookmarkButton(); }
+    }
+
+    /// <summary>
+    /// Browser shortcuts: the keys are looked up in the list of commands (Settings, Shortcuts: each can be changed), then
+    /// the few that always do the same (Esc). Returns true when the key was used.
+    /// </summary>
     public bool HandleShortcut(Key key, ModifierKeys mods)
     {
-        var ctrl = mods.HasFlag(ModifierKeys.Control);
-        var shift = mods.HasFlag(ModifierKeys.Shift);
-        var alt = mods.HasFlag(ModifierKeys.Alt);
-
-        if (ctrl && !alt)
-        {
-            switch (key)
-            {
-                case Key.T when shift: _ = ReopenClosedAsync(); return true;
-                case Key.N when shift: OpenPrivateWindow(); return true;
-                case Key.W when shift: Close(); return true;
-                case Key.N: OpenWindow(); return true;
-                case Key.I when shift: OpenDevTools(); return true;
-                case Key.J: ToggleDrawer("Downloads", ShowDownloads); return true;
-                case Key.M when shift: ToggleDrawer("Media", ShowMedia); return true;
-                case Key.G when shift: _ = ShowBatchGrabberAsync(); return true;
-                case Key.E when shift: ToggleDrawer("Extensions", ShowExtensions); return true;
-                case Key.A when shift: ShowAllTabs(); return true;
-                case Key.K when !shift: TogglePalette(); return true;
-                case Key.H: ToggleDrawer("History", ShowHistory); return true;
-                case Key.D: BookmarkActive(); return true;
-                case Key.F: ShowFind(); return true;
-                case Key.P: PrintActive(); return true;
-                case Key.OemPlus or Key.Add: ZoomActive(1.15); return true;
-                case Key.OemMinus or Key.Subtract: ZoomActive(1.0 / 1.15); return true;
-                case Key.D0 or Key.NumPad0: ResetZoomActive(); return true;
-                case Key.O when shift: ToggleDrawer("Bookmarks", ShowBookmarks); return true;
-                case Key.O: OpenLocalFile(); return true;
-                case Key.S when shift: _ = ScreenshotAsync(); return true;
-                case Key.OemComma: ShowSettings(); return true;
-                case Key.T: _ = OpenTabAsync(null); return true;
-                case Key.W: if (Active is { } w) _ = CloseTabAsync(w); return true;
-                case Key.L: Address.Focus(); return true;
-                case Key.R: OnReload(this, new RoutedEventArgs()); return true;
-                case Key.Tab: _ = StepTabAsync(shift ? -1 : 1); return true;
-                case >= Key.D1 and <= Key.D9:
-                    var n = key - Key.D1;
-                    var target = key == Key.D9 ? _tabs[^1] : n < _tabs.Count ? _tabs[n] : null;
-                    if (target is not null) _ = ActivateAsync(target);
-                    return true;
-            }
-        }
-        if (alt && !ctrl)
-        {
-            switch (key)
-            {
-                case Key.Left: OnBack(this, new RoutedEventArgs()); return true;
-                case Key.Right: OnForward(this, new RoutedEventArgs()); return true;
-                case Key.D: Address.Focus(); return true;
-            }
-        }
+        if (CapturingKeys) return false; // Settings, Shortcuts is waiting for keys: they go there
+        if (key is Key.LeftAlt or Key.RightAlt) HoldBar(2500); // Alt brings the folded top bar back
+        if (Shortcuts.CommandFor(key, mods) is { } id && RunCommand(id)) return true;
         switch (key)
         {
-            case Key.F3:
-                if (_findPopup?.IsOpen == true)
+            // A page's own full screen (a video) ends with Esc wherever the keyboard is, as in other browsers.
+            case Key.Escape when mods == ModifierKeys.None && _fullscreenFromPage: SetFullscreen(false); return true;
+            case Key.Escape when mods == ModifierKeys.None && OverviewShowing && !_shredding: _ = ToggleOverviewAsync(); return true;
+            case Key.Escape when mods == ModifierKeys.None && _extensionPopup is not null: CloseExtensionPopup(); return true;
+            case Key.Escape when mods == ModifierKeys.None && _paletteOpen: ClosePalette(); return true;
+            case Key.Escape when mods == ModifierKeys.None && _pageInfoOpen: ClosePageInfo(); return true;
+            case Key.Escape when mods == ModifierKeys.None && _findOpen: CloseFind(); return true;
+            case Key.Escape when mods == ModifierKeys.None && Active?.IsLoading == true: Active.View?.CoreWebView2?.Stop(); return true;
+        }
+        return false;
+    }
+
+    /// <summary>Does what a shortcut's command does (see <see cref="Shortcuts.All"/>). False: nothing to do here.</summary>
+    internal bool RunCommand(string id)
+    {
+        switch (id)
+        {
+            case "newtab": _ = OpenTabAsync(null); return true;
+            case "closetab": if (Active is { } w) _ = CloseTabAsync(w); return true;
+            case "reopen": _ = ReopenClosedAsync(); return true;
+            case "nexttab": _ = StepTabAsync(1); return true;
+            case "prevtab": _ = StepTabAsync(-1); return true;
+            case "tab1" or "tab2" or "tab3" or "tab4" or "tab5" or "tab6" or "tab7" or "tab8":
+                var n = id[3] - '1';
+                if (n < _tabs.Count) _ = ActivateAsync(_tabs[n]);
+                return true;
+            case "lasttab": if (_tabs.Count > 0) _ = ActivateAsync(_tabs[^1]); return true;
+            case "alltabs": ShowAllTabs(); return true;
+            case "back": OnBack(this, new RoutedEventArgs()); return true;
+            case "forward": OnForward(this, new RoutedEventArgs()); return true;
+            case "home": GoHome(); return true;
+            case "reload": OnReload(this, new RoutedEventArgs()); return true;
+            case "hardreload": HardReload(); return true;
+            // In Settings, Ctrl+F goes to its own search box (as it did in the old page).
+            case "find" when Active is { } shown && IsSettingsUrl(shown.Url) && _settingsCore is not null: PostToSettings("settings-find", new { }); return true;
+            case "find": ShowFind(); return true;
+            case "findnext" or "findprev":
+                if (_findOpen)
                 {
-                    if (shift) Active?.View?.CoreWebView2?.Find.FindPrevious();
+                    if (id == "findprev") Active?.View?.CoreWebView2?.Find.FindPrevious();
                     else Active?.View?.CoreWebView2?.Find.FindNext();
                 }
                 else ShowFind();
                 return true;
-            case Key.F12: OpenDevTools(); return true;
-            case Key.F9: _ = ToggleReaderAsync(); return true;
-            case Key.F5: OnReload(this, new RoutedEventArgs()); return true;
-            case Key.F6: Address.Focus(); return true;
-            case Key.F11: SetFullscreen(!_fullscreen); return true;
-            case Key.Escape when OverviewShowing && !_shredding: _ = ToggleOverviewAsync(); return true;
-            case Key.Escape when _extensionPopup is not null: CloseExtensionPopup(); return true;
-            case Key.Escape when _findPopup?.IsOpen == true: CloseFind(); return true;
-            case Key.Escape when _drawerOpen && Drawer.IsKeyboardFocusWithin: CloseDrawer(); return true;
-            case Key.Escape when Active?.IsLoading == true: Active.View?.CoreWebView2?.Stop(); return true;
+            case "zoomin": ZoomActive(1.15); return true;
+            case "zoomout": ZoomActive(1.0 / 1.15); return true;
+            case "zoomreset": ResetZoomActive(); return true;
+            case "bookmark": BookmarkActive(); return true;
+            case "reader": _ = ToggleReaderAsync(); return true;
+            case "print": PrintActive(); return true;
+            case "save": _ = SavePageAsync(); return true;
+            case "screenshot": _ = ScreenshotAsync(); return true;
+            case "source": ViewSource(); return true;
+            case "devtools": OpenDevTools(); return true;
+            case "address": Address.Focus(); return true;
+            case "palette": TogglePalette(); return true;
+            case "downloads": ToggleDrawer("Downloads", ShowDownloads); return true;
+            case "history": ToggleDrawer("History", ShowHistory); return true;
+            case "bookmarks": ToggleDrawer("Bookmarks", ShowBookmarks); return true;
+            case "bookmarksbar": ToggleBookmarksBar(); return true;
+            case "media": ToggleDrawer("Media", ShowMedia); return true;
+            case "grabber": _ = ShowBatchGrabberAsync(); return true;
+            case "extensions": ToggleDrawer("Extensions", ShowExtensions); return true;
+            case "settings": ShowSettings(); return true;
+            case "clear": _ = ShowClearDataAsync(); return true;
+            case "openfile": OpenLocalFile(); return true;
+            case "newwindow": OpenWindow(); return true;
+            case "private": OpenPrivateWindow(); return true;
+            case "closewindow": Close(); return true;
+            case "fullscreen": SetFullscreen(!_fullscreen); return true;
+            // Anywhere in Windows when that is on (Settings); inside Vireo's windows always.
+            case "apps": Controls.PrismWidget.Toggle(); return true;
+            case "mini": ToggleMini(); return true;
         }
         return false;
     }
@@ -893,140 +1107,142 @@ public partial class MainWindow : Window
 
     // ---- Window ----
 
-    private void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-    private void OnMaximize(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-    private void OnClose(object sender, RoutedEventArgs e) => Close();
-
     private void OnStateChanged()
     {
-        // Background play off: minimizing the window pauses what its tabs play.
-        if (WindowState == WindowState.Minimized && !_settings.BackgroundPlay)
+        OnStateChangedDuringTrayHide(); // restored from the taskbar while minimizing to the tray: it stays
+        // Background play off: minimizing the window pauses what its tabs play (not on its way to the tray: there music goes on).
+        if (WindowState == WindowState.Minimized && !_settings.BackgroundPlay && !_trayHidePending)
             foreach (var t in _tabs.Where(t => t.IsPlayingAudio)) PauseMedia(t);
-        MaxButton.Content = WindowState == WindowState.Maximized ? Glyph.Restore : Glyph.Maximize;
-        // A maximized window with a custom frame overhangs the screen by its invisible border.
-        Frame.Margin = WindowState == WindowState.Maximized && !_fullscreen ? new Thickness(8 / VisualTreeHelper.GetDpi(this).DpiScaleX) : new Thickness(0);
+        QueueWindow(); // the maximize button's glyph and name
     }
 
-    private void SetFullscreen(bool on)
+    /// <summary>
+    /// Real full screen: the window covers its whole screen, taskbar included, with no frame. The bar comes down over the page
+    /// from the top edge (the window's full screen: all of it, Close included; a page's own: only the way out, as in Chrome).
+    /// Leaving puts the window back exactly as it was (its place and size, or maximized).
+    /// </summary>
+    internal bool FullscreenForTest => _fullscreen;
+    internal bool PageFullscreenForTest => _fullscreenFromPage;
+    internal void SetFullscreenForTest(bool on) => SetFullscreen(on);
+
+    private void SetFullscreen(bool on, bool fromPage = false)
     {
-        if (_fullscreen == on) return;
+        if (_fullscreen == on) { if (on && !fromPage && _fullscreenFromPage) { _fullscreenFromPage = false; QueueWindow(); UpdateBarWatch(); } return; }
         _fullscreen = on;
-        if (on)
+        _fullscreenFromPage = on && fromPage;
+        if (on) _beforeFullscreen = WindowState;
+        else if (Active?.View?.CoreWebView2 is { ContainsFullScreenElement: true } core)
         {
-            _beforeFullscreen = WindowState;
-            Frame.RowDefinitions[0].Height = new GridLength(0);
-            Frame.RowDefinitions[1].Height = new GridLength(0);
-            Frame.RowDefinitions[3].Height = new GridLength(0);
-            Body.Margin = new Thickness(0);
-            PageCard.Visibility = Visibility.Collapsed;
-            Pages.Margin = new Thickness(0);
-            WindowState = WindowState.Normal;
-            WindowState = WindowState.Maximized;
+            // Leaving by F11, Esc or the bar's button while a page (a video) is full screen: the page leaves it too.
+            _ = core.ExecuteScriptAsync("document.fullscreenElement && document.exitFullscreen()");
         }
-        else
-        {
-            PageCard.Visibility = Visibility.Visible;
-            Pages.Margin = new Thickness(1);
-            ApplyTabSide(_settings.TabSide, animate: false);
-            WindowState = _beforeFullscreen;
-        }
+        Fullscreen = on;
+        QueueWindow();
+        UpdateBarWatch();
+        UpdateBookmarksBar();
         OnStateChanged();
-        foreach (var t in _tabs) if (t.View is { } v) RoundPage(v);
     }
 
     // ---- Menu ----
 
-    private long _menuClosedAt;
-
     private void OnMenu(object sender, RoutedEventArgs e)
     {
-        // A popup that stays open only while used closes on the mouse-down outside it, which for this button comes just before
-        // its click: without this, a click meant to close the menu would open it again.
-        if (!MenuPopup.IsOpen && Environment.TickCount64 - _menuClosedAt < 300) return;
-        MenuPopup.IsOpen = !MenuPopup.IsOpen;
+        // A click on the menu's own button while it is open closes it (the menu closes on the press, before this click).
+        if (MenuOpen) { HideMenu(); return; }
+        if (Environment.TickCount64 - _menuClosedAt < 300) return;
+        ShowMenu();
     }
 
-    internal void ShowMenu() => MenuPopup.IsOpen = true;
-    internal void HideMenu() => MenuPopup.IsOpen = false;
-    internal double MenuHeight => MenuCard.ActualHeight;
-    internal string MemoryText => AllTabsText.Text;
-    internal double TabStripWidth => Tabs.DesiredSize.Width;
+    /// <summary>How many menu rows flowed in the last time the menu opened (0 with fewer animations; for the self-test).</summary>
+    internal int MenuFlowed { get; private set; }
 
-    private void OnMenuOpened()
-    {
-        MenuCard.Opacity = 0;
-        MenuScale.ScaleX = MenuScale.ScaleY = 0.94;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        Motion.CacheWhileMoving(MenuCard, 220); // its soft shadow is drawn once, not every frame of the opening
-        MenuCard.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
-        var scale = new DoubleAnimation(1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease };
-        MenuScale.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
-        MenuScale.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
-        UpdateMenuZoomText();
-        FillMenu();
-    }
+    internal string MemoryText => MemoryLine();
+    internal double TabStripWidth => Shell.Layout.Interactive.Length > 0 ? Shell.Layout.Interactive.Max(r => r.Right) / Scale : 0;
 
-    private void OnMenuAllTabs(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; ShowAllTabs(); }
+    private void OnMenuAllTabs(object sender, RoutedEventArgs e) { HideMenu(); ShowAllTabs(); }
 
     /// <summary>Puts every hidden tab to sleep (the menu's and the Tabs panel's "Free now").</summary>
     internal Task FreeMemoryNowAsync() => FreeNowAsync();
 
-    private async void OnMenuNewTab(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; await OpenTabAsync(null); }
-
-    private async void OnMenuFreeNow(object sender, RoutedEventArgs e)
-    {
-        await FreeNowAsync();
-        FillMenu();
-    }
+    private async void OnMenuNewTab(object sender, RoutedEventArgs e) { HideMenu(); await OpenTabAsync(null); }
 
     public void ZoomActive(double factor)
     {
         if (Active?.View is not { } view) return;
-        view.ZoomFactor = Math.Clamp(Math.Round(view.ZoomFactor * factor, 2), 0.25, 5.0);
+        SetZoom(view, Math.Clamp(Math.Round(ZoomOf(view) * factor, 2), 0.25, 5.0));
         RememberZoom(Active!);
     }
 
     public void ResetZoomActive()
     {
         if (Active?.View is not { } view) return;
-        view.ZoomFactor = 1.0;
+        SetZoom(view, 1.0);
         RememberZoom(Active!);
     }
 
     private bool _applyingZoom;
 
+    /// <summary>The zoom the page is shown at (the engine's own).</summary>
+    private static double ZoomOf(Host.PageView view) => view.ZoomFactor;
+
+    private void SetZoom(Host.PageView view, double zoom)
+    {
+        _applyingZoom = true;
+        try { view.ZoomFactor = zoom; }
+        finally { _applyingZoom = false; }
+    }
+
     private static string? ZoomKey(string? source) =>
         Uri.TryCreate(source, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? u.Host : null;
 
-    /// <summary>A page opens at the zoom the person last chose for its site.</summary>
+    /// <summary>Where a tab's zoom is kept: an app window's by its app (whichever of the app's sites it is on), a tab's by site.</summary>
+    private (Dictionary<string, double> Map, string Key, bool IsApp)? ZoomPlace(BrowserTab tab)
+    {
+        if (_app is { } app) return (_settings.AppZoom, app.Id, true);
+        return ZoomKey(CoreOf(tab)?.Source) is { } host ? (_settings.SiteZoom, host, false) : null;
+    }
+
+    /// <summary>
+    /// A page opens at the zoom the person last chose for its site (an app window: for the app). Put on as soon as the page
+    /// view is made (an app), as each page starts showing, when it has loaded, and whenever the engine changes it by itself.
+    /// </summary>
     private void ApplySiteZoom(BrowserTab tab)
     {
-        if (tab.View is not { } view || view.CoreWebView2 is null || ZoomKey(view.CoreWebView2.Source) is not { } host) return;
-        var wanted = _settings.SiteZoom.GetValueOrDefault(host, 1.0);
-        if (Math.Abs(view.ZoomFactor - wanted) < 0.001) return;
-        _applyingZoom = true;
-        try { view.ZoomFactor = wanted; }
-        finally { _applyingZoom = false; }
+        if (tab.View is not { } view || CoreOf(tab) is null || ZoomPlace(tab) is not { } place) return;
+        var wanted = place.Map.GetValueOrDefault(place.Key, 1.0);
+        if (Math.Abs(ZoomOf(view) - wanted) < 0.001) return;
+        SetZoom(view, wanted);
         if (tab == Active) UpdateMenuZoomText();
     }
 
+    /// <summary>
+    /// The zoom changed (the control's word or the engine's own). The person's doing (Ctrl + the wheel or keys over the page)
+    /// is remembered. Anything else (the engine setting it back by itself: a reload, another site, a crash of the page) is
+    /// not: the chosen zoom is put back.
+    /// </summary>
     private void OnZoomChanged(BrowserTab tab)
     {
-        if (!_applyingZoom) RememberZoom(tab);
+        if (_applyingZoom || tab.View is not { } view) return;
+        if (Native.CtrlIsDown()) { RememberZoom(tab); return; }
+        if (ZoomPlace(tab) is { } place && Math.Abs(ZoomOf(view) - place.Map.GetValueOrDefault(place.Key, 1.0)) > 0.001)
+            Dispatcher.BeginInvoke(() => ApplySiteZoom(tab));
     }
 
-    /// <summary>Zoom changed (menu, keys or Ctrl + wheel): remember it for the site.</summary>
+    internal static double EngineZoomForTest(BrowserTab tab) => tab.View is { } v ? ZoomOf(v) : 0;
+
+    /// <summary>Zoom changed (menu, keys or Ctrl + wheel): remember it for the site (an app window: for the app).</summary>
     private void RememberZoom(BrowserTab tab)
     {
-        if (tab.View is not { } view || view.CoreWebView2 is null) return;
-        if (tab == Active) UpdateMenuZoomText();
-        if (ZoomKey(view.CoreWebView2.Source) is not { } host) return;
-        var zoom = Math.Round(view.ZoomFactor, 2);
-        if (Math.Abs(zoom - 1) < 0.005) _settings.SiteZoom.Remove(host);
+        if (tab.View is not { } view || CoreOf(tab) is null) return;
+        if (tab == Active) { UpdateMenuZoomText(); ShowZoomNote(); }
+        if (ZoomPlace(tab) is not { } place) return;
+        var zoom = Math.Round(ZoomOf(view), 2);
+        if (Math.Abs(zoom - 1) < 0.005) place.Map.Remove(place.Key);
         else
         {
-            if (!_settings.SiteZoom.ContainsKey(host) && _settings.SiteZoom.Count >= Settings.MaxSiteZooms) _settings.SiteZoom.Remove(_settings.SiteZoom.Keys.First());
-            _settings.SiteZoom[host] = zoom;
+            // Sites' zooms are kept for the last few hundred sites; an app's always.
+            if (!place.IsApp && !place.Map.ContainsKey(place.Key) && place.Map.Count >= Settings.MaxSiteZooms) place.Map.Remove(place.Map.Keys.First());
+            place.Map[place.Key] = zoom;
         }
         _settings.Commit();
     }
@@ -1051,32 +1267,31 @@ public partial class MainWindow : Window
         MoveTab(tab, pinnedBefore);
     }
 
-    /// <summary>A dragged tab takes the place the mouse is over; pinned tabs stay in front of the others.</summary>
-    private void DragTab(BrowserTab tab, Point at)
+    /// <summary>
+    /// A tab a page opened goes right after that page's tab (not at the end of the row), as in other browsers; several opened
+    /// from the same page line up after it in the order they were opened.
+    /// </summary>
+    private void PlaceBeside(BrowserTab tab, BrowserTab? from)
     {
-        var vertical = Tabs.Orientation == Orientation.Vertical;
-        var others = Tabs.Children.OfType<Controls.TabHeader>().Where(h => h.Tab != tab).ToList();
-        var index = others.Count(h =>
-        {
-            var origin = h.TranslatePoint(new Point(0, 0), Tabs);
-            return (vertical ? origin.Y + h.ActualHeight / 2 : origin.X + h.ActualWidth / 2) < (vertical ? at.Y : at.X);
-        });
-        var pinned = _tabs.Count(t => t != tab && t.IsPinned);
-        index = tab.IsPinned ? Math.Min(index, pinned) : Math.Max(index, pinned);
-        if (index == _tabs.IndexOf(tab)) return;
-        MoveTab(tab, index);
-        _headers[tab].KeepDragging();
-        SaveSession();
+        if (from is null || from == tab || !_tabs.Contains(from)) return;
+        tab.OpenedFrom = from;
+        var index = _tabs.IndexOf(from) + 1;
+        while (index < _tabs.Count && _tabs[index] != tab && _tabs[index].OpenedFrom == from) index++;
+        index = Math.Max(index, _tabs.Count(t => t.IsPinned)); // never among the pinned tabs
+        if (index < _tabs.IndexOf(tab)) MoveTab(tab, index);
     }
 
     private void MoveTab(BrowserTab tab, int index)
     {
         var from = _tabs.IndexOf(tab);
-        if (from < 0 || from == index || !_headers.TryGetValue(tab, out var header)) return;
+        if (from < 0 || from == index) return;
+        // Pinned tabs stay in front of the others.
+        var pinned = _tabs.Count(t => t != tab && t.IsPinned);
+        index = tab.IsPinned ? Math.Min(index, pinned) : Math.Max(index, pinned);
         _tabs.RemoveAt(from);
         _tabs.Insert(Math.Clamp(index, 0, _tabs.Count), tab);
-        Tabs.Children.Remove(header);
-        Tabs.Children.Insert(Math.Clamp(index, 0, Tabs.Children.Count - 1), header);
+        QueueTabs();
+        SaveSession();
     }
 
     public void PrintActive()
@@ -1097,7 +1312,7 @@ public partial class MainWindow : Window
             Filter = "Files Vireo can show|*.html;*.htm;*.xhtml;*.mhtml;*.pdf;*.svg;*.png;*.jpg;*.jpeg;*.gif;*.webp;*.avif;*.bmp;*.ico;*.mp4;*.webm;*.mp3;*.m4a;*.ogg;*.wav;*.flac;*.txt;*.json;*.xml;*.csv;*.md;*.log" +
                      "|All files|*.*",
         };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(DialogOwner) != true) return;
         var target = new Uri(dialog.FileName).AbsoluteUri;
         if (Active is { IsStartPage: true } blank && blank.View is not null) Navigate(blank, target);
         else _ = OpenTabAsync(target);
@@ -1131,11 +1346,11 @@ public partial class MainWindow : Window
         }
     }
 
-    internal void OpenDroppedForTest(params string[] paths) => OpenDropped(paths.Select(p => new Uri(p).AbsoluteUri).ToList());
+    internal void OpenDroppedForTest(params string[] paths) => OpenDropped(paths.Select(p => new Uri(Path.GetFullPath(p)).AbsoluteUri).ToList());
 
     private void OnMenuOpenFile(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
+        HideMenu();
         OpenLocalFile();
     }
 
@@ -1155,9 +1370,8 @@ public partial class MainWindow : Window
 
     private void UpdateMenuZoomText()
     {
-        if (MenuZoomText is null) return;
-        var z = Active?.View is not null ? Active.View.ZoomFactor : 1.0;
-        MenuZoomText.Text = $"{Math.Round(z * 100):0}%";
+        var z = Active?.View is { } zoomed ? ZoomOf(zoomed) : 1.0;
+        UpdateShellMenuZoom($"{Math.Round(z * 100):0}%"); // the open menu's figure ticks to it
     }
 
     private void OnMenuZoomIn(object sender, RoutedEventArgs e) => ZoomActive(1.15);
@@ -1165,27 +1379,27 @@ public partial class MainWindow : Window
     private void OnMenuZoomReset(object sender, MouseButtonEventArgs e) => ResetZoomActive();
     private void OnMenuFullscreen(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
+        HideMenu();
         SetFullscreen(!_fullscreen);
     }
     private void OnMenuPrint(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
+        HideMenu();
         PrintActive();
     }
     private void OnMenuFind(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
+        HideMenu();
         ShowFind();
     }
     private void OnMenuDevTools(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
+        HideMenu();
         OpenDevTools();
     }
     private void OnMenuGrabber(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
+        HideMenu();
         _ = ShowBatchGrabberAsync();
     }
 
@@ -1220,6 +1434,14 @@ public partial class MainWindow : Window
             var link = target.LinkUri;
             items.Insert(0, Command("Download link with Vireo", () => Save(link)));
             added++;
+            // The engine's "Open link in new window" opened a tab in front: here it opens a real window, with "in new tab" (behind) above it.
+            var engineWindow = items.FirstOrDefault(i => i.Name == "openLinkInNewWindow" || i.Label.Contains("new window", StringComparison.OrdinalIgnoreCase));
+            var at = engineWindow is not null ? items.IndexOf(engineWindow) : -1;
+            if (engineWindow is not null) items.Remove(engineWindow);
+            var own = new List<CoreWebView2ContextMenuItem> { Command("Open link in new tab", () => _ = OpenTabAsync(link, activate: false, from: Active)) };
+            if (!_private && !IsApp) own.Add(Command("Open link in new window", () => OpenWindow(w => w.OpenTabAsync(link))));
+            if (at < 0) { at = 0; added += own.Count; }
+            for (var i = own.Count - 1; i >= 0; i--) items.Insert(at, own[i]);
         }
         if (target.HasSourceUri && target.SourceUri.StartsWith("http", StringComparison.OrdinalIgnoreCase))
         {
@@ -1233,6 +1455,11 @@ public partial class MainWindow : Window
             };
             items.Insert(0, Command($"Download {kind} with Vireo", () => Save(src)));
             added++;
+            if (target.Kind == CoreWebView2ContextMenuTargetKind.Video && tab == Active)
+            {
+                items.Insert(0, Command("Picture in picture", () => _ = TogglePictureInPictureAsync()));
+                added++;
+            }
         }
         if (!string.IsNullOrWhiteSpace(target.SelectionText))
         {

@@ -50,7 +50,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         try
         {
             // Only Vireo's own windows are drawn into the picture: nothing else on the screen is ever captured.
-            using var bmp = Native.CaptureOwnWindows(w);
+            using var bmp = Native.CaptureOwnWindows(w.Handle);
             Directory.CreateDirectory(outDir);
             bmp.Save(Path.Combine(outDir, name + ".png"), ImageFormat.Png);
         }
@@ -65,9 +65,14 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         var testDownloads = Path.GetFullPath(Path.Combine(outDir, "test-downloads"));
         Directory.CreateDirectory(testDownloads);
         w.Settings.DownloadFolder = testDownloads;
+        // The Download button on pages starts off (people turn it on in Settings); the steps that test it turn it on here.
+        Check("the Download buttons on pages start off", !w.Settings.PageDownloadButtons);
+        w.Settings.PageDownloadButtons = true;
         w.Settings.Commit();
         // Nor does "start with Windows" ever touch Windows' real Run key, and the notification area's messages stay silent.
         MainWindow.AutoStartKey = TestRunKey;
+        // Nor Windows' real taskbar pins: the test's apps mend pins in a folder of its own.
+        Services.Shell.PinFolders = [Path.GetFullPath(Path.Combine(outDir, "test-pins"))];
         TrayIcon.SilentForTest = true;
         try { await RunStepsAsync(); }
         catch (Exception e) { Check("no crash", false, e.ToString()); }
@@ -81,12 +86,21 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
     {
         w.Topmost = true; // so screenshots show the browser, not whatever is in front of it
         w.Left = 60; w.Top = 40; w.Width = 1280; w.Height = 820;
+        // With a second monitor connected, every window of the test opens there: the main screen stays free for the person.
+        Native.TestScreenWork = Native.Screens().FirstOrDefault(s => !s.Primary)?.Work;
+        Native.KeepOnTestScreen(w.Handle);
+        if (Native.TestScreenWork is not null) Console.WriteLine("SCREEN  test windows on the second monitor");
         await w.Ready;
 
         // 1. Start page
         var start = w.Active!;
         await WaitFor(() => start.IsStartPage && start.Title == "New tab");
         Check("start page opens", start.IsStartPage && start.Title == "New tab", $"title='{start.Title}'");
+        // Pages run on Windows' WebView2 Runtime, never on an engine of Vireo's own (1.3.0 betas shipped one; it is gone).
+        var engineExe = "";
+        try { engineExe = System.Diagnostics.Process.GetProcessById((int)start.View!.CoreWebView2.BrowserProcessId).MainModule?.FileName ?? ""; } catch (Exception e) { engineExe = e.Message; }
+        Check("pages run on Windows' WebView2 Runtime", engineExe.Contains("EdgeWebView", StringComparison.OrdinalIgnoreCase)
+            && !engineExe.StartsWith(AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase), $"engine {Engine.Version}");
         await Shot("01-start-page");
 
         // 2. Real pages in tabs
@@ -185,16 +199,26 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("streams", RunStreamStepsAsync);
         await Step("hidden", RunHiddenStreamStepsAsync);
         await Step("gestures", RunGestureStepsAsync);
+        await Step("smoothscroll", RunSmoothScrollStepsAsync);
+        await Step("popupscroll", RunPopupScrollStepsAsync);
+        await Step("appsmooth", RunAppSmoothStepsAsync);
+        await Step("wheelfeel", RunWheelFeelAsync);
+        await Step("tabswitch", RunTabSwitchStepsAsync);
+        await Step("newtab", RunNewTabTimingAsync);
         await Step("windows", RunWindowStepsAsync);
         await Step("profiles", RunProfileStepsAsync);
         await Step("media", RunMediaStepsAsync);
         await Step("youtube", RunYouTubeStepsAsync);
         await Step("home", RunHomeStepsAsync);
         await Step("stress", RunStressStepsAsync);
+        await Step("waitchain", RunWaitChainStepAsync);
         if (Only?.Contains("adtest") == true) await Step("adtest", RunAdTestStepsAsync);
         if (Only?.Contains("icons") == true) await Step("icons", RunIconStepsAsync);
+        if (Only?.Contains("intel") == true) await Step("intel", RunIntelligenceStepsAsync);
         if (Only?.Contains("sites") == true) await Step("sites", RunSiteSurveyAsync);
         if (Only?.Contains("freezes") == true) await Step("freezes", RunFreezeStepsAsync);
+        if (Only?.Contains("scrollprobe") == true) await Step("scrollprobe", RunScrollProbeAsync);
+        if (Only?.Contains("enginehang") == true) await Step("enginehang", RunEngineHangStepsAsync);
         if (Only?.Contains("animations") == true) await Step("animations", RunAnimationStepsAsync);
         if (Only?.Contains("showcase") == true) await Step("showcase", RunShowcaseStepsAsync);
         await Step("youtubeads", RunYouTubeAdStepsAsync);
@@ -202,14 +226,94 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("manager", RunDownloadManagerStepsAsync);
         await Step("settingslook", RunSettingsLookStepsAsync);
         await Step("pagetools", RunPageToolStepsAsync);
+        await Step("features", RunFeatureStepsAsync);
+        await Step("installoffer", RunInstallOfferStepsAsync);
+        await Step("appwindows", RunAppWindowStepsAsync);
+        await Step("appzoom", RunAppZoomStepsAsync);
+        await Step("topbarpush", RunTopBarPushStepsAsync);
+        await Step("topbarintent", RunTopBarIntentStepsAsync);
+        await Step("fullscreen", RunFullscreenStepsAsync);
+        await Step("panels", RunPanelStepsAsync);
         await Step("updates", RunUpdateStepsAsync);
         await Step("shred", RunShredStepsAsync);
         await Step("keys", RunKeyStepsAsync);
+        await Step("shortcuts", RunShortcutStepsAsync);
+        await Step("sound", RunSoundStepsAsync);
+        await Step("cursor", RunCursorStepsAsync);
 
         // 8. Many tabs share the width
         for (var i = 0; i < 9; i++) await w.OpenTabAsync(null, activate: false);
         await Shot("05-many-tabs");
         Check("many tabs still fit", w.TabStripWidth <= w.ActualWidth, $"{w.AllTabs.Count} tabs, strip {w.TabStripWidth:0}px of {w.ActualWidth:0}px");
+        // Crowded, the row scrolls: "+" stands past it, never over a tab (scrolled to either end).
+        foreach (var end in new[] { "0", "1e6" })
+        {
+            var under = await w.ShellQueryAsync<string>($$"""
+                (() => {
+                  const strip = document.getElementById('tabs'), plus = document.getElementById('newtab');
+                  strip.scrollLeft = {{end}};
+                  const p = plus.getBoundingClientRect(), s = strip.getBoundingClientRect();
+                  return [...strip.querySelectorAll('.tab')].filter(t => {
+                    const r = t.getBoundingClientRect(), l = Math.max(r.left, s.left), rr = Math.min(r.right, s.right);
+                    return rr - l > 1 && l < p.right - 1 && rr > p.left + 1;
+                  }).length + (strip.contains(plus) ? ' inside the row' : '');
+                })()
+                """);
+            Check($"\"+\" never covers a tab (row scrolled to its {(end == "0" ? "start" : "end")})", under == "0", under ?? "no answer");
+        }
+        await w.ShellQueryAsync<string>("(() => { document.getElementById('tabs').scrollLeft = 0; return ''; })()");
+        // The wheel over a full row glides it along: one notch about a tab (120 px), in many small steps, settled quickly.
+        {
+            await Task.Delay(300);
+            await w.ShellQueryAsync<string>("""
+                (() => { const s = document.getElementById('tabs'); window.__glide = []; const t0 = performance.now();
+                  const f = () => { window.__glide.push(s.scrollLeft); if (performance.now() - t0 < 500) requestAnimationFrame(f); }; requestAnimationFrame(f);
+                  s.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, deltaMode: 0, bubbles: true, cancelable: true })); return ''; })()
+                """);
+            await Task.Delay(700);
+            var glide = await w.ShellQueryAsync<string>("""
+                (() => { const g = window.__glide || [], end = g[g.length - 1] ?? 0, max = document.getElementById('tabs').scrollWidth - document.getElementById('tabs').clientWidth;
+                  const steps = new Set(g.map(v => Math.round(v))).size, firstFull = g.findIndex(v => Math.abs(v - end) < 1);
+                  return JSON.stringify({ end: Math.round(end), steps, framesToSettle: firstFull, max: Math.round(max) }); })()
+                """) ?? "{}";
+            using var gd = System.Text.Json.JsonDocument.Parse(glide);
+            var gend = gd.RootElement.TryGetProperty("end", out var ge) ? ge.GetInt32() : 0;
+            var gmax = gd.RootElement.TryGetProperty("max", out var gm) ? gm.GetInt32() : 0;
+            var gsteps = gd.RootElement.TryGetProperty("steps", out var gs) ? gs.GetInt32() : 0;
+            Check("a wheel notch glides the full tab row along about one tab, in many small steps", gend >= Math.Min(110, gmax - 1) && gend <= 130 && gsteps >= 6, glide);
+            await w.ShellQueryAsync<string>("(() => { document.getElementById('tabs').scrollLeft = 0; return ''; })()");
+        }
+
+        // A window that starts with many tabs at once (Vireo opening with the last session): the interface learns all of them
+        // in one go, already crowded ("+" outside the row). Every tab shows, and the one you were on is in view.
+        {
+            var many = Enumerable.Range(1, 16).Select(i => new SessionTab($"{baseUrl}/pages/slow.html?restored={i}", $"Restored {i}", false)).ToList();
+            var win = w.OpenWindow(async x => await x.RestoreSessionAsync(new SessionState(many, 14)));
+            await win.Ready;
+            await WaitFor(() => win.AllTabs.Count >= 16, 8000);
+            await Task.Delay(1500);
+            var drawn = await win.ShellQueryAsync<string>("""
+                (() => {
+                  const strip = document.getElementById('tabs'), s = strip.getBoundingClientRect();
+                  const tabs = [...strip.querySelectorAll('.tab')], on = strip.querySelector('.tab.active');
+                  const r = on && on.getBoundingClientRect();
+                  return tabs.length + ' tabs; shown one ' + (!r ? 'missing' : r.left >= s.left - 1 && r.right <= s.right + 1 ? 'in view' : 'out of view') + ' (#' + (tabs.indexOf(on) + 1) + ')';
+                })()
+                """) ?? "no answer";
+            Check("a window starting with many tabs shows every one", drawn.StartsWith($"{win.AllTabs.Count} tabs"), drawn);
+            Check("and the one you were on is in view", drawn.Contains("in view") && drawn.Contains("(#15)"), drawn);
+            // The window's state comes again on every focus change (the strip is put in its place again): "+" stays at the row's end.
+            win.PushWindow();
+            await Task.Delay(400);
+            var plus = await win.ShellQueryAsync<string>("""
+                (() => { const s = document.getElementById('tabs'), n = document.getElementById('newtab');
+                  return (s.nextElementSibling === n || n.parentElement === s ? 'after' : 'elsewhere') + ' ' + Math.round(n.getBoundingClientRect().left - s.getBoundingClientRect().right); })()
+                """) ?? "no answer";
+            Check("\"+\" stays at the end of a full row when the window's state comes again", plus.StartsWith("after"), plus);
+            await Shot("05b-many-tabs-restored");
+            win.Close();
+            await Task.Delay(800);
+        }
 
         // 9. Window buttons
         w.WindowState = WindowState.Maximized;
@@ -223,5 +327,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
 
         // 11. Last of all: it closes the test's window (the browser goes, only the downloader stays, then the browser comes back).
         await Step("background", RunBackgroundStepsAsync);
+        // Then the Apps popup with the browser closed for real (after the background steps, which close the test's window).
+        await Step("appspopup", RunAppsPopupStepsAsync);
     }
 }

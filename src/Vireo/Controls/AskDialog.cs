@@ -59,12 +59,9 @@ public sealed class AskDialog : Window
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Finish(false); else if (e.Key == Key.Enter) Finish(true); };
         Loaded += (_, _) =>
         {
-            // The card rises a little and fades in; the dim fades with the window.
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Motion.Ms(180)));
-            var grow = new DoubleAnimation(1, Motion.Ms(260)) { EasingFunction = ease };
-            ((ScaleTransform)card.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, grow);
-            ((ScaleTransform)card.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+            // Surface tension: the card opens from 96% with a fade, a hair past full size, and settles (instant when
+            // reduced); the dim fades with the window.
+            Motion.Settle(card, (ScaleTransform)card.RenderTransform, 300);
             main.Focus();
         };
     }

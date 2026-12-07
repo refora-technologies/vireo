@@ -1,0 +1,600 @@
+/* A browser window's interface: the tab row, the toolbar, and where the page shows (left clear: the page is underneath). */
+
+#frame { position: fixed; inset: 0; display: flex; flex-direction: column; }
+/* The hidden bar comes quickly when asked for (150 ms, slowing as it lands) and goes quicker (130 ms, speeding up as it
+   leaves); the page moves with it in the same time. */
+#bar { flex: none; position: relative; z-index: 2; background: var(--StripColor); transition: transform var(--bar-slide) var(--out); }
+:root { --bar-slide: .15s; --bar-fold: .13s; --fold: cubic-bezier(.4, 0, 1, 1); }
+:root.reduced { --bar-slide: 0s; --bar-fold: 0s; }
+:root.bar-hidden:not(.bar-shown) #bar { transition-duration: var(--bar-fold); transition-timing-function: var(--fold); }
+:root.private #bar { background: var(--PrivateFrame); }
+:root.mica #bar { background: transparent; }
+#body { flex: 1; display: flex; min-height: 0; position: relative; }
+#page { flex: 1; min-width: 0; position: relative; }
+/* Room beside the page for the side panel (the window puts the panel itself there). Made once, no sliding: the page resizes once. */
+#drawer { flex: none; width: 0; order: 4; }
+:root.drawer-open #drawer { width: var(--drawer-w, 400px); }
+
+/* ---- The tab row (40 px): tabs from the left, then room to grab the window, then the window buttons. ---- */
+#tabrow { height: 40px; display: flex; align-items: stretch; }
+#tabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; padding-left: 8px; margin-right: 56px; position: relative; }
+#captions { flex: none; display: flex; align-items: flex-start; }
+.caption {
+  width: 46px; height: 40px; display: grid; place-items: center; font: 10px/1 var(--caption-icons); color: var(--Text2Color);
+  transition: background-color var(--quick) var(--out), color var(--quick) var(--out);
+}
+.caption:hover, .caption.hot { background: var(--HoverColor); color: var(--TextColor); transition-duration: var(--fast); }
+.caption:active, .caption.pressed { background: var(--PressColor); }
+.caption.close:hover, .caption.close.hot { background: #C42B1C; color: #fff; }
+.caption.close:active, .caption.close.pressed { background: #B22A1D; color: #fff; }
+
+/* A tab (TabHeader): 38 px high, between 120 and 240 px wide, rounded at the top; the shown one joins the toolbar below. */
+.tab {
+  position: relative; height: 38px; flex: 0 1 240px; min-width: 120px; max-width: 240px; display: flex; align-items: center;
+  padding: 0 6px 0 10px; border-radius: 8px 8px 0 0; color: var(--Text2Color); font-size: 13px;
+  transition: flex-basis var(--calm) var(--out), min-width var(--calm) var(--out), color var(--quick) var(--out), opacity var(--slow) var(--glide), transform var(--slow) var(--glide);
+}
+.tab.pinned { flex: 0 0 44px; min-width: 44px; padding: 0; justify-content: center; }
+.tab::before { /* the hover fill, inset from the tab's edge */
+  content: ''; position: absolute; inset: 2px 2px 5px 2px; border-radius: 6px; background: transparent; transition: background-color var(--calm) var(--out);
+}
+.tab:hover::before { background: var(--HoverColor); transition-duration: var(--fast); }
+.tab.active { background: var(--TabLayerColor); color: var(--TextColor); z-index: 1; }
+.tab.active::before { display: none; }
+/* The shown tab's feet: it flows into the toolbar with small inward curves, as in File Explorer and Edge. */
+.tab.active::after {
+  content: ''; position: absolute; bottom: 0; left: -8px; right: -8px; height: 8px; pointer-events: none;
+  background:
+    radial-gradient(circle at 0 0, transparent 7.5px, var(--TabLayerColor) 8px) left bottom / 8px 8px no-repeat,
+    radial-gradient(circle at 100% 0, transparent 7.5px, var(--TabLayerColor) 8px) right bottom / 8px 8px no-repeat;
+}
+/* A thin line between two tabs that are not shown (none beside the shown one or under the pointer). */
+.tab + .tab:not(.active):not(:hover)::after {
+  content: ''; position: absolute; left: 0; top: 11px; height: 16px; width: 1px; background: var(--Line2Color);
+}
+.tab.active + .tab::after, .tab:hover + .tab::after { display: none; }
+.tab .fav { width: 16px; height: 16px; flex: none; display: grid; place-items: center; position: relative; }
+.tab .fav img { width: 16px; height: 16px; border-radius: 3px; }
+.tab .fav .globe { font: 16px/1 var(--icons); color: var(--Text2Color); }
+.tab .fav .spin {
+  position: absolute; inset: -2px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--AccentColor);
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.tab .title { flex: 1; min-width: 0; margin: 0 4px 0 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab.asleep .title, .tab.asleep .fav { opacity: .55; }
+.tab .badge-icon { font: 14px/1 var(--icons); color: var(--Text3Color); padding: 2px; margin-right: 1px; border-radius: 4px; cursor: pointer; }
+.tab .badge-icon:hover { background: var(--Surface4Color); color: var(--TextColor); }
+.tab .badge-icon.capture { color: var(--TextColor); }
+.tab .badge-icon.still { cursor: default; }
+.tab .badge-icon.still:hover { background: none; color: var(--Text3Color); }
+:root.compact .tab .badge-icon { display: none; }
+.tab .x {
+  width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 4px; font: 14px/1 var(--icons); color: var(--Text2Color);
+  transition: background-color var(--quick) var(--out);
+}
+.tab .x:hover { background: var(--Surface4Color); color: var(--TextColor); }
+.tab.mid:not(.active):not(:hover) .x { opacity: 0; }
+.tab.tiny { padding: 0; justify-content: center; }
+.tab.tiny .title, .tab.tiny .x, .tab.tiny .badge-icon { display: none; }
+.tab.pinned .x, .tab.pinned .title { display: none; }
+.tab.entering { opacity: 0; transform: translateY(8px); }
+.tab.dragging { z-index: 3; transition: none; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); background: var(--Surface2Color); }
+#newtab { flex: none; margin: 0 0 2px 4px; align-self: center; }
+/* More tabs than room (tabs on top or below): as the old strip, each keeps 120 px at least and the row scrolls (the wheel
+   moves it; the shown tab is kept in view); "+" stays at its end, and the row fades out 28 px where more tabs are hidden. */
+:root:not(.tabs-side) #tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior: contain;
+  --fade-l: 0px; --fade-r: 0px; --end: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--end) - var(--fade-r)), transparent calc(100% - var(--end)), #000 calc(100% - var(--end)));
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--end) - var(--fade-r)), transparent calc(100% - var(--end)), #000 calc(100% - var(--end))); }
+:root:not(.tabs-side) #tabs::-webkit-scrollbar { display: none; }
+/* Crowded: "+" stands just past the scrolling row, outside it (no tab ever passes under it), and takes the row's end gap. */
+:root:not(.tabs-side) #tabs.plus-out { margin-right: 0; }
+:root:not(.tabs-side) #tabs.plus-out + #newtab { margin-right: 56px; }
+:root.tabs-bottom #tabs.plus-out + #newtab { margin-right: 8px; }
+
+/* ---- The toolbar (48 px): one layer with the shown tab. ---- */
+#toolbar {
+  height: 48px; display: flex; align-items: center; gap: 0; padding: 0 6px; position: relative;
+  background: var(--TabLayerColor); border-bottom: 1px solid var(--LineColor);
+}
+#toolbar .group { display: flex; align-items: center; flex: none; }
+#app-shield { margin-left: 4px; }
+#app-shield:not([hidden]) + #app-title { margin-left: 6px; }
+#app-title { flex: 1; min-width: 0; margin: 0 10px; font: 600 13.5px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.private { color: #8FB8FF; font-size: 20px; }
+
+#omnibox {
+  flex: 1; min-width: 120px; height: 36px; margin: 0 6px; display: flex; align-items: center; border-radius: 10px;
+  background: var(--OmniFillColor); border: 2px solid transparent; position: relative;
+  transition: border-color var(--quick) var(--out), background-color var(--quick) var(--out);
+}
+#omnibox:hover { background: color-mix(in srgb, var(--OmniFillColor), var(--TextColor) 4%); }
+#omnibox.focused { border-color: var(--TextColor); background: var(--OmniFillColor); }
+.omni-icon { width: 36px; flex: none; text-align: center; font: 18px/1 var(--icons); color: var(--Text3Color); }
+.shield { height: 28px; min-width: 28px; margin-left: 2px; padding: 0 6px; display: flex; align-items: center; border-radius: 8px; color: var(--Text2Color); flex: none; }
+.shield:hover { background: var(--HoverColor); }
+.shield .glyph { font-size: 18px; }
+.shield .count { font: 500 12px var(--mono); margin-left: 4px; }
+.shield .count:empty { display: none; }
+.shield.off .glyph { color: var(--Text3Color); }
+.field { flex: 1; min-width: 0; position: relative; height: 100%; }
+#address {
+  position: absolute; inset: 0; width: 100%; border: 0; background: transparent; color: var(--TextColor); font: 400 14px var(--ui);
+  padding: 0 12px 0 0; outline: none; caret-color: var(--AccentTextColor); user-select: text; -webkit-user-select: text;
+}
+#address::selection { background: color-mix(in srgb, var(--AccentColor) 35%, transparent); }
+#address-view, #hint {
+  position: absolute; inset: 0 12px 0 2px; display: flex; align-items: center; font-size: 14px; white-space: nowrap; overflow: hidden;
+  pointer-events: none; text-overflow: ellipsis;
+}
+#hint { color: var(--Text2Color); left: 0; }
+#address-view span { white-space: pre; }
+#address-view .site { color: var(--TextColor); }
+#address-view .dim { color: var(--Text3Color); }
+#address-view .warn { color: var(--WarnColor); font-family: var(--icons); }
+#omnibox:not(.focused) #address.has-view { color: transparent; }
+#omnibox.focused #address-view, #omnibox.focused #hint.typed { display: none; }
+.omni-end { display: flex; align-items: center; margin-right: 4px; flex: none; }
+#install-offer { height: 26px; margin-right: 4px; padding: 0 10px 0 8px; display: flex; align-items: center; gap: 6px; border-radius: 13px; background: var(--AccentSoftColor); color: var(--AccentTextColor); font: 600 12px var(--ui); }
+#install-offer img { width: 15px; height: 15px; }
+#bookmark { color: var(--Text2Color); }
+#bookmark.on { color: var(--AccentColor); }
+
+.capture { height: 28px; padding: 0 8px; border-radius: 8px; background: var(--Surface3Color); display: flex; align-items: center; gap: 4px; margin-right: 2px; font: 16px/1 var(--icons); color: var(--DangerColor); }
+.media { height: 36px; min-width: 34px; padding: 0 9px; border-radius: 8px; display: flex; align-items: center; border: 1px solid transparent; transition: background-color var(--calm) var(--out); }
+.media:hover { background: var(--HoverColor); }
+.media.found { border-color: var(--Line2Color); }
+.media .mglyph { position: relative; width: 20px; height: 20px; display: grid; place-items: center; }
+.media .glyph { font-size: 20px; line-height: 1; color: var(--Text2Color); }
+.media.found .glyph { color: var(--TextColor); }
+.media .badge { top: -5px; right: -7px; }
+#media-text { margin-left: 7px; font: 500 13px var(--ui); color: var(--TextColor); }
+.quality { margin-left: 7px; padding: 1px 5px; border-radius: 4px; background: var(--Surface3Color); font: 500 11px var(--mono); color: var(--Text2Color); }
+#downloads .glyph { font-size: 18px; }
+#downloads .badge { top: 0; right: 0; }
+.ring { position: absolute; inset: 4px; width: 28px; height: 28px; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke: var(--Line2Color); stroke-width: 2; }
+.ring .done { stroke: var(--AccentColor); stroke-dasharray: 75.4; stroke-dashoffset: 75.4; transition: stroke-dashoffset 900ms linear; }
+.ring.spin { animation: ring-spin 1s linear infinite; }
+@keyframes ring-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+#profile .initial { width: 22px; height: 22px; border-radius: 11px; background: var(--Surface3Color); display: grid; place-items: center; font: 600 11px var(--ui); color: var(--TextColor); }
+#menu .dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 4px; background: var(--AccentColor); box-shadow: 0 0 0 1.5px var(--TabLayerColor); }
+
+/* While a page loads: a short bar of light along the toolbar's bottom edge. */
+#loadbar { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; opacity: 0; transition: opacity var(--slow) var(--out); pointer-events: none; }
+#loadbar.on { opacity: 1; }
+#loadbar div { width: 180px; height: 2px; border-radius: 1px; background: linear-gradient(to right, transparent, var(--TextColor) 60%); transform: translateX(-180px); }
+#loadbar.on div { animation: run 1.4s cubic-bezier(.45, .05, .55, .95) infinite; }
+@keyframes run { to { transform: translateX(100vw); } }
+
+#bookmarks-bar { height: 32px; display: flex; align-items: center; gap: 2px; padding: 0 10px 4px; background: var(--TabLayerColor); border-bottom: 1px solid var(--LineColor); }
+
+/* ---- Tabs beside the page (left or right), or below it ---- */
+:root.tabs-left #tabrow, :root.tabs-right #tabrow { height: 48px; }
+:root.tabs-side #toolbar { border-bottom: 1px solid var(--LineColor); }
+/* The old side list: 248 px (56 folded), no edge of its own, the frame behind it, 8 px from the page. */
+#side-tabs { width: 248px; flex: none; display: flex; flex-direction: column; background: transparent; margin-right: 8px; }
+:root.tabs-right #side-tabs { order: 3; margin-right: 0; margin-left: 8px; }
+
+/* ---- Full screen and the hidden top bar: the bar comes down over the page from the top edge. ---- */
+:root.bar-hidden #bar { position: absolute; left: 0; right: 0; top: 0; transform: translateY(-100%); }
+:root.bar-hidden.bar-shown #bar { transform: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+:root.bar-hidden.bar-pushed #bar { box-shadow: none; }
+/* The page goes down whole under the arrived bar, its size unchanged (its bottom passes the window's edge): never resized. */
+:root.bar-pushed #body { transform: translateY(var(--bar-h, 0px)); }
+:root.fullscreen #captions { display: flex; }
+/* Full screen (F11 or a page's own, a video): nothing comes down from the top edge but a round X that leaves it. */
+#exit-full {
+  position: fixed; top: 32px; left: 50%; z-index: 50; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: rgba(32, 33, 36, .82); box-shadow: 0 4px 16px rgba(0, 0, 0, .4);
+  transform: translate(-50%, -88px); opacity: 0; cursor: pointer;
+  transition: transform var(--calm) var(--glide), opacity var(--calm) var(--glide), background-color var(--quick) var(--out);
+}
+#exit-full.on { transform: translate(-50%, 0); opacity: 1; }
+#exit-full:hover { background: rgba(60, 64, 67, .92); }
+#exit-full:active { transform: translate(-50%, 0) scale(.94); }
+#exit-full .glyph { font: 14px/1 var(--icons); }
+
+/* ---- Tabs below the page: the row hangs from the page, the shown tab joins it from below ---- */
+#bottom-tabs { flex: none; height: 40px; display: flex; background: var(--StripColor); }
+:root.mica #bottom-tabs { background: transparent; }
+:root.tabs-bottom #tabs { align-items: flex-start; margin-right: 8px; padding-left: 8px; }
+:root.tabs-bottom .tab { height: 34px; border-radius: 0 0 8px 8px; }
+:root.tabs-bottom .tab::before { inset: 5px 2px 2px 2px; }
+:root.tabs-bottom .tab.active::after { top: 0; bottom: auto; transform: scaleY(-1); }
+:root.tabs-bottom .tab + .tab:not(.active):not(:hover)::after { top: 9px; }
+:root.tabs-bottom #newtab { margin: 0 0 0 4px; align-self: flex-start; margin-top: 2px; }
+/* Tabs anywhere but on top: the toolbar shares the row with the window buttons. */
+:root:not(.tabs-top) #tabrow { height: 48px; background: var(--Surface1Color); }
+:root:not(.tabs-top) #tabrow #toolbar { flex: 1; min-width: 0; background: transparent; border-bottom: 0; }
+:root:not(.tabs-top) .caption { height: 48px; }
+:root:not(.tabs-top) #bar { border-bottom: 1px solid var(--LineColor); }
+:root.mica:not(.tabs-top) #tabrow { background: transparent; }
+
+/* ---- Tabs beside the page: a list of rounded rows, with a bar marking the shown one ---- */
+#side-tabs { overflow: hidden; }
+:root.compact #side-tabs { width: 56px; }
+/* 46 px: the 36 px collapse button 8 px in and 6 px down, "Tabs" 8 px after it. */
+.side-head { height: 46px; box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px 0; }
+#side-title { font: 600 12px var(--ui); color: var(--Text2Color); }
+#side-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+:root.tabs-side #tabs { flex-direction: column; align-items: stretch; padding: 0 0 8px; margin: 0; }
+:root.tabs-side .tab { flex: none; height: 36px; min-width: 0; max-width: none; margin: 1px 6px; border-radius: 10px; }
+:root.tabs-side .tab::before { inset: 0; border-radius: 10px; }
+:root.tabs-side .tab.active { background: var(--Surface2Color); }
+:root.tabs-side .tab.active::after { /* the shown tab's bar, at the panel's outer edge */
+  content: ''; position: absolute; left: -6px; right: auto; top: 9px; bottom: auto; width: 3px; height: 18px; border-radius: 0 2px 2px 0; background: var(--AccentColor);
+}
+:root.tabs-right .tab.active::after { left: auto; right: -6px; border-radius: 2px 0 0 2px; }
+:root.tabs-side .tab + .tab:not(.active):not(:hover)::after { display: none; }
+:root.tabs-side .tab.pinned { width: auto; justify-content: flex-start; padding: 0 6px 0 10px; }
+:root.tabs-side .tab.pinned .title { display: block; }
+:root.compact .tab, :root.compact .tab.pinned { justify-content: center; padding: 0; }
+:root.compact .tab .title, :root.compact .tab .x, :root.compact .tab .badge-icon { display: none; }
+.newtab-row {
+  height: 34px; margin: 4px 6px 6px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px;
+  color: var(--Text2Color); font: 400 12.5px var(--ui); transition: background-color var(--calm) var(--out);
+}
+.newtab-row .glyph { font-size: 13px; }
+.newtab-row:hover { background: var(--HoverColor); color: var(--TextColor); transition-duration: var(--fast); }
+:root.compact .newtab-row .label { display: none; }
+/* An installed app's window: its title instead of tabs, nothing of the browser's own. */
+:root.tabs-app #bottom-tabs, :root.tabs-app #side-tabs { display: none; }
+
+/* An inactive window's buttons step back, as Windows' own do. */
+:root.inactive .caption:not(.hot):not(:hover) { color: var(--Text3Color); }
+:root.inactive .tab.active { color: var(--Text2Color); }
+
+/* ---- The bookmarks bar ---- */
+#bookmarks-bar { overflow: hidden; }
+/* The old bar's buttons: 26 px ghost buttons (8 px corners, 8 px at the sides, 2 apart); a 14 px icon or a glyph 6 px
+   from 12 px Text2 words of at most 160 px. */
+#bookmarks-bar .mark {
+  height: 26px; flex: none; padding: 0 8px; display: flex; align-items: center; gap: 6px; border-radius: 8px;
+  color: var(--Text2Color); font: 400 12px var(--ui); transition: background-color 220ms var(--out);
+}
+#bookmarks-bar .mark:hover { background: var(--HoverColor); transition-duration: 140ms; }
+#bookmarks-bar .mark img { width: 14px; height: 14px; }
+#bookmarks-bar .mark .glyph { font: 14px var(--icons); color: var(--Text3Color); }
+#bookmarks-bar .mark.folder .glyph { font-size: 15px; color: var(--Text2Color); }
+#bookmarks-bar .mark .name { max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#extensions { display: flex; align-items: center; }
+/* An extension's picture (18 px), or its first letter on a tile of its own colour (a quarter-round corner). */
+#extensions img { width: 18px; height: 18px; object-fit: contain; }
+#extensions .tile { width: 18px; height: 18px; border-radius: 4.5px; display: grid; place-items: center; color: #fff; font: 600 10px var(--ui); }
+
+/* ---- Cards over the page: menus and the address box's suggestions ---- */
+#layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
+#layer > * { pointer-events: auto; position: absolute; }
+/* The menu, as the old card: 300 px (the main menu), 12 px corners, Surface1 with a Line2 edge, a soft shadow; 5 px inside. */
+.menu {
+  min-width: 220px; max-width: 360px; padding: 5px; outline: none; overflow-y: auto; scrollbar-width: none;
+  border-radius: 12px; background: var(--Surface1Color); border: 1px solid var(--Line2Color); box-shadow: 7px 7px 32px rgba(0, 0, 0, .35);
+  color: var(--TextColor); font: 400 13px var(--ui);
+}
+:root.light .menu { box-shadow: 7px 7px 32px rgba(0, 0, 0, .35); }
+/* A right-click menu (a tab's, a folder's on the bookmarks bar), as the old ones were: Surface2, 10 px corners, 4 px
+   inside, at least 200 wide; words only, rows 6 px above and below, 7 px corners, keys 28 px off in 12 px Text3; a
+   1 px Line rule 4 px from its neighbours and 6 at the sides; quicker hover (100 ms in, 120 out); off at 40%. */
+.menu.context { min-width: 200px; padding: 4px; border-radius: 10px; background: var(--Surface2Color); box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
+.menu.context .item { padding: 6px 10px; border-radius: 7px; transition-duration: 120ms; }
+.menu.context .item:hover, .menu.context .item.sel { transition-duration: 100ms; }
+.menu.context .ic:not(.end) { display: none; }
+.menu.context .key { margin-left: 28px; font: 400 12px var(--ui); color: var(--Text3Color); }
+.menu.context .item.disabled { opacity: .4; }
+.menu.context .rule { margin: 4px 6px; background: var(--LineColor); }
+.menu .rows { display: flex; flex-direction: column; }
+/* A menu taller than the window scrolls (no bar shown, as the old one had none): its rows never squeeze. */
+.menu .rows > * { flex-shrink: 0; }
+.menu .item {
+  display: flex; align-items: center; padding: 7px 10px; border-radius: 8px; color: var(--TextColor); line-height: 18px;
+  white-space: nowrap; cursor: pointer; background: transparent; transition: background-color 220ms cubic-bezier(.215,.61,.355,1);
+}
+.menu .item:hover, .menu .item.sel { background: var(--HoverColor); transition-duration: 140ms; }
+.menu .item.disabled { pointer-events: none; }
+.menu .item.disabled:not(.quiet) { color: var(--Text3Color); }
+.menu .item.disabled:not(.quiet) .ic { opacity: .5; }
+.menu .item.accent { color: var(--AccentTextColor); }
+.menu .ic { width: 20px; margin-right: 12px; flex: none; text-align: center; font: 18px/1 var(--icons); color: var(--Text2Color); }
+.menu .ic.img { width: 18px; height: 18px; margin: 0 13px 0 1px; object-fit: contain; }
+.menu .ic.end { order: 3; margin: 0 0 0 8px; }
+.menu .label { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.menu .label span { overflow: hidden; text-overflow: ellipsis; }
+.menu .label small { font-size: 11.5px; color: var(--Text3Color); overflow: hidden; text-overflow: ellipsis; }
+.menu .key { order: 2; margin-left: 12px; font: 400 12px var(--mono); color: var(--Text2Color); flex: none; }
+.menu .key.accent { color: var(--AccentColor); }
+.menu .key.quiet { color: var(--Text3Color); }
+.menu .rule { height: 1px; margin: 5px 4px; background: var(--LineColor); flex: none; }
+.menu .item.update { margin-bottom: 4px; color: var(--AccentColor); font-weight: 600; }
+.menu .item.update .ic { color: var(--AccentColor); }
+/* The page's moves: a row of 40 px icon buttons sharing the width. */
+.menu .icons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 2px 2px 4px; }
+.menu .ibtn {
+  height: 40px; border-radius: 8px; font: 20px/1 var(--icons); color: var(--TextColor); display: grid; place-items: center;
+  transition: background-color 160ms cubic-bezier(.215,.61,.355,1), transform 180ms cubic-bezier(.215,.61,.355,1);
+}
+.menu .ibtn:hover { background: var(--HoverColor); transition-duration: 100ms; }
+.menu .ibtn:active { transform: scale(.94); transition-duration: 100ms; }
+.menu .ibtn:disabled { opacity: .35; pointer-events: none; }
+.menu .ibtn.accent { color: var(--AccentColor); }
+/* Installing the site: a soft accent card (8 px corners, 6 6 8 6 inside) 4 px in from the row's edges. */
+.menu .item.install { padding: 0; margin: 2px 0; }
+.menu .item.install:hover, .menu .item.install.sel { background: var(--HoverColor); }
+.menu .install .well { flex: 1; display: flex; align-items: center; margin: 4px; padding: 6px 8px 6px 6px; border-radius: 8px; background: var(--AccentSoftColor); }
+.menu .install .lines { display: flex; flex-direction: column; min-width: 0; }
+.menu .install .title { font-weight: 600; color: var(--AccentColor); }
+.menu .install .sub { margin-top: 1px; font-size: 11.5px; color: var(--Text2Color); overflow: hidden; text-overflow: ellipsis; }
+/* Zoom: glyph, "Zoom", then 28 px buttons around the value (46 px, 12 px mono), full screen 4 px apart. */
+.menu .zoom { display: flex; align-items: center; margin: 1px 4px 1px 10px; height: 28px; }
+.menu .zlabel { flex: 1; }
+.menu .zbtn {
+  width: 28px; height: 28px; border-radius: 8px; font: 16px/1 var(--icons); color: var(--TextColor); display: grid; place-items: center;
+  transition: background-color 160ms cubic-bezier(.215,.61,.355,1), transform 180ms cubic-bezier(.215,.61,.355,1);
+}
+.menu .zbtn:hover { background: var(--HoverColor); transition-duration: 100ms; }
+.menu .zbtn:active { transform: scale(.94); }
+.menu .zbtn.wide { margin-left: 4px; }
+.menu .zvalue { width: 46px; text-align: center; font: 400 12px var(--mono); color: var(--Text2Color); cursor: pointer; }
+/* The tabs: the line with how many sleep, and Sleep other tabs (12 px medium, 32 px, 9 px corners, a Line2 edge). */
+.menu .tabsrow { display: flex; align-items: center; margin: 1px 6px 1px 0; }
+.menu .tabsrow .item.grow { flex: 1; min-width: 0; }
+.menu .secondary {
+  height: 32px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--Line2Color); color: var(--TextColor); font: 500 12px var(--ui);
+  flex: none; background: transparent; transition: background-color 220ms cubic-bezier(.215,.61,.355,1);
+}
+.menu .secondary:hover { background: var(--HoverColor); transition-duration: 140ms; }
+.menu .secondary:active { background: var(--PressColor); }
+.pill { height: 26px; padding: 0 12px; border-radius: 13px; background: var(--AccentColor); color: var(--AccentInkColor); font: 600 12px var(--ui); flex: none; }
+
+/* The address box's suggestions: as the old list (Surface2 card, radius 10, 5 px inside; rows 6,5,8,5 with a 28 px mark). */
+#suggest {
+  padding: 5px; background: var(--Surface2Color); border: 1px solid var(--Line2Color); border-radius: 10px;
+  box-shadow: 5.7px 5.7px 28px rgba(0, 0, 0, .5); transform-origin: 0 0;
+}
+#suggest .row { display: flex; align-items: center; padding: 5px 8px 5px 6px; border-radius: 6px; cursor: pointer; transition: background-color 180ms var(--out); }
+#suggest .row.sel { background: var(--Surface3Color); }
+#suggest .smark { width: 28px; height: 28px; margin-right: 10px; flex: none; display: flex; align-items: center; justify-content: center; }
+#suggest .smark .glyph { font: 13px/1 var(--icons); color: var(--Text3Color); }
+#suggest .smark.accent .glyph { color: var(--AccentColor); }
+#suggest .stext { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#suggest .stitle, #suggest .sdetail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#suggest .stitle { font: 400 13px var(--ui); color: var(--TextColor); }
+#suggest .sdetail { font: 400 11.5px var(--ui); color: var(--Text3Color); }
+#suggest .saction { flex: none; margin-left: auto; padding: 2px 8px; border-radius: 6px; background: var(--Surface3Color); color: var(--Text2Color); font-size: 11.5px; }
+
+
+/* ---- The notice: one line, 48 px, bottom left of the page, in the window's opposite colour (Text on Bg ink) ---- */
+#toast {
+  position: fixed; height: 48px; padding: 0 16px 0 14px; display: flex; align-items: center; border-radius: 12px;
+  background: var(--TextColor); color: var(--BgColor); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); font: 400 14px var(--ui);
+  z-index: 45; max-width: calc(100vw - 32px);
+}
+#toast.actions { padding-right: 6px; }
+#toast.clickable { cursor: pointer; }
+#toast .mark { width: 20px; margin-right: 10px; flex: none; text-align: center; font: 20px/1 var(--icons); }
+#toast.error .mark, #toast.error .head { color: var(--toast-danger); }
+#toast .what { display: flex; min-width: 0; align-items: center; }
+#toast .head { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 100%; }
+#toast .detail { margin-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#toast .rule { width: 1px; height: 24px; margin: 0 12px 0 16px; flex: none; background: color-mix(in srgb, var(--BgColor) 12%, transparent); }
+:root.light #toast .rule { background: color-mix(in srgb, var(--BgColor) 14%, transparent); }
+#toast button {
+  height: 36px; padding: 0 10px; border-radius: 8px; flex: none; color: var(--BgColor); font: 600 14px var(--ui);
+  background: color-mix(in srgb, var(--BgColor) 6%, transparent);
+}
+#toast button + button { margin-left: 4px; }
+#toast button:hover, #toast button:focus-visible { background: color-mix(in srgb, var(--BgColor) 12%, transparent); }
+
+#capture-glyphs span { font: 16px/1 var(--icons); color: var(--TextColor); }
+#capture-glyphs span + span { margin-left: 6px; }
+
+/* ---- The zoom note at the page's top right ---- */
+#zoom-note {
+  position: fixed; z-index: 44; display: flex; align-items: center; padding: 6px 6px 6px 12px; border-radius: 10px;
+  background: var(--Surface1Color); border: 1px solid var(--Line2Color); color: var(--TextColor); box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
+  transform-origin: 100% 0; font: 400 13px var(--ui);
+}
+#zoom-note .zglyph { font: 14px/1 var(--icons); color: var(--Text2Color); }
+#zoom-note .zfigure { min-width: 44px; margin: 0 10px 0 4px; font: 400 13px var(--mono); }
+#zoom-note .secondary, .secondary {
+  height: 28px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--Line2Color); color: var(--TextColor); font: 500 12px var(--ui);
+  background: transparent; transition: background-color 220ms cubic-bezier(.215,.61,.355,1);
+}
+#zoom-note .secondary:hover { background: var(--HoverColor); transition-duration: 140ms; }
+#zoom-note .secondary:active { background: var(--PressColor); }
+
+/* ---- Find in page (find.js): the old bar's measures ---- */
+#find {
+  position: fixed; z-index: 45; display: flex; align-items: center; height: 38px; padding: 0 4px 0 0; box-sizing: border-box;
+  background: var(--Surface2Color); border: 1px solid var(--Line2Color); border-radius: 8px; box-shadow: 0 5px 22px rgba(0, 0, 0, .5);
+  font: 400 13px var(--ui); color: var(--TextColor);
+}
+#find-box {
+  width: 190px; margin: 0 6px 0 12px; padding: 0; border: 0; outline: none; background: transparent;
+  color: var(--TextColor); caret-color: var(--AccentColor); font: 400 13px var(--ui);
+}
+#find-count { min-width: 42px; text-align: center; font: 400 11.5px var(--mono); color: var(--Text3Color); white-space: nowrap; }
+#find-count.none { color: var(--DangerColor); }
+#find .fbtn {
+  width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--TextColor); font: 11px/1 var(--icons);
+  background: transparent; transition: background-color 120ms cubic-bezier(.215,.61,.355,1);
+}
+#find .fbtn:hover { background: var(--HoverColor); transition-duration: 100ms; }
+#find .fbtn:active { background: var(--PressColor); }
+
+/* ---- Cards (card.js): the page card's measures ---- */
+.c-card {
+  position: fixed; z-index: 44; width: 360px; box-sizing: border-box; overflow-y: auto; scrollbar-width: thin; outline: none;
+  background: var(--Surface1Color); border: 1px solid var(--Line2Color); border-radius: 12px; box-shadow: 0 10px 24px rgba(0, 0, 0, .35);
+  color: var(--TextColor); font: 400 13px var(--ui);
+}
+.c-rows { display: flex; flex-direction: column; padding: 6px 0; }
+.c-head { display: flex; align-items: center; margin: 10px 16px 12px; }
+.c-head .tile { width: 32px; height: 32px; flex: none; display: grid; place-items: center; margin-right: 12px; border-radius: 8px; background: var(--Surface3Color); }
+.c-head .tile img { width: 18px; height: 18px; }
+.c-head .tile .glyph { font: 16px/1 var(--icons); color: var(--Text2Color); }
+.c-head .words { min-width: 0; }
+.c-head .title { font: 600 15px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-head .line { display: flex; align-items: flex-start; margin-top: 2px; color: var(--Text2Color); font: 400 12px var(--ui); max-width: 300px; }
+.c-head .line .glyph { font: 13px/16px var(--icons); margin-right: 6px; flex: none; }
+.c-head .line.warn { color: var(--WarnColor); }
+.c-rule { height: 1px; margin: 6px 0; background: var(--LineColor); }
+.c-row { display: flex; align-items: center; min-height: 40px; margin: 6px 14px 6px 16px; }
+.c-row .words { flex: 1; min-width: 0; margin-right: 12px; }
+.c-row .label { font: 500 14px var(--ui); }
+.c-row .note { margin-top: 2px; font: 400 12px var(--ui); color: var(--Text2Color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-row .note.accent { color: var(--AccentColor); }
+.c-row .note.warn { color: var(--WarnColor); }
+.c-choice, .c-link {
+  display: flex; align-items: center; margin: 0 5px; padding: 7px 10px; border-radius: 8px; text-align: left; color: var(--TextColor);
+  background: transparent; transition: background-color 220ms cubic-bezier(.215,.61,.355,1);
+}
+.c-choice:hover, .c-link:hover { background: var(--HoverColor); transition-duration: 140ms; }
+.c-choice .label { flex: 1; margin-left: 1px; font: 400 14px var(--ui); }
+.c-choice .value { font: 400 12px var(--ui); color: var(--Text2Color); }
+.c-choice .chev { margin-left: 4px; font: 16px/1 var(--icons); color: var(--Text3Color); }
+.c-link { margin-top: 2px; font: 400 13px var(--ui); }
+.c-link .ic { width: 20px; margin-right: 12px; font: 18px/1 var(--icons); color: var(--Text2Color); text-align: center; }
+.card-btn { height: 32px; padding: 0 14px; font: 500 12px var(--ui); }
+.c-list { position: fixed; z-index: 46; }
+.c-list .item .tick { width: 22px; flex: none; font: 14px/1 var(--icons); opacity: 0; }
+.c-list .item.chosen .tick { opacity: 1; }
+.c-list .item.chosen .label { font-weight: 600; }
+
+/* The switch: 36 x 20; off, an outlined track (2 px, the knob's colour) with a 14 px knob 3 px in; on, filled with Text and
+   the knob 16 px over, in the knob's on colour; 180 ms to slide, 150 ms for the colours, and a droplet stretch. */
+
+/* ---- Ctrl+K (palette.js): the old box's measures ---- */
+#palette {
+  position: fixed; z-index: 47; width: 640px; box-sizing: border-box; display: flex; flex-direction: column; max-height: calc(100vh - 120px);
+  background: var(--Surface1Color); border: 1px solid var(--Line2Color); border-radius: 14px; box-shadow: 0 12px 28px rgba(0, 0, 0, .4);
+  color: var(--TextColor); font: 400 14px var(--ui);
+}
+.p-field { position: relative; height: 56px; flex: none; display: flex; align-items: center; }
+.p-glass { position: absolute; left: 16px; font: 20px/1 var(--icons); color: var(--Text2Color); }
+.p-input { flex: 1; margin: 0 12px 0 44px; padding: 0; border: 0; outline: none; background: transparent; color: var(--TextColor); caret-color: var(--AccentColor); font: 400 16px var(--ui); }
+.p-input::placeholder { color: var(--Text2Color); opacity: 1; }
+.p-rule { height: 1px; flex: none; background: var(--LineColor); }
+.p-list { margin: 4px 8px 8px; overflow-y: auto; scrollbar-width: thin; }
+.p-group { margin: 12px 0 4px 10px; font: 400 12px var(--ui); color: var(--Text2Color); }
+.p-group.first { margin-top: 6px; }
+.p-row { height: 36px; display: flex; align-items: center; padding: 0 8px 0 4px; border-radius: 8px; cursor: pointer; }
+.p-row.picked { background: var(--Surface3Color); }
+.p-row.picked .p-title { font-weight: 600; }
+.p-mark { width: 32px; flex: none; display: grid; place-items: center; }
+.p-mark img { width: 16px; height: 16px; }
+.p-mark .glyph { font: 18px/1 var(--icons); color: var(--Text2Color); }
+.p-title { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-note { margin: 0 4px 0 12px; font: 400 12px var(--mono); color: var(--Text2Color); white-space: nowrap; }
+.p-empty { margin: 10px 0 8px 10px; font: 400 13px var(--ui); color: var(--Text2Color); }
+#palette-hint {
+  position: fixed; z-index: 47; width: 280px; box-sizing: border-box; padding: 12px 14px; border-radius: 12px; cursor: pointer;
+  background: var(--TextColor); color: var(--BgColor); box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+}
+#palette-hint .h-title { margin-bottom: 2px; font: 600 14px var(--ui); }
+#palette-hint .h-text { font: 400 13px/18px var(--ui); }
+
+/* ---- The side panel (panel.js): the old card's measures ---- */
+#drawer { position: relative; overflow: hidden; }
+.sp-card {
+  position: absolute; inset: 0; display: grid; grid-template-rows: 56px minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);
+  background: var(--Surface1Color); border-left: 1px solid var(--LineColor); color: var(--TextColor);
+}
+.sp-head { display: flex; align-items: center; justify-content: space-between; margin: 0 10px 0 20px; min-width: 0; }
+.sp-name { font: 600 20px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-body { display: flex; flex-direction: column; min-height: 0; min-width: 0; margin-bottom: 6px; }
+
+/* ---- Downloads (downloads.js): the old panel's measures ---- */
+.dl { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dl-speed { margin: 0 20px 12px; }
+.dl-big { display: flex; align-items: flex-end; }
+.dl-num { font: 500 34px var(--mono); }
+.dl-unit { margin: 0 0 4px 6px; font: 400 13px var(--mono); color: var(--Text3Color); }
+.dl-graph { display: block; width: 100%; height: 40px; margin-top: 12px; overflow: visible; }
+.dl-graph[hidden] { display: none; }
+.dl-note { margin-top: 8px; font: 400 12px/17px var(--ui); color: var(--Text3Color); }
+.dl-field { position: relative; display: flex; align-items: center; height: 40px; margin: 0 20px 12px; border-radius: 10px; border: 2px solid transparent; background: var(--Surface2Color); cursor: text; }
+.dl-field:focus-within { border-color: var(--TextColor); }
+.dl-link { position: absolute; left: 12px; font-size: 18px; line-height: 1; color: var(--Text2Color); }
+.dl-input { flex: 1; min-width: 0; margin: 0 4px 0 40px; padding: 0; border: 0; outline: none; background: transparent; color: var(--TextColor); caret-color: var(--AccentColor);
+  font: 400 13px var(--ui); user-select: text; -webkit-user-select: text; }
+.dl-input::placeholder { color: var(--Text3Color); opacity: 1; }
+.dl-input.bad { color: var(--DangerColor); }
+.pbtn.primary.dl-go { margin: 0 4px; padding: 4px 12px; font-size: 12px; }
+.dl-tools { display: flex; justify-content: flex-end; margin: 0 14px 0 20px; }
+.pbtn.ghost.dl-tool { padding: 4px 8px; font-size: 11.5px; }
+.dl-tools .dl-tool:first-child { margin-right: 4px; }
+.dl-list { padding: 0 10px 20px; }
+.dl-group { margin: 16px 0 6px 10px; font: 600 12px var(--ui); color: var(--Text2Color); }
+.dl-group.first { margin-top: 4px; }
+/* A transfer: 10 px inside (6 on the right), 8 px corners, 2 apart, the hover tone under it. */
+.dl-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 10px 6px 10px 10px; margin-bottom: 2px; border-radius: 8px; }
+.dl-row:hover { background: var(--HoverColor); }
+.dl-badge { align-self: start; margin: 1px 12px 0 0; }
+.dl-title { display: flex; align-items: center; min-width: 0; }
+.dl-name { flex: 1; min-width: 0; font: 500 13px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-pct { flex: none; margin-left: 10px; font: 400 12px var(--mono); }
+.dl-pct:empty { display: none; }
+.dl-bar { position: relative; height: 3px; margin-top: 7px; border-radius: 1.5px; background: var(--Surface4Color); overflow: hidden; }
+.dl-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 1.5px; }
+.dl-status { margin-top: 6px; font: 400 11.5px var(--mono); color: var(--Text3Color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-status.failed { font-family: var(--ui); color: var(--DangerColor); }
+.dl-buttons { display: flex; align-items: center; margin-left: 6px; }
+.icon.dl-btn { width: 28px; height: 28px; font-size: 12px; }
+.dl-check { margin: 8px 0 2px; cursor: default; }
+.dl-check-field { display: flex; align-items: center; height: 32px; border-radius: 7px; border: 1px solid var(--Line2Color); background: var(--BgColor); }
+.dl-check-input { flex: 1; min-width: 0; margin: 0 4px 0 10px; padding: 0; border: 0; outline: none; background: transparent; color: var(--TextColor); caret-color: var(--AccentColor);
+  font: 400 12px var(--mono); user-select: text; -webkit-user-select: text; }
+.dl-check-input::placeholder { font-family: var(--ui); color: var(--Text3Color); opacity: 1; }
+.pbtn.secondary.dl-check-go { margin: 3px; padding: 3px 10px; font-size: 11.5px; }
+.dl-said { margin: 6px 0 0 2px; font: 400 11.5px var(--ui); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+/* The panel gets a layer of its own as it slides in: marked as possibly see-through, its text stays smoothed in grey (as the
+   frame's, and as WPF drew it), not in colour. */
+.sp-card { opacity: .999; will-change: transform; }
+
+/* ---- All tabs (overview.js): the old WPF grid's measures ---- */
+.ov-root { position: absolute; inset: 0; z-index: 30; background: var(--BgColor); color: var(--TextColor); overflow: hidden; outline: none;
+  opacity: .999; will-change: transform; }
+/* The grid takes the keyboard (Esc) itself, with no ring around it, as the old one did. */
+.ov-root:focus-visible { outline: none; }
+.ov-head { position: relative; height: 64px; display: flex; align-items: center; justify-content: center; }
+.ov-pills { display: flex; align-items: center; }
+.ov-pill { display: flex; align-items: center; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: var(--Surface3Color); }
+.ov-count { display: grid; place-items: center; width: 24px; height: 24px; margin-right: 10px; border: 2px solid var(--TextColor); border-radius: 6px;
+  font: 600 12px var(--ui); }
+.ov-pill-text { font: 600 15px var(--ui); }
+.ov-mask { width: 48px; height: 40px; margin-left: 8px; }
+.ov-shred { position: absolute; left: 16px; width: 48px; height: 40px; }
+.ov-shred svg { width: 18px; height: 18px; fill: var(--TextColor); }
+.ov-close { position: absolute; right: 16px; }
+.ov-scroll { position: absolute; left: 0; right: 0; top: 64px; bottom: 0; overflow-y: auto; scrollbar-width: none; }
+.ov-scroll::-webkit-scrollbar { display: none; }
+.ov-grid { display: flex; flex-wrap: wrap; margin: 8px auto 32px; }
+.ov-card { width: 248px; margin: 0 16px 16px 0; cursor: pointer; }
+.ov-pic { position: relative; height: 156px; border-radius: 12px; background: var(--Surface2Color); }
+.ov-card:hover .ov-pic { background: var(--Surface3Color); }
+.ov-pic.shown { border: 2px solid var(--TextColor); }
+.ov-img { display: block; width: 100%; height: 100%; border-radius: 10px; object-fit: cover; object-position: center top; -webkit-user-drag: none; }
+.ov-none { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ov-none .glyph { font-size: 22px; line-height: 1; color: var(--Text3Color); }
+.ov-host { max-width: 216px; margin-top: 6px; font: 400 12px var(--ui); color: var(--Text2Color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-line { display: flex; align-items: center; height: 40px; }
+.ov-mark { width: 16px; height: 16px; margin: 0 8px 0 4px; flex: none; }
+.ov-mark.globe { width: auto; height: auto; font-size: 14px; line-height: 1; color: var(--Text3Color); }
+.ov-title { flex: 1; min-width: 0; font: 400 13px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-title.shown { font-weight: 600; }
+.ov-x { width: 32px; height: 32px; font-size: 16px; }
+.ov-add { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 248px; height: 196px; margin: 0 16px 16px 0;
+  border-radius: 8px; font: 400 13px var(--ui); color: var(--Text2Color); cursor: pointer; transition: background-color 220ms var(--out); }
+.ov-add:hover { background: var(--HoverColor); transition-duration: 140ms; }
+.ov-add .glyph { font-size: 24px; line-height: 1; margin-bottom: 6px; }
+.ov-tidy { display: flex; flex-wrap: wrap; justify-content: center; margin-bottom: 6px; }
+.ov-tidy-pill { display: flex; align-items: center; height: 36px; margin: 0 6px 6px; padding: 0 6px 0 14px; border-radius: 18px; background: var(--Surface2Color); }
+.ov-tidy-text { margin-right: 10px; font: 400 12.5px var(--ui); color: var(--Text2Color); }
+.ov-tidy-btn { height: 26px; padding: 0 12px; font-size: 12px; }
+.ov-fly { position: absolute; z-index: 5; border-radius: 12px; background-size: cover; background-position: center top; pointer-events: none; }
+.ov-stage { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.ov-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ov-canvas.goo { filter: url(#goo); }
+.ov-canvas.goo2 { filter: url(#goo2); }

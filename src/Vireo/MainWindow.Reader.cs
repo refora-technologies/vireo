@@ -13,7 +13,7 @@ namespace Vireo;
 /// </summary>
 public partial class MainWindow
 {
-    internal string ReaderUrl => $"https://{StartHost}/reader.html" + (App.LightLook && !_private ? "#light" : "");
+    internal string ReaderUrl => $"https://{StartHost}/reader.html" + (_private ? "" : App.LightLook ? "#light" : App.BlackLook ? "#black" : "");
     internal static bool IsReaderUrl(string url) => url.StartsWith($"https://{StartHost}/reader.html", StringComparison.Ordinal);
 
     private static string? s_readerDoc, s_readerFull;
@@ -61,11 +61,14 @@ public partial class MainWindow
         if (tab == Active) UpdateReaderButton();
     }
 
-    private void UpdateReaderButton() =>
-        ReaderButton.Visibility = Active is { Readable: true } t && !IsReaderUrl(t.Url) ? Visibility.Visible : Visibility.Collapsed;
+    private void UpdateReaderButton()
+    {
+        _bar.Reader = Active is { Readable: true } t && !IsReaderUrl(t.Url);
+        QueueToolbar();
+    }
 
     private void OnReader(object sender, RoutedEventArgs e) => _ = ToggleReaderAsync();
-    internal bool ReaderButtonShown => ReaderButton.Visibility == Visibility.Visible;
+    internal bool ReaderButtonShown => _bar.Reader;
 
     /// <summary>Opens the reader for the page shown (or, in the reader, goes back to the page).</summary>
     internal async Task ToggleReaderAsync()

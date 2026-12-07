@@ -88,9 +88,20 @@ internal sealed partial class SelfTest
         w.ShowPageInfo();
         await Task.Delay(600);
         Check("the shield opens the page card", w.PageInfoShowing);
-        var place = w.PageCardPlace;
+        var place = await w.PageCardPlaceAsync();
         Check("under the address field, on its left edge", Math.Abs(place.Left) < 1.5 && Math.Abs(place.Top - w.OmniBoxHeight - 6) < 1.5, $"left {place.Left:0.0}, {place.Top - w.OmniBoxHeight:0.0} below it");
         await Shot("15-page-info");
+        // A click into the page closes it, as a click outside a menu does (sent to the window as Windows sends a click).
+        {
+            var area = w.PageAreaPixels;
+            var at = (IntPtr)(((area.Bottom - 40) << 16) | ((area.Left + area.Width / 2) & 0xFFFF));
+            Host.Win32.PostMessage(w.Handle, 0x0201 /* WM_LBUTTONDOWN */, (IntPtr)1, at);
+            Host.Win32.PostMessage(w.Handle, 0x0202 /* WM_LBUTTONUP */, IntPtr.Zero, at);
+            await WaitFor(() => !w.PageInfoShowing, 2000);
+            await Task.Delay(200);
+            var gone = await w.ShellQueryAsync<bool>("!document.querySelector('.c-card')");
+            Check("a click into the page closes the page card", !w.PageInfoShowing && gone, $"open {w.PageInfoShowing}, card in the interface {!gone}");
+        }
         w.ClosePageInfo();
         await Task.Delay(300);
 

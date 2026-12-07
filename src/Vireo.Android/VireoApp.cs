@@ -93,6 +93,7 @@ public sealed class VireoApp : AApplication
         _ = _settings.ContinueWith(t => t.Result.Changed += ApplyDownloadOptions, TaskScheduler.Default);
         Startup.Mark("started readers");
         WatchNetwork();
+        NoteLastExit();
 
         Notices.CreateChannels(this);
         Filters.Start(this);
@@ -121,6 +122,39 @@ public sealed class VireoApp : AApplication
             cm.RegisterDefaultNetworkCallback(_network);
         }
         catch (Exception e) { Online = true; Crash.Log("watching the network", e); }
+    }
+
+    /// <summary>
+    /// Why the app's last run ended, as Android tells it (a crash, "not responding", low memory, the person swiping it away,
+    /// the system), written to the problem log when it was not the person or an update: so a report of "the browser
+    /// restarted" (one came after the internet dropped and came back) can be traced. Android 11 and later.
+    /// </summary>
+    private void NoteLastExit()
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(30)) return;
+        try
+        {
+            var am = (Android.App.ActivityManager)GetSystemService(ActivityService)!;
+            if (am.GetHistoricalProcessExitReasons(PackageName, 0, 1) is not { Count: > 0 } list) return;
+            var last = list[0];
+            // Each end is written once (the list keeps it for many runs).
+            var seen = Path.Combine(FilesDir!.AbsolutePath, "last-exit.txt");
+            var stamp = last.Timestamp.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (File.Exists(seen) && File.ReadAllText(seen) == stamp) return;
+            File.WriteAllText(seen, stamp);
+            // Android's reasons (ApplicationExitInfo.REASON_*): only the ones worth looking into are written.
+            var reason = last.Reason switch
+            {
+                2 => "stopped by a signal", 3 => "low memory", 4 => "crash", 5 => "native crash", 6 => "not responding (ANR)",
+                7 => "failed to start", 8 => "permission change", 9 => "too much resource use", 11 => "stopped from Settings",
+                12 => "something it needs stopped", 13 => "other", 14 => "frozen by the system", 15 => "app state change",
+                _ => null, // 1 itself, 10 the person, 16 an update: nothing to look into
+            };
+            if (reason is null) return;
+            var when = DateTimeOffset.FromUnixTimeMilliseconds(last.Timestamp).LocalDateTime;
+            Crash.Log($"the last run ended ({when:yyyy-MM-dd HH:mm:ss}): {reason}, {last.Description}, status {last.Status}, online now {Online}", null);
+        }
+        catch (Exception e) { Crash.Log("reading why the last run ended", e); }
     }
 
     private void ForEachEngine(Action<DownloadEngine> act)
@@ -157,12 +191,31 @@ public sealed class VireoApp : AApplication
         var changed = settings.IsNew;
         if (settings.DownloadButtonMode == "hover") { settings.DownloadButtonMode = "always"; changed = true; }
         // The Download button on video players starts off on the phone (the bar offers the found video already).
-        if (settings.PhoneDefaults < 1) { settings.ShowDownloadButtons = false; settings.PhoneDefaults = 1; changed = true; }
+        if (settings.PhoneDefaults < 1) { settings.PageDownloadButtons = false; settings.PhoneDefaults = 1; changed = true; }
+        // 1.3.0 named the setting anew (desktop turns it off once for everyone). On the phone it was already off unless
+        // you turned it on, so a "on" saved under the old name is kept.
+        if (settings.PhoneDefaults < 2)
+        {
+            if (!settings.IsNew && settings.Path is { } file && WasOn(file, "ShowDownloadButtons")) settings.PageDownloadButtons = true;
+            settings.PhoneDefaults = 2;
+            changed = true;
+        }
         // The shared settings fill in a desktop-style default (a Downloads folder in the profile), which on a phone is
         // inside the app where nobody can see it: anything outside the phone's shared storage becomes Download/Vireo.
         var shared = Android.OS.Environment.ExternalStorageDirectory!.AbsolutePath;
         if (!settings.DownloadFolder.StartsWith(shared, StringComparison.Ordinal)) { settings.DownloadFolder = DownloadRoot; changed = true; }
         if (changed) settings.Commit(); // written only when something changed: not on every start
+    }
+
+    /// <summary>A switch saved under an older name in the settings file.</summary>
+    private static bool WasOn(string file, string name)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+            return doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.True;
+        }
+        catch { return false; }
     }
 
     public void ApplyDownloadOptions() => ApplyOptions(Downloads.Options);

@@ -40,6 +40,15 @@ public sealed class TrayIcon : IDisposable
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int ExtractIconEx(string file, int index, IntPtr[]? large, IntPtr[]? small, int count);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint PrivateExtractIcons(string file, int index, int cx, int cy, IntPtr[] icons, IntPtr[]? ids, uint count, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForSystem();
+
     [DllImport("user32.dll")]
     private static extern bool DestroyIcon(IntPtr icon);
 
@@ -47,13 +56,15 @@ public sealed class TrayIcon : IDisposable
     private static extern int RegisterWindowMessage(string name);
 
     private readonly HwndSource _window;
-    private readonly IntPtr _icon;
+    private IntPtr _icon;
     private readonly int _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     private string _tip;
     private bool _disposed;
 
     /// <summary>Clicked (either button). Raised on the window's thread.</summary>
     public event Action? Clicked;
+    /// <summary>A right-click; without a handler it counts as a click.</summary>
+    public event Action? RightClicked;
 
     public TrayIcon(string tip)
     {
@@ -61,9 +72,47 @@ public sealed class TrayIcon : IDisposable
         // A message-only kind of window to receive the icon's clicks (never shown).
         _window = new HwndSource(new HwndSourceParameters("Vireo tray") { Width = 0, Height = 0, WindowStyle = 0 });
         _window.AddHook(OnMessage);
-        var small = new IntPtr[1];
-        _icon = ExtractIconEx(Environment.ProcessPath ?? "", 0, null, small, 1) > 0 ? small[0] : IntPtr.Zero;
+        _icon = LoadIcon();
         Add();
+    }
+
+    /// <summary>
+    /// Vireo's own mark (the exe's icon, from Assets/vireo.ico) at exactly the size the notification area draws at this
+    /// scaling (16 px at 100%, 20 at 125%, 24 at 150%, 32 at 200%): the frame made for that size, never a shrunk larger one.
+    /// </summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadImage(IntPtr hInst, string name, uint type, int cx, int cy, uint load);
+
+    private static IntPtr LoadIcon()
+    {
+        var exe = Environment.ProcessPath ?? "";
+        // The grey colour theme: its black-and-white mark, from its own icon file, at the notification area's size.
+        if (App.GreyMark && System.IO.File.Exists(App.IconPath))
+            try
+            {
+                var px = GetSystemMetricsForDpi(49 /* SM_CXSMICON */, GetDpiForSystem());
+                var grey = LoadImage(IntPtr.Zero, App.IconPath, 1 /* IMAGE_ICON */, px, px, 0x10 /* LR_LOADFROMFILE */);
+                if (grey != IntPtr.Zero) return grey;
+            }
+            catch { /* the exe's icon below */ }
+        try
+        {
+            var size = GetSystemMetricsForDpi(49 /* SM_CXSMICON */, GetDpiForSystem());
+            var icons = new IntPtr[1];
+            if (size > 0 && PrivateExtractIcons(exe, 0, size, size, icons, null, 1, 0) == 1 && icons[0] != IntPtr.Zero) return icons[0];
+        }
+        catch { /* older Windows: the small icon below */ }
+        var small = new IntPtr[1];
+        return ExtractIconEx(exe, 0, null, small, 1) > 0 ? small[0] : IntPtr.Zero;
+    }
+
+    /// <summary>The icons still in the notification area, so Vireo's exit can take them all away (no ghost icons).</summary>
+    private static readonly List<TrayIcon> s_live = [];
+
+    /// <summary>Removes every icon this process still shows (called as Vireo exits).</summary>
+    public static void RemoveAll()
+    {
+        lock (s_live) foreach (var icon in s_live.ToList()) icon.Dispose();
     }
 
     /// <summary>The text shown when the pointer rests on the icon (Windows keeps up to 127 characters).</summary>
@@ -105,10 +154,20 @@ public sealed class TrayIcon : IDisposable
         Shell_NotifyIcon(NimModify, ref data);
     }
 
+    /// <summary>The bird changed (teal or black-and-white): the icon by the clock follows at once.</summary>
+    public void RefreshIcon()
+    {
+        _icon = LoadIcon();
+        var data = Data(NifIcon);
+        Shell_NotifyIcon(NimModify, ref data);
+    }
+
     private void Add()
     {
+        lock (s_live) if (!s_live.Contains(this)) s_live.Add(this);
         var data = Data(NifMessage | NifIcon | NifTip);
-        Shell_NotifyIcon(NimAdd, ref data);
+        // Already there (the scaling changed, Explorer kept running): the icon is updated in place.
+        if (!Shell_NotifyIcon(NimAdd, ref data)) Shell_NotifyIcon(NimModify, ref data);
     }
 
     private NotifyIconData Data(int flags) => new()
@@ -123,11 +182,65 @@ public sealed class TrayIcon : IDisposable
         {
             var what = (int)(lParam.ToInt64() & 0xFFFF);
             if (what == BalloonClicked && _balloonClick is { } act) { _balloonClick = null; act(); handled = true; }
+            else if (what == WmRightButtonUp && RightClicked is { } right) { right(); handled = true; }
             else if (what is WmLeftButtonUp or WmRightButtonUp or BalloonClicked) { Clicked?.Invoke(); handled = true; }
             else if (what is BalloonHidden or BalloonTimedOut) _balloonClick = null;
         }
-        else if (msg == _taskbarCreated) Add(); // Explorer restarted: the notification area is new and empty
+        else if (msg == _taskbarCreated)
+        {
+            // Explorer restarted (or the scaling changed): the notification area is new and empty. The icon is made again at
+            // the size it now draws at.
+            var old = _icon;
+            _icon = LoadIcon();
+            if (old != IntPtr.Zero && old != _icon) DestroyIcon(old);
+            Add();
+        }
         return IntPtr.Zero;
+    }
+
+    // ---- The right-click menu: Windows' own popup menu (it follows the light or dark app mode, as Explorer's menus do) ----
+
+    [DllImport("user32.dll")] private static extern IntPtr CreatePopupMenu();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool AppendMenu(IntPtr menu, uint flags, nuint id, string? text);
+    [DllImport("user32.dll")] private static extern bool DestroyMenu(IntPtr menu);
+    [DllImport("user32.dll")] private static extern bool SetMenuDefaultItem(IntPtr menu, uint item, uint byPosition);
+    [DllImport("user32.dll")] private static extern int TrackPopupMenuEx(IntPtr menu, uint flags, int x, int y, IntPtr hwnd, IntPtr tpm);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint p);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
+    [DllImport("uxtheme.dll", EntryPoint = "#135")] private static extern int SetPreferredAppMode(int mode);
+    [DllImport("uxtheme.dll", EntryPoint = "#133")] private static extern bool AllowDarkModeForWindow(IntPtr hwnd, bool allow);
+    [DllImport("uxtheme.dll", EntryPoint = "#136")] private static extern void FlushMenuThemes();
+    [StructLayout(LayoutKind.Sequential)] private struct NativePoint { public int X, Y; }
+
+    /// <summary>The menu's items as last shown (null: a separator), for tests.</summary>
+    public IReadOnlyList<string?> LastMenu { get; private set; } = [];
+
+    /// <summary>
+    /// Shows a small menu at the pointer (null items are separators) and runs the chosen item's action. The first item is
+    /// drawn bold: it is what a left click on the icon does.
+    /// </summary>
+    public void ShowMenu(IReadOnlyList<(string Text, Action Do)?> items, bool firstIsDefault = false)
+    {
+        LastMenu = items.Select(i => i?.Text).ToList();
+        var hwnd = _window.Handle;
+        try { SetPreferredAppMode(1 /* follow the app mode */); AllowDarkModeForWindow(hwnd, true); FlushMenuThemes(); }
+        catch { /* older Windows: the light menu */ }
+        var menu = CreatePopupMenu();
+        if (menu == IntPtr.Zero) return;
+        try
+        {
+            for (var i = 0; i < items.Count; i++)
+                if (items[i] is { } item) AppendMenu(menu, 0 /* MF_STRING */, (nuint)(i + 1), item.Text);
+                else AppendMenu(menu, 0x800 /* MF_SEPARATOR */, 0, null);
+            if (firstIsDefault && items.Count > 0 && items[0] is not null) SetMenuDefaultItem(menu, 1, 0);
+            GetCursorPos(out var p);
+            SetForegroundWindow(hwnd); // so the menu goes away when you click elsewhere
+            var chosen = TrackPopupMenuEx(menu, 0x0100 /* RETURNCMD */ | 0x0002 /* RIGHTBUTTON */ | 0x0020 /* BOTTOMALIGN */ | 0x0080 /* NONOTIFY */, p.X, p.Y, hwnd, IntPtr.Zero);
+            PostMessage(hwnd, 0 /* WM_NULL */, IntPtr.Zero, IntPtr.Zero);
+            if (chosen > 0 && chosen <= items.Count && items[chosen - 1] is { } pick) pick.Do();
+        }
+        finally { DestroyMenu(menu); }
     }
 
     /// <summary>For tests: as if the person clicked the notification.</summary>
@@ -143,6 +256,7 @@ public sealed class TrayIcon : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        lock (s_live) s_live.Remove(this);
         var data = Data(0);
         Shell_NotifyIcon(NimDelete, ref data);
         if (_icon != IntPtr.Zero) DestroyIcon(_icon);

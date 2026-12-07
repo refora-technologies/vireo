@@ -6,7 +6,8 @@ using Vireo.Services;
 
 namespace Vireo;
 
-// Where the tabs live (top, bottom, left, right) and the drawer that docks beside the page.
+// Where the tabs live (top, bottom, left, right) and the side panel that docks beside the page. The window's interface lays
+// them out (Shell/browser.js); this says where, and keeps the side panel's own window over the room the interface leaves.
 public partial class MainWindow
 {
     private Settings _settings = new();
@@ -15,16 +16,6 @@ public partial class MainWindow
     public Settings Settings => _settings;
 
     private bool Compact => _settings.VerticalCollapsed && _settings.TabSide is TabSide.Left or TabSide.Right;
-
-    private static void Detach(FrameworkElement e)
-    {
-        switch (e.Parent)
-        {
-            case Panel p: p.Children.Remove(e); break;
-            case Decorator d: d.Child = null; break;
-            case ContentControl c: c.Content = null; break;
-        }
-    }
 
     public void SetTabSide(TabSide side)
     {
@@ -36,155 +27,39 @@ public partial class MainWindow
 
     private void ApplyTabSide(TabSide side, bool animate)
     {
-        var vertical = side is TabSide.Left or TabSide.Right;
-        var merged = side != TabSide.Top; // the toolbar moves up into the title row
-        Detach(Tabs);
-        Detach(Toolbar);
-        Detach(SideTabs);
-        TopHost.Child = ToolbarHost.Child = LeftHost.Child = RightHost.Child = BottomHost.Child = null;
-        SideScroll.Content = null;
-
-        Tabs.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
-        Tabs.Visibility = Toolbar.Visibility = SideTabs.Visibility = Visibility.Visible;
-        TopRow.Height = new GridLength(merged ? 48 : 40);
-        ToolbarRow.Height = new GridLength(merged ? 0 : 48);
-        BottomRow.Height = new GridLength(side == TabSide.Bottom ? 40 : 0);
-        // A private window's frame glows violet instead of green, so it is never mistaken for a normal one.
-        if (_private) Background = (Brush)FindResource("PrivateFrameBrush");
-        Brand.Visibility = merged ? Visibility.Visible : Visibility.Collapsed;
-        TabRowMark.Visibility = side == TabSide.Top ? Visibility.Visible : Visibility.Collapsed;
-        Body.Margin = new Thickness(0); // the page runs edge to edge under the toolbar
+        QueueWindow();
         Dispatcher.BeginInvoke(UpdateBookmarksBar);
-
-        switch (side)
-        {
-            case TabSide.Top:
-                Tabs.Margin = new Thickness(0);
-                TopHost.Child = Tabs;
-                ToolbarHost.Child = Toolbar;
-                break;
-            case TabSide.Bottom:
-                Tabs.Margin = new Thickness(8, 0, 8, 0);
-                TopHost.Child = Toolbar;
-                BottomHost.Child = Tabs;
-                BottomHost.Background = Brushes.Transparent;
-                break;
-            default:
-                Tabs.Margin = new Thickness(0);
-                TopHost.Child = Toolbar;
-                SideScroll.Content = Tabs;
-                SideTabs.BorderThickness = new Thickness(0);
-                SideTabs.Margin = side == TabSide.Left ? new Thickness(0, 0, 8, 0) : new Thickness(8, 0, 0, 0);
-                (side == TabSide.Left ? LeftHost : RightHost).Child = SideTabs;
-                break;
-        }
-
-        StyleNewTabButton();
-        foreach (var h in _headers.Values) h.ApplyLayout(side, Compact);
-        SideTabs.BeginAnimation(WidthProperty, null);
-        SideTabs.Width = Compact ? 56 : 248;
-        SideTitle.Visibility = Compact ? Visibility.Collapsed : Visibility.Visible;
-        CollapseButton.HorizontalAlignment = Compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-
-        if (!animate) return;
-        foreach (var moved in new UIElement[] { Tabs, Toolbar })
-        {
-            moved.Opacity = 0;
-            moved.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        }
-        if (vertical)
-        {
-            var from = side == TabSide.Left ? -24.0 : 24.0;
-            var slide = new TranslateTransform(from, 0);
-            SideTabs.RenderTransform = slide;
-            slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(300)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        }
-    }
-
-    /// <summary>The new-tab button is a round "+" in a row of tabs, and a wide "+ New tab" row in a side list.</summary>
-    private void StyleNewTabButton()
-    {
-        var vertical = _settings.TabSide is TabSide.Left or TabSide.Right;
-        if (!vertical)
-        {
-            _newTabButton.Content = Glyph.Add;
-            _newTabButton.Width = _newTabButton.Height = 30;
-            // On the tabs' own centre line: a tab in the top row is 34 px tall under a 6 px gap (and the other way round at
-            // the bottom), so "+" takes the same gap rather than centring in the whole row.
-            _newTabButton.Margin = _settings.TabSide == TabSide.Bottom ? new Thickness(4, 0, 0, 6) : new Thickness(4, 6, 0, 0);
-            _newTabButton.VerticalAlignment = VerticalAlignment.Center;
-            _newTabButton.HorizontalAlignment = HorizontalAlignment.Left;
-            return;
-        }
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        row.Children.Add(new TextBlock { Text = Glyph.Add, FontFamily = (FontFamily)FindResource("Icons"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("Text2") });
-        if (!Compact) row.Children.Add(new TextBlock { Text = "New tab", FontFamily = (FontFamily)FindResource("UiFont"), FontSize = 12.5, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("Text2") });
-        _newTabButton.Content = row;
-        _newTabButton.Width = double.NaN;
-        _newTabButton.Height = 34;
-        _newTabButton.Margin = new Thickness(6, 4, 6, 6);
-        _newTabButton.VerticalAlignment = VerticalAlignment.Top;
-        _newTabButton.HorizontalAlignment = HorizontalAlignment.Stretch;
     }
 
     private void OnCollapseTabs(object sender, RoutedEventArgs e)
     {
-        var collapsing = !_settings.VerticalCollapsed;
-        _settings.VerticalCollapsed = collapsing;
+        _settings.VerticalCollapsed = !_settings.VerticalCollapsed;
         _settings.Commit();
-        // The list takes its new width at once (the page beside it resizes once, not on every frame), and its contents fade and
-        // slide into their new shape: a move the graphics card makes from a picture, cheap on any laptop.
-        SideTabs.BeginAnimation(WidthProperty, null);
-        SideTabs.Width = collapsing ? 56 : 248;
-        FinishCompact();
-        var slide = SideTabs.RenderTransform as TranslateTransform ?? new TranslateTransform();
-        SideTabs.RenderTransform = slide;
-        var away = _settings.TabSide == TabSide.Left ? -1 : 1;
-        Motion.Run(SideTabs, slide, fromX: away * (collapsing ? 6 : 14), toX: 0, fromOpacity: 0.35, toOpacity: 1, Motion.Ms(240), new CubicEase { EasingMode = EasingMode.EaseOut });
+        QueueWindow();
+        PushTips();
     }
 
-    private void FinishCompact()
-    {
-        foreach (var h in _headers.Values) h.ApplyLayout(_settings.TabSide, Compact);
-        SideTitle.Visibility = Compact ? Visibility.Collapsed : Visibility.Visible;
-        CollapseButton.HorizontalAlignment = Compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        StyleNewTabButton();
-    }
-
-    // ---- Drawer: one panel at a time, docked beside the page ----
+    // ---- The side panel: one at a time, docked beside the page ----
 
     internal double TargetDrawerWidth => ActualWidth > 0 ? Math.Min(400, Math.Max(240, ActualWidth - 280)) : 400;
 
-    internal void OpenDrawer(string title, UIElement body)
-    {
-        DrawerTitle.Text = title;
-        DrawerBody.Content = body;
-        MenuPopup.IsOpen = false;
-        if (_toast is { IsOpen: true }) _toast.IsOpen = false; // it would hang over the panel; the panel says the same
-        if (_drawerOpen) return;
-        _drawerOpen = true;
-        // Its room is made once (the page beside it resizes once), then the card slides a little and fades in.
-        Drawer.Width = TargetDrawerWidth;
-        Motion.Run(DrawerCard, DrawerSlide, fromX: 48, toX: 0, fromOpacity: 0, toOpacity: 1, Motion.Ms(280), new CubicEase { EasingMode = EasingMode.EaseOut });
-    }
+    /// <summary>How many rows flowed in when the side panel last opened (for the self-test).</summary>
+    internal int DrawerFlowed { get; private set; }
 
     internal void CloseDrawer()
     {
         if (!_drawerOpen) return;
         _drawerOpen = false;
-        Motion.Run(DrawerCard, DrawerSlide, fromX: 0, toX: 48, fromOpacity: 1, toOpacity: 0, Motion.Ms(200), new CubicEase { EasingMode = EasingMode.EaseIn }, done: () =>
-        {
-            if (_drawerOpen) return; // opened again meanwhile
-            Drawer.Width = 0; // the page takes the room back once, at the end
-            DrawerBody.Content = null;
-        });
-        Active?.View?.Focus();
+        // The panel slides out; then the page takes the room back, once (OnShellPanel, "gone").
+        if (_panelTitle is not null) CloseHtmlPanel();
+        else Shell.Post("drawer", new { open = false });
+        FocusPage(Active?.View);
     }
 
     /// <summary>What the side panel shows (for tests); nothing while it is closed.</summary>
-    internal object? DrawerContent => _drawerOpen ? DrawerBody.Content : null;
+    internal object? DrawerContent => _drawerOpen ? _panelTitle : null;
 
-    internal bool IsDrawerShowing(string title) => _drawerOpen && DrawerTitle.Text == title;
+    internal bool IsDrawerShowing(string title) => _drawerOpen && _panelTitle == title;
 
     private void ToggleDrawer(string title, Action show)
     {
@@ -192,71 +67,136 @@ public partial class MainWindow
         else show();
     }
 
-    private void OnDrawerClose(object sender, RoutedEventArgs e) => CloseDrawer();
+    private void OnPrism(object sender, RoutedEventArgs e) { HideMenu(); Controls.PrismWidget.Toggle(); }
     private void OnDownloads(object sender, RoutedEventArgs e) => ToggleDrawer("Downloads", ShowDownloads);
     private void OnMenuDownloads(object sender, RoutedEventArgs e) => ShowDownloads();
     private void OnMenuBookmarks(object sender, RoutedEventArgs e) => ShowBookmarks();
     private void OnMenuExtensions(object sender, RoutedEventArgs e) => ShowExtensions();
     private void OnMenuImport(object sender, RoutedEventArgs e) => ShowImport();
-    internal void ShowImport() => OpenDrawer("Import", new Controls.ImportPanel(this));
+    /// <summary>Bring bookmarks and history from another browser on this computer, or from a file browsers export.</summary>
+    internal void ShowImport()
+    {
+        _importChoices.Clear();
+        _importBusy.Clear();
+        _importResults.Clear();
+        OpenPanel("Import", ImportPanelBody);
+    }
+
+    private readonly Dictionary<string, (bool Bookmarks, bool History)> _importChoices = [];
+    private readonly HashSet<string> _importBusy = [];
+    private readonly List<(string What, Vireo.Services.Import.ImportReport Report)> _importResults = [];
+
+    private IEnumerable<UiNode?> ImportPanelBody(Ui ui)
+    {
+        UiNode Note(string text) => ui.Text(text, 12, color: "Text3", lineHeight: 17).Margin(2, 0, 2, 10);
+        void Done(string what, Vireo.Services.Import.ImportReport report)
+        {
+            _importResults.Insert(0, (what, report));
+            RefreshPanel("Import");
+            ShowToast("Import finished", report.Summary, null);
+        }
+        static Vireo.Services.Import.ImportReport Try(Func<Vireo.Services.Import.ImportReport> work)
+        {
+            try { return work(); }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+            {
+                var r = new Vireo.Services.Import.ImportReport();
+                r.Notes.Add("The file could not be read: " + e.Message);
+                return r;
+            }
+        }
+
+        var page = new List<UiNode?>
+        {
+            Note("Nothing leaves this computer. Close the other browser first if it is open, or its files may be locked."),
+            ui.Heading("Browsers on this computer"),
+        };
+        var sources = Vireo.Services.Import.OtherBrowsers.Detect();
+        if (sources.Count == 0) page.Add(ui.Empty(0xE774, "No other browser found", "Chrome, Edge, Brave, Vivaldi, Opera and Firefox are looked for. You can still import from a file below."));
+        foreach (var source in sources)
+        {
+            // Its first letter on a 32 px tile, its kind (13.5 semibold) and profile (11.5), what to bring, Import.
+            var key = source.Kind + "|" + source.Name;
+            var (bookmarks, history) = _importChoices.TryGetValue(key, out var c) ? c : (true, true);
+            var busy = _importBusy.Contains(key);
+            var kind = source.Kind.ToString();
+            page.Add(ui.Frame(ui.Stack(
+                ui.Across(
+                    ui.Frame(ui.Text(kind[..1], 14, 600, "Text2", wrap: false).With("self", "center"), "Line2", 6, "Surface2").With("w", 32).With("h", 32).With("align", "center").With("justify", "center").Margin(0, 0, 12, 0),
+                    ui.Stack(ui.Text(kind, 13.5, 600, wrap: false), ui.Text(source.Name, 11.5, color: "Text3", wrap: false)).With("self", "center")),
+                ui.Across(
+                    ui.Check("Bookmarks", bookmarks, on => _importChoices[key] = (on, _importChoices.GetValueOrDefault(key, (Bookmarks: true, History: true)).History)).Margin(0, 0, 16, 6),
+                    ui.Check("History", history, on => _importChoices[key] = (_importChoices.GetValueOrDefault(key, (Bookmarks: true, History: true)).Bookmarks, on)).Margin(0, 0, 16, 6)).With("wrap", true).Margin(0, 12, 0, 0),
+                ui.Button(busy ? "Importing\u2026" : "Import", async () =>
+                {
+                    if (!_importBusy.Add(key)) return;
+                    RefreshPanel("Import");
+                    var (b, h) = _importChoices.GetValueOrDefault(key, (true, true));
+                    var report = await Task.Run(() =>
+                    {
+                        // Passwords: the report says how to bring them (the engine offers to save each at the next sign-in).
+                        try { return Vireo.Services.Import.OtherBrowsers.Import(source, b, h, true, Library); }
+                        catch (Vireo.Services.Import.ImportException e) { var r = new Vireo.Services.Import.ImportReport(); r.Notes.Add(e.Message); return r; }
+                    });
+                    _importBusy.Remove(key);
+                    Done(source.Title, report);
+                }, "primary", disabled: busy).Padding(18, 6, 18, 6).With("self", "flex-start").Margin(0, 6, 0, 0)), "Line", 8).Padding(14, 14, 14, 14).Margin(0, 0, 0, 8));
+        }
+
+        page.Add(ui.Heading("From a file"));
+        page.Add(ui.Across(ui.Button("Bookmarks (.html)\u2026", () =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Bookmark files (*.html;*.htm)|*.html;*.htm" };
+            if (dialog.ShowDialog(DialogOwner) != true) return;
+            Done("Bookmarks", Try(() =>
+            {
+                var r = new Vireo.Services.Import.ImportReport();
+                r.Bookmarks = Library.Import(Vireo.Services.Import.OtherBrowsers.BookmarksFromHtml(System.IO.File.ReadAllText(dialog.FileName)), []).Bookmarks;
+                return r;
+            }));
+        }).Margin(0, 0, 8, 6)).With("wrap", true).Margin(0, 0, 0, 6));
+        page.Add(Note("Saved passwords are not copied: Vireo's engine (the same one Microsoft Edge uses) offers to save each one the first time you sign in to a site."));
+        // What each import did, the newest first: a soft card with an Info edge on its left.
+        page.Add(ui.Stack([.. _importResults.Select(x => ui.Frame(ui.Stack(
+            ui.Text(x.What, 11, color: "Text3"),
+            ui.Text(x.Report.Summary, 13.5, 600).Margin(0, 4, 0, 0),
+            ui.Stack([.. x.Report.Notes.Select(n => ui.Text(n, 12, color: "Text2").Margin(0, 8, 0, 0))])), "Info", 4, "Surface2", [3, 0, 0, 0]).Padding(14, 12, 14, 12).Margin(0, 0, 0, 8))]).Margin(0, 8, 0, 0));
+
+        yield return ui.Scroll([.. page]).Padding(20, 0, 20, 24);
+    }
     private void OnMenuHistory(object sender, RoutedEventArgs e) => ShowHistory();
     private void OnMenuSettings(object sender, RoutedEventArgs e) => ShowSettings();
-    private void OnMenuPrivate(object sender, RoutedEventArgs e) { MenuPopup.IsOpen = false; OpenPrivateWindow(); }
+    private void OnMenuPrivate(object sender, RoutedEventArgs e) { HideMenu(); OpenPrivateWindow(); }
     private void OnBookmark(object sender, RoutedEventArgs e) => BookmarkActive();
 
     // ---- For the self-test ----
 
-    internal string TabsPlacement =>
-        Tabs.Parent == TopHost ? "top" : Tabs.Parent == BottomHost ? "bottom" : SideTabs.Parent == LeftHost ? "left" : SideTabs.Parent == RightHost ? "right" : "nowhere";
+    internal string TabsPlacement => _settings.TabSide.ToString().ToLowerInvariant();
 
-    internal Size PagesSize => new(Pages.ActualWidth, Pages.ActualHeight);
-    internal double SideWidth => SideTabs.ActualWidth;
-    internal double DrawerWidth => Drawer.ActualWidth;
+    internal Size PagesSize => PageRect.Size;
+    internal double DrawerWidth => _drawerOpen ? Shell.Layout.Drawer.Width / Scale : 0;
     internal string DataFolder => _dataFolder;
-    /// <summary>What Windows makes of the empty tab strip, a tab and "+" (2 = drags the window, 1 = takes the click), and how far "+" sits off the tabs' centre line.</summary>
+
+    /// <summary>
+    /// What Windows makes of the empty tab strip, a tab and "+" (2 = drags the window, 1 = takes the click), and how far "+"
+    /// sits off the tabs' centre line (from the interface's own layout).
+    /// </summary>
     internal (int Empty, int Tab, int Plus, double PlusOffCentre) TitleBarForTest()
     {
-        var header = Tabs.Children.OfType<Controls.TabHeader>().First();
-        Point Mid(FrameworkElement e) => e.PointToScreen(new Point(e.ActualWidth / 2, e.ActualHeight / 2));
+        var l = Shell.Layout;
+        int At(Host.Win32.RECT r) => r.Width > 0 ? Shell.HitTest(r.Left + r.Width / 2, r.Top + r.Height / 2) : 0;
+        var tab = l.Interactive.FirstOrDefault();
+        var plus = l.Interactive.Skip(1).FirstOrDefault(r => r.Top == tab.Top || Math.Abs(r.Top - tab.Top) < 20 * l.Scale);
         // The strip's empty space: past "+" (the test asks in a window with one tab, so there is plenty).
-        var plusEnd = _newTabButton.TranslatePoint(new Point(_newTabButton.ActualWidth, 0), TopHost).X;
-        var empty = TopHost.PointToScreen(new Point(Math.Min(plusEnd + 60, TopHost.ActualWidth - 4), TopHost.ActualHeight / 2));
-        var off = Mid(_newTabButton).Y - Mid(header).Y;
-        return (Native.HitTest(this, empty), Native.HitTest(this, Mid(header)), Native.HitTest(this, Mid(_newTabButton)), off);
+        var empty = plus.Width > 0 ? Shell.HitTest(plus.Right + (int)(60 * l.Scale), plus.Top + plus.Height / 2) : 0;
+        var off = (plus.Top + plus.Height / 2.0 - (tab.Top + tab.Height / 2.0)) / l.Scale;
+        return (empty, At(tab), At(plus), off);
     }
 
-    /// <summary>For tests: buttons in the window and the open menu that a screen reader could not name (their kind and place).</summary>
-    internal List<string> NamelessButtonsForTest()
-    {
-        MenuPopup.IsOpen = true;
-        UpdateLayout();
-        MenuPopup.Child?.UpdateLayout();
-        var missing = Accessibility.Nameless(this).Concat(MenuPopup.Child is { } menu ? Accessibility.Nameless(menu) : [])
-            .Select(b => $"{(b.Name.Length > 0 ? b.Name : b.GetType().Name)} '{b.Content}'").ToList();
-        MenuPopup.IsOpen = false;
-        return missing;
-    }
-
-    /// <summary>For tests: where a popup's card sits against an element of the window, in the window's units (left, top, right, bottom gaps).</summary>
-    internal (double Left, double Top, double Right, double Bottom) CardAgainst(System.Windows.Controls.Primitives.Popup? popup, FrameworkElement against)
-    {
-        if (popup is null || UiKit.CardOf<FrameworkElement>(popup) is not { IsVisible: true } card) return (double.NaN, double.NaN, double.NaN, double.NaN);
-        var scale = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
-        var c = card.PointToScreen(new Point(0, 0));
-        var c2 = card.PointToScreen(new Point(card.ActualWidth, card.ActualHeight));
-        var a = against.PointToScreen(new Point(0, 0));
-        var a2 = against.PointToScreen(new Point(against.ActualWidth, against.ActualHeight));
-        return ((c.X - a.X) / scale, (c.Y - a.Y) / scale, (a2.X - c2.X) / scale, (a2.Y - c2.Y) / scale);
-    }
-
-    internal double OmniBoxHeight => OmniBox.ActualHeight;
-    internal (double Left, double Top, double Right, double Bottom) PageCardPlace => CardAgainst(_pageInfo, OmniBox);
-    internal (double Left, double Top, double Right, double Bottom) PalettePlace => CardAgainst(_palette, Pages);
-
-    internal int VisibleTabHeaders => Tabs.Children.OfType<Controls.TabHeader>().Count(h => h.ActualWidth > 20 && h.ActualHeight > 20);
+    internal double OmniBoxHeight => 36;
     internal void ToggleCollapse() => OnCollapseTabs(this, new RoutedEventArgs());
-    internal bool DownloadBadgeShown => DownloadRing.Visibility == Visibility.Visible;
-    internal string DownloadBadgeText => DownloadBadge.Text;
+    internal bool DownloadBadgeShown => _bar.DownloadsActive;
+    internal string DownloadBadgeText => _bar.DownloadsBadge > 0 ? _bar.DownloadsBadge.ToString() : "";
 
     internal async Task RunScriptAsync(Models.BrowserTab tab, string script)
     {

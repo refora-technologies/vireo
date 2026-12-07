@@ -1,8 +1,11 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <!-- Windows 10 2004 or later: Windows' compositor API for desktop windows (Windows.UI.Composition) that Vireo draws through. -->
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -11,7 +14,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\vireo.ico</ApplicationIcon>
     <!-- The one version number: the About page, the installer (setup.iss) and the release tag (vX.Y.Z) must agree with it. -->
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <Product>Vireo</Product>
     <Company>Refora Technologies</Company>
     <Copyright>Copyright (C) 2026 Refora Technologies</Copyright>
@@ -23,16 +26,25 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <!-- Reads other browsers' bookmark and history files. winsqlite3 is the SQLite that comes with Windows, so nothing extra is shipped. -->
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="9.0.*" />
-    <PackageReference Include="SQLitePCLRaw.bundle_winsqlite3" Version="2.1.*" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="9.0.23" />
+    <PackageReference Include="SQLitePCLRaw.bundle_winsqlite3" Version="2.1.11" />
     <!-- Checks the signature on Vireo's rules files (Ed25519, BLAKE2b). Managed code only, MIT licence. -->
-    <PackageReference Include="BouncyCastle.Cryptography" Version="2.*" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
   </ItemGroup>
 
   <ItemGroup>
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Vireo's interface (HTML, served to the shell view as https://shell.vireo/), with the fonts and pictures it shares. -->
+    <Content Include="Shell\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\fonts\Geist*.woff2" Link="Shell\fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fonts\VireoIcons.ttf" Link="Shell\fonts\VireoIcons.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\prism\prism.png" Link="Shell\icons\apps.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The same parts for Vireo's own pages (Settings): served to them as https://<start host>/ui/... -->
+    <Content Include="Shell\kit.js;Shell\bridge.js;Shell\kit.css;Shell\base.css" Link="Assets\ui\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\fonts\Geist*.woff2" Link="Assets\ui\fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fonts\VireoIcons.ttf" Link="Assets\ui\fonts\VireoIcons.ttf" CopyToOutputDirectory="PreserveNewest" />
     <!-- Geist and Geist Mono (SIL Open Font License, Fonts\Geist-OFL.txt) and Vireo Icons (Material Symbols, Apache 2.0), built in. -->
     <Resource Include="Fonts\*.ttf" />
     <!-- Refora's rules key (the public half), made with tools/vireo-sign. Until it exists, Vireo uses its built-in rules only. -->

@@ -154,7 +154,8 @@ function crowd() {
   // its own to hide them: the strip can be see-through). Room enough again: back at the end of the tabs.
   const out = each < 120;
   if (newTab) {
-    if (out && newTab.parentElement === strip) strip.after(newTab);
+    // (Also when the strip itself moved, to its place on top again or below the page: "+" goes with it, never left behind.)
+    if (out && strip.nextElementSibling !== newTab) strip.after(newTab);
     else if (!out && newTab.parentElement !== strip) strip.append(newTab);
   }
   strip.classList.toggle('plus-out', out);

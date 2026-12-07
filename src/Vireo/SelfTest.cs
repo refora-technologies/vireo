@@ -283,6 +283,14 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
                 """) ?? "no answer";
             Check("a window starting with many tabs shows every one", drawn.StartsWith($"{win.AllTabs.Count} tabs"), drawn);
             Check("and the one you were on is in view", drawn.Contains("in view") && drawn.Contains("(#15)"), drawn);
+            // The window's state comes again on every focus change (the strip is put in its place again): "+" stays at the row's end.
+            win.PushWindow();
+            await Task.Delay(400);
+            var plus = await win.ShellQueryAsync<string>("""
+                (() => { const s = document.getElementById('tabs'), n = document.getElementById('newtab');
+                  return (s.nextElementSibling === n || n.parentElement === s ? 'after' : 'elsewhere') + ' ' + Math.round(n.getBoundingClientRect().left - s.getBoundingClientRect().right); })()
+                """) ?? "no answer";
+            Check("\"+\" stays at the end of a full row when the window's state comes again", plus.StartsWith("after"), plus);
             await Shot("05b-many-tabs-restored");
             win.Close();
             await Task.Delay(800);

@@ -22,6 +22,13 @@ internal sealed partial class SelfTest
         w.ShowMenu();
         await Task.Delay(600);
         await Shot("98b-install-menu");
+        // Its card sits inside its own row, clear of the row above (the address bar pill's 26 px height once squeezed it).
+        var card = await w.ShellQueryAsync<string>("""
+            (() => { const row = document.querySelector('.menu .item.install'); if (!row) return 'no row';
+              const r = row.getBoundingClientRect(), c = row.querySelector('.well').getBoundingClientRect(), above = row.previousElementSibling.getBoundingClientRect();
+              return (c.top >= r.top - 0.5 && c.bottom <= r.bottom + 0.5 && r.top >= above.bottom - 0.5 ? 'inside' : 'spills') + ' row ' + Math.round(r.height) + ' card ' + Math.round(c.height); })()
+            """) ?? "no answer";
+        Check("the menu's install card sits inside its row", card.StartsWith("inside"), card);
         w.HideMenu();
 
         w.NavigateActive(site.Base + "/plain.html");

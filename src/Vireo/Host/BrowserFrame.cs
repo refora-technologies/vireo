@@ -90,6 +90,18 @@ public sealed class BrowserFrame
         Fit();
     }
 
+    /// <summary>The interface again on a new engine, after the old one went (<see cref="ShellView.EngineLost"/>).</summary>
+    public async Task RestartShellAsync(CoreWebView2Environment env)
+    {
+        // Its view was on the engine that went, whether or not its own word of that has come yet.
+        Console.WriteLine("SHELL  restarting on a new engine");
+        Shell.Drop();
+        Window.Input.Environment = env;
+        await Shell.RestartAsync(env);
+        Fit();
+        Console.WriteLine("SHELL  restarted");
+    }
+
     // ---- Pages ----
 
     /// <summary>A page's layer joins this window (hidden until the caller shows it).</summary>

@@ -29,12 +29,21 @@ public sealed class ShellView : WebLayer
     /// <summary>Where the interface's parts are changed (see <see cref="Layout"/>).</summary>
     public event Action? LayoutChanged;
 
+    /// <summary>The engine under the interface went: the window starts a new one and then <see cref="RestartAsync"/>.</summary>
+    public event Action? EngineLost;
+
     public bool IsLoaded { get; private set; }
     public ShellLayout Layout { get; private set; } = ShellLayout.Empty;
+
+    private string _page = "browser.html";
+
+    /// <summary>The interface again, on a new engine, after <see cref="EngineLost"/> (nothing if it still runs).</summary>
+    public Task RestartAsync(CoreWebView2Environment env) => CoreWebView2 is null && !IsDisposed ? StartAsync(env, _page) : Task.CompletedTask;
 
     /// <summary>Starts the interface: <paramref name="page"/> is its page in the Shell folder (browser.html, app.html...).</summary>
     public async Task StartAsync(CoreWebView2Environment env, string page)
     {
+        _page = page;
         await EnsureCoreWebView2Async(env);
         if (CoreWebView2 is not { } core) return;
         var s = core.Settings;
@@ -57,7 +66,17 @@ public sealed class ShellView : WebLayer
         core.DownloadStarting += (_, e) => e.Cancel = true;
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         core.WebMessageReceived += OnMessage;
-        core.ProcessFailed += (_, e) => { App.Log($"Vireo's interface stopped ({e.ProcessFailedKind}); starting it again", null); IsLoaded = false; try { core.Reload(); } catch { } };
+        core.ProcessFailed += (_, e) =>
+        {
+            if (e.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited)) return;
+            App.Log($"Vireo's interface stopped ({e.ProcessFailedKind}); starting it again", null);
+            IsLoaded = false;
+            // Its own page's process: load it again. The whole engine: nothing here works any more (a reload of the dead view
+            // did nothing, and the window was left without its bar); the window starts a new engine and the interface on it.
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) { try { core.Reload(); } catch { } return; }
+            // (The dead view is let go by the restart, not here inside its own event.)
+            if (CoreWebView2 == core) EngineLost?.Invoke();
+        };
         // The interface's own script errors go to Vireo's log (and the console of a test run): it is Vireo's code.
         try
         {

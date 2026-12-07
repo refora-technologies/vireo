@@ -175,6 +175,20 @@ public class WebLayer : IInputTarget, IDisposable
 
     // ---- Going away ----
 
+    /// <summary>
+    /// The engine under it went (its main process ended): lets go of the dead web view and keeps the visual and the place,
+    /// so <see cref="EnsureCoreWebView2Async"/> can start it again on a new engine.
+    /// </summary>
+    public void Drop()
+    {
+        if (_disposed || Composition is not { } c) return;
+        Owner.Input.Forget(this);
+        try { c.RootVisualTarget = null; c.Close(); }
+        catch (Exception e) when (e is COMException or InvalidOperationException) { }
+        Composition = null;
+        CoreWebView2 = null;
+    }
+
     private bool _disposed;
     public bool IsDisposed => _disposed;
 

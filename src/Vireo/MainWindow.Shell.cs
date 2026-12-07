@@ -34,6 +34,8 @@ public partial class MainWindow
         _frame = new BrowserFrame(this);
         Shell.Message += OnShellMessage;
         Shell.Ready += OnShellReady;
+        // The engine went under the interface: the same recovery as when a tab notices it (one runs; the others are ignored).
+        Shell.EngineLost += () => _ = Dispatcher.InvokeAsync(RecoverBrowserAsync);
         _frame.PageAreaChanged += () => PageAreaChanged?.Invoke();
         // The window gone, its pages and its interface go with it: their engine processes end, and whatever belonged to a
         // page (its picture in picture) closes. A tab moved to another window belongs to that one and stays.
@@ -154,7 +156,7 @@ public partial class MainWindow
 
     // ---- The window ----
 
-    private void PushWindow()
+    internal void PushWindow()
     {
         Shell.Post("window", new
         {

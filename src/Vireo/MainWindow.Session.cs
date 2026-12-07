@@ -198,6 +198,8 @@ public partial class MainWindow
             var dead = _env;
             if (s_env is null || await s_env == dead) s_env = null;
             _env = await EnvironmentFor(_dataFolder, _lowEnd);
+            // The interface first: without it the window has no tabs, no address box and no buttons.
+            await _frame.RestartShellAsync(_env);
             if (active is not null && _tabs.Contains(active)) await ActivateAsync(active);
             BrowserRecoveries++;
             ShowToast("Vireo recovered", "The browser engine restarted", null);

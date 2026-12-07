@@ -379,6 +379,8 @@ public partial class MainWindow : Vireo.Host.Surface
 
     private static bool s_selfTestStarted;
     private static bool s_startLinkUsed;
+    /// <summary>The link Vireo started with went elsewhere (an installed app): the browser, when it opens later, does not open it.</summary>
+    internal static void StartLinkTaken() => s_startLinkUsed = true;
 
     private int _activateRun;
     private int _closedAt = -1; // where the tab being closed was in the row (it is out of it by the time the next one shows)

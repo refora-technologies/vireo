@@ -24,6 +24,7 @@ public partial class MainWindow
     // another window does not bring the bar). Never while going down.
     private const double EdgeDepth = 3;     // DIPs down from the top edge
     private const double EdgeAbove = 10;    // DIPs above a window's top edge (a window below the screen's top)
+    private const double ExitXBottom = 76;  // DIPs: where full screen's round X ends (Shell/browser.css #exit-full)
     private const double LeaveMargin = 16;  // DIPs below the bar before the pointer counts as "in the page"
     private const double EdgeDwellMs = 50;  // the edge of a window below the screen's top
     private const double NearTop = 120;     // DIPs: the page's free space is measured once the pointer is this near the top
@@ -173,7 +174,8 @@ public partial class MainWindow
         // Shown and not in use: it folds away once the pointer is off the bar, wherever it went (into the page, another
         // screen, another program) and whether or not this window is in front, so it never stays down by itself. Heading down
         // into the page on purpose folds it at once; drifting off it, after a short grace; heading back up toward it keeps it.
-        var barBottom = BarHeightPx / scale;
+        // In full screen only the round X comes down (Shell/browser.css #exit-full: 32 DIPs from the top, 44 tall).
+        var barBottom = _fullscreen ? ExitXBottom : BarHeightPx / scale;
         // On the bar: over it (its top strip included), or in the few pixels above a window lower on the screen, which bring it.
         var onBar = insideX && fromTop <= barBottom + LeaveMargin && c.Y <= bottom
             && (fromTop >= 0 ? mine : fromEdge >= -above - 2 && Host.Win32.GetForegroundWindow() == Handle);

@@ -184,9 +184,9 @@
 :root.fullscreen #captions { display: flex; }
 /* Full screen (F11 or a page's own, a video): nothing comes down from the top edge but a round X that leaves it. */
 #exit-full {
-  position: fixed; top: 12px; left: 50%; z-index: 50; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  position: fixed; top: 32px; left: 50%; z-index: 50; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
   display: grid; place-items: center; color: #fff; background: rgba(32, 33, 36, .82); box-shadow: 0 4px 16px rgba(0, 0, 0, .4);
-  transform: translate(-50%, -64px); opacity: 0; cursor: pointer;
+  transform: translate(-50%, -88px); opacity: 0; cursor: pointer;
   transition: transform var(--calm) var(--glide), opacity var(--calm) var(--glide), background-color var(--quick) var(--out);
 }
 #exit-full.on { transform: translate(-50%, 0); opacity: 1; }

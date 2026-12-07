@@ -107,7 +107,7 @@ internal sealed partial class SelfTest
                 await Task.Delay(700);
                 var seen = await win.ShellQueryAsync<double[]>("(() => { const x = document.getElementById('exit-full').getBoundingClientRect(), b = document.getElementById('bar').getBoundingClientRect(); return [x.width, x.top, Number(getComputedStyle(document.getElementById('exit-full')).opacity), b.bottom]; })()") ?? [0, 0, 0, 1];
                 await Shot($"fs-{kind}-x");
-                Check($"{kind}: at the top edge only the X comes, not the bar", seen[0] > 30 && seen[1] >= 0 && seen[2] > 0.9 && seen[3] <= 0.5,
+                Check($"{kind}: at the top edge only the X comes, not the bar", seen[0] > 30 && Math.Abs(seen[1] - 32) < 1 && seen[2] > 0.9 && seen[3] <= 0.5,
                     $"X {seen[0]:0} px at {seen[1]:0}, opacity {seen[2]:0.##}; bar bottom {seen[3]:0}");
                 await win.ShellQueryAsync<object>("document.getElementById('exit-full').click()");
                 await WaitFor(() => !win.FullscreenForTest, 2000);

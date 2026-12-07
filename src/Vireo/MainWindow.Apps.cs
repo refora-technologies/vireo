@@ -33,17 +33,28 @@ public partial class MainWindow
     // ---- Opening ----
 
     /// <summary>The app's window comes forward, or opens (with <paramref name="adopt"/>'s page, alive, when given).</summary>
-    internal static async Task<MainWindow> OpenAppAsync(WebApp app, bool forceNew = false, Point? at = null, BrowserTab? adopt = null, MainWindow? from = null, bool learn = true, bool behind = false)
+    /// <param name="link">An address of the app's own to show instead of its start (a link from another program).</param>
+    internal static async Task<MainWindow> OpenAppAsync(WebApp app, bool forceNew = false, Point? at = null, BrowserTab? adopt = null, MainWindow? from = null, bool learn = true, bool behind = false, string? link = null)
     {
         if (learn) NoteAppUse(app.Id); // one more use, for "Order by use" (not when Vireo reopens the apps that were open)
-        if (!forceNew && adopt is null && AppWindowFor(app.Id) is { } open) { open.OpenFromOutside(""); return open; }
+        if (!forceNew && adopt is null && AppWindowFor(app.Id) is { } open)
+        {
+            open.OpenFromOutside("");
+            if (link is not null)
+            {
+                await open.Ready;
+                if (open.Active is { } shown) open.Navigate(shown, link);
+                else await open.OpenTabAsync(link);
+            }
+            return open;
+        }
         var done = new TaskCompletionSource<MainWindow>();
         var win = new MainWindow(app)
         {
             _fill = async w =>
             {
                 if (adopt is not null && from is not null) await w.AdoptAsync(adopt, from);
-                else await w.OpenTabAsync(app.Url);
+                else await w.OpenTabAsync(link ?? app.Url);
                 done.TrySetResult(w);
             },
         };
@@ -58,6 +69,15 @@ public partial class MainWindow
 
     /// <summary>"Vireo.exe --app=&lt;id&gt;": an installed app, or one of the widget's Google apps.</summary>
     internal static WebApp? ResolveApp(string id) => WebApps.Find(id) ?? Controls.PrismWidget.CatalogApp(id);
+
+    /// <summary>A link from another program that belongs to an installed app opens in that app's window (it comes forward, or
+    /// opens), not in a browser tab, as other browsers do. False when no installed app takes it.</summary>
+    internal static bool OpenInInstalledApp(string link)
+    {
+        if (string.IsNullOrWhiteSpace(link) || WebApps.ForLink(link) is not { } app) return false;
+        _ = OpenAppAsync(app, link: link.Trim().Trim('"'));
+        return true;
+    }
 
     internal static void OpenAppById(string id)
     {

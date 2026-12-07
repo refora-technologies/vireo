@@ -362,6 +362,8 @@ public partial class MainWindow
     /// </summary>
     internal static void OpenBrowserFromOutside(string link)
     {
+        // A link of an installed app (Vireo as the default browser, a link clicked in another program) opens in that app.
+        if (OpenInInstalledApp(link)) return;
         if (InBackground) { OpenBrowserFromBackground(link); return; }
         var w = LastActive is { } last && s_windows.Contains(last) ? last : s_windows.LastOrDefault();
         if (w is null)

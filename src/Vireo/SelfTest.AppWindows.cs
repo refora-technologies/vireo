@@ -91,6 +91,34 @@ internal sealed partial class SelfTest
         Check("a page closing a window it opened closes that tab only, not the browser", w.IsVisible && w.AllTabs.Count == before && MainWindow.EveryWindow.Contains(w),
             $"visible {w.IsVisible}, tabs {before} -> {w.AllTabs.Count}");
 
+        // Vireo as the default browser: a link from another program that belongs to an installed app opens in the app's
+        // window, not in a browser tab; any other link still opens in the browser. (The app is only listed in the test
+        // profile's apps.json: no shortcuts are made.)
+        WebApps.Save(app with { Installed = true });
+        try
+        {
+            var tabsBefore = w.AllTabs.Count;
+            MainWindow.OpenBrowserFromOutside(site.Base + "/app/?from=outside");
+            var inApp = await WaitFor(() => win.Active is { } at && at.Url.Contains("from=outside") && !at.IsLoading, 6000);
+            Check("a link of an installed app from another program opens in its window", inApp && w.AllTabs.Count == tabsBefore && MainWindow.AppWindows.Count == appWindows,
+                $"app at {win.Active?.Url}, browser tabs {tabsBefore} -> {w.AllTabs.Count}, app windows {MainWindow.AppWindows.Count}");
+            MainWindow.OpenBrowserFromOutside(site.Base + "/other.html?from=outside");
+            Check("a link outside the app still opens in the browser", await WaitFor(() => w.AllTabs.Any(t => t.Url.Contains("other.html?from=outside")), 6000)
+                && !(win.Active?.Url.Contains("other.html") ?? false));
+            foreach (var t in w.AllTabs.Where(t => t.Url.Contains("from=outside")).ToList()) await w.CloseTabAsync(t, remember: false);
+
+            win.Close();
+            await WaitFor(() => MainWindow.AppWindowFor(app.Id) is null, 4000);
+            MainWindow.OpenBrowserFromOutside(site.Base + "/app/?from=closed");
+            var reopened = await WaitFor(() => MainWindow.AppWindowFor(app.Id) is { Active: { IsLoading: false } at } && at.Url.Contains("from=closed"), 10000);
+            Check("with the app closed, its link opens the app's window at that link", reopened && w.AllTabs.Count == tabsBefore, MainWindow.AppWindowFor(app.Id)?.Active?.Url ?? "no app window");
+            win = MainWindow.AppWindowFor(app.Id) ?? win;
+            tab = win.Active!;
+            win.NavigateActive(site.Base + "/app/");
+            await WaitFor(() => !tab.IsLoading && tab.Title == "Call");
+        }
+        finally { WebApps.Forget(app.Id); }
+
         // The menu: an app window is already an app.
         Check("an app window's menu does not offer Install as an app", !win.MenuOffersInstallForTest());
         await GestureEval(tab, open, awaitPromise: true);

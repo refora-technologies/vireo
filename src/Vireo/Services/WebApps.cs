@@ -130,6 +130,36 @@ public static class WebApps
 
     public static WebApp? Find(string id) => All().FirstOrDefault(a => a.Id == id);
 
+    /// <summary>
+    /// The installed app a link from another program belongs to, as other browsers do for installed apps: the same site (with
+    /// or without "www.") and, on it, within the folder the app starts in (its start address up to the last "/"). Where two
+    /// apps could take it, the one with the deeper folder does. Apps that are not installed (the widget's) never take links.
+    /// </summary>
+    public static WebApp? ForLink(string link, IEnumerable<WebApp> apps)
+    {
+        if (!Uri.TryCreate(link.Trim().Trim('"'), UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) return null;
+        WebApp? best = null;
+        var bestDepth = -1;
+        foreach (var app in apps)
+        {
+            if (!app.Installed || !Uri.TryCreate(app.Url, UriKind.Absolute, out var home) || home.Scheme is not ("http" or "https")) continue;
+            if (!SameSite(u, home)) continue;
+            var start = home.AbsolutePath;
+            var folder = start[..(start.LastIndexOf('/') + 1)];
+            if (folder.Length == 0) folder = "/";
+            if (!u.AbsolutePath.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
+                && !(u.AbsolutePath + "/").Equals(folder, StringComparison.OrdinalIgnoreCase)) continue;
+            if (folder.Length > bestDepth) { best = app; bestDepth = folder.Length; }
+        }
+        return best;
+
+        static bool SameSite(Uri a, Uri b) =>
+            Bare(a.Host).Equals(Bare(b.Host), StringComparison.OrdinalIgnoreCase) && (a.IsDefaultPort && b.IsDefaultPort || a.Port == b.Port);
+        static string Bare(string host) => host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host;
+    }
+
+    public static WebApp? ForLink(string link) => ForLink(link, All());
+
     public static void Save(WebApp app)
     {
         lock (s_lock)
@@ -139,6 +169,9 @@ public static class WebApps
             Write(list);
         }
     }
+
+    /// <summary>Only the entry goes (no shortcuts or icons are touched): for the self-test's own apps.</summary>
+    internal static void Forget(string id) { lock (s_lock) Write(All().Where(a => a.Id != id).ToList()); }
 
     private static void Write(List<WebApp> list)
     {

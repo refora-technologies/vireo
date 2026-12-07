@@ -385,6 +385,10 @@ public partial class MainWindow
     private async void OnMenuInstallApp(object sender, RoutedEventArgs e)
     {
         HideMenu();
+        // Out of the interface's message first: the engine raises no other event (not even the check of a page's request)
+        // until that handler returns, and the dialog below waits on the page for the site's icon, so inside it the icon
+        // could never come (the app got a letter).
+        await Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         if (Active is not { } tab) return;
         try
         {
@@ -495,12 +499,49 @@ public partial class MainWindow
         {
             // The script awaits the manifest, so it runs through DevTools (ExecuteScriptAsync does not wait for promises).
             var request = System.Text.Json.JsonSerializer.Serialize(new { expression = WebApps.IconScript, awaitPromise = true, returnByValue = true });
-            var reply = await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", request);
-            using var doc = System.Text.Json.JsonDocument.Parse(reply);
+            var asked = core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", request);
+            // (A page whose manifest never answers cannot hold the install up.)
+            if (await Task.WhenAny(asked, Task.Delay(8000)) != asked) { _ = asked.ContinueWith(t => _ = t.Exception); return null; }
+            using var doc = System.Text.Json.JsonDocument.Parse(await asked);
             var urls = doc.RootElement.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Array
                 ? v.EnumerateArray().Select(x => x.GetString()).OfType<string>().ToList() : [];
-            return await WebApps.BestIconAsync(urls);
+            if (await WebApps.BestIconAsync(urls, url => IconFromPageAsync(core, url)) is { } best) return best;
+            // Nothing larger to be had: the icon the page shows in its tab (what the engine already loaded).
+            using var fav = await core.GetFaviconAsync(Microsoft.Web.WebView2.Core.CoreWebView2FaviconImageFormat.Png);
+            if (fav is null) return null;
+            using var ms = new MemoryStream();
+            await fav.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+            return WebApps.IsPicture(bytes) && WebApps.Load(bytes) is { PixelWidth: >= 16 } shown ? shown : null;
         }
         catch { return null; }
+    }
+
+    /// <summary>
+    /// An icon fetched by the page itself (its cookies, its passed bot check), as base64; at most 1 MB and 5 seconds, so a
+    /// page that never answers cannot hold the install up.
+    /// </summary>
+    private static async Task<byte[]?> IconFromPageAsync(Microsoft.Web.WebView2.Core.CoreWebView2 core, string url)
+    {
+        var script = $$"""
+            (async () => {
+              const c = new AbortController(); const t = setTimeout(() => c.abort(), 5000);
+              try {
+                const r = await fetch({{System.Text.Json.JsonSerializer.Serialize(url)}}, { credentials: 'include', signal: c.signal });
+                if (!r.ok) return null;
+                const b = new Uint8Array(await r.arrayBuffer());
+                if (b.length > 1000000) return null;
+                let s = '';
+                for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+                return btoa(s);
+              } catch { return null; } finally { clearTimeout(t); }
+            })()
+            """;
+        var request = System.Text.Json.JsonSerializer.Serialize(new { expression = script, awaitPromise = true, returnByValue = true });
+        var call = core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", request);
+        if (await Task.WhenAny(call, Task.Delay(7000)) != call) { _ = call.ContinueWith(t => _ = t.Exception); return null; }
+        using var doc = System.Text.Json.JsonDocument.Parse(await call);
+        return doc.RootElement.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String
+            ? Convert.FromBase64String(v.GetString()!) : null;
     }
 }

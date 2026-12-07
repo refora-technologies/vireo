@@ -111,8 +111,13 @@ public sealed class ShellView : WebLayer
                 LayoutChanged?.Invoke();
                 return;
         }
-        try { Message?.Invoke(type, message); }
-        catch (Exception ex) { App.Log($"Interface message '{type}'", ex); }
+        // Handled just after the engine's event returns, in order: the engine raises no other event while one runs (a page's
+        // requests wait for the blocker's check), so a dialog a command opens would hold every page still until it closed.
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(() =>
+        {
+            try { Message?.Invoke(type, message); }
+            catch (Exception ex) { App.Log($"Interface message '{type}'", ex); }
+        });
     }
 
     internal static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };

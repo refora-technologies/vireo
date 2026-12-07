@@ -312,12 +312,26 @@ public static class WebApps
     /// The page's best icon: the web app manifest's largest, then apple-touch-icon, then the largest declared icon, then
     /// /favicon.ico. <paramref name="candidates"/> come from the page (see <see cref="IconScript"/>), largest first.
     /// </summary>
-    public static async Task<BitmapSource?> BestIconAsync(IEnumerable<string> candidates)
+    /// <remarks>
+    /// <paramref name="viaPage"/> fetches an address from inside the page (its cookies, its passed bot check): many sites
+    /// refuse any request that does not come from a browser that has opened them (403), so a fetch of Vireo's own got
+    /// nothing and the app was given a letter. The page's answer goes through the same checks (picture bytes, size).
+    /// </remarks>
+    public static async Task<BitmapSource?> BestIconAsync(IEnumerable<string> candidates, Func<string, Task<byte[]?>>? viaPage = null)
     {
         foreach (var url in candidates.Take(12))
         {
             // Secure web addresses only (the page's own icons are https on any site worth installing).
             if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) continue;
+            if (viaPage is not null)
+            {
+                try
+                {
+                    if (await viaPage(u.AbsoluteUri) is { Length: > 0 and <= MaxIconBytes } got && IsPicture(got) && Load(got) is { } fromPage && fromPage.PixelWidth >= 32)
+                        return fromPage;
+                }
+                catch { /* Vireo's own fetch below */ }
+            }
             try
             {
                 using var reply = await Http.GetAsync(u, HttpCompletionOption.ResponseHeadersRead);

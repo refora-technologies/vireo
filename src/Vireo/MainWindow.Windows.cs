@@ -34,6 +34,9 @@ public partial class MainWindow
     private void JoinWindows()
     {
         Activated += (_, _) => { if (!_private && !IsApp) { LastActive = this; Controls.PrismWidget.FollowBrowser(this); } };
+        // Minimizing the browser leaves Apps on screen: it lets go of the browser first (Windows minimizes the windows a
+        // window owns along with it), and takes hold again when the browser comes back (Activated, above).
+        Minimizing += (_, _) => Controls.PrismWidget.LetGoOf(this);
         if (_private)
         {
             s_privates.Add(this);

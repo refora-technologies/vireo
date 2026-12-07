@@ -90,6 +90,8 @@ public class Surface
     }
 
     public event EventHandler? SourceInitialized, Loaded, Activated, Deactivated, StateChanged, LocationChanged, Closed, IsVisibleChanged;
+    /// <summary>About to be minimized (before Windows hides it, and the windows it owns with it).</summary>
+    public event EventHandler? Minimizing;
     public event EventHandler<CancelEventArgs>? Closing;
 
     /// <summary>The window is asked to close; setting Cancel keeps it (a subclass's say comes first, then <see cref="Closing"/>).</summary>
@@ -189,6 +191,7 @@ public class Surface
         {
             _wantedState = value;
             if (Handle == IntPtr.Zero || !IsWindowVisible(Handle)) return;
+            if (value == WindowState.Minimized) Minimizing?.Invoke(this, EventArgs.Empty);
             ShowWindow(Handle, value switch { WindowState.Maximized => SW_SHOWMAXIMIZED, WindowState.Minimized => SW_MINIMIZE, _ => SW_RESTORE });
         }
     }
@@ -561,6 +564,11 @@ public class Surface
                 return IntPtr.Zero;
 
             case WM_SHOWWINDOW:
+                break;
+
+            // Minimize from Windows (the button, the taskbar, Win+Down): said before Windows hides the window and what it owns.
+            case WM_SYSCOMMAND when ((long)wParam & 0xFFF0) == 0xF020 /* SC_MINIMIZE */:
+                Minimizing?.Invoke(this, EventArgs.Empty);
                 break;
 
             case WM_CLOSE:

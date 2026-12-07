@@ -211,6 +211,20 @@ internal sealed partial class SelfTest
         await Task.Delay(800);
         Check("pinned, Apps stays open while you use the browser", PrismWidget.KeepBoth && PrismWidget.IsShowing,
             $"shown before {shownBefore}, after pinning {shownPinned}; pinned {PrismWidget.KeepBoth}, showing {PrismWidget.IsShowing}, hiding {PrismWidget.HidingForTest}, browser active {browser.IsActive}");
+        // Minimizing the browser as Windows does (its button, the taskbar, Win+Down) leaves the pinned Apps on screen.
+        {
+            var apps = new System.Windows.Interop.WindowInteropHelper(PrismWidget.WindowForTest!).Handle;
+            Host.Win32.PostMessage(browser.Handle, Host.Win32.WM_SYSCOMMAND, (IntPtr)0xF020 /* SC_MINIMIZE */, IntPtr.Zero);
+            await WaitFor(() => browser.WindowState == WindowState.Minimized, 3000);
+            await Task.Delay(600);
+            var onScreen = Host.Win32.IsWindowVisible(apps) && !Host.Win32.IsIconic(apps);
+            Check("minimizing the browser leaves the pinned Apps on screen", browser.WindowState == WindowState.Minimized && onScreen,
+                $"browser {browser.WindowState}, Apps visible {Host.Win32.IsWindowVisible(apps)}, minimized {Host.Win32.IsIconic(apps)}");
+            browser.WindowState = WindowState.Normal;
+            browser.Activate();
+            await WaitFor(() => browser.WindowState == WindowState.Normal, 3000);
+            await Task.Delay(400);
+        }
         await AppsEval("document.getElementById('btnKeepBoth').click()");
         await WaitFor(() => !PrismWidget.KeepBoth, 2000);
 

@@ -154,8 +154,8 @@ internal sealed partial class PrismWidget : Window
 
     /// <summary>
     /// Pinned, the widget rides above the browser window it is used with (owned by it, the way Windows keeps a tool window over
-    /// its main window): it never sinks behind a maximized browser, yet does not float over other programs, and it goes down
-    /// with the browser when that is minimized. Unpinned or in mini mode it stands on its own.
+    /// its main window): it never sinks behind a maximized browser, yet does not float over other programs. When the browser
+    /// is minimized it lets go first and stays on screen. Unpinned or in mini mode it stands on its own.
     /// </summary>
     internal static void FollowBrowser(Vireo.MainWindow? browser)
     {

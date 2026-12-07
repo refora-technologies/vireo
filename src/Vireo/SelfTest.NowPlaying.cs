@@ -79,6 +79,16 @@ internal sealed partial class SelfTest
             for (var t = 0; t < 4000 && !pressed.Contains("\"value\":1"); t += 200) { await Task.Delay(200); pressed = await GestureEval(tab, "window.__next"); }
             Check("next is pressed on the page itself", pressed.Contains("\"value\":1"), pressed);
 
+            // Clicking the card brings what plays in front: here its browser tab, chosen again after another one was.
+            var chip = await AppsEval("document.querySelector('.np-where span').textContent");
+            Check("the card says where it plays", chip.Contains("This tab"), chip);
+            await browser.ActivateAsync(call);
+            await WaitFor(() => browser.Active == call, 3000);
+            await AppsEval("document.querySelector('.np-meta').click()");
+            Check("clicking the card shows its tab in the browser", await WaitFor(() => browser.Active == tab, 4000), browser.Active?.Title ?? "none");
+            PrismWidget.ShowWidget();
+            await WaitFor(() => PrismWidget.IsShowing, 4000);
+
             await AppsEval("document.querySelector('.np-pp').click()");
             shown = await CardUntil(s => s.Contains("| Play |"), 6000);
             var source = await AppsEval("document.querySelector('.np-src').textContent");

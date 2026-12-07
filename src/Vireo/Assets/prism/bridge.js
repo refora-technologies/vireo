@@ -1,4 +1,4 @@
-// The Prism widget's engine inside Vireo. The widget (widget.js, unchanged from Prism) talks to window.prism as it did in
+﻿// The Prism widget's engine inside Vireo. The widget (widget.js, unchanged from Prism) talks to window.prism as it did in
 // Electron; here each call is a message to Vireo (PrismWidget.cs), and Vireo's answers and news come back the same way.
 (() => {
   const host = window.chrome && window.chrome.webview;
@@ -87,57 +87,72 @@
   document.addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style');
     style.textContent = `
-      /* Now playing: the playing page's picture with its site's logo on the corner (or the site's icon when there is no
-         picture), the site with small moving bars while it plays, the title and artist, previous / play-pause / next, and
-         a thin line for where it is. A soft wash of the picture's own colour behind it. */
-      .np { position: relative; margin: 2px 12px 8px; padding: 10px 10px 13px; border-radius: 14px; overflow: hidden;
-        background: rgba(255,255,255,.065); border: 1px solid rgba(255,255,255,.07); display: grid; grid-template-columns: 56px minmax(0, 1fr) auto;
-        gap: 12px; align-items: center; animation: npIn .32s var(--out, ease-out); transition: background-color .2s var(--flow, ease-out); }
+      /* Now playing (design/v130-now-playing.png, A): the playing page's picture fills the card under a dark shade and a
+         glass edge; the site's icon and name (small moving bars while it plays), where it plays ("This tab" or the app's
+         name), the title and artist, a large round pause, and previous / the wavy line of where it is / next. Without a
+         picture the card is glass tinted by the site's colour. Clicking it brings what plays in front. */
+      .np { position: relative; margin: 2px 12px 8px; height: 148px; border-radius: 18px; overflow: hidden; cursor: pointer;
+        background: rgba(255,255,255,.065); box-shadow: 0 8px 24px rgba(0,0,0,.4); animation: npIn .32s var(--out, ease-out); }
       .np[hidden] { display: none; }
-      .np:hover { background: rgba(255,255,255,.085); }
       @keyframes npIn { from { opacity: 0; transform: translateY(-4px); } }
-      .np::before { content: ""; position: absolute; inset: 0; background: radial-gradient(60% 120% at 10% 50%, var(--wash, transparent), transparent); opacity: .22;
-        filter: blur(24px); pointer-events: none; transition: background .4s var(--flow, ease-out); }
-      .np-art { position: relative; width: 56px; height: 56px; border-radius: 10px; cursor: pointer; background: rgba(255,255,255,.08);
-        box-shadow: 0 2px 8px rgba(0,0,0,.35); display: grid; place-items: center; }
-      .np-art::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); pointer-events: none; }
-      .np-pic { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; display: block; }
+      .np-art { position: absolute; inset: 0; }
+      .np-pic { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.02); transition: transform .4s var(--flow, ease-out); }
+      .np:hover .np-pic { transform: scale(1.05); }
+      .np-art.plain { background: radial-gradient(90% 130% at 12% 20%, var(--wash, rgba(87,214,166,.28)), transparent 70%); }
       .np-art.plain .np-pic { display: none; }
-      .np-badge { position: absolute; right: -5px; bottom: -5px; width: 22px; height: 22px; border-radius: 7px; background: #15171b; box-shadow: 0 0 0 2px #15171b;
-        padding: 3px; box-sizing: border-box; object-fit: contain; }
-      .np-art.plain .np-badge { position: static; width: 28px; height: 28px; padding: 0; background: none; box-shadow: none; border-radius: 6px; }
+      .np::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+        background: linear-gradient(90deg, rgba(8,12,11,.86) 0%, rgba(8,12,11,.55) 55%, rgba(8,12,11,.25) 100%), linear-gradient(0deg, rgba(8,12,11,.6), transparent 60%); }
+      .np.plain-card::before { background: linear-gradient(0deg, rgba(8,12,11,.35), transparent 70%); }
+      .np::after { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none;
+        box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), inset 0 1px 0 rgba(255,255,255,.22); }
+      .np-head { position: absolute; z-index: 2; left: 14px; right: 14px; top: 12px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+      .np-badge { width: 20px; height: 20px; border-radius: 6px; object-fit: contain; flex: none; }
       .np-badge[hidden], .np-glyph[hidden] { display: none; }
-      .np-glyph { width: 24px; height: 24px; fill: var(--muted); }
-      .np-meta { min-width: 0; position: relative; cursor: pointer; }
-      .np-src { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
-      .np-src .dot { width: 3px; height: 3px; border-radius: 50%; background: rgba(232,234,237,.38); flex: none; }
+      .np-glyph { width: 20px; height: 20px; fill: #e8eaed; flex: none; }
+      .np-src { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; font-weight: 600; color: #f1f3f4; white-space: nowrap; overflow: hidden; }
+      .np-src .dot { width: 3px; height: 3px; border-radius: 50%; background: rgba(232,234,237,.5); flex: none; }
+      .np-src .st { font-weight: 400; color: #d7dedb; }
       .np-site { overflow: hidden; text-overflow: ellipsis; }
       .np-eq { display: inline-flex; gap: 2px; align-items: flex-end; height: 10px; flex: none; }
       .np-eq[hidden] { display: none; }
       .np-eq i { width: 2px; height: 10px; border-radius: 1px; background: #57d6a6; display: block; transform-origin: 50% 100%; animation: npEq .9s ease-in-out infinite alternate; }
       .np-eq i:nth-child(1) { animation-delay: -.45s; } .np-eq i:nth-child(2) { animation-duration: .7s; } .np-eq i:nth-child(3) { animation-delay: -.2s; animation-duration: 1.1s; }
       @keyframes npEq { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
-      .np-n { margin-top: 3px; font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text, #f1f3f4); }
-      .np-a { margin-top: 1px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .np-where { margin-left: auto; flex: none; height: 22px; padding: 0 9px 0 7px; border-radius: 11px; border: 0; display: flex; align-items: center; gap: 6px;
+        font-family: inherit; font-size: 11.5px; font-weight: 500; color: #f1f3f4; cursor: pointer; background: rgba(255,255,255,.16); backdrop-filter: blur(8px);
+        box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); max-width: 46%; transition: background-color .15s var(--flow, ease-out); }
+      .np-where:hover { background: rgba(255,255,255,.26); }
+      .np-where svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; flex: none; }
+      .np-where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .np-meta { position: absolute; z-index: 2; left: 14px; right: 76px; top: 56px; min-width: 0; }
+      .np-n { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f1f3f4; text-shadow: 0 1px 6px rgba(0,0,0,.5); }
+      .np-a { margin-top: 2px; font-size: 12.5px; color: #d7dedb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .np-a:empty { display: none; }
       /* The title settles in when the song changes (the card itself surfaced with npIn). */
       .np-n.sp-new { animation: npName .34s var(--flow, ease-out); }
       @keyframes npName { from { opacity: 0; transform: translateY(4px); } }
-      .np-ctl { position: relative; display: flex; align-items: center; gap: 2px; }
-      .np-btn { width: 32px; height: 32px; border-radius: 50%; border: 0; padding: 0; background: none; color: var(--text, #f1f3f4); display: grid; place-items: center;
+      .np-btn { width: 30px; height: 30px; border-radius: 50%; border: 0; padding: 0; background: none; color: #f1f3f4; display: grid; place-items: center; flex: none;
         cursor: pointer; transition: background-color .15s var(--flow, ease-out), transform .15s var(--flow, ease-out); }
-      .np-btn:hover { background: rgba(255,255,255,.1); }
+      .np-btn:hover { background: rgba(255,255,255,.14); }
       .np-btn:active { transform: scale(.92); }
-      .np-btn:disabled { color: var(--muted); opacity: .55; cursor: default; background: none; transform: none; }
-      .np-btn svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
-      .np-pp { width: 38px; height: 38px; margin: 0 2px; background: #f1f3f4; color: #111317; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+      .np-btn:disabled { opacity: .4; cursor: default; background: none; transform: none; }
+      .np-btn svg { width: 15px; height: 15px; fill: currentColor; stroke: none; }
+      .np-pp { position: absolute; z-index: 2; right: 14px; top: 52px; width: 48px; height: 48px; background: #f1f3f4; color: #111317; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
       .np-pp:hover { background: #fff; }
-      .np-pp svg { width: 18px; height: 18px; }
-      .np-bar { position: absolute; left: 12px; right: 12px; bottom: 5px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
-      .np-bar[hidden] { display: none; }
-      .np-bar b { display: block; height: 100%; width: 100%; border-radius: 2px; background: rgba(255,255,255,.85); transform-origin: 0 50%; transform: scaleX(0);
-        transition: transform .5s linear; }
-      @media (prefers-reduced-motion: reduce) { .np, .np-n.sp-new { transition: none; animation: none; } .np-eq i { animation: none; } .np-bar b { transition: none; } }
+      .np-pp svg { width: 19px; height: 19px; }
+      .np-ctl { position: absolute; z-index: 2; left: 8px; right: 8px; bottom: 9px; display: flex; align-items: center; gap: 6px; }
+      /* Where it is: the part played is a gentle wave (still when paused), the rest a thin line, a knob between. */
+      .np-bar { position: relative; flex: 1; height: 20px; --p: 0%; }
+      .np-bar[hidden] { display: block; visibility: hidden; }
+      .np-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 2.4px; border-radius: 2px; background: rgba(238,243,241,.32); }
+      .np-wave { position: absolute; left: 0; top: 3px; height: 14px; width: var(--p); overflow: hidden; transition: width .5s linear;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='14'%3E%3Cpath d='M0 7 Q5 2 10 7 T20 7' stroke='%23eef3f1' stroke-width='2.4' fill='none'/%3E%3C/svg%3E") 0 0 / 20px 14px repeat-x;
+        animation: npWave 1.2s linear infinite; }
+      .np.still .np-wave { animation: none; background: linear-gradient(#eef3f1, #eef3f1) 0 5.8px / 100% 2.4px no-repeat; }
+      @keyframes npWave { to { background-position: 20px 0; } }
+      .np-knob { position: absolute; top: 4px; left: var(--p); width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #eef3f1;
+        box-shadow: 0 1px 4px rgba(0,0,0,.4); transition: left .5s linear; }
+      @media (prefers-reduced-motion: reduce) { .np, .np-n.sp-new { animation: none; } .np-eq i, .np-wave { animation: none; } .np-wave, .np-knob, .np-pic { transition: none; } }
       #btnKeepBoth svg { transition: transform .28s var(--out, ease-out); }
       #btnKeepBoth.on { background: rgba(255,255,255,.14); color: var(--text, #fff); }
       #btnKeepBoth.on svg { transform: rotate(-35deg); }
@@ -193,24 +208,29 @@
     const nextIcon = icon('<rect x="16.8" y="6" width="2.2" height="12" rx="1"/><path d="M5 6.5v11L15 12z"/>');
     const pause = icon('<rect x="6.5" y="5" width="3.8" height="14" rx="1.2"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2"/>');
     const play = icon('<path d="M8 5.5v13l10.5-6.5z"/>');
+    const tabIcon = '<svg viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="9" rx="1.8"/><path d="M2 6.5h12"/></svg>';
     np.innerHTML =
-      '<div class="np-art" title="Open in the browser"><img class="np-pic" alt=""><img class="np-badge" alt="">' +
-      '<svg class="np-glyph" viewBox="0 0 24 24" hidden><path d="M10 4v10.6A3.5 3.5 0 1 0 12 18V8h5V4z"/></svg></div>' +
-      '<div class="np-meta" title="Open in the browser (right-click: mute)"><div class="np-src"><span class="np-eq"><i></i><i></i><i></i></span><span class="np-site"></span></div>' +
-      '<div class="np-n"></div><div class="np-a"></div></div>' +
-      `<div class="np-ctl"><button class="np-btn np-prev" title="Previous">${prevIcon}</button><button class="np-btn np-pp" title="Pause">${pause}</button>` +
-      `<button class="np-btn np-next" title="Next">${nextIcon}</button></div>` +
-      '<div class="np-bar" hidden><b></b></div>';
+      '<div class="np-art"><img class="np-pic" alt=""></div>' +
+      '<div class="np-head"><img class="np-badge" alt=""><svg class="np-glyph" viewBox="0 0 24 24" hidden><path d="M10 4v10.6A3.5 3.5 0 1 0 12 18V8h5V4z"/></svg>' +
+      '<div class="np-src"><span class="np-site"></span><span class="np-eq"><i></i><i></i><i></i></span></div>' +
+      `<button class="np-where" title="Show it">${tabIcon}<span>This tab</span></button></div>` +
+      '<div class="np-meta"><div class="np-n"></div><div class="np-a"></div></div>' +
+      `<button class="np-btn np-pp" title="Pause">${pause}</button>` +
+      `<div class="np-ctl"><button class="np-btn np-prev" title="Previous">${prevIcon}</button>` +
+      '<div class="np-bar" hidden><div class="np-wave"></div><div class="np-knob"></div></div>' +
+      `<button class="np-btn np-next" title="Next">${nextIcon}</button></div>`;
+    np.title = 'Show it (right-click: mute)';
     if (search) search.after(np);
     const $np = (s) => np.querySelector(s);
     const art = $np('.np-art'), pic = $np('.np-pic'), badge = $np('.np-badge'), glyph = $np('.np-glyph');
-    const site = $np('.np-site'), eq = $np('.np-eq'), name = $np('.np-n'), artist = $np('.np-a');
-    const pp = $np('.np-pp'), prev = $np('.np-prev'), next = $np('.np-next'), bar = $np('.np-bar'), fill = $np('.np-bar b');
-    art.addEventListener('click', () => call('toggleMini'));
-    $np('.np-meta').addEventListener('click', () => call('toggleMini'));
-    pp.addEventListener('click', () => call('mediaToggle'));
-    prev.addEventListener('click', () => call('mediaPrev'));
-    next.addEventListener('click', () => call('mediaNext'));
+    const site = $np('.np-site'), eq = $np('.np-eq'), name = $np('.np-n'), artist = $np('.np-a'), where = $np('.np-where span');
+    const pp = $np('.np-pp'), prev = $np('.np-prev'), next = $np('.np-next'), bar = $np('.np-bar');
+    // The card (or its "This tab" chip): the tab comes in front in the browser, or the app's window does.
+    np.addEventListener('click', () => call('mediaShow'));
+    const own = (b, what) => b.addEventListener('click', (e) => { e.stopPropagation(); call(what); });
+    own(pp, 'mediaToggle');
+    own(prev, 'mediaPrev');
+    own(next, 'mediaNext');
     // The tab's sound: muting it leaves it playing (the card says Muted).
     np.addEventListener('contextmenu', (e) => { e.preventDefault(); call('mediaMute'); });
 
@@ -242,7 +262,7 @@
     const showPos = () => {
       if (!pos || !pos.dur) return;
       const t = Math.min(pos.dur, pos.cur + (pos.rate ? (performance.now() - pos.at) / 1000 * pos.rate : 0));
-      fill.style.transform = `scaleX(${(t / pos.dur).toFixed(4)})`;
+      bar.style.setProperty('--p', `${(t / pos.dur * 100).toFixed(2)}%`);
     };
     const tick = () => {
       clearInterval(posTimer);
@@ -265,9 +285,12 @@
         const picture = p.art || '';
         if (picture) { if (pic.getAttribute('src') !== picture) pic.src = picture; art.classList.remove('plain'); }
         else { pic.removeAttribute('src'); art.classList.add('plain'); }
-        pic.onerror = () => { art.classList.add('plain'); badge.hidden = !d.icon; glyph.hidden = !!d.icon; };
+        np.classList.toggle('plain-card', art.classList.contains('plain'));
+        pic.onerror = () => { art.classList.add('plain'); np.classList.add('plain-card'); };
         if (d.icon) { if (badge.getAttribute('src') !== d.icon) badge.src = d.icon; badge.hidden = false; } else badge.hidden = true;
-        glyph.hidden = !(art.classList.contains('plain') && !d.icon);
+        glyph.hidden = !!d.icon;
+        where.textContent = d.app || 'This tab';
+        $np('.np-where').title = d.app ? `Show ${d.app}` : 'Show the tab';
         wash(picture);
         // The site, with small moving bars while it plays out loud; Paused and Muted when so.
         site.textContent = p.site || host;
@@ -278,6 +301,7 @@
           $np('.np-src').append(dot, st);
         }
         eq.hidden = !d.playing || !!d.muted;
+        np.classList.toggle('still', !d.playing);
         const title = p.t || clean(d.title, host);
         // A new song (not a pause or play) settles its title in.
         if (was && lastSong !== title) { name.classList.remove('sp-new'); void name.offsetWidth; name.classList.add('sp-new'); }

@@ -137,8 +137,8 @@ public partial class MainWindow
             var lowEnd = SuspensionPolicy.ForMemory(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes) == SuspensionSettings.LowEnd;
             var options = new CoreWebView2EnvironmentOptions(BrowserArguments(lowEnd, settings)) { AreBrowserExtensionsEnabled = true };
             if (Engine.LastUsedBy(data) is { } last && Engine.Version is { } ours && last > ours)
-                App.Log($"The profile was last opened by engine {last}, newer than Vireo's own {ours}", null); // for diagnosis
-            var env = await CoreWebView2Environment.CreateAsync(Engine.Folder, data, options); // Vireo's own engine, always
+                App.Log($"The profile was last opened by engine {last}, newer than Windows' runtime {ours}", null); // for diagnosis
+            var env = await CoreWebView2Environment.CreateAsync(null, data, options); // Windows' WebView2 Runtime
             WatchAudio(env); // its sound is called "Vireo" in Windows' volume mixer
             return env;
         }

@@ -1,9 +1,0 @@
-{
-  "comment": "The page engine Vireo ships and runs on: Microsoft's WebView2 Fixed Version runtime (Chromium), unchanged. scripts/get-engine.ps1 fetches it, checks it and unpacks it; build.ps1 and the release workflow use it. Update it with each Microsoft stable release (see docs/RELEASING.md).",
-  "version": "158.0.4370.61",
-  "file": "Microsoft.WebView2.FixedVersionRuntime.158.0.4370.61.x64.cab",
-  "sha256": "46f5d06fa2d0709513f0e92df5ece1d95acd22b2748bb17385bd35e8b0514567",
-  "sources": [
-    "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/fb04cb1e-4719-4b6d-adbd-c0733f160944/Microsoft.WebView2.FixedVersionRuntime.158.0.4370.61.x64.cab"
-  ]
-}

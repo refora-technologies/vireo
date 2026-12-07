@@ -51,22 +51,6 @@ jobs:
           if (-not (Test-Path C:\InnoSetup6\ISCC.exe)) { throw 'Inno Setup did not install.' }
           'INNO_ISCC=C:\InnoSetup6\ISCC.exe' >> $env:GITHUB_ENV
 
-      # Vireo ships its own page engine (engine/engine.json). A release carries the newest stable engine Microsoft has
-      # published: never an older one, which would miss security fixes.
-      - name: The engine is the current stable one
-        shell: pwsh
-        run: |
-          $ours = [version](Get-Content engine/engine.json -Raw | ConvertFrom-Json).version
-          $products = Invoke-RestMethod 'https://edgeupdates.microsoft.com/api/products?view=enterprise'
-          $stable = [version](($products | Where-Object Product -eq 'Stable').Releases | Where-Object Platform -eq 'Windows' | Select-Object -First 1).ProductVersion
-          if ($ours -lt $stable) { throw "engine/engine.json has engine $ours; the current stable is $stable. Update the engine first (docs/RELEASING.md)." }
-          "Engine $ours (stable $stable)"
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: out/engine-cache
-          key: engine-${{ hashFiles('engine/engine.json') }}
-
       - name: Test and build the installer
         run: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 

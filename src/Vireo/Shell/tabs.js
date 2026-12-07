@@ -78,7 +78,8 @@ export function show(list) {
     let e = items.get(t.id);
     if (!e) { e = make(t); items.set(t.id, e); }
     fill(e, t);
-    if (e.nextSibling !== before && !e.classList.contains('dragging')) strip.insertBefore(e, before);
+    // (A new tab is not in the row yet: its "next" is nothing, the same as the row's end when "+" stands outside it.)
+    if ((e.parentElement !== strip || e.nextSibling !== before) && !e.classList.contains('dragging')) strip.insertBefore(e, before);
     before = e;
   }
   for (const [id, e] of items) if (!seen.has(id)) { items.delete(id); e.remove(); }

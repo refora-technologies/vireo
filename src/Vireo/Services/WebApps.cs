@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -131,9 +131,10 @@ public static class WebApps
     public static WebApp? Find(string id) => All().FirstOrDefault(a => a.Id == id);
 
     /// <summary>
-    /// The installed app a link from another program belongs to, as other browsers do for installed apps: the same site (with
-    /// or without "www.") and, on it, within the folder the app starts in (its start address up to the last "/"). Where two
-    /// apps could take it, the one with the deeper folder does. Apps that are not installed (the widget's) never take links.
+    /// The app a link from another program belongs to, as other browsers do for installed apps: the same site (with or without
+    /// "www.") and, on it, within the folder the app starts in (its start address up to the last "/"). Where two apps could
+    /// take it, the one with the deeper folder does. The apps are the ones in apps.json: sites installed as apps, and the
+    /// Apps popup's own apps once they have been opened as apps (Meet, Gmail...); popup apps never opened take no links.
     /// </summary>
     public static WebApp? ForLink(string link, IEnumerable<WebApp> apps)
     {
@@ -142,7 +143,7 @@ public static class WebApps
         var bestDepth = -1;
         foreach (var app in apps)
         {
-            if (!app.Installed || !Uri.TryCreate(app.Url, UriKind.Absolute, out var home) || home.Scheme is not ("http" or "https")) continue;
+            if (!Uri.TryCreate(app.Url, UriKind.Absolute, out var home) || home.Scheme is not ("http" or "https")) continue;
             if (!SameSite(u, home)) continue;
             var start = home.AbsolutePath;
             var folder = start[..(start.LastIndexOf('/') + 1)];

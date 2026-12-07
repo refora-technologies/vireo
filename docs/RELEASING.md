@@ -14,19 +14,9 @@ published by hand. Installed copies of Vireo only ever see published releases.
    `<!-- for: phone -->` or `<!-- for: both -->` (hidden on GitHub) says whose the text after it is, until the next
    such line; with none, text is for both. A section headed `### On the phone` is always the phone's alone. Give
    each app an opening paragraph of its own, as `release-notes/1.3.0.md` does.
-4. Check the page engine. Vireo ships its own engine (Microsoft's WebView2 Fixed Version runtime, Chromium) in its
-   `Engine` folder, named in `engine/engine.json`; it never updates by itself. A release must carry the newest stable
-   engine Microsoft has published (the release workflow refuses an older one). The **Engine watch** workflow opens a
-   pull request (`engine: <version>`) the day Microsoft publishes a new one: test and merge it before releasing. A new
-   engine alone is reason enough for a patch release (it carries Chromium's security fixes).
-
-   `scripts/get-engine.ps1` fetches the engine named in `engine.json` into `out\engine` (checked against its SHA-256 and
-   Microsoft's signature); builds link it in beside `Vireo.exe`. Microsoft keeps only the two newest major versions online,
-   so the maintainer keeps every package that was shipped.
-5. Run everything on a Windows machine:
+4. Run everything on a Windows machine:
 
    ```
-   powershell -ExecutionPolicy Bypass -File scripts\get-engine.ps1
    dotnet test tests/Vireo.Tests
    node tests/server/server.mjs                     # in a second window
    set VIREO_DATA=.data\selftest
@@ -34,7 +24,7 @@ published by hand. Installed copies of Vireo only ever see published releases.
    ```
 
    The self-test must end with exit code 0. Look through `out\shots` for anything that looks wrong.
-6. Commit the version and the notes ("Vireo 1.2.0") and merge to `main`.
+5. Commit the version and the notes ("Vireo 1.2.0") and merge to `main`.
 
 ## 2. Tag
 

@@ -70,9 +70,10 @@ public partial class MainWindow
     /// <summary>"Vireo.exe --app=&lt;id&gt;": an installed app, or one of the widget's Google apps.</summary>
     internal static WebApp? ResolveApp(string id) => WebApps.Find(id) ?? Controls.PrismWidget.CatalogApp(id);
 
-    /// <summary>A link from another program that belongs to an installed app opens in that app's window (it comes forward, or
-    /// opens), not in a browser tab, as other browsers do. False when no installed app takes it.</summary>
-    internal static bool OpenInInstalledApp(string link)
+    /// <summary>A link from another program that belongs to one of your apps (a site installed as an app, or an Apps popup app
+    /// you have opened as one, such as Meet) opens in that app's window (it comes forward, or opens), not in a browser tab, as
+    /// other browsers do. False when no app takes it.</summary>
+    internal static bool OpenInApp(string link)
     {
         if (string.IsNullOrWhiteSpace(link) || WebApps.ForLink(link) is not { } app) return false;
         _ = OpenAppAsync(app, link: link.Trim().Trim('"'));

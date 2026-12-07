@@ -237,9 +237,9 @@ public partial class App : Application
             _ = Vireo.Host.FrameCheck.RunAsync(e.Args.FirstOrDefault(a => a.StartsWith("http", StringComparison.OrdinalIgnoreCase)) ?? "https://example.com/");
         // "Vireo.exe --app=<id>": only that app's window (the browser opens when a link from it needs one).
         else if (AppArg(e.Args) is { } startApp && Vireo.MainWindow.ResolveApp(startApp) is { } app) _ = Vireo.MainWindow.OpenAppAsync(app);
-        // Started for a link of an installed app (Vireo as the default browser): only that app's window, at the link.
+        // Started for a link of one of your apps (Vireo as the default browser): only that app's window, at the link.
         else if (!e.Args.Contains("--selftest") && e.Args.FirstOrDefault(a => !a.StartsWith("--") && !IsOptionValue(a)) is { } startLink
-            && Vireo.MainWindow.OpenInInstalledApp(startLink))
+            && Vireo.MainWindow.OpenInApp(startLink))
             Vireo.MainWindow.StartLinkTaken();
         else
         {

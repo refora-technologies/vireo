@@ -94,11 +94,11 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         var start = w.Active!;
         await WaitFor(() => start.IsStartPage && start.Title == "New tab");
         Check("start page opens", start.IsStartPage && start.Title == "New tab", $"title='{start.Title}'");
-        // Pages run on Vireo's own engine, never on Windows' shared one.
+        // Pages run on Windows' WebView2 Runtime, never on an engine of Vireo's own (1.3.0 betas shipped one; it is gone).
         var engineExe = "";
         try { engineExe = System.Diagnostics.Process.GetProcessById((int)start.View!.CoreWebView2.BrowserProcessId).MainModule?.FileName ?? ""; } catch (Exception e) { engineExe = e.Message; }
-        Check("pages run on Vireo's own engine", engineExe.StartsWith(Engine.Folder, StringComparison.OrdinalIgnoreCase) || (Directory.Exists(Engine.Folder) && new DirectoryInfo(Engine.Folder).LinkTarget is { } link && engineExe.StartsWith(link, StringComparison.OrdinalIgnoreCase)),
-            $"{Path.GetFileName(Path.GetDirectoryName(engineExe))} {Engine.Version}");
+        Check("pages run on Windows' WebView2 Runtime", engineExe.Contains("EdgeWebView", StringComparison.OrdinalIgnoreCase)
+            && !engineExe.StartsWith(AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase), $"engine {Engine.Version}");
         await Shot("01-start-page");
 
         // 2. Real pages in tabs
@@ -260,6 +260,29 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
             Check($"\"+\" never covers a tab (row scrolled to its {(end == "0" ? "start" : "end")})", under == "0", under ?? "no answer");
         }
         await w.ShellQueryAsync<string>("(() => { document.getElementById('tabs').scrollLeft = 0; return ''; })()");
+
+        // A window that starts with many tabs at once (Vireo opening with the last session): the interface learns all of them
+        // in one go, already crowded ("+" outside the row). Every tab shows, and the one you were on is in view.
+        {
+            var many = Enumerable.Range(1, 16).Select(i => new SessionTab($"{baseUrl}/pages/slow.html?restored={i}", $"Restored {i}", false)).ToList();
+            var win = w.OpenWindow(async x => await x.RestoreSessionAsync(new SessionState(many, 14)));
+            await win.Ready;
+            await WaitFor(() => win.AllTabs.Count >= 16, 8000);
+            await Task.Delay(1500);
+            var drawn = await win.ShellQueryAsync<string>("""
+                (() => {
+                  const strip = document.getElementById('tabs'), s = strip.getBoundingClientRect();
+                  const tabs = [...strip.querySelectorAll('.tab')], on = strip.querySelector('.tab.active');
+                  const r = on && on.getBoundingClientRect();
+                  return tabs.length + ' tabs; shown one ' + (!r ? 'missing' : r.left >= s.left - 1 && r.right <= s.right + 1 ? 'in view' : 'out of view') + ' (' + (on ? on.textContent : '') + ')';
+                })()
+                """) ?? "no answer";
+            Check("a window starting with many tabs shows every one", drawn.StartsWith($"{win.AllTabs.Count} tabs"), drawn);
+            Check("and the one you were on is in view", drawn.Contains("in view") && drawn.Contains("Restored 15"), drawn);
+            await Shot("05b-many-tabs-restored");
+            win.Close();
+            await Task.Delay(800);
+        }
 
         // 9. Window buttons
         w.WindowState = WindowState.Maximized;

@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -56,15 +56,5 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Vireo.Tests" />
   </ItemGroup>
-
-  <!-- Vireo's page engine (scripts/get-engine.ps1 puts it in out\engine). A build links it in as Engine beside Vireo.exe
-       (a directory junction: the engine is 1 GB and is not copied for every build); build.ps1 copies it into the publish. -->
-  <PropertyGroup>
-    <VireoEngineDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\out\engine'))</VireoEngineDir>
-  </PropertyGroup>
-  <Target Name="LinkEngine" AfterTargets="Build" Condition="Exists('$(VireoEngineDir)\msedgewebview2.exe') And !Exists('$(OutDir)Engine\msedgewebview2.exe')">
-    <Exec Command="if exist &quot;$(OutDir)Engine&quot; rmdir &quot;$(OutDir)Engine&quot;" />
-    <Exec Command="mklink /J &quot;$(OutDir)Engine&quot; &quot;$(VireoEngineDir)&quot;" StandardOutputImportance="low" />
-  </Target>
 
 </Project>

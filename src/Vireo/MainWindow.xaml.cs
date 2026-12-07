@@ -340,7 +340,9 @@ public partial class MainWindow : Vireo.Host.Surface
             var pipDeferral = held ?? e.GetDeferral();
             _ = Dispatcher.InvokeAsync(async () =>
             {
-                try { await Controls.PagePipWindow.OpenAsync(env, _private, e, Handle, view, core, site, Icon, !App.LightLook, new Size(asked.Width, asked.Height)); }
+                // "Back to the tab": this window comes in front with the page's tab shown (the small window stays).
+                void Back() { OpenFromOutside(""); if (_tabs.Contains(tab)) _ = ActivateAsync(tab); }
+                try { await Controls.PagePipWindow.OpenAsync(env, _private, e, Handle, view, core, site, tab.Favicon ?? Icon, !App.LightLook, new Size(asked.Width, asked.Height), Back); }
                 catch { e.Handled = true; }
                 finally { pipDeferral.Complete(); }
             });

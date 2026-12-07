@@ -274,11 +274,11 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
                   const strip = document.getElementById('tabs'), s = strip.getBoundingClientRect();
                   const tabs = [...strip.querySelectorAll('.tab')], on = strip.querySelector('.tab.active');
                   const r = on && on.getBoundingClientRect();
-                  return tabs.length + ' tabs; shown one ' + (!r ? 'missing' : r.left >= s.left - 1 && r.right <= s.right + 1 ? 'in view' : 'out of view') + ' (' + (on ? on.textContent : '') + ')';
+                  return tabs.length + ' tabs; shown one ' + (!r ? 'missing' : r.left >= s.left - 1 && r.right <= s.right + 1 ? 'in view' : 'out of view') + ' (#' + (tabs.indexOf(on) + 1) + ')';
                 })()
                 """) ?? "no answer";
             Check("a window starting with many tabs shows every one", drawn.StartsWith($"{win.AllTabs.Count} tabs"), drawn);
-            Check("and the one you were on is in view", drawn.Contains("in view") && drawn.Contains("Restored 15"), drawn);
+            Check("and the one you were on is in view", drawn.Contains("in view") && drawn.Contains("(#15)"), drawn);
             await Shot("05b-many-tabs-restored");
             win.Close();
             await Task.Delay(800);

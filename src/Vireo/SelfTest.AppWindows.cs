@@ -1,4 +1,4 @@
-using Vireo.Controls;
+﻿using Vireo.Controls;
 using Vireo.Models;
 using Vireo.Services;
 
@@ -44,6 +44,15 @@ internal sealed partial class SelfTest
         }
         var size = await GestureEval(tab, "window.__pip.innerWidth+'x'+window.__pip.innerHeight");
         Check("at the size the page asked for", size.Contains("320x240"), size);
+        Check("with Vireo's header strip above the page (site, Back to the tab, Close)", pip is not null && pip.WindowStyle == System.Windows.WindowStyle.None
+            && Math.Abs(pip.ActualHeight - 240 - PagePipWindow.StripHeight) < 3, $"{pip?.ActualWidth:0}x{pip?.ActualHeight:0}");
+        if (pip is not null)
+        {
+            w.Activate();
+            await Task.Delay(400);
+            pip.BackForTest();
+            Check("Back to the tab brings the call's window in front, the small window stays", await WaitFor(() => win.IsActive, 3000) && PagePipWindow.Open.Count == 1);
+        }
         var drawn = await GestureEval(tab, "window.__pip.document.body.textContent");
         Check("the page draws into it", drawn.Contains("the call"), drawn);
 

@@ -25,6 +25,7 @@ internal sealed partial class SelfTest
         var home = await w.OpenTabAsync(null);
         foreach (var t in w.AllTabs.Where(t => t != home).ToList()) await w.CloseTabAsync(t);
         foreach (var d in w.Downloads.Items.ToList()) w.Downloads.Remove(d);
+        w.ForgetForShowcase(); // no history, suggestions or closed tabs left over from the other steps
 
         w.Settings.PinnedSites = [new("Mail", "https://mail.example.com/"), new("Calendar", "https://calendar.example.com/"), new("Notes", "https://notes.example.com/"),
             new("Music", "https://music.example.com/"), new("News", "https://news.example.com/"), new("Learn", "https://learn.example.com/")];
@@ -71,10 +72,11 @@ internal sealed partial class SelfTest
         await Task.Delay(500);
         // The download manager's card at the top.
         await w.SettingsEvalAsync("(() => { const l = [...document.querySelectorAll('.k-label')].find(e => e.textContent.startsWith('Use Vireo as your download manager')); " +
-            "if (l) scrollTo(0, l.closest('.k-card').getBoundingClientRect().top + scrollY - 36); })()");
+            "if (l) scrollTo(0, l.closest('.k-card').getBoundingClientRect().top + scrollY - 12); })()");
         await Task.Delay(600);
         await Shot("showcase-4-settings");
         w.CloseDrawer();
+        foreach (var t in w.AllTabs.Where(t => t != home).ToList()) await w.CloseTabAsync(t);
         w.Settings.DownloadManager = false;
         w.Settings.WatchClipboard = false;
         w.Settings.Commit();
@@ -82,6 +84,9 @@ internal sealed partial class SelfTest
 
         // The welcome page.
         await w.OpenWelcomeForTestAsync();
+        await Task.Delay(2000);
+        // Its first feature page, Blocking.
+        if (w.Active is { } welcome) await w.EvalAsync(welcome, "document.querySelector('.sec[data-i=\"1\"]').scrollIntoView({ behavior: 'instant' })");
         await Task.Delay(3000);
         await Shot("showcase-3-welcome");
 

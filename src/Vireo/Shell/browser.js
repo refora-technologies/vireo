@@ -89,7 +89,7 @@ function arrange(side, compact) {
 // In full screen there is no frame for Windows to own: the buttons in the bar that comes down are the interface's own.
 for (const id of ['min', 'max', 'close']) $('#' + id).addEventListener('click', () => { if (root.classList.contains('fullscreen')) send('cmd', { id: `window-${id}` }); });
 
-// ---- Full screen: the page fills the screen; the bar comes down over it when the pointer reaches the top edge ----
+// ---- Full screen: the page fills the screen; at the top edge only a round X comes, which leaves it ----
 
 let reveal = false;
 let hideTimer = 0;
@@ -104,22 +104,22 @@ function fullscreen(kind, barHidden) {
     root.classList.toggle('bar-hidden', hidden);
     if (!hidden) setReveal(false, true);
   }
-  // A page that went full screen (a video) says how to leave, for a moment, as other browsers do.
-  if (kind === 'page' && !root.dataset.pageFull) { root.dataset.pageFull = '1'; pill(true); clearTimeout(pillTimer); pillTimer = setTimeout(() => { if (!reveal) pill(false); }, 2600); }
-  if (kind !== 'page') { delete root.dataset.pageFull; pill(false); }
+  // Going full screen shows the way out for a moment, as other browsers do.
+  if (kind && root.dataset.full !== kind) { root.dataset.full = kind; pill(true); clearTimeout(pillTimer); pillTimer = setTimeout(() => { if (!reveal) pill(false); }, 2600); }
+  if (!kind) { delete root.dataset.full; clearTimeout(pillTimer); pill(false); }
   follow(400);
 }
 
-/** Shows or hides what comes down from the top edge while the bar is hidden: in a page's own full screen (a video) only the
- *  way out, as in Chrome; in the window's full screen (F11) or with the auto-hiding bar, the whole bar, Close included. */
+/** Shows or hides what comes down from the top edge while the bar is hidden: in full screen (F11 or a page's own) only the
+ *  round X that leaves it; with the auto-hiding bar, the whole bar, Close included. */
 function setReveal(on, quiet) {
   clearTimeout(hideTimer);
   if (reveal === on) return;
   reveal = on;
-  if (root.classList.contains('page-fullscreen')) pill(on);
+  if (root.classList.contains('fullscreen')) pill(on);
   else {
-    // The auto-hiding bar (not full screen) pushes the page down: it comes down over the page, and once it is down the
-    // page takes its place below it (one resize, never one per frame); going up, the page takes the room back first.
+    // The auto-hiding bar (not full screen) pushes the page down: the page goes down with it whole, its size unchanged
+    // (its bottom passes the window's edge), and comes back up with it the same way. The page is never resized.
     const push = !root.classList.contains('fullscreen');
     root.style.setProperty('--bar-h', `${bar.offsetHeight}px`);
     if (on) {
@@ -157,7 +157,7 @@ function setReveal(on, quiet) {
 }
 
 /** The page moves with the bar (the window moves its layer on the compositor, in step with the bar's own slide), so it is
- *  never under the bar and is resized once, when the bar has arrived (down) or as it leaves (up). */
+ *  never under the bar; it keeps its size throughout. */
 function tellPush(down, cancel) {
   const css = getComputedStyle(root);
   const reduced = root.classList.contains('reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches;

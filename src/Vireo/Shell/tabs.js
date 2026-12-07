@@ -71,7 +71,7 @@ export function show(list) {
     relayout();
   }
   const seen = new Set();
-  let before = newTab;
+  let before = newTab.parentElement === strip ? newTab : null; // "+" stands outside the row while it scrolls
   for (let i = list.length - 1; i >= 0; i--) {
     const t = list[i];
     seen.add(t.id);
@@ -97,7 +97,7 @@ function fades() {
   const crowded = !vertical() && over > 0.5;
   strip.style.setProperty('--fade-l', crowded && strip.scrollLeft > 0.5 ? `${FADE}px` : '0px');
   strip.style.setProperty('--fade-r', crowded && strip.scrollLeft < over - 0.5 ? `${FADE}px` : '0px');
-  strip.style.setProperty('--end', crowded && newTab ? `${newTab.offsetWidth + 4}px` : '0px');
+  strip.style.setProperty('--end', '0px');
 }
 
 /** The shown tab comes fully into view, clear of the fades (as the old strip glided to it). */
@@ -105,7 +105,7 @@ function keepInView() {
   if (vertical()) return;
   const active = [...items.values()].find(e => e.classList.contains('active'));
   if (!active) { fades(); return; }
-  const end = strip.clientWidth - (strip.classList.contains('crowded') && newTab ? newTab.offsetWidth + 4 : 0);
+  const end = strip.clientWidth;
   const left = active.offsetLeft - strip.scrollLeft, right = left + active.offsetWidth;
   let by = 0;
   if (left < FADE) by = left - FADE;
@@ -139,7 +139,8 @@ export function relayout() {
 /** Many tabs: each gets narrower; very narrow ones show only their icon (and the shown one its close button). */
 function crowd() {
   if (vertical()) {
-    strip.classList.remove('crowded');
+    strip.classList.remove('crowded', 'plus-out');
+    if (newTab && newTab.parentElement !== strip) strip.append(newTab);
     for (const e of items.values()) { e.style.minWidth = ''; e.classList.remove('mid', 'tiny'); }
     return;
   }
@@ -148,6 +149,14 @@ function crowd() {
   const pinned = tabs.length - free;
   const each = free ? (room - pinned * 44) / free : 240;
   strip.classList.toggle('crowded', each < 120);
+  // Crowded, the row scrolls: "+" stands just past it, outside it, so no tab ever passes under it (it has no background of
+  // its own to hide them: the strip can be see-through). Room enough again: back at the end of the tabs.
+  const out = each < 120;
+  if (newTab) {
+    if (out && newTab.parentElement === strip) strip.after(newTab);
+    else if (!out && newTab.parentElement !== strip) strip.append(newTab);
+  }
+  strip.classList.toggle('plus-out', out);
   // Never narrower than 120 px: past that the row scrolls (as the old strip did), it does not squeeze tabs to their icons.
   for (const e of items.values()) e.style.minWidth = '';
   fades();

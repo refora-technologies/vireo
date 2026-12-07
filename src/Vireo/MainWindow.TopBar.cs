@@ -71,7 +71,7 @@ public partial class MainWindow
     private void UpdateBarWatch()
     {
         if (_barWatch is null) return;
-        var want = (HidesTopBar || (_fullscreen && !_fullscreenFromPage)) && IsVisible && WindowState != WindowState.Minimized;
+        var want = (HidesTopBar || _fullscreen) && IsVisible && WindowState != WindowState.Minimized;
         if (want && !_barWatch.IsEnabled) _barWatch.Start();
         else if (!want && _barWatch.IsEnabled) _barWatch.Stop();
     }
@@ -87,7 +87,9 @@ public partial class MainWindow
 
     private void RevealBar() { if (BarFoldedNow) AskBar(true); _inPageSince = DateTime.MaxValue; }
 
-    private bool BarFoldedNow => HidesTopBar || (_fullscreen && !_fullscreenFromPage);
+    /// <summary>Something comes down from the top edge: the hidden bar, or in full screen (F11 or a page's own) only the
+    /// round X that leaves it (Shell/browser.js).</summary>
+    private bool BarFoldedNow => HidesTopBar || _fullscreen;
 
     /// <summary>Shows the bar and keeps it for a moment, whatever the pointer does.</summary>
     private void HoldBar(int ms)
@@ -118,7 +120,7 @@ public partial class MainWindow
     /// </summary>
     private void NoteLoadingForBar()
     {
-        if (Active is not { IsLoading: true } tab || tab.IsStartPage) return;
+        if (_fullscreen || Active is not { IsLoading: true } tab || tab.IsStartPage) return;
         var host = Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) ? Media.MediaProbe.RootDomainOf(u.Host) : null;
         if (string.IsNullOrEmpty(host)) return;
         if (_barHost is not null && !host.Equals(_barHost, StringComparison.OrdinalIgnoreCase)) HoldBar(1200);
@@ -151,8 +153,9 @@ public partial class MainWindow
         var down = BarIntent.MovingDown(_moves, _movesNow);
         var hot = insideX && fromEdge <= EdgeDepth && !_barWanted && !down
             && (fromEdge >= 0 ? mine : fromEdge >= -above && Host.Win32.GetForegroundWindow() == Handle);
-        if (!_barWanted && insideX && mine && fromEdge >= 0 && fromEdge < NearTop) MeasureGapSoon();
-        if (!hot && !_barWanted && insideX && mine && !held && _intent.Wants(_moves, _movesNow, GapDepthAt(c, origin, edgeY, scale)) is { } why)
+        // Full screen: only the very top edge (and only the X comes); the free space above a page's buttons is for the bar.
+        if (!_fullscreen && !_barWanted && insideX && mine && fromEdge >= 0 && fromEdge < NearTop) MeasureGapSoon();
+        if (!_fullscreen && !hot && !_barWanted && insideX && mine && !held && _intent.Wants(_moves, _movesNow, GapDepthAt(c, origin, edgeY, scale)) is { } why)
         {
             _revealedFor = $"{why} at {fromEdge:0.#}";
             RevealBar();

@@ -108,8 +108,9 @@ public sealed class BrowserFrame
 
     /// <summary>
     /// The bar that comes down over the top of the page pushes it down as it comes (or gives the room back as it goes):
-    /// the pages' layer moves on the compositor, in step with the bar, and the page is resized once, at the end coming down
-    /// and at the start going up. <paramref name="dy"/> is in pixels.
+    /// the pages' layer moves on the compositor, in step with the bar. The page keeps its size: once the bar is down it
+    /// stands lower in the window, its bottom past the window's edge (its place changes, so clicks follow it), and it
+    /// comes back up whole. <paramref name="dy"/> is in pixels.
     /// </summary>
     public void Push(bool down, float dy, TimeSpan time, System.Numerics.Vector4 ease, bool cancel = false)
     {
@@ -123,7 +124,7 @@ public sealed class BrowserFrame
         }
         if (time <= TimeSpan.Zero || dy <= 0) { _push = null; SettlePush(); return; }
         _push = (down, dy, time, ease);
-        if (down) Slide(0, dy, time, ease); // the resize comes when the bar has arrived (the layout says so)
+        if (down) Slide(0, dy, time, ease); // the page takes its lower place when the bar has arrived (the layout says so)
     }
 
     /// <summary>Moves the pages' layer from <paramref name="from"/> (null: from wherever it is now) to <paramref name="to"/>.</summary>
@@ -161,14 +162,16 @@ public sealed class BrowserFrame
         var c = Window.ClientPixels;
         var l = Shell.Layout;
         var page = l.Page;
-        // Inside the window, whatever the interface says (its layout can lag a resize by a frame).
-        page = new RECT(Math.Clamp(page.Left, 0, c.Width), Math.Clamp(page.Top, 0, c.Height), Math.Clamp(page.Right, 0, c.Width), Math.Clamp(page.Bottom, 0, c.Height));
+        // Inside the window, whatever the interface says (its layout can lag a resize by a frame); only a page pushed down whole
+        // by the bar reaches past the window's bottom, by as much as it was pushed (it keeps its size).
+        page = new RECT(Math.Clamp(page.Left, 0, c.Width), Math.Clamp(page.Top, 0, c.Height), Math.Clamp(page.Right, 0, c.Width),
+            Math.Clamp(page.Bottom, 0, c.Height + Math.Max(0, Math.Clamp(page.Top, 0, c.Height))));
         if (!page.Equals(_pageArea))
         {
             var was = _pageArea;
             _pageArea = page;
-            // The page moved down under the arrived bar: its layer is back in its place as the new size takes over. Going
-            // up, the room comes back first: the layer starts where the page was and moves up with the bar.
+            // The page moved down under the arrived bar: its layer is back in its place as the page takes its lower place
+            // (same size). Going up, the page is back at the top at once and its layer moves up from where it was, with the bar.
             if (_push is { Down: true } && page.Top > was.Top) { _push = null; SettlePush(); }
             else if (_push is { Down: false } up && page.Top < was.Top)
             {

@@ -7,7 +7,7 @@ internal sealed partial class SelfTest
 {
     /// <summary>
     /// The hidden top bar of an app window pushes the page down as it comes and gives the room back as it goes: the page is
-    /// never under it, it moves in many small steps, and it is not resized while it moves (only once, at the end).
+    /// never under it, it moves in many small steps, and it goes down and comes back whole: it is never resized.
     /// </summary>
     private async Task RunTopBarPushStepsAsync()
     {
@@ -72,14 +72,15 @@ internal sealed partial class SelfTest
         Check("the bar pushes the page down: nothing of the page is under it", Math.Abs(end - barBottom) <= 1, $"page at {end}, bar ends at {barBottom:0}");
         Check("the page moves down in many small steps", places >= 5, $"{places} places: {string.Join(" ", downs.Distinct())}; {win.PushForTest}");
         Check("the page only ever moves down on the way", downs.Zip(downs.Skip(1)).All(p => p.Second >= p.First - 1), string.Join(" ", downs));
-        Check("and is resized once, not while it moves", downHeights.Count <= 2, string.Join(" ", downHeights));
-        Check("down, the page fits below the bar", Height() == foldedHeight - (int)Math.Round(barBottom - top), $"{Height()} px tall, {foldedHeight} with the bar away");
+        Check("and is never resized, going down", downHeights.Count == 1 && Height() == foldedHeight, $"{string.Join(" ", downHeights)} -> {Height()} ({foldedHeight} with the bar away)");
+        Check("down, the page keeps its size, its bottom past the window's", Height() == foldedHeight && view.Bounds.Top == (int)Math.Round(barBottom - top),
+            $"{Height()} px tall from {view.Bounds.Top}, {foldedHeight} with the bar away"); 
 
         var (ups, upHeights) = await Watch(false);
         var back = ups.Count > 0 ? ups[^1] : -1;
         var upPlaces = ups.Distinct().Count();
         Check("folding away gives the room back", Math.Abs(back - foldedTop) <= 1 && Height() == foldedHeight, $"{back}/{Height()}");
-        Check("the page moves up in many small steps, resized once", upPlaces >= 5 && upHeights.Count <= 2, $"{string.Join(" ", ups.Distinct())} | {string.Join(" ", upHeights)}");
+        Check("the page moves up in many small steps, never resized", upPlaces >= 5 && upHeights.Count == 1, $"{string.Join(" ", ups.Distinct())} | {string.Join(" ", upHeights)}");
         Check("the page only ever moves up on the way", ups.Zip(ups.Skip(1)).All(p => p.Second <= p.First + 1), string.Join(" ", ups));
 
         win.Settings.HideTopBarInApps = before;

@@ -368,8 +368,9 @@ public class Surface
         if (Handle == IntPtr.Zero) return;
         var dark = _dark ? 1 : 0;
         _ = DwmSetWindowAttribute(Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
-        var round = 2; // DWMWCP_ROUND
+        var round = _fullscreen ? 1 : 2; // DWMWCP_DONOTROUND in full screen, else DWMWCP_ROUND
         _ = DwmSetWindowAttribute(Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
+        CornersForTest = round;
         var material = CanUseMaterial ? _backdrop : 0;
         // A material shows through the inside only where the window's frame is extended over it (all of it).
         var margins = material > 0 ? new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 } : new MARGINS();
@@ -393,6 +394,11 @@ public class Surface
     private bool _fullscreen;
     private WINDOWPLACEMENT _beforeFullscreen;
 
+    /// <summary>For the self-test: the corner and outline Vireo last asked Windows for (1 square, 2 round; outline
+    /// 0xFFFFFFFE none, 0xFFFFFFFF Windows' own).</summary>
+    public int CornersForTest { get; private set; } = 2;
+    public int OutlineForTest { get; private set; } = unchecked((int)0xFFFFFFFF);
+
     /// <summary>The window covers its whole monitor, with no frame (a video, a game, F11).</summary>
     public bool Fullscreen
     {
@@ -407,6 +413,13 @@ public class Surface
                 _beforeFullscreen = new WINDOWPLACEMENT { length = Marshal.SizeOf<WINDOWPLACEMENT>() };
                 GetWindowPlacement(Handle, ref _beforeFullscreen);
                 SetWindowLong(Handle, GWL_STYLE, (IntPtr)(style & ~(WS_CAPTION | WS_THICKFRAME)));
+                // Real full screen: square corners and no outline (Windows 11 draws both on every window otherwise).
+                var square = 1; // DWMWCP_DONOTROUND
+                _ = DwmSetWindowAttribute(Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref square, sizeof(int));
+                CornersForTest = square;
+                var none = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
+                _ = DwmSetWindowAttribute(Handle, DWMWA_BORDER_COLOR, ref none, sizeof(int));
+                OutlineForTest = none;
                 var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
                 GetMonitorInfo(MonitorFromWindow(Handle, MONITOR_DEFAULTTONEAREST), ref info);
                 var m = info.rcMonitor;
@@ -415,6 +428,10 @@ public class Surface
             else
             {
                 SetWindowLong(Handle, GWL_STYLE, (IntPtr)(style | WS_CAPTION | WS_THICKFRAME));
+                var outline = unchecked((int)0xFFFFFFFF); // DWMWA_COLOR_DEFAULT
+                _ = DwmSetWindowAttribute(Handle, DWMWA_BORDER_COLOR, ref outline, sizeof(int));
+                OutlineForTest = outline;
+                ApplyFrame(); // rounded again
                 SetWindowPlacement(Handle, ref _beforeFullscreen);
                 SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOOWNERZORDER);
             }

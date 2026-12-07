@@ -23,8 +23,9 @@ internal sealed partial class SelfTest
     }
 
     /// <summary>
-    /// Full screen, browser and app windows alike: F11 covers the whole monitor (the taskbar too) with the page; the bar comes
-    /// down at the top edge with the window's buttons working; F11 again returns to exactly where it was (normal or maximized).
+    /// Full screen, browser and app windows alike: F11 covers the whole monitor (the taskbar too) with the page, square and with
+    /// no outline; at the top edge only a round X comes (never the bar), and it leaves full screen; F11 again returns to exactly
+    /// where it was (normal or maximized).
     /// A page's own full screen (a video) shows the way out, ends with Esc, and ends when another tab is chosen.
     /// </summary>
     private async Task RunFullscreenStepsAsync()
@@ -47,7 +48,7 @@ internal sealed partial class SelfTest
         Check("a video's full screen covers the whole monitor", w.PageFullscreenForTest && rect.ToString() == mon.ToString(), $"{rect} on {mon}");
         var pill = await w.ShellQueryAsync<bool>("!document.getElementById('exit-full').hidden");
         await Shot("fs-page-pill");
-        Check("and says how to leave it (the pill at the top)", pill);
+        Check("and shows the X to leave it at the top", pill);
         w.HandleShortcut(Key.Escape, ModifierKeys.None);
         await WaitFor(() => !w.PageFullscreenForTest && !w.FullscreenForTest, 3000);
         await Task.Delay(500);
@@ -96,22 +97,28 @@ internal sealed partial class SelfTest
             var page = win.PageScreenRect();
             Check($"{kind}, {how}: the page has all of it", Math.Abs(page.Height * win.Scale - (mon.Bottom - mon.Top)) < 2 && Math.Abs(page.Width * win.Scale - (mon.Right - mon.Left)) < 2,
                 $"page {page.Width * win.Scale:0}x{page.Height * win.Scale:0}");
+            Check($"{kind}, {how}: real full screen: square corners, no outline", win.CornersForTest == 1 && win.OutlineForTest == unchecked((int)0xFFFFFFFE),
+                $"corners {win.CornersForTest}, outline {win.OutlineForTest:X}");
             if (!maximized)
             {
-                // The bar comes down over the page at the top edge, with the window's buttons on it.
+                // At the top edge only the round X comes, never the bar; the X leaves full screen.
+                await Task.Delay(2800); // the X shown on the way in has gone again
                 win.RevealBarForTest(true);
                 await Task.Delay(700);
-                var close = await win.ShellQueryAsync<double[]>("(() => { const r = document.getElementById('close').getBoundingClientRect(); return [r.top, r.bottom, r.width]; })()") ?? [0, 0, 0];
-                await Shot($"fs-{kind}-bar");
-                Check($"{kind}: at the top edge the bar comes down, Close on it", close[2] > 0 && close[0] >= -0.5 && close[1] > 10, string.Join(",", close.Select(v => v.ToString("0"))));
-                await win.ShellQueryAsync<object>("document.getElementById('min').click()");
-                await WaitFor(() => win.WindowState == WindowState.Minimized, 2000);
-                Check($"{kind}: its Minimize works in full screen", win.WindowState == WindowState.Minimized);
-                win.UnminimizeAsItWas();
-                await Task.Delay(800);
-                Check($"{kind}: and it comes back in full screen", win.FullscreenForTest && WindowRectOf(win.Handle).ToString() == MonitorRectOf(win.Handle).ToString(), WindowRectOf(win.Handle).ToString());
-                win.RevealBarForTest(false);
-                await Task.Delay(400);
+                var seen = await win.ShellQueryAsync<double[]>("(() => { const x = document.getElementById('exit-full').getBoundingClientRect(), b = document.getElementById('bar').getBoundingClientRect(); return [x.width, x.top, Number(getComputedStyle(document.getElementById('exit-full')).opacity), b.bottom]; })()") ?? [0, 0, 0, 1];
+                await Shot($"fs-{kind}-x");
+                Check($"{kind}: at the top edge only the X comes, not the bar", seen[0] > 30 && seen[1] >= 0 && seen[2] > 0.9 && seen[3] <= 0.5,
+                    $"X {seen[0]:0} px at {seen[1]:0}, opacity {seen[2]:0.##}; bar bottom {seen[3]:0}");
+                await win.ShellQueryAsync<object>("document.getElementById('exit-full').click()");
+                await WaitFor(() => !win.FullscreenForTest, 2000);
+                await Task.Delay(700);
+                var outX = WindowRectOf(win.Handle);
+                Check($"{kind}: the X leaves full screen, back exactly where it was", !win.FullscreenForTest && outX.ToString() == was.ToString(), $"{outX} (was {was})");
+                Check($"{kind}: and the window is rounded with its outline again", win.CornersForTest == 2 && win.OutlineForTest == unchecked((int)0xFFFFFFFF),
+                    $"corners {win.CornersForTest}, outline {win.OutlineForTest:X}");
+                win.HandleShortcut(Key.F11, ModifierKeys.None);
+                await WaitFor(() => win.FullscreenForTest, 2000);
+                await Task.Delay(700);
             }
             win.HandleShortcut(Key.F11, ModifierKeys.None);
             await WaitFor(() => !win.FullscreenForTest, 2000);

@@ -64,7 +64,7 @@ internal sealed partial class SelfTest
             "<!doctype html><title>Intent app</title><body style='margin:0;background:#0f0f0f;font:16px Segoe UI;color:#ddd'>" +
             "<div style='position:relative;height:64px'>" +
             "<input placeholder=Search style='position:absolute;left:160px;top:12px;width:400px;height:40px;box-sizing:border-box;border-radius:20px;border:1px solid #333;background:#121212;color:#ddd;padding:0 16px'>" +
-            "<button style='position:absolute;left:600px;top:16px;width:32px;height:32px;border-radius:50%;border:0;background:#63d'>F</button></div>" +
+            "<button onclick=\"document.title='avatar clicked'\" style='position:absolute;left:600px;top:16px;width:32px;height:32px;border-radius:50%;border:0;background:#63d'>F</button></div>" +
             "<div style='height:3000px'></div></body>");
         var app = new WebApp("intentapp", "Intent App", site.Base + "/intentapp/");
         var win = await MainWindow.OpenAppAsync(app);
@@ -192,6 +192,18 @@ internal sealed partial class SelfTest
             foldAt = -1;
             while (clock.Elapsed.TotalMilliseconds < 1500) { if (!win.BarWantedForTest) { foldAt = clock.Elapsed.TotalMilliseconds; break; } await Task.Delay(2); }
             Check("drifting off it, it folds soon after", foldAt >= 0 && foldAt <= 320, foldAt < 0 ? "never" : $"{foldAt:0} ms after");
+            // The bar down, the page stands lower whole: a click on its avatar, where it now is, reaches it.
+            await Reset();
+            win.RevealBarForTest(true);
+            await Task.Delay(600);
+            var (_, pushedTo) = win.BarEdgesForTest();
+            PointerTo(X(616), pushedTo + 32 * s);
+            await Task.Delay(150);
+            SendMouse(2, [new MouseInput { Type = 0, Flags = 0x0002 }, new MouseInput { Type = 0, Flags = 0x0004 }], Marshal.SizeOf<MouseInput>());
+            await WaitFor(() => tab.Title == "avatar clicked", 2000);
+            Check("with the page pushed down, a click lands where the page now is", tab.Title == "avatar clicked", tab.Title);
+            win.RevealBarForTest(false);
+
             // Resting at the very top (the edge, then the bar's top strip, which drags the window): it comes once and stays.
             async Task<(int Flips, bool Shown)> Rest(double x, double y, int ms)
             {

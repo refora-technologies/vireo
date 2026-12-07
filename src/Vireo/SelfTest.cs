@@ -243,6 +243,23 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         for (var i = 0; i < 9; i++) await w.OpenTabAsync(null, activate: false);
         await Shot("05-many-tabs");
         Check("many tabs still fit", w.TabStripWidth <= w.ActualWidth, $"{w.AllTabs.Count} tabs, strip {w.TabStripWidth:0}px of {w.ActualWidth:0}px");
+        // Crowded, the row scrolls: "+" stands past it, never over a tab (scrolled to either end).
+        foreach (var end in new[] { "0", "1e6" })
+        {
+            var under = await w.ShellQueryAsync<string>($$"""
+                (() => {
+                  const strip = document.getElementById('tabs'), plus = document.getElementById('newtab');
+                  strip.scrollLeft = {{end}};
+                  const p = plus.getBoundingClientRect(), s = strip.getBoundingClientRect();
+                  return [...strip.querySelectorAll('.tab')].filter(t => {
+                    const r = t.getBoundingClientRect(), l = Math.max(r.left, s.left), rr = Math.min(r.right, s.right);
+                    return rr - l > 1 && l < p.right - 1 && rr > p.left + 1;
+                  }).length + (strip.contains(plus) ? ' inside the row' : '');
+                })()
+                """);
+            Check($"\"+\" never covers a tab (row scrolled to its {(end == "0" ? "start" : "end")})", under == "0", under ?? "no answer");
+        }
+        await w.ShellQueryAsync<string>("(() => { document.getElementById('tabs').scrollLeft = 0; return ''; })()");
 
         // 9. Window buttons
         w.WindowState = WindowState.Maximized;

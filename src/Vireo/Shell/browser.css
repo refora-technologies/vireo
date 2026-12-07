@@ -88,7 +88,10 @@
   -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--end) - var(--fade-r)), transparent calc(100% - var(--end)), #000 calc(100% - var(--end)));
   mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--end) - var(--fade-r)), transparent calc(100% - var(--end)), #000 calc(100% - var(--end))); }
 :root:not(.tabs-side) #tabs::-webkit-scrollbar { display: none; }
-:root:not(.tabs-side) #tabs.crowded #newtab { position: sticky; right: 0; z-index: 2; }
+/* Crowded: "+" stands just past the scrolling row, outside it (no tab ever passes under it), and takes the row's end gap. */
+:root:not(.tabs-side) #tabs.plus-out { margin-right: 0; }
+:root:not(.tabs-side) #tabs.plus-out + #newtab { margin-right: 56px; }
+:root.tabs-bottom #tabs.plus-out + #newtab { margin-right: 8px; }
 
 /* ---- The toolbar (48 px): one layer with the shown tab. ---- */
 #toolbar {
@@ -176,15 +179,20 @@
 :root.bar-hidden #bar { position: absolute; left: 0; right: 0; top: 0; transform: translateY(-100%); }
 :root.bar-hidden.bar-shown #bar { transform: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
 :root.bar-hidden.bar-pushed #bar { box-shadow: none; }
-:root.bar-pushed #body { margin-top: var(--bar-h, 0px); }
+/* The page goes down whole under the arrived bar, its size unchanged (its bottom passes the window's edge): never resized. */
+:root.bar-pushed #body { transform: translateY(var(--bar-h, 0px)); }
 :root.fullscreen #captions { display: flex; }
+/* Full screen (F11 or a page's own, a video): nothing comes down from the top edge but a round X that leaves it. */
 #exit-full {
-  position: fixed; top: 10px; left: 50%; transform: translate(-50%, -60px); z-index: 50; height: 36px; padding: 0 14px 0 10px;
-  display: flex; align-items: center; gap: 8px; border-radius: 18px; background: var(--Surface2Color); border: 1px solid var(--Line2Color);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .4); font: 500 13px var(--ui); transition: transform var(--calm) var(--glide);
+  position: fixed; top: 12px; left: 50%; z-index: 50; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: rgba(32, 33, 36, .82); box-shadow: 0 4px 16px rgba(0, 0, 0, .4);
+  transform: translate(-50%, -64px); opacity: 0; cursor: pointer;
+  transition: transform var(--calm) var(--glide), opacity var(--calm) var(--glide), background-color var(--quick) var(--out);
 }
-#exit-full.on { transform: translate(-50%, 0); }
-#exit-full .glyph { font-size: 16px; }
+#exit-full.on { transform: translate(-50%, 0); opacity: 1; }
+#exit-full:hover { background: rgba(60, 64, 67, .92); }
+#exit-full:active { transform: translate(-50%, 0) scale(.94); }
+#exit-full .glyph { font: 14px/1 var(--icons); }
 
 /* ---- Tabs below the page: the row hangs from the page, the shown tab joins it from below ---- */
 #bottom-tabs { flex: none; height: 40px; display: flex; background: var(--StripColor); }
@@ -352,7 +360,6 @@
 #suggest .stitle { font: 400 13px var(--ui); color: var(--TextColor); }
 #suggest .sdetail { font: 400 11.5px var(--ui); color: var(--Text3Color); }
 #suggest .saction { flex: none; margin-left: auto; padding: 2px 8px; border-radius: 6px; background: var(--Surface3Color); color: var(--Text2Color); font-size: 11.5px; }
-#exit-full kbd { font: 500 11px var(--mono); color: var(--Text2Color); padding: 1px 5px; border: 1px solid var(--Line2Color); border-radius: 4px; }
 
 
 /* ---- The notice: one line, 48 px, bottom left of the page, in the window's opposite colour (Text on Bg ink) ---- */

@@ -33,10 +33,18 @@ public class AppPinTests : IDisposable
 
     private static string IconOf(string lnk)
     {
-        // The icon path sits in the shortcut as UTF-16 text.
-        var text = System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(lnk));
-        var at = text.IndexOf(".ico", StringComparison.OrdinalIgnoreCase);
-        return at < 0 ? "" : text[..(at + 4)][(text.LastIndexOf('\0', at) + 1)..];
+        // The icon path sits in the shortcut as UTF-16 text, at an even or an odd byte (it depends on the paths before it).
+        var bytes = File.ReadAllBytes(lnk);
+        foreach (var start in new[] { 0, 1 })
+        {
+            var text = System.Text.Encoding.Unicode.GetString(bytes, start, bytes.Length - start);
+            var at = text.IndexOf(".ico", StringComparison.OrdinalIgnoreCase);
+            if (at >= 0) return text[..(at + 4)][(text.LastIndexOf('\0', at) + 1)..];
+        }
+        // Or only as single-byte text (as some Windows versions keep a path in its environment form).
+        var plain = System.Text.Encoding.Latin1.GetString(bytes);
+        var end = plain.LastIndexOf(".ico", StringComparison.OrdinalIgnoreCase);
+        return end < 0 ? "" : plain[..(end + 4)][(plain.LastIndexOf('\0', end) + 1)..];
     }
 
     [Fact]

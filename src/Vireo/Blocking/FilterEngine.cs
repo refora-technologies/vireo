@@ -574,7 +574,9 @@ public sealed partial class FilterEngine
             if (r.Suffix is not null && !target.EndsWith(r.Suffix, StringComparison.Ordinal)) return false;
             foreach (var piece in r.Pieces) if (!target.Contains(piece, StringComparison.Ordinal)) return false;
             if (r.Regex is not { } regex) return false;
-            try { return regex.IsMatch(url); } catch (RegexMatchTimeoutException) { return false; }
+            // Once more on a timeout: the first match of a pattern can be slow on a busy machine (a cold start), the second is warm.
+            try { return regex.IsMatch(url); }
+            catch (RegexMatchTimeoutException) { try { return regex.IsMatch(url); } catch (RegexMatchTimeoutException) { return false; } }
         }
         var s = r.MatchCase ? url : lower;
         if (r.Needle is not null && !s.Contains(r.Needle, StringComparison.Ordinal)) return false; // a plain search first

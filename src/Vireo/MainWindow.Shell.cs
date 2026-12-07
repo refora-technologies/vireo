@@ -91,6 +91,10 @@ public partial class MainWindow
 
     private void OnShellReady()
     {
+        // A new interface starts with the hidden bar folded: whatever was asked before it could hear is asked again.
+        _barDown = false;
+        if (_barWanted && DateTime.UtcNow < _holdUntil) Shell.Post("reveal", new { on = true });
+        else _barWanted = false;
         PushTheme();
         PushWindow();
         PushTabs();

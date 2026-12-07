@@ -179,7 +179,7 @@ public partial class MainWindow
         // On the bar: over it (its top strip included), or in the few pixels above a window lower on the screen, which bring it.
         var onBar = insideX && fromTop <= barBottom + LeaveMargin && c.Y <= bottom
             && (fromTop >= 0 ? mine : fromEdge >= -above - 2 && Host.Win32.GetForegroundWindow() == Handle);
-        var busy = Address.IsKeyboardFocused || _menuOpen || _findOpen || now < _holdUntil;
+        var busy = Address.IsKeyboardFocused || _menuOpen || _pageInfoOpen || _findOpen || now < _holdUntil;
         if (onBar || busy) { _inPageSince = DateTime.MaxValue; return; }
         var below = fromTop - barBottom;
         var inPage = insideX && mine && c.Y <= bottom;

@@ -27,6 +27,48 @@ internal sealed partial class SelfTest
         var scripts = await GestureEval(tab, "window.__vireoCapture === true");
         Check("an app window's first page has Vireo's page scripts", scripts.Contains("\"value\":true"), scripts);
 
+        // The site card in an app window: from the shield before the app's name (design/app-site-info.png, A), hung under it.
+        {
+            await Task.Delay(500);
+            var shown = await win.ShellQueryAsync<string>("""
+                (() => { const s = document.getElementById('app-shield'), t = document.getElementById('app-title');
+                  return (s.hidden ? 'hidden' : 'shown') + ' ' + (s.getBoundingClientRect().right <= t.getBoundingClientRect().left + 0.5 ? 'before the name' : 'not before'); })()
+                """) ?? "no answer";
+            var why = shown == "shown before the name" ? "" : await win.ShellQueryAsync<string>("`omni ${document.getElementById('omnibox').hidden} shield ${document.getElementById('shield').hidden} title '${document.getElementById('app-title').textContent}' ${document.documentElement.className}`") ?? "";
+            Check("an app window shows the shield before its name", shown == "shown before the name", $"{shown} {why} {win.Active?.Url}");
+            await win.ShellQueryAsync<bool>("(() => { document.getElementById('app-shield').click(); return true; })()");
+            await WaitFor(() => win.PageInfoShowing, 3000);
+            await Task.Delay(400);
+            var hung = await win.ShellQueryAsync<string>("""
+                (() => { const s = document.getElementById('app-shield').getBoundingClientRect(), c = document.querySelector('.c-card')?.getBoundingClientRect();
+                  if (!c) return 'no card';
+                  return (Math.abs(c.left - s.left) < 1.5 && Math.abs(c.top - s.bottom - 6) < 1.5 && s.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight ? 'under it' : 'elsewhere')
+                    + ` card ${Math.round(c.left)},${Math.round(c.top)} shield ${Math.round(s.left)},${Math.round(s.bottom)}`; })()
+                """) ?? "no answer";
+            Check("clicking it opens the site card, hung under it", win.PageInfoShowing && hung.StartsWith("under it"), hung);
+            await Shot("99b-app-site-card");
+            // The bar (folded away in an app window until wanted) came down for it, and stays while the card is open.
+            await Task.Delay(2000);
+            var still = await win.ShellQueryAsync<double>("document.getElementById('app-shield').getBoundingClientRect().top");
+            Check("the app's bar stays down while the card is open", win.PageInfoShowing && still >= 0, $"shield top {still:0}");
+            // A click into the page closes it.
+            var area = win.PageAreaPixels;
+            var at = (IntPtr)(((area.Bottom - 40) << 16) | ((area.Left + area.Width / 2) & 0xFFFF));
+            Host.Win32.PostMessage(win.Handle, 0x0201, (IntPtr)1, at);
+            Host.Win32.PostMessage(win.Handle, 0x0202, IntPtr.Zero, at);
+            Check("a click into the app's page closes it", await WaitFor(() => !win.PageInfoShowing, 2000));
+            // Its link to the blocking details opens them in the app's own window.
+            win.ShowPageInfo();
+            await WaitFor(() => win.PageInfoShowing, 2000);
+            await Task.Delay(300);
+            await win.ShellQueryAsync<bool>("(() => { const b = document.querySelector('.c-card .c-link'); b?.click(); return !!b; })()");
+            var panel = await WaitFor(() => win.DrawerContent is not null, 3000);
+            Check("its blocking details open in the app's window", panel && !win.PageInfoShowing, $"panel {win.DrawerContent}");
+            await Shot("99c-app-blocking-panel");
+            win.CloseDrawer();
+            await Task.Delay(300);
+        }
+
         const string open = "documentPictureInPicture.requestWindow({width:320,height:240}).then(p=>{window.__pip=p;p.document.body.innerHTML='<div style=\"font:600 15px Segoe UI;color:#fff;background:#202124;height:100vh;display:grid;place-items:center\">the call</div>';p.document.body.style.margin=0;return 'opened '+p.innerWidth}).catch(e=>'error '+e)";
         var got = await GestureEval(tab, open, awaitPromise: true);
         Check("the page's picture in picture opens", got.Contains("opened"), got);

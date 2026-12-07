@@ -27,6 +27,8 @@
         <button class="icon" id="reload" data-cmd="reload" aria-label="Reload" data-tip="reload">&#xE72C;</button>
         <span id="private-pill" class="icon private" hidden title="Private window: nothing is kept after it closes">&#xF000;</span>
       </div>
+      <!-- An installed app's window: the site card opens from here (the browser has it in the address field). -->
+      <button class="shield" id="app-shield" data-cmd="shield" aria-label="Site info and blocking" hidden><span class="glyph">&#xEA18;</span><span class="count" id="app-shield-count"></span></button>
       <div id="app-title" hidden></div>
       <div id="omnibox" data-interactive role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-owns="suggest">
         <span class="omni-icon" id="omni-icon" aria-hidden="true">&#xE721;</span>

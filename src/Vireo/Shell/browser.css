@@ -99,6 +99,8 @@
   background: var(--TabLayerColor); border-bottom: 1px solid var(--LineColor);
 }
 #toolbar .group { display: flex; align-items: center; flex: none; }
+#app-shield { margin-left: 4px; }
+#app-shield:not([hidden]) + #app-title { margin-left: 6px; }
 #app-title { flex: 1; min-width: 0; margin: 0 10px; font: 600 13.5px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .private { color: #8FB8FF; font-size: 20px; }
 

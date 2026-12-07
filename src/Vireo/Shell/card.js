@@ -105,7 +105,10 @@ on('card', d => {
   card.style.visibility = 'hidden';
   $('#layer').append(card);
   // Hung from a part of the interface ({ anchor, dx, dy }: under it, dy below its bottom), or at a point.
-  const a = d.anchor ? $(d.anchor)?.getBoundingClientRect() : null;
+  // (Several may be named: the first one shown, so the site card hangs from the address field, or in an app's window
+  // from its shield.)
+  const at = d.anchor ? [...document.querySelectorAll(d.anchor)].find(e => e.getClientRects().length > 0) : null;
+  const a = at ? at.getBoundingClientRect() : null;
   const x = a ? a.left + (d.dx ?? 0) : d.x ?? 0;
   const y = a ? a.bottom + (d.dy ?? 0) : d.y ?? 0;
   card.style.maxHeight = `${Math.max(200, innerHeight - y - 12)}px`;

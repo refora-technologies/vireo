@@ -73,6 +73,11 @@ export function show(s) {
   $('#app-title').hidden = !s.app;
   if (s.app) $('#app-title').textContent = s.app.title || '';
   omni.hidden = !!s.app && !s.appOffSite;
+  // An app's window has no address field on its own site: its shield stands before the app's name, as in the field.
+  const appShield = $('#app-shield');
+  appShield.hidden = !s.web || !omni.hidden;
+  appShield.classList.toggle('off', s.shieldOff);
+  $('#app-shield-count').textContent = s.blocked ? String(s.blocked) : '';
   // The buttons' tips as the window words them now ("Stop (Esc)", "Downloads · 2 active · 3 MB/s"...).
   const tipIds = { reload: 'reload', bookmark: 'bookmark', shield: 'shield', media: 'media', downloads: 'downloads', install: 'install-offer', sound: 'sound', capture: 'capture', profile: 'profile' };
   for (const [name, id] of Object.entries(tipIds)) {
@@ -80,6 +85,8 @@ export function show(s) {
     if (!e) continue;
     if (text) { e.dataset.tipText = text; e.dataset.tip ||= name; } else delete e.dataset.tipText;
   }
+  const appShieldTip = s.tips?.shield, appShieldEl = $('#app-shield');
+  if (appShieldTip) { appShieldEl.dataset.tipText = appShieldTip; appShieldEl.dataset.tip ||= 'shield'; } else delete appShieldEl.dataset.tipText;
   $('#apps').hidden = $('#profile').hidden = !!s.app;
   soon();
 }

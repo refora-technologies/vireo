@@ -51,8 +51,27 @@ public partial class MainWindow
 
     internal void ShowPageInfo() => ShowPageInfo(update: false);
 
-    private void ShowPageInfo(bool update)
+    private void ShowPageInfo(bool update, bool barCame = false)
     {
+        // It hangs from the bar (the address field, or an app's shield): a folded bar comes down first (by the interface's
+        // own word that it is down, not only the window's wish), then the card.
+        if (!update && !barCame && BarFoldedNow && !(_barDown && _barWanted))
+        {
+            HoldBar(1500);
+            var asked = DateTime.UtcNow;
+            var later = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+            later.Tick += (_, _) =>
+            {
+                var waited = (DateTime.UtcNow - asked).TotalMilliseconds;
+                if (_pageInfoOpen || !BarFoldedNow) { later.Stop(); return; }
+                if (_barDown) { if (waited < 200) return; }      // down: let its slide finish, so the card hangs from where it stops
+                else if (waited < 900) return;                  // still coming
+                later.Stop();
+                if (_barDown) ShowPageInfo(false, barCame: true);
+            };
+            later.Start();
+            return;
+        }
         if (Active is not { } tab || tab.IsStartPage || !tab.Url.StartsWith("http", StringComparison.Ordinal)) { ShowShield(); return; }
         var url = tab.Url;
         var host = HostOnly(url).Replace("www.", "");
@@ -157,7 +176,7 @@ public partial class MainWindow
             _ = ReadEnginePermissionsAsync(tab, origin, () => Refresh());
         }
         // Under the address field, on its left edge, 6 px below it (the shield's command says where the field is).
-        Shell.Post("card", new { id = "page#" + _pageInfoRun, update, label = $"About {host}", anchor = "#omnibox", dx = 0, dy = 6, width = 360, rows = rows.ToArray() });
+        Shell.Post("card", new { id = "page#" + _pageInfoRun, update, label = $"About {host}", anchor = "#omnibox, #app-shield", dx = 0, dy = 6, width = 360, rows = rows.ToArray() });
 
         void Refresh() { if (_pageInfoOpen && Active == tab) ShowPageInfo(update: true); }
         void SetPrefs(Func<SitePrefs, SitePrefs> change) { SiteSettings.Change(_settings, url, change); _settings.Commit(); Refresh(); }

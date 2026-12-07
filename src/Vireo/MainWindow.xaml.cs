@@ -636,7 +636,7 @@ public partial class MainWindow : Vireo.Host.Surface
         // A page closing itself (window.close(): a sign-in pop-up when it is done, a call's own window when you stop
         // presenting) closes its tab, above, and only its tab.
         core.DocumentTitleChanged += (_, _) => { tab.Title = core.DocumentTitle; if (tab == Active) UpdateAppChrome(); if (!_private && !tab.IsStartPage) _library.UpdateTitle(core.Source, core.DocumentTitle); };
-        core.SourceChanged += (_, _) => O().OnSource(tab, core.Source);
+        core.SourceChanged += (_, _) => { tab.SoundKind = null; O().OnSource(tab, core.Source); };
         core.NavigationStarting += (_, _) => { tab.IsLoading = true; tab.InCall = false; if (tab == O().Active) O().RefreshToolbar(); };
         core.NavigationCompleted += (_, e) => { tab.IsLoading = false; UpdateHistory(tab, core); if (e.IsSuccess) { O().RecordVisit(tab, core); O().MaybeShowPaletteHint(); } if (tab == O().Active) O().RefreshToolbar(); };
         core.HistoryChanged += (_, _) => { UpdateHistory(tab, core); if (tab == O().Active) O().RefreshToolbar(); };

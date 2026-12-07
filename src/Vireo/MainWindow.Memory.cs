@@ -401,12 +401,15 @@ public partial class MainWindow
 
     private static BrowserTab? s_pausedFromWidget;
 
-    /// <summary>The tab playing sound (or the one paused from the widget), for the widget's "Now playing" row.</summary>
+    /// <summary>The tab playing a video or music (or the one paused from the widget), for the widget's "Now playing" row:
+    /// never a call or a meeting, nor a page's other sounds (Services/NowPlayingRules.cs).</summary>
     internal static (BrowserTab Tab, bool Playing)? NowPlaying()
     {
         // Browser tabs first, then app windows (music in a YouTube app window counts too).
         var all = s_windows.Concat(s_apps).ToList();
-        var playing = all.SelectMany(w => w._tabs).FirstOrDefault(t => t.IsPlayingAudio);
+        var now = DateTime.UtcNow;
+        var playing = all.SelectMany(w => w._tabs).FirstOrDefault(t => t.IsPlayingAudio
+            && NowPlayingRules.MayShow(t.Url, t.Capturing != CaptureKind.None, t.SoundKind, now - t.SoundKindAt));
         if (playing is not null) return (playing, true);
         if (s_pausedFromWidget is { View: not null } paused && all.Any(w => w._tabs.Contains(paused))) return (paused, false);
         return null;
@@ -414,18 +417,24 @@ public partial class MainWindow
 
     /// <summary>
     /// What the playing page tells the system about what it plays (as Windows' media panel shows it): title, artist, its
-    /// picture, where it is in it, and whether it answers previous and next. Null when the page cannot say.
+    /// picture, where it is in it, and whether it answers previous and next. Null when the page cannot say. And what its sound
+    /// is ("kind", Services/NowPlayingRules.cs): media (a video or audio of its own, or a title it gave), call (only live call
+    /// streams), frame (none of its own, but frames that may hold some), other (a game's or a notification's sounds). Short
+    /// clips (under 15 s: a message's ding) and live call streams are not media.
     /// </summary>
     internal const string NowPlayingScript =
         "(()=>{const ms=navigator.mediaSession,md=ms&&ms.metadata,v=window[Symbol.for('vireo.media')];" +
-        "const all=[...document.querySelectorAll('video,audio')];const m=all.find(x=>!x.paused&&x.currentTime>0)||all.filter(x=>x.currentTime>0).sort((a,b)=>b.currentTime-a.currentTime)[0];" +
+        "const live=x=>typeof MediaStream!=='undefined'&&x.srcObject instanceof MediaStream;const els=[...document.querySelectorAll('video,audio')];" +
+        "const all=els.filter(x=>!live(x)&&!(isFinite(x.duration)&&x.duration<15));" +
+        "const m=all.find(x=>!x.paused&&x.currentTime>0)||all.filter(x=>x.currentTime>0).sort((a,b)=>b.currentTime-a.currentTime)[0];" +
+        "const kind=(md&&(md.title||md.artist))||m||all.some(x=>!x.paused)?'media':els.some(x=>live(x))?'call':document.querySelector('iframe,embed,object')?'frame':'other';" +
         "let art='';if(md&&md.artwork&&md.artwork.length){let best=0;for(const a of md.artwork){const n=parseInt(String(a.sizes||'').split(/[x ]/)[0])||96;" +
         "if(a.src&&(!art||(n>best&&n<=640)||(best>640&&n<best))){art=a.src;best=n}}}" +
         "const site=(document.querySelector('meta[property=\"og:site_name\"]')||{}).content||'';" +
         "const ok=x=>typeof x==='number'&&isFinite(x)&&x>=0;" +
         "return{t:md&&md.title||'',a:md&&md.artist||'',al:md&&md.album||'',art:/^https?:|^data:image[/]/.test(art)?art:'',site:site.slice(0,40)," +
         "cur:m&&ok(m.currentTime)?m.currentTime:0,dur:m&&ok(m.duration)?m.duration:0,rate:m&&!m.paused?m.playbackRate:0," +
-        "prev:!!(v&&v.has('previoustrack')),next:!!(v&&v.has('nexttrack'))}})()";
+        "prev:!!(v&&v.has('previoustrack')),next:!!(v&&v.has('nexttrack')),kind}})()";
 
     /// <summary>Presses one of the page's own media buttons (previous, next), as a media key would.</summary>
     internal static void PressNowPlaying(string action)

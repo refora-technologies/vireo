@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
@@ -156,7 +156,7 @@ public partial class MainWindow
             && (fromEdge >= 0 ? mine : fromEdge >= -above && Host.Win32.GetForegroundWindow() == Handle);
         // Full screen: only the very top edge (and only the X comes); the free space above a page's buttons is for the bar.
         if (!_fullscreen && !_barWanted && insideX && mine && fromEdge >= 0 && fromEdge < NearTop) MeasureGapSoon();
-        if (!_fullscreen && !hot && !_barWanted && insideX && mine && !held && _intent.Wants(_moves, _movesNow, GapDepthAt(c, origin, edgeY, scale)) is { } why)
+        if (!_fullscreen && !hot && !_barWanted && insideX && mine && !held && _intent.Wants(_moves, _movesNow, x => GapDepthAt(new Host.Win32.POINT((int)Math.Round(origin.X + x * scale), c.Y), origin, edgeY, scale)) is { } why)
         {
             _revealedFor = $"{why} at {fromEdge:0.#}";
             RevealBar();

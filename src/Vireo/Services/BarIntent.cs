@@ -51,12 +51,18 @@ public static class BarIntent
 
         /// <param name="s">The pointer's recent samples, oldest first, Y in DIPs below the top edge.</param>
         /// <param name="gapDepth">The free space under the pointer's column, in DIPs below the top edge (0: none or not known).</param>
-        public string? Wants(IReadOnlyList<Sample> s, double now, double gapDepth)
+        public string? Wants(IReadOnlyList<Sample> s, double now, double gapDepth) => Wants(s, now, _ => gapDepth);
+
+        /// <param name="depthAt">The free space at a column (DIPs from the window's left, as the samples' X), in DIPs below
+        /// the top edge (0: none or not known).</param>
+        public string? Wants(IReadOnlyList<Sample> s, double now, Func<double, double> depthAt)
         {
             if (s.Count == 0) return null;
-            var y = At(s, now).Y;
-            if (y < 0 || y >= gapDepth || MovingDown(s, now)) { Reset(); return null; }
-            if (MovingUp(s, now)) { Reset(); return "gap"; }
+            var (x, y) = At(s, now);
+            if (y < 0 || y >= depthAt(x) || MovingDown(s, now)) { Reset(); return null; }
+            // Moving up through the free space between a site's top buttons on the way to one of them (the avatar, from
+            // lower left) is not for the bar: only a move whose way ahead stays free up to the top edge brings it at once.
+            if (MovingUp(s, now)) { Reset(); return HeadsUpThroughFree(s, now, depthAt) ? "gap" : null; }
             if (double.IsNaN(_gapSince)) _gapSince = now;
             if (now - _gapSince < GapRestMs) return null;
             Reset();
@@ -67,6 +73,24 @@ public static class BarIntent
     }
 
     public static bool MovingUp(IReadOnlyList<Sample> s, double now) => UpwardSpeed(s, now, Stretch, 0) > UpSpeed;
+
+    /// <summary>Whether the pointer's way ahead (its line of the last moments, carried on to the top edge) stays in the free
+    /// space, column by column: it is heading for the top, not for one of the page's buttons beside it.</summary>
+    public static bool HeadsUpThroughFree(IReadOnlyList<Sample> s, double now, Func<double, double> depthAt)
+    {
+        var (x, y) = At(s, now);
+        var (x0, y0) = At(s, now - 2 * Stretch);
+        var up = y0 - y;
+        if (up <= 0) return false;
+        var topX = x + (x - x0) / up * y; // where the line meets the top edge
+        for (var k = 1; k <= 8; k++)
+        {
+            var px = x + (topX - x) * k / 8;
+            var py = y * (1 - k / 8.0);
+            if (py >= depthAt(px) && !(k == 8 && depthAt(px) > 0)) return false;
+        }
+        return true;
+    }
 
     public static bool MovingDown(IReadOnlyList<Sample> s, double now, double speed = DownSpeed) => -UpwardSpeed(s, now, 2 * Stretch, 0) > speed;
 
@@ -93,12 +117,12 @@ public static class BarIntent
 
     /// <summary>
     /// Asked of the page (as its own script, in its own view): for columns 12 CSS px apart across the top, how far down the
-    /// first thing it could click starts, up to 24 CSS px, in the view's pixels. Clickable: a hand or other working pointer,
+    /// first thing it could click starts, up to 56 CSS px (the height of most sites' own top bars), in the view's pixels. Clickable: a hand or other working pointer,
     /// a link, button, box to type in or control (and frames, which Vireo cannot look into). A container the size of the page
     /// that is only focusable does not count. Each element is judged once.
     /// </summary>
     public const string GapScript =
-        "(()=>{const S=12,M=24,W=innerWidth,dpr=devicePixelRatio,seen=new Map(),out=[];" +
+        "(()=>{const S=12,M=56,W=innerWidth,dpr=devicePixelRatio,seen=new Map(),out=[];" +
         "const Q='a[href],button,input,select,textarea,summary,label,[contenteditable=\"\"],[contenteditable=true],[role=button],[role=link],[role=tab],[role=menuitem],[role=textbox],[role=searchbox],[role=combobox],[role=checkbox],[role=switch],[role=slider],[role=option],[onclick],[tabindex]:not([tabindex=\"-1\"])';" +
         "const hit=e=>{if(!e)return false;if(seen.has(e))return seen.get(e);let r=false;const t=e.tagName;" +
         "if(t==='IFRAME'||t==='EMBED'||t==='OBJECT')r=true;else{const k=getComputedStyle(e).cursor;" +

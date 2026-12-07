@@ -122,6 +122,70 @@ public class BarIntentTests
         Assert.Null(new Watch().Wants(down, down[^1].T, 60));
     }
 
+    // A site's own top bar, 56 DIPs deep, as measured: free to 56 everywhere but over its buttons, where it is free only
+    // above them (the logo from the top, the search box from 8, the avatar from 12).
+    private static double SiteDepth(double x) => x switch
+    {
+        >= 16 and < 140 => 0,      // the logo
+        >= 400 and < 1000 => 8,    // the search box
+        >= 1180 and < 1230 => 12,  // the avatar
+        _ => 56,
+    };
+
+    /// <summary>A move from (x0, y0) to (x1, y1) over ms, then a rest of 300 ms; the top edge stops it at 0.</summary>
+    private static List<Sample> Move2(double x0, double y0, double x1, double y1, double ms, int seed)
+    {
+        var rnd = new Random(seed);
+        var s = new List<Sample>();
+        for (double t = 0; t <= ms + 300; t += 4)
+        {
+            var u = Math.Min(1, t / ms);
+            var k = 10 * Math.Pow(u, 3) - 15 * Math.Pow(u, 4) + 6 * Math.Pow(u, 5);
+            var j = u < 1 ? (rnd.NextDouble() - .5) * 1.5 : 0;
+            s.Add(new Sample(t, x0 + (x1 - x0) * k + j, Math.Max(0, y0 + (y1 - y0) * k + j)));
+        }
+        return s;
+    }
+
+    private static (double At, string Why)? FirstRevealOnSite(List<Sample> path)
+    {
+        var watch = new Watch();
+        for (var i = 1; i < path.Count; i++)
+        {
+            var now = path[i].T;
+            var seen = path.GetRange(0, i + 1).Where(p => now - p.T <= 120).ToList();
+            if (path[i].Y <= 3 && !MovingDown(seen, now)) return (now, "edge");
+            if (watch.Wants(seen, now, SiteDepth) is { } why) return (now, why);
+        }
+        return null;
+    }
+
+    [Theory]
+    [InlineData(700, 400, 1205, 30, 300)]  // the avatar, from the page's middle, through the free space beside it
+    [InlineData(1100, 300, 1205, 28, 220)] // the avatar, fast, from below left
+    [InlineData(300, 400, 600, 30, 300)]   // the search box, from lower left, through the space between it and the logo
+    [InlineData(1300, 350, 1205, 30, 260)] // the avatar, from below right
+    public void Moving_up_through_the_free_space_on_the_way_to_a_button_never_brings_the_bar(double x0, double y0, double x1, double y1, double ms)
+    {
+        for (var seed = 0; seed < 40; seed++) Assert.Null(FirstRevealOnSite(Move2(x0, y0, x1, y1, ms, seed)));
+    }
+
+    [Theory]
+    [InlineData(300, 400, 300, 20, 350)]   // straight up into the space between the logo and the search box
+    [InlineData(1100, 400, 1110, 30, 300)] // between the search box and the avatar
+    [InlineData(250, 300, 330, 25, 300)]   // up and a little sideways, still clear of the buttons
+    public void Moving_up_into_the_space_between_a_sites_buttons_brings_it_on_arrival(double x0, double y0, double x1, double y1, double ms)
+    {
+        for (var seed = 0; seed < 40; seed++)
+        {
+            var path = Move2(x0, y0, x1, y1, ms, seed);
+            var r = FirstRevealOnSite(path);
+            Assert.NotNull(r);
+            Assert.Equal("gap", r!.Value.Why);
+            Assert.True(r.Value.At - path.First(p => p.Y <= y1 + 1).T <= 70, $"seed {seed}: {r.Value.At} ms");
+        }
+    }
+
     [Fact]
     public void Where_the_page_was_not_measured_only_the_edge_counts()
     {

@@ -232,6 +232,10 @@ public sealed class BrowserTab : INotifyPropertyChanged
 
     /// <summary>The page asked for the camera or microphone and was not refused (a call): never put to sleep behind your back.</summary>
     public bool InCall { get; set; }
+    /// <summary>What the page itself said its sound is, for Apps' Now playing (Services/NowPlayingRules.cs), and when; null
+    /// until asked, and again for each new page.</summary>
+    public NowPlayingRules.Sound? SoundKind { get; set; }
+    public DateTime SoundKindAt { get; set; }
     /// <summary>Downloads the engine itself is running for this page (blob: and data: files Vireo leaves to it).</summary>
     public int EngineDownloads { get; set; }
 

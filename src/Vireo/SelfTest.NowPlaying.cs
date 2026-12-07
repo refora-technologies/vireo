@@ -1,4 +1,4 @@
-using Vireo.Controls;
+﻿using Vireo.Controls;
 
 namespace Vireo;
 
@@ -18,14 +18,35 @@ internal sealed partial class SelfTest
         "window.__next=0;navigator.mediaSession.setActionHandler('nexttrack',()=>{window.__next++});" +
         "await a.play();return 'playing'})()";
 
+    // A call: the other people's voices come as a live stream played by an <audio> (here a quiet tone made on the page).
+    private const string CallSound =
+        "(()=>{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain(),d=c.createMediaStreamDestination();g.gain.value=.02;" +
+        "o.connect(g);g.connect(d);o.start();const a=new Audio();a.srcObject=d.stream;document.body.append(a);a.play().catch(()=>{});return 'call'})()";
+
+    // A game: sound made with Web Audio only, no video or audio of its own.
+    private const string GameSound =
+        "(async()=>{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();g.gain.value=.02;o.connect(g);g.connect(c.destination);" +
+        "o.start();c.resume().catch(()=>{});return 'game'})()";
+
     /// <summary>The Apps popup's Now playing card shows what the page plays: its picture with the site's icon, the title and
     /// artist, previous dimmed where the page has none, next pressed on the page itself, pause and play.</summary>
     private async Task RunAppsNowPlayingAsync(MainWindow browser)
     {
+        // Playing before it, in tabs further left: a call's sound (a live stream, as calls play the other people) and a game's
+        // (Web Audio only). Now playing passes over both.
+        // Each starts while its own tab is in front (a tab never shown may hold its media back).
+        var call = await browser.OpenTabAsync(baseUrl + "/pages/file.html");
+        await WaitFor(() => !call.IsLoading && call.Title.Length > 0);
+        var callSaid = await GestureEval(call, CallSound);
+        var game = await browser.OpenTabAsync(baseUrl + "/pages/file.html");
+        await WaitFor(() => !game.IsLoading && game.Title.Length > 0);
+        var gameSaid = await GestureEval(game, GameSound);
         var tab = await browser.OpenTabAsync(baseUrl + "/pages/file.html");
         await WaitFor(() => !tab.IsLoading && tab.Title.Length > 0);
         try
         {
+            Check("a call's and a game's sound play in tabs before it", await WaitFor(() => call.IsPlayingAudio && game.IsPlayingAudio, 8000),
+                $"call {call.IsPlayingAudio} ({callSaid}, {await GestureEval(call, "document.querySelector('audio')?.paused+' '+document.querySelector('audio')?.currentTime")}), game {game.IsPlayingAudio} ({gameSaid})");
             var started = await GestureEval(tab, NowPlayingPage, awaitPromise: true);
             await WaitFor(() => tab.IsPlayingAudio, 8000);
             PrismWidget.ShowWidget();
@@ -64,10 +85,14 @@ internal sealed partial class SelfTest
             Check("pause from the card: it says Paused, the bars stop", shown.Contains("| Play |") && shown.Contains("still") && source.Contains("Paused"), $"{shown} / {source}");
             await Task.Delay(600);
             await AppsShot("98b-apps-now-playing-paused");
+
+            await browser.CloseTabAsync(tab);
+            shown = await CardUntil(s => s.Contains("hidden"), 8000);
+            Check("with only a call's and a game's sound left, Now playing shows nothing", shown.Contains("hidden") && call.IsPlayingAudio && game.IsPlayingAudio, shown);
         }
         finally
         {
-            await browser.CloseTabAsync(tab);
+            foreach (var t in new[] { tab, call, game }) if (browser.AllTabs.Contains(t)) await browser.CloseTabAsync(t);
         }
     }
 }

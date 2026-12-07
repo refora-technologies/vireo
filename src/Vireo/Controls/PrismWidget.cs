@@ -307,29 +307,38 @@ internal sealed partial class PrismWidget : Window
     {
         if (_askingNowPlaying) return;
         JsonObject? data = null;
-        if (Vireo.MainWindow.NowPlaying() is { } now)
+        _askingNowPlaying = true;
+        try
         {
-            var tab = now.Tab;
-            data = new JsonObject
+            // The first playing tab whose page shows real media (a call's or a game's sound is passed over, and the next
+            // playing tab is asked): each answer is kept on the tab, so a passed-over one is not asked again for a while.
+            for (var tries = 0; tries < 6 && data is null && Vireo.MainWindow.NowPlaying() is { } now; tries++)
             {
-                ["title"] = tab.DisplayTitle,
-                ["host"] = Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) ? u.Host : "",
-                ["playing"] = now.Playing,
-                ["muted"] = tab.IsMuted,
-                ["icon"] = Vireo.MainWindow.IconUrl(tab.Favicon),
-            };
-            if (tab.View?.CoreWebView2 is { } core)
-            {
-                _askingNowPlaying = true;
-                try
+                var tab = now.Tab;
+                JsonObject? page = null;
+                if (tab.View?.CoreWebView2 is { } core)
                 {
-                    if (JsonNode.Parse(await Vireo.MainWindow.EvaluateQuietlyAsync(core, Vireo.MainWindow.NowPlayingScript)) is JsonObject page)
-                        data["page"] = page;
+                    try { page = JsonNode.Parse(await Vireo.MainWindow.EvaluateQuietlyAsync(core, Vireo.MainWindow.NowPlayingScript)) as JsonObject; }
+                    catch (Exception e) when (e is JsonException or InvalidOperationException or System.Runtime.InteropServices.COMException) { /* the page went away */ }
+                    if (now.Playing && page?["kind"]?.GetValue<string>() is { } said && NowPlayingRules.Parse(said) is { } kind)
+                    {
+                        tab.SoundKind = kind;
+                        tab.SoundKindAt = DateTime.UtcNow;
+                        if (kind is NowPlayingRules.Sound.Call or NowPlayingRules.Sound.Other) continue;
+                    }
                 }
-                catch (Exception e) when (e is JsonException or InvalidOperationException or System.Runtime.InteropServices.COMException) { /* the page went away */ }
-                finally { _askingNowPlaying = false; }
+                data = new JsonObject
+                {
+                    ["title"] = tab.DisplayTitle,
+                    ["host"] = Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) ? u.Host : "",
+                    ["playing"] = now.Playing,
+                    ["muted"] = tab.IsMuted,
+                    ["icon"] = Vireo.MainWindow.IconUrl(tab.Favicon),
+                };
+                if (page is not null) { page.Remove("kind"); data["page"] = page; }
             }
         }
+        finally { _askingNowPlaying = false; }
         var key = data?.ToJsonString() ?? "";
         if (key == _nowPlaying) return;
         _nowPlaying = key;

@@ -114,8 +114,8 @@ public sealed class Settings
     public bool PaletteHintShown { get; set; }
     /// <summary>Phone: Shred (every site's cookies, storage and cache) each time Vireo closes.</summary>
     public bool ShredOnExit { get; set; }
-    /// <summary>Phone: how the tabs go when shredded: bubble, ribbons, button, slash or crosscut.</summary>
-    public string ShredMotion { get; set; } = "bubble";
+    /// <summary>How the tabs go when shredded: splash, ribbons, button, slash or crosscut.</summary>
+    public string ShredMotion { get; set; } = "splash";
     /// <summary>The version whose "What's new" has been shown (or was installed fresh, with nothing to tell).</summary>
     public string WhatsNewSeen { get; set; } = "";
 
@@ -240,6 +240,12 @@ public sealed class Settings
             // Smooth scrolling is off unless chosen (the engine's own scrolling): "zen" was only ever the old default.
             if (s.SmoothScroll == "zen") s.SmoothScroll = "off";
             s.Version = 5;
+        }
+        if (s.Version < 6)
+        {
+            // The bubble became a splash in 1.3: whoever had it keeps it, under its new name.
+            if (s.ShredMotion == "bubble") s.ShredMotion = "splash";
+            s.Version = 6;
         }
         if (!s.SearchTemplate.Contains("{0}")) s.SearchTemplate = UrlInput.DefaultSearch;
         s.CustomEngines.RemoveAll(e => e is null || !e.Template.Contains("{0}") || !e.Template.StartsWith("http", StringComparison.OrdinalIgnoreCase));

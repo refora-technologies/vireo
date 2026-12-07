@@ -35,7 +35,7 @@ internal sealed partial class SelfTest
             await OpenGrid();
             w.ShredSpeed = 0.3;
             var run = w.ShredAsync(all: true, site: null, motion: kind);
-            for (var i = 1; i <= 3; i++) { await Task.Delay(kind == "bubble" ? 1500 : 1000); await Shot($"shred-{kind}-{i}"); }
+            for (var i = 1; i <= 3; i++) { await Task.Delay(kind == "splash" ? 1500 : 1000); await Shot($"shred-{kind}-{i}"); }
             await run;
             if (w.ShredFinished is { } done) await done;
             w.ShredSpeed = 1;
@@ -75,9 +75,9 @@ internal sealed partial class SelfTest
         // At full speed the animation keeps its frames coming (the default one, on a full grid).
         await Fill("127.0.0.1");
         await OpenGrid();
-        await w.ShredAsync(all: true, site: null, motion: "bubble");
+        await w.ShredAsync(all: true, site: null, motion: "splash");
         if (w.ShredFinished is { } last) await last;
-        Check("Bubble draws smoothly", w.ShredFrames > 40 && w.ShredWorstGapMs < 120, $"{w.ShredFrames} frames, worst gap {w.ShredWorstGapMs:0} ms");
+        Check("Splash draws smoothly", w.ShredFrames > 40 && w.ShredWorstGapMs < 120, $"{w.ShredFrames} frames, worst gap {w.ShredWorstGapMs:0} ms");
         w.CloseOverview();
     }
 }

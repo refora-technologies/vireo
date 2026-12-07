@@ -4,11 +4,11 @@ namespace Vireo.Controls;
 
 /// <summary>
 /// How tabs go when they are shredded, the same five as on the phone (Settings, Tabs: Shred animation). The animations
-/// themselves are drawn by the window's interface (Shell/shred.js); Bubble is the default.
+/// themselves are drawn by the window's interface (Shell/shred.js); Splash is the default.
 /// </summary>
 public static class ShredMotion
 {
-    public static readonly string[] Kinds = ["bubble", "ribbons", "button", "slash", "crosscut"];
+    public static readonly string[] Kinds = ["splash", "ribbons", "button", "slash", "crosscut"];
 }
 
 /// <summary>The shred's colours, shared with the Shred question.</summary>

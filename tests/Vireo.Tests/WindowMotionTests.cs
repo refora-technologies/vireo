@@ -130,4 +130,21 @@ public class WindowMotionTests
         }
         finally { try { System.IO.Directory.Delete(folder, true); } catch { } }
     }
+
+    [Fact]
+    public void The_bubble_shred_became_the_splash()
+    {
+        Assert.Equal("splash", new Settings().ShredMotion);
+        var folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vireo-test-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(folder);
+        try
+        {
+            // Who had the bubble (picked or by default) has the splash; other choices stay.
+            System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "settings.json"), "{\"Version\":5,\"ShredMotion\":\"bubble\"}");
+            Assert.Equal("splash", Settings.Load(folder).ShredMotion);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "settings.json"), "{\"Version\":5,\"ShredMotion\":\"ribbons\"}");
+            Assert.Equal("ribbons", Settings.Load(folder).ShredMotion);
+        }
+        finally { try { System.IO.Directory.Delete(folder, true); } catch { } }
+    }
 }

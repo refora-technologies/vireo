@@ -209,7 +209,7 @@ public sealed partial class BrowserActivity
     }
 
     /// <summary>
-    /// Plays the shred animation picked in Settings (Bubble unless changed; a plain fade with Android's animations off)
+    /// Plays the shred animation picked in Settings (Splash unless changed; a plain fade with Android's animations off)
     /// over the cards on screen, on three layers over the grid: the scene and the liquid end at the bottom row, so what
     /// leaves goes behind it. <paramref name="done"/> runs when the tabs are gone; the last bits finish falling after it.
     /// </summary>
@@ -257,6 +257,18 @@ public sealed partial class BrowserActivity
                 goo.SetRenderEffect(RenderEffect.CreateColorFilterEffect(new ColorMatrixColorFilter(hard), RenderEffect.CreateBlurEffect(blur, blur, Shader.TileMode.Decal!)));
             }
             Add(goo);
+        }
+        if (play.Liquid2)
+        {
+            // The splash's own liquid: less blur, so thin strands and small droplets keep their shape and pinch off cleanly.
+            var goo2 = new ShredLayer(this, c => { c.Save(); c.ClipRect(0, top, scene.Width, mouth); play.Goo2(c, t); c.Restore(); });
+            if (OperatingSystem.IsAndroidVersionAtLeast(31))
+            {
+                var blur = Ui.Dp(this, 4);
+                var hard = new ColorMatrix([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 22, -9 * 255]);
+                goo2.SetRenderEffect(RenderEffect.CreateColorFilterEffect(new ColorMatrixColorFilter(hard), RenderEffect.CreateBlurEffect(blur, blur, Shader.TileMode.Decal!)));
+            }
+            Add(goo2);
         }
         Add(new ShredLayer(this, c => play.Over(c, t)));
 

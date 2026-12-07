@@ -215,8 +215,8 @@ public partial class MainWindow
                 if (s.VerticalCollapsed != on) OnCollapseTabs(this, new System.Windows.RoutedEventArgs());
             })),
             ui.Row("Shred animation", "How your tabs go when you shred them in All tabs",
-                ui.Choice<string>([("Bubble", "bubble"), ("Ribbons", "ribbons"), ("Into the button", "button"), ("Slash", "slash"), ("Cross-cut", "crosscut")],
-                    Controls.ShredMotion.Kinds.Contains(s.ShredMotion) ? s.ShredMotion : "bubble", v => { s.ShredMotion = v; Save(); })),
+                ui.Choice<string>([("Splash", "splash"), ("Ribbons", "ribbons"), ("Into the button", "button"), ("Slash", "slash"), ("Cross-cut", "crosscut")],
+                    Controls.ShredMotion.Kinds.Contains(s.ShredMotion) ? s.ShredMotion : "splash", v => { s.ShredMotion = v; Save(); })),
             ui.Row("Remember where you were in pages", "Tabs come back scrolled where you left them, and a video you reopen carries on from where you stopped. Kept on this computer only, never for private windows.",
                 ui.Switch(s.RememberPlaces, on => { s.RememberPlaces = on; Save(); if (!on) s_places?.Clear(); })),
             ui.Row("Order by use", "Apps' tiles and the start page's sites by how often and how lately you use them, worked out on this computer. Off: your own order.",

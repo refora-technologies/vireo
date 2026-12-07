@@ -1,6 +1,6 @@
-// How tabs go when they are shredded, the same five as on the phone (Settings, Tabs: Shred animation). Bubble is the
-// default: the tabs melt into one drop of liquid that swells into a bubble and pops. The others: Ribbons, Into the button,
-// Slash and Cross-cut. Each is a timeline in milliseconds drawn on three canvases over All tabs: the scene (cut off at the
+// How tabs go when they are shredded, the same five as on the phone (Settings, Tabs: Shred animation). Splash is the
+// default: the tabs melt into one drop of liquid that turns teal, swells and bursts into droplets. The others: Ribbons,
+// Into the button, Slash and Cross-cut. Each is a timeline in milliseconds drawn on three canvases over All tabs: the scene (cut off at the
 // grid's edges), the liquid (blurred and cut back to a hard edge by the #goo filter, so drops join with a neck, as water
 // does) and the layer over both.
 //
@@ -120,6 +120,9 @@ class Play {
   scene() {}
   goo() {}
   gooAlpha() { return 1; }
+  /** A second, tighter liquid (Splash's strands and droplets). */
+  get liquid2() { return false; }
+  goo2() {}
   over() {}
   chew() { return 0; }
 }
@@ -468,106 +471,174 @@ class Slash extends Play {
 }
 
 /**
- * Bubble: each tab melts as it flies to the middle (corners round off, it takes its page's colour, drops run from its
- * bottom edge pulling necks of liquid behind them); the tabs run together into one drop whose colours swirl, wobbling as
- * each one joins; it thins into a clear bubble with a rainbow film, rises a little, swells once more and pops into a
- * flash ring, curling bits of film and a spray of droplets.
+ * Splash: each tab melts as it flies to the middle in its page's colour, drips hanging from its bottom edge and falling;
+ * the tabs run together into one drop whose colours swirl, wobbling as each one joins. Vireo's teal spreads through it
+ * from the middle like ink (the teal and flat highlight of the phone's pull to refresh). It gathers itself (a small
+ * squash), swells on a spring, and its rim ripples, unevenly, as liquid does; where the ripples crest, strands stretch
+ * out, thin and pinch off into droplets that fly, slow in the air, fall, wobble round and splash flat into the bottom
+ * edge. The core sags as it empties and draws together into a last drop that falls after them.
+ * Sizes follow the tabs (u: one unit of the design, about a CSS pixel for small cards); the splash itself is a small
+ * simulation (gravity, air drag) stepped in fixed steps, so it plays the same at any frame rate.
  */
-const HUES = [rgb(0xFF, 0x5C, 0x7A), rgb(0xFF, 0xD4, 0x5A), rgb(0x3D, 0xDB, 0xB9), rgb(0x8F, 0xA3, 0xFF)];
-class Bubble extends Play {
+const TEAL = rgb(0x3D, 0xDB, 0xB9), SHINE = rgb(0xB4, 0xF6, 0xE5);
+function seeded(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+/** An underdamped spring from 0 to 1 (f: cycles a second, z: damping ratio): it overshoots and settles. */
+function springU(ms, f, z) {
+  if (ms <= 0) return 0;
+  const t = ms / 1000, w = 2 * Math.PI * f, wd = w * Math.sqrt(1 - z * z);
+  return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + z * w / wd * Math.sin(wd * t));
+}
+const STEP = 4, DRAG = .0016;
+class Splash extends Play {
   get liquid() { return true; }
+  get liquid2() { return true; }
 
   constructor(s) {
     super(s);
-    const Melt = 220;
-    const n = this.cards.length;
+    const Melt = 220, n = this.cards.length;
     const size = n > 0 ? this.cards.reduce((a, c) => a + c.w, 0) / n : 248;
     this.ru = clamp(size / 7.5, 18, 34);
+    const u = this.u = this.ru / 18;
     this.cx = s.width / 2;
-    this.cy = s.top + (s.bottom - s.top) * .45;
-    this.g = []; this.arr = []; this.ph = []; this.drips = [];
+    this.cy = s.top + (s.bottom - s.top) * .42;
+    this.g = []; this.arr = []; this.drips = [];
     for (let i = 0; i < n; i++) {
-      const q = new NetRandom(700 + i * 11);
+      const q = seeded(700 + i * 11);
       this.g[i] = 60 + Math.min(i, 12) * 45;
       this.arr[i] = this.g[i] + Melt * .7 + 420;
-      this.ph[i] = q.nextDouble() * 6.28;
       const gi = this.g[i];
-      this.drips[i] = Array.from({ length: 6 }, (_, j) => {
-        const t0 = gi + 30 + j * 50 + q.nextDouble() * 30, hang = 140 + q.nextDouble() * 90, fx = .1 + j / 5 * .8 + (q.nextDouble() - .5) * .1;
-        const r = 4 + q.nextDouble() * 3.5, g = .0012 + q.nextDouble() * .0007;
-        return { t0, hang, fx, r, g };
-      });
+      this.drips[i] = Array.from({ length: 5 }, (_, j) => ({ t0: gi + 40 + j * 55 + q() * 30, hang: 130 + q() * 90, fx: .12 + j / 4 * .76 + (q() - .5) * .1, r: (4.2 + q() * 3.2) * u, g: (.0012 + q() * .0006) * u }));
     }
-    this.last = Math.max(...this.arr);
-    this.i0 = this.last + 60;
-    this.i1 = this.i0 + 300;
-    this.pop = this.i1 + 170;
-    this.r0 = this.ru * Math.sqrt(Math.min(n, 9));
-    this.r1 = this.r0 * 1.45 + 8;
-    this.ballDrips = [[this.last - 130, -.28, 7], [this.last + 10, .2, 6]];
-    const r = new NetRandom(707);
-    this.drops = Array.from({ length: 44 }, () => {
-      const a = r.nextDouble() * 6.28, v = .16 + r.nextDouble() * .34, sz = 1.2 + r.nextDouble() * 2.8, g = .0016 + r.nextDouble() * .0008, life = 450 + r.nextDouble() * 380;
-      const col = r.nextDouble() < .45 ? this.cards[r.next(n)].col : null;
-      return { a, v, sz, g, life, col };
-    });
-    this.shards = Array.from({ length: 12 }, (_, j) => {
-      const a = j / 12 * 6.28 + r.nextDouble() * .3, len = .22 + r.nextDouble() * .3, v = .1 + r.nextDouble() * .12, spin = (r.nextDouble() - .5) * .006;
-      return { a, len, v, spin, hue: j % 4 };
-    });
-    this.end = this.pop + 320;
-    this.tail = this.pop + 900;
+    this.last = n ? Math.max(...this.arr) : 0;
+    this.wash = this.last + 40; this.washed = this.wash + 300;
+    this.gather = this.washed - 40; this.swell = this.gather + 110;
+    this.burst = this.swell + 330; this.rim = this.burst - 230;
+    // The rim's ripples: several uneven waves that drift, so the bumps come up irregular.
+    const qr = seeded(31);
+    this.modes = [[3, .35], [5, 1], [6, .55], [8, .7], [11, .4], [13, .22]].map(([k, a]) => ({ k, a: a * (.7 + qr() * .6), ph: qr() * 6.283, dr: (qr() - .5) * .006 }));
+    this.rimMax = 1;
+    this.rimMax = Math.max(...Array.from({ length: 720 }, (_, i) => Math.abs(this.rimAt(i / 720 * 6.283, this.burst))));
+    this.start = this.strands();
+    this.sim = null;
+    this.end = this.burst + 320;
+    // The tail: when the last drop has splashed into the edge.
+    const probe = this.fresh();
+    while (probe.t < 4000 && (probe.ps.some(p => !p.dead) || !probe.heart.dead)) this.step(probe);
+    this.tail = this.burst + probe.t + 300;
   }
 
+  rimAt(th, t) { let w = 0; for (const m of this.modes) w += m.a * Math.cos(m.k * th + m.ph + m.dr * (t - this.burst)); return w / this.rimMax; }
+
   shape(i, t) {
-    const Melt = 220, Stiff = 11;
-    const k = this.cards[i];
-    const m = easeInOut(clamp((t - this.g[i]) / Melt));
-    const p = springP(t - this.g[i] - Melt * .7, Stiff);
-    const q = easeOut(p);
-    const sag = 12 * m * (1 - p);
+    const Melt = 220, k = this.cards[i], m = easeInOut(clamp((t - this.g[i]) / Melt)), p = springP(t - this.g[i] - Melt * .7, 11), q = easeOut(p), sag = 12 * this.u * m * (1 - p);
     return { m, p, x: lerp(k.x + k.w / 2, this.cx, p), y: lerp(k.y + k.h / 2 + sag / 2, this.cy, p), w: lerp(k.w * (1 - .04 * m), 2 * this.ru, q), h: lerp(k.h + sag, 2 * this.ru, q), rad: lerp(12 + 16 * m, this.ru, q) };
   }
 
-  ballR(t) {
-    let a = 0;
-    for (const arr of this.arr) a += easeOut(clamp((t - arr + 90) / 170));
-    let rr = this.ru * Math.sqrt(Math.min(a, 9));
-    if (t > this.i0) rr = lerp(rr, this.r1, easeOut(clamp((t - this.i0) / (this.i1 - this.i0))));
-    if (t > this.pop - 90) rr *= 1 + .05 * easeIn(clamp((t - this.pop + 90) / 90));
-    return rr;
+  arrived(t) { let a = 0; for (const v of this.arr) a += easeOut(clamp((t - v + 90) / 170)); return a; }
+
+  /** The drop before the burst: its size, its squash, and how far its rim is from round at each angle. */
+  drop(t) {
+    const base = this.ru * .82 * Math.sqrt(Math.min(this.arrived(t), 9));
+    const ga = clamp((t - this.gather) / (this.swell - this.gather)), squash = t < this.swell ? Math.sin(Math.PI * ga) : 0;
+    const r = base * (1 - .03 * squash) * (1 + .3 * springU(t - this.swell, 3.1, .42));
+    const rimA = t > this.rim ? Math.min(.085, .005 * Math.exp((t - this.rim) / 64)) : 0;
+    const wob = th => {
+      let w = .012 * Math.sin(2 * th + t * .006);
+      this.cards.forEach((_, i) => {
+        if (t <= this.arr[i] - 40) return;
+        const e = t - this.arr[i] + 40, amp = .065 * Math.exp(-e / 230);
+        if (amp < .002) return;
+        w += amp * Math.cos(e * .021) * Math.sin(2 * th + i * 1.7) + amp * .5 * Math.cos(e * .03) * Math.sin(3 * th - i);
+      });
+      if (t > this.swell) { const e = t - this.swell; w += .05 * Math.exp(-e / 200) * Math.cos(e * .03) * Math.cos(2 * th - Math.PI / 2); }
+      if (rimA) w += rimA * this.rimAt(th, t) + .012 * Math.sin(2 * th + t * .05) * (rimA / .085);
+      return w;
+    };
+    return { r, sx: 1 + .07 * squash, sy: 1 - .09 * squash, wob };
   }
 
-  ballY(t) { return this.cy - 10 * easeInOut(clamp((t - this.i0) / (this.pop - this.i0))); }
-
-  wob(th, t) {
-    let w = .012 * Math.sin(2 * th + t * .006);
-    for (let i = 0; i < this.cards.length; i++) {
-      if (t <= this.arr[i] - 40) continue;
-      const amp = .06 * Math.exp(-(t - this.arr[i] + 40) / 240);
-      if (amp < .002) continue;
-      w += amp * Math.sin(2 * th + this.ph[i] + t * .018) + amp * .5 * Math.sin(3 * th - this.ph[i] + t * .025);
-    }
-    if (t > this.i0) w += .06 * Math.exp(-(t - this.i0) / 320) * Math.sin(2 * th + t * .02);
-    if (t > this.pop - 90) w += .03 * Math.sin(2 * th + 1.2) * clamp((t - this.pop + 90) / 90);
-    return w;
-  }
-
-  blob(ctx, cx, cy, rr, t) {
+  dropPath(ctx, d) {
     ctx.beginPath();
-    for (let i = 0; i < 64; i++) {
-      const th = i / 64 * Math.PI * 2;
-      const k = rr * (1 + this.wob(th, t));
-      const x = cx + Math.cos(th) * k, y = cy + Math.sin(th) * k;
+    for (let i = 0; i < 120; i++) {
+      const th = i / 120 * Math.PI * 2, k = d.r * (1 + d.wob(th));
+      const x = this.cx + Math.cos(th) * k * d.sx, y = this.cy + Math.sin(th) * k * d.sy + d.r * (1 - d.sy);
       if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
     }
     ctx.closePath();
   }
 
-  gooAlpha(t) { return 1 - clamp((t - this.i0) / (this.i1 - this.i0)); }
+  /**
+   * The strands at the burst: only where the rim crests, so they come out uneven in number, angle and strength. Each is
+   * a thick base, a thin neck and a heavier bulb; the outer beads move faster, so it stretches until the liquid can no
+   * longer hold it and pinches into droplets. Each bead leaves at its own slight angle and speed and the strand bends,
+   * so the drops scatter rather than stand in lines. And a spray of small drops between the strands.
+   */
+  strands() {
+    const q = seeded(4242), u = this.u, d = this.drop(this.burst - 1), Rb = d.r * 1.04, ps = [];
+    const N = 720, v = Array.from({ length: N }, (_, i) => this.rimAt(i / N * 6.283, this.burst));
+    const crests = [];
+    for (let i = 0; i < N; i++) if (v[i] > .22 && v[i] >= v[(i + 1) % N] && v[i] > v[(i + N - 1) % N]) crests.push({ th: i / N * 6.283, h: v[i] });
+    crests.forEach((c, j) => {
+      const th = c.th + (q() - .5) * .1, up = Math.max(0, -Math.sin(th));
+      const pow = (.55 + .65 * c.h) * (.8 + q() * .4) * (1 - .42 * up) * u, bend = (q() - .5) * .9;
+      const K = 2 + Math.min(3, Math.floor(c.h * 2 + q() * 1.6)), tip = .1 + .08 * c.h * (.8 + q() * .4);
+      for (let i = 0; i < K; i++) {
+        const f = i / (K - 1), dd = .84 + .44 * f;
+        const r = i === 0 ? .19 : i === K - 1 ? tip : lerp(.13, .08, f) * (.75 + q() * .5);
+        const a = th + bend * f * f + (q() - .5) * .5 * f, sp = (.035 + .28 * f) * pow * (.7 + q() * .6);
+        ps.push({ x: this.cx + Math.cos(th) * Rb * dd, y: this.cy + Math.sin(th) * Rb * dd, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp + (-.015 + .03 * f * q()) * u, r: Rb * r, ph: i + j });
+      }
+    });
+    for (let i = 0; i < 16; i++) {
+      const a = q() * 6.283, sp = (.14 + q() * .26) * u;
+      ps.push({ x: this.cx + Math.cos(a) * Rb * .96, y: this.cy + Math.sin(a) * Rb * .96, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - .02 * u, r: Rb * (.035 + q() * .045), ph: i });
+    }
+    return { ps, Rb };
+  }
+
+  fresh() {
+    return { t: 0, ps: this.start.ps.map(p => ({ ...p, dead: false })), splats: [], heart: { y: this.cy + 16 * this.u, vy: .03 * this.u, r: this.start.Rb * .3, dead: false } };
+  }
+
+  step(sim) {
+    const G = .0015 * this.u, bottom = this.S.bottom;
+    for (const p of sim.ps) {
+      if (p.dead) continue;
+      p.vy += G * STEP; p.vx *= 1 - DRAG * STEP; p.vy *= 1 - DRAG * .6 * STEP;
+      p.x += p.vx * STEP; p.y += p.vy * STEP;
+      if (p.y + p.r * .8 >= bottom) { p.dead = true; sim.splats.push({ x: p.x, t: sim.t, r: p.r, vx: p.vx }); }
+    }
+    const h = sim.heart;
+    if (sim.t > 240 && !h.dead) {
+      h.vy += G * .9 * STEP; h.y += h.vy * STEP;
+      if (h.y + h.r * .8 >= bottom) { h.dead = true; sim.splats.push({ x: this.cx, t: sim.t, r: h.r, vx: 0 }); }
+    }
+    sim.t += STEP;
+  }
+
+  /** The splash as it is e ms after the burst (stepped on from the last frame). */
+  at(e) {
+    if (!this.sim || e < this.sim.t - STEP) this.sim = this.fresh();
+    while (this.sim.t + STEP <= e) this.step(this.sim);
+    return this.sim;
+  }
+
+  /** The flat highlight of the phone's pull to refresh: a small crescent and a dot, top left of a drop. */
+  shine(ctx, x, y, rx, ry, alpha = 1) {
+    if (rx < 3.2 * this.u || alpha <= 0) return;
+    const hx = x - rx * .42, hy = y - ry * .2, a = rx * .5, b = ry * .62;
+    ctx.fillStyle = B(SHINE, alpha);
+    ctx.beginPath();
+    ctx.moveTo(hx, hy + b * .35);
+    ctx.quadraticCurveTo(hx - a * .25, hy - b * .55, hx + a * .55, hy - b * .72);
+    ctx.quadraticCurveTo(hx + a * .05, hy - b * .35, hx, hy + b * .35);
+    ctx.fill();
+    if (rx > 6 * this.u) { ctx.beginPath(); ctx.arc(hx + a * .95, hy - b * .55, Math.max(1.1, rx * .06), 0, Math.PI * 2); ctx.fill(); }
+  }
 
   scene(ctx, t) { this.cards.forEach((k, i) => { if (t < this.g[i]) Card(ctx, k, k.x, k.y); }); }
 
+  // The melt and the drop, in the soft liquid.
   goo(ctx, t) {
     const S = this.S;
     this.cards.forEach((k, i) => {
@@ -577,71 +648,109 @@ class Bubble extends Play {
         const a = t - d.t0;
         if (a < 0) continue;
         if (a < d.hang) {
-          const s = this.shape(i, t);
-          const kk = easeOut(a / d.hang);
-          const x = s.x - s.w / 2 + s.w * d.fx, y0 = s.y + s.h / 2 - 4, y = y0 + 4 + 14 * kk, r = d.r * (.45 + .55 * kk);
+          const s = this.shape(i, t), kk = easeOut(a / d.hang);
+          const x = s.x - s.w / 2 + s.w * d.fx, y0 = s.y + s.h / 2 - 4 * this.u, y = y0 + (4 + 14 * kk) * this.u, r = d.r * (.45 + .55 * kk);
           line(ctx, col, r * 1.1, x, y0, x, y);
           ellipse(ctx, col, x, y, r, r);
           continue;
         }
-        const sh = this.shape(i, d.t0 + d.hang);
-        const a2 = a - d.hang;
-        const dx = sh.x - sh.w / 2 + sh.w * d.fx, dy = sh.y + sh.h / 2 + 14 + .5 * d.g * a2 * a2, dr = d.r * (1 - clamp(a2 / 1000));
-        if (dy > S.bottom + 14 || dr < .6) continue;
+        const sh = this.shape(i, d.t0 + d.hang), a2 = a - d.hang;
+        const dx = sh.x - sh.w / 2 + sh.w * d.fx, dy = sh.y + sh.h / 2 + 14 * this.u + .5 * d.g * a2 * a2, dr = d.r * (1 - clamp(a2 / 1000));
+        if (dy > S.bottom + 14 * this.u || dr < .6) continue;
         ellipse(ctx, col, dx, dy, dr * .9, dr * (1 + clamp(a2 / 300) * .25));
       }
       if (t > this.arr[i] + 200) return;
-      const body = this.shape(i, t);
-      const rad = Math.max(0, body.rad - 3), bw = Math.max(0, body.w - 6), bh = Math.max(0, body.h - 6);
+      const s = this.shape(i, t), inset = 3, bw = Math.max(0, s.w - 2 * inset), bh = Math.max(0, s.h - 2 * inset);
       ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.roundRect(body.x - body.w / 2 + 3, body.y - body.h / 2 + 3, bw, bh, Math.min(rad, bw / 2, bh / 2));
+      ctx.roundRect(s.x - s.w / 2 + inset, s.y - s.h / 2 + inset, bw, bh, Math.min(Math.max(0, s.rad - inset), bw / 2, bh / 2));
       ctx.fill();
     });
-    const rr = this.ballR(t);
-    const cy = this.ballY(t);
-    if (rr <= 1 || t >= this.pop) return;
+    if (t >= this.burst) return;
+    const d = this.drop(t);
+    if (d.r <= 1) return;
+    // The colours of the tabs that joined swirl inside; teal spreads from the middle like ink, with a wavy front.
     const inn = this.cards.map((_, i) => i).filter(i => t > this.arr[i] - 90);
-    this.blob(ctx, this.cx, cy, rr, t);
     ctx.fillStyle = B(this.cards[inn.length ? inn[inn.length - 1] : 0].col);
+    this.dropPath(ctx, d);
     ctx.fill();
     ctx.save();
+    this.dropPath(ctx, d);
     ctx.clip();
     inn.forEach((i, n) => {
-      const f = easeOut(clamp((t - this.arr[i] + 90) / 220));
-      const an = this.ph[i] + t * .0032 * (n % 2 === 1 ? 1 : -1);
-      ellipse(ctx, B(this.cards[i].col), this.cx + Math.cos(an) * rr * .42, cy + Math.sin(an) * rr * .42, rr * .5 * f, rr * .5 * f);
-      ellipse(ctx, B(this.cards[i].pc), this.cx - Math.cos(an) * rr * .3, cy - Math.sin(an) * rr * .3, rr * .22 * f, rr * .22 * f);
+      const f = easeOut(clamp((t - this.arr[i] + 90) / 220)), an = i * 1.7 + t * .0034 * (n % 2 ? 1 : -1);
+      ellipse(ctx, B(this.cards[i].col), this.cx + Math.cos(an) * d.r * .42, this.cy + Math.sin(an) * d.r * .42, d.r * .52 * f, d.r * .46 * f, an);
+      ellipse(ctx, B(this.cards[i].pc), this.cx - Math.cos(an * 1.3) * d.r * .3, this.cy - Math.sin(an * 1.3) * d.r * .3, d.r * .2 * f, d.r * .2 * f);
     });
-    ctx.restore();
-    const last = B(this.cards[this.cards.length - 1].col);
-    for (const [bt, dx, br] of this.ballDrips) {
-      const a = t - bt;
-      const x = this.cx + dx * rr;
-      if (a < 0 && a > -160) { const kk = 1 + a / 160; ellipse(ctx, last, x, cy + rr * .82 + kk * 7, br * kk, br * kk); }
-      else if (a >= 0) {
-        const y = cy + rr * .82 + 7 + .5 * .0013 * a * a, r = br * (1 - clamp(a / 1100));
-        if (y < S.bottom + 12) ellipse(ctx, last, x, y, r, r);
+    const w = clamp((t - this.wash) / (this.washed - this.wash));
+    if (w > 0) {
+      const front = d.r * 1.25 * easeInOut(w);
+      ctx.fillStyle = B(TEAL);
+      ctx.beginPath();
+      for (let i = 0; i < 72; i++) {
+        const th = i / 72 * Math.PI * 2, k = front * (1 + .09 * Math.sin(5 * th + t * .01) + .05 * Math.sin(8 * th - t * .013));
+        const x = this.cx + Math.cos(th) * k, y = this.cy + Math.sin(th) * k;
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
       }
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // The splash, in the tighter liquid: strands and small drops keep their shape and pinch off cleanly.
+  goo2(ctx, t) {
+    const e = t - this.burst;
+    if (e < 0) return;
+    const sim = this.at(e), u = this.u, Rb = this.start.Rb, bottom = this.S.bottom, teal = B(TEAL);
+    // The core empties into the strands, sagging as it goes, and draws together into the last drop.
+    const ck = easeInOut(clamp(e / 230)), coreR = lerp(Rb * .95, Rb * .3, ck), cy = this.cy + 16 * u * easeIn(clamp(e / 240));
+    if (e < 240) {
+      ctx.fillStyle = teal;
+      ctx.beginPath();
+      for (let i = 0; i < 96; i++) {
+        const th = i / 96 * Math.PI * 2, k = coreR * (1 + .085 * (1 - ck) * this.rimAt(th, t) + .1 * ck * (1 - ck) * Math.sin(th));
+        const x = this.cx + Math.cos(th) * k * (1 + .06 * ck), y = cy + Math.sin(th) * k * (1 - .04 * ck);
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.fill();
+    }
+    const h = sim.heart;
+    if (!h.dead) { const p = this.heartShape(e, cy, h); ellipse(ctx, teal, this.cx, p.y, p.rx, p.ry); }
+    for (const p of sim.ps) {
+      if (p.dead) continue;
+      const sp = Math.hypot(p.vx, p.vy) / u, st = 1 + Math.min(.55, sp * 1.6) + .18 * Math.exp(-e / 320) * Math.cos(e * .045 + p.ph);
+      ellipse(ctx, teal, p.x, p.y, p.r * st, p.r / Math.sqrt(st), Math.atan2(p.vy, p.vx));
+    }
+    // Splashes on the bottom edge: the drop flattens and spreads into it.
+    for (const s of sim.splats) {
+      const a = e - s.t;
+      if (a < 0 || a > 260) continue;
+      const k = clamp(a / 180), wdt = s.r * (1.1 + 2.4 * easeOut(k)), hh = s.r * 1.1 * (1 - k) + 1.4 * u * (1 - clamp((a - 180) / 80)), lean = s.vx / u;
+      ctx.fillStyle = teal;
+      ctx.beginPath();
+      ctx.moveTo(s.x - wdt + lean * 20 * u, bottom + 2);
+      ctx.quadraticCurveTo(s.x - wdt * .6, bottom - hh * 1.2, s.x + lean * 30 * u, bottom - hh * 1.35);
+      ctx.quadraticCurveTo(s.x + wdt * .6, bottom - hh * 1.2, s.x + wdt + lean * 20 * u, bottom + 2);
+      ctx.fill();
     }
   }
 
+  heartShape(e, cy, h) {
+    const hy = e < 240 ? cy : h.y, age = Math.max(0, e - 120), wob = .22 * Math.exp(-age / 260) * Math.cos(age * .03), sp = Math.min(.35, Math.abs(h.vy) / this.u * .9);
+    const sy = 1 + wob + sp;
+    return { y: hy, rx: h.r / Math.sqrt(sy), ry: h.r * sy };
+  }
+
   over(ctx, t) {
-    const S = this.S;
-    const rr = this.ballR(t);
-    const cy = this.ballY(t);
-    const thin = clamp((t - this.i0) / (this.i1 - this.i0));
-    const ink = S.light ? rgb(16, 22, 20) : WHITE;
+    const S = this.S, u = this.u;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, S.top, S.width, Math.max(0, S.bottom - S.top));
     ctx.clip();
-
     // The tabs as they melt, over their liquid.
     this.cards.forEach((k, i) => {
       if (t < this.g[i] || t > this.arr[i]) return;
-      const s = this.shape(i, t);
-      const a = 1 - clamp((s.p - .15) / .45);
+      const s = this.shape(i, t), a = 1 - clamp((s.p - .15) / .45);
       if (a <= 0) return;
       const bx = s.x - s.w / 2, by = s.y - s.h / 2, bw = Math.max(1, s.w), bh = Math.max(1, s.h);
       ctx.save();
@@ -654,88 +763,41 @@ class Bubble extends Play {
       ctx.fillRect(bx, by, bw, bh);
       ctx.restore();
     });
-
-    // A glint on the liquid.
-    if (rr > 8 && t < this.i1) {
-      const ga = (1 - thin) * clamp(rr / this.r0);
-      ellipse(ctx, B(WHITE, .75 * ga), this.cx - rr * .36 + Math.sin(t * .004) * 2, cy - rr * .42, rr * .2, rr * .1, -.6);
-      ellipse(ctx, B(WHITE, .3 * ga), this.cx + rr * .4, cy + rr * .42, rr * .06, rr * .06);
-    }
-
-    // The bubble's film.
-    if (t >= this.i0 && t < this.pop) {
-      const dark = !S.light;
-      const I = a => B(ink, a * thin);
-      const box = rr * 2 * (1 + .1); // the blob's bounds, about (it wobbles a little past its radius)
-      const fill = ctx.createRadialGradient(this.cx - box / 2 + .38 * box, cy - box / 2 + .35 * box, 0, this.cx, cy, .51 * box);
-      fill.addColorStop(0, I(.02));
-      fill.addColorStop(.7, I(.05));
-      fill.addColorStop(.93, I(dark ? .16 : .1));
-      fill.addColorStop(1, I(dark ? .34 : .22));
-      this.blob(ctx, this.cx, cy, rr, t);
-      ctx.fillStyle = fill;
-      ctx.fill();
-      const th = t * .002, ux = Math.cos(th) * rr, uy = Math.sin(th) * rr;
-      const film = ctx.createLinearGradient(this.cx - ux, cy - uy, this.cx + ux, cy + uy);
-      [...HUES, HUES[0]].forEach((h, n) => film.addColorStop(n / 4, `rgba(${h.r},${h.g},${h.b},${Math.trunc(153 * thin) / 255})`));
-      ctx.save();
-      ctx.globalAlpha *= .14 * thin;
-      this.blob(ctx, this.cx, cy, rr * .97, t);
-      ctx.fillStyle = film;
-      ctx.fill();
+    if (t < this.burst) {
+      const d = this.drop(t);
+      if (d.r > 1) this.shine(ctx, this.cx, this.cy + d.r * (1 - d.sy), d.r * d.sx, d.r * d.sy, clamp((t - this.wash - 150) / 200));
       ctx.restore();
-      this.blob(ctx, this.cx, cy, rr - 1, t);
-      ctx.strokeStyle = film;
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-      ellipse(ctx, B(WHITE, .85 * thin), this.cx - rr * .4, cy - rr * .44, rr * .18, rr * .08, -.65);
-      ellipse(ctx, B(WHITE, .45 * thin), this.cx + rr * .42, cy + rr * .46, rr * .07, rr * .035, -.65);
+      return;
     }
-
-    // The pop.
-    const pa = t - this.pop;
-    if (pa >= 0 && pa < 900) {
-      const r1 = this.r1 * 1.05;
-      const pcy = this.ballY(this.pop);
-      if (pa < 240) {
-        const k = pa / 240;
-        ring(ctx, B(ink, .55 * (1 - k)), 2 * (1 - k) + .3, this.cx, pcy, r1 * (1 + .45 * easeOut(k)));
-      }
-      for (const s of this.shards) {
-        const k = pa / 300;
-        if (k >= 1) continue;
-        const rad = r1 + s.v * pa;
-        const a0 = s.a + s.spin * pa;
-        const a1 = a0 + s.len * (1 - k);
-        ctx.strokeStyle = B(HUES[s.hue], .8 * (1 - k));
-        ctx.lineWidth = Math.max(.5, 2 * (1 - k));
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(this.cx, pcy, rad, a0, a1, false);
-        ctx.stroke();
-      }
-      const mist = S.light ? rgb(120, 150, 145) : rgb(220, 240, 236);
-      for (const d of this.drops) {
-        if (pa > d.life) continue;
-        const k = pa / d.life;
-        const rad = r1 + d.v * pa;
-        const x = this.cx + Math.cos(d.a) * rad, y = pcy + Math.sin(d.a) * rad + .5 * d.g * pa * pa, sz = d.sz * (1 - k * .4);
-        ellipse(ctx, d.col ? B(d.col, 1 - k) : B(mist, .85 * (1 - k)), x, y, sz, sz);
-        ellipse(ctx, B(WHITE, .7 * (1 - k)), x - sz * .3, y - sz * .3, sz * .3, sz * .3);
+    const e = t - this.burst, sim = this.at(e);
+    const h = sim.heart;
+    if (!h.dead) { const p = this.heartShape(e, this.cy + 16 * u * easeIn(clamp(e / 240)), h); this.shine(ctx, this.cx, p.y, p.rx, p.ry, clamp((e - 120) / 150)); }
+    for (const p of sim.ps) {
+      if (p.dead || p.r < 4.2 * u) continue;
+      const st = 1 + Math.min(.55, Math.hypot(p.vx, p.vy) / u * 1.6);
+      this.shine(ctx, p.x, p.y, p.r / Math.sqrt(st), p.r * Math.min(st, 1.2), clamp((e - 140) / 160));
+    }
+    // A speck or two jumps off the bigger splashes.
+    for (const s of sim.splats) {
+      const a = e - s.t;
+      if (a < 0 || a > 240 || s.r <= 4 * u) continue;
+      for (const side of [-1, 1]) {
+        const x = s.x + side * (s.r * .9 + .07 * u * a), y = S.bottom - 3 * u - .2 * u * a + .0011 * u * a * a, r = 1.6 * u * (1 - a / 300);
+        if (y < S.bottom) ellipse(ctx, B(TEAL), x, y, r, r);
       }
     }
     ctx.restore();
   }
 }
 
-export const kinds = ['bubble', 'ribbons', 'button', 'slash', 'crosscut'];
+export const kinds = ['splash', 'ribbons', 'button', 'slash', 'crosscut'];
 function make(kind, s) {
   switch (kind) {
     case 'ribbons': return new Ribbons(s);
     case 'button': return new IntoButton(s);
     case 'slash': return new Slash(s);
     case 'crosscut': return new CrossCut(s);
-    default: return new Bubble(s);
+    default: return new Splash(s); // 'splash', and 'bubble' from before 1.3
   }
 }
 
@@ -906,11 +968,11 @@ export async function play(v, d) {
     cv.height = Math.ceil(rr.height * dpr);
     return cv;
   };
-  const sceneCv = layer('scene'), gooCv = p.liquid ? layer('goo') : null, overCv = layer('over');
-  const stage = el('div', { class: 'ov-stage' }, sceneCv, gooCv, overCv);
+  const sceneCv = layer('scene'), gooCv = p.liquid ? layer('goo') : null, goo2Cv = p.liquid2 ? layer('goo2') : null, overCv = layer('over');
+  const stage = el('div', { class: 'ov-stage' }, sceneCv, gooCv, goo2Cv, overCv);
   root.append(stage);
   const ctxOf = cv => cv?.getContext('2d');
-  const sc = ctxOf(sceneCv), gc = ctxOf(gooCv), oc = ctxOf(overCv);
+  const sc = ctxOf(sceneCv), gc = ctxOf(gooCv), g2 = ctxOf(goo2Cv), oc = ctxOf(overCv);
   const clipped = (ctx, draw) => {
     ctx.save();
     ctx.beginPath();
@@ -937,7 +999,7 @@ export async function play(v, d) {
       last = ms;
       frames++;
       const t = ms * speed;
-      for (const ctx of [sc, gc, oc]) {
+      for (const ctx of [sc, gc, g2, oc]) {
         if (!ctx) continue;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -945,6 +1007,7 @@ export async function play(v, d) {
       }
       clipped(sc, () => p.scene(sc, t));
       if (gc) { clipped(gc, () => p.goo(gc, t)); gooCv.style.opacity = String(p.gooAlpha(t)); }
+      if (g2) clipped(g2, () => p.goo2(g2, t));
       p.over(oc, t);
       chew(p.chew(t), t);
       if (t >= p.tail) { stage.remove(); chew(0, 0); done(); return; }

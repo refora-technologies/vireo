@@ -8,7 +8,7 @@ namespace Vireo;
 /// <summary>
 /// Shred, in All tabs (as on the phone's tab screen): all tabs (every tab closes, every site's cookies, storage and cache
 /// go, and one new tab is left) or only the site of the tab you are on. History, bookmarks and downloads stay. The cards go
-/// with the animation picked in Settings (Bubble unless changed), then the cards left close up the gaps. Not in private
+/// with the animation picked in Settings (Splash unless changed), then the cards left close up the gaps. Not in private
 /// windows: nothing is kept there anyway.
 /// </summary>
 public partial class MainWindow

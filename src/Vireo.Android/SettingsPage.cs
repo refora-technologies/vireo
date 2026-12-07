@@ -58,7 +58,7 @@ public static class SettingsPage
                 if (look is "system" or "light" or "dark" or "black") { s.Look = look; s.Commit(); Ui.TellSystem(owner); owner.ApplyLook(); }
                 break;
             case "shredMotion":
-                var motion = v.GetString() ?? "bubble";
+                var motion = v.GetString() ?? "splash";
                 if (ShredMotion.Kinds.Contains(motion)) { s.ShredMotion = motion; s.Commit(); }
                 break;
             case "textZoom": s.TextZoom = I(60, 200); s.Commit(); owner.ApplyPageLook(); break;

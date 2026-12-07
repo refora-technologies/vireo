@@ -30,22 +30,22 @@ Chrome and Edge. Everything around the page, from the tabs to the download manag
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/start-page.png" alt="Vireo's start page: a greeting, one box to search or download, and your own sites" width="860" />
+  <img src="docs/screenshots/start-page-1.3.png" alt="Vireo's start page: a greeting, one box to search or download, and your own sites" width="860" />
   <br><sub>The start page: one box to search or download, and your own sites.</sub>
 </p>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/downloads.png" alt="The Downloads panel beside the start page" /></td>
-    <td width="50%"><img src="docs/screenshots/welcome.png" alt="The welcome page on the first start, showing what blocking does" /></td>
+    <td width="50%"><img src="docs/screenshots/downloads-1.3.png" alt="The Downloads panel beside the start page" /></td>
+    <td width="50%"><img src="docs/screenshots/welcome-1.3.png" alt="The welcome page on the first start, showing what blocking does" /></td>
   </tr>
   <tr>
     <td><sub><b>Downloads</b>: several connections per file, a minute of speed history, pause and resume, schedule.</sub></td>
     <td><sub><b>Welcome</b>: a short tour of what Vireo does, then your colours and your bookmarks.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/download-manager.png" alt="Settings: the download manager section" /></td>
-    <td align="center"><img src="docs/screenshots/downloader.png" alt="The downloader's own small window by the clock" width="300" /></td>
+    <td><img src="docs/screenshots/download-manager-1.3.png" alt="Settings: the download manager section" /></td>
+    <td align="center"><img src="docs/screenshots/downloader-1.3.png" alt="The downloader's own small window by the clock" width="300" /></td>
   </tr>
   <tr>
     <td><sub><b>Download manager</b>: stays by the clock, starts with Windows, offers links you copy, sorts files.</sub></td>

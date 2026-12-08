@@ -9,10 +9,10 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url);
 const svg = await readFile(new URL('src/Vireo/Assets/vireo-mark.svg', root), 'utf8');
-const font = (await readFile(new URL('src/Vireo/Fonts/PlusJakartaSans-Bold.ttf', root))).toString('base64');
-const fontMedium = (await readFile(new URL('src/Vireo/Fonts/PlusJakartaSans-Medium.ttf', root))).toString('base64');
-const fonts = `@font-face{font-family:J;font-weight:700;src:url(data:font/ttf;base64,${font})}
-@font-face{font-family:J;font-weight:500;src:url(data:font/ttf;base64,${fontMedium})}`;
+const font = (await readFile(new URL('src/Vireo/Assets/fonts/PlusJakartaSans-Bold.woff2', root))).toString('base64');
+const fontMedium = (await readFile(new URL('src/Vireo/Assets/fonts/PlusJakartaSans-Medium.woff2', root))).toString('base64');
+const fonts = `@font-face{font-family:J;font-weight:700;src:url(data:font/woff2;base64,${font})}
+@font-face{font-family:J;font-weight:500;src:url(data:font/woff2;base64,${fontMedium})}`;
 const sized = (size) => svg.replace(/width="\d+" height="\d+"/, '').replace('<svg ', `<svg width="${size}" height="${size}" `);
 
 const browser = await chromium.launch({ channel: 'msedge' });

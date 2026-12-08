@@ -241,7 +241,7 @@
     </Style>
 
     <!-- The Vireo mark: a small bird in flight. -->
-    <Geometry x:Key="BirdBody">M12,36 C15,25 25,18 37,19.5 C41,14.5 48,12.5 54,14.5 C50.5,17.5 49,20.5 49,24 C49,37 39,47 25,47 C19,47 14,43 12,36 Z M13,37 L6.5,47.5 L19,44 Z</Geometry>
+    <Geometry x:Key="BirdBody">M6.5,47.5 Q10.8,40.4 12,36 C15,25 25,18 37,19.5 C41,14.5 48,12.5 54,14.5 C50.5,17.5 49,20.5 49,24 C49,37 39,47 25,47 C22.18,47 19.57,46.11 17.4,44.45 Z</Geometry>
     <Geometry x:Key="BirdWing">M22,37 C27,29.5 36,27.5 43,29.5 C40,38 32,43 22,37 Z M44,18.9 A2.1,2.1 0 1 0 44,23.1 A2.1,2.1 0 1 0 44,18.9 Z</Geometry>
 
     <!-- Vireo's mark, the same drawing as Assets\vireo-mark.svg and the app icon: a rounded tile with the bird centred in it. -->

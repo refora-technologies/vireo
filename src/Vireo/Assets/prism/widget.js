@@ -185,7 +185,7 @@ function fitWindow() {
     const searching = !!content.dataset.searching || homeAll();
     let height = Math.round(top + Math.min(rows, searching ? 5 : 99) * rowH + 30);
     const bar = $('#pbar');
-    if (!bar.hidden) height += bar.offsetHeight;
+    if (!bar.hidden) { const m = getComputedStyle(bar); height += bar.offsetHeight + parseFloat(m.marginTop) + parseFloat(m.marginBottom); }
     // Options open: tall enough for the whole panel (with a short grid its last rows fell below the window).
     const prefs = $('#prefs');
     if (!prefs.hidden && !prefs.classList.contains('closing')) height = Math.max(height, prefs.offsetTop + prefs.offsetHeight + 12);

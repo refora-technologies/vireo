@@ -398,6 +398,26 @@ public partial class MainWindow
         w.OpenFromOutside(link);
     }
 
+    /// <summary>
+    /// "New window" or "New private window" from the taskbar while Vireo runs: a fresh window of the profile named (or the
+    /// one used last), in front.
+    /// </summary>
+    internal static void NewWindowFromOutside(string? profile, bool inPrivate)
+    {
+        var id = profile ?? LastProfileId;
+        if (Profiles.All().All(p => p.Id != id)) id = "";
+        if (InBackground) OpenBrowserFromBackground(null, id);
+        if (s_windows.LastOrDefault(w => w.Profile.Id == id) is { } from && (!InBackground || from.IsLoaded))
+        {
+            if (inPrivate) from.OpenPrivateWindow();
+            else from.OpenWindow();
+            return;
+        }
+        var win = new MainWindow { Profile = Core.ProfileContext.Get(id) };
+        win.Show();
+        if (inPrivate) _ = win.Ready.ContinueWith(_ => win.Dispatcher.BeginInvoke(win.OpenPrivateWindow), TaskScheduler.Default);
+    }
+
     /// <summary>Ends the downloader: unfinished downloads are kept, and carry on the next time Vireo opens.</summary>
     internal static void QuitFromBackground()
     {

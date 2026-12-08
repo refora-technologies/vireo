@@ -39,8 +39,11 @@ public partial class MainWindow
     {
         if (Handle == IntPtr.Zero) return;
         var p = CurrentProfileInfo;
-        Host.Taskbar.SetOverlay(Handle, several ? Host.Taskbar.Dot(p.Color, p.Name) : null, several ? $"Profile: {p.Name}" : null);
-        if (IsApp || Profile.IsDefault || Environment.ProcessPath is not { } exe) return;
+        // One letter only: a profile with its own taskbar group has the dot drawn into its icon; the first profile (Vireo's
+        // own icon) and app windows carry it as the button's overlay.
+        var own = !IsApp && !Profile.IsDefault;
+        Host.Taskbar.SetOverlay(Handle, several && !own ? Host.Taskbar.Dot(p.Color, p.Name) : null, several && !own ? $"Profile: {p.Name}" : null);
+        if (!own || Environment.ProcessPath is not { } exe) return;
         var ico = Host.Taskbar.IconFile(Path.Combine(Core.ProfileContext.Default.Folder, ".vireo", "profile-icons"), Profile.Id, p.Color, p.Name, App.IconPath);
         Services.Shell.SetWindowIdentity(Handle, TaskbarId(Profile.Id), $"\"{exe}\" --profile {Profile.Id}", $"Vireo - {p.Name}", ico is null ? null : ico + ",0");
         if (ico is not null) SetIcon(ico);
@@ -58,19 +61,25 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Right-clicking Vireo on the taskbar: "Open as Work", one for every profile (only with two or more profiles).
+    /// Right-clicking Vireo on the taskbar: "New window" and "New private window" (in the profile used last), and with two or
+    /// more profiles "Open as Work" for each.
     /// </summary>
     internal static void ShowJumpList()
     {
         if (SelfTesting || Environment.ProcessPath is not { } exe) return;
         try
         {
-            var all = Profiles.All();
             var list = new System.Windows.Shell.JumpList { ShowFrequentCategory = false, ShowRecentCategory = false };
+            var grey = Path.Combine(AppContext.BaseDirectory, "Assets", "vireo-grey.ico");
+            list.JumpItems.Add(new System.Windows.Shell.JumpTask { Title = "New window", Description = "A new Vireo window", ApplicationPath = exe, Arguments = "--new-window", IconResourcePath = exe });
+            list.JumpItems.Add(new System.Windows.Shell.JumpTask { Title = "New private window", Description = "Nothing is kept after it closes", ApplicationPath = exe, Arguments = "--private",
+                IconResourcePath = File.Exists(grey) ? grey : exe });
+            var all = Profiles.All();
             if (all.Count > 1)
                 foreach (var p in all)
                     list.JumpItems.Add(new System.Windows.Shell.JumpTask
                     {
+                        CustomCategory = "Profiles",
                         Title = $"Open as {p.Name}",
                         Description = $"A window of the {p.Name} profile",
                         ApplicationPath = exe,
@@ -79,6 +88,14 @@ public partial class MainWindow
                     });
             System.Windows.Shell.JumpList.SetJumpList(Application.Current, list);
             list.Apply();
+            // A profile with a taskbar group of its own has the same tasks there, for that profile.
+            foreach (var p in all.Where(p => p.Id.Length > 0))
+            {
+                var ico = Host.Taskbar.IconFile(Path.Combine(Core.ProfileContext.Default.Folder, ".vireo", "profile-icons"), p.Id, p.Color, p.Name, App.IconPath) ?? exe;
+                Services.Shell.SetJumpList(TaskbarId(p.Id)!, [
+                    ("New window", $"--profile {p.Id} --new-window", ico),
+                    ("New private window", $"--profile {p.Id} --private", File.Exists(grey) ? grey : exe)]);
+            }
         }
         catch (Exception e) { App.Log("Jump list", e); }
     }
@@ -221,7 +238,7 @@ public partial class MainWindow
     {
         try
         {
-            var bird = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(App.IconPath), System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            var bird = Host.Taskbar.Largest(App.IconPath);
             var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
             png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(WebApps.Scaled(Host.Taskbar.Badged(bird, color, name), 64)));
             using var ms = new MemoryStream();

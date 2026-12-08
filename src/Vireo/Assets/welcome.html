@@ -383,35 +383,73 @@
   const rel = (e, ref) => { const r = e.getBoundingClientRect(), R = ref.getBoundingClientRect(); return { x: r.left - R.left, y: r.top - R.top, w: r.width, h: r.height }; };
   const colors = () => { const cs = getComputedStyle(root); return { text: cs.getPropertyValue('--text').trim(), sig: cs.getPropertyValue('--sig').trim() }; };
 
-  /* the bird, the same shapes as Vireo's mark */
-  const BODY = 'M12,36C15,25 25,18 37,19.5C41,14.5 48,12.5 54,14.5C50.5,17.5 49,20.5 49,24C49,37 39,47 25,47C19,47 14,43 12,36Z';
-  const TAIL = 'M13,37L6.5,47.5L19,44Z';
+  /* the bird, the same shapes as Vireo's mark. The outline is the body and the tail as one line, from the tail tip round
+     the back, the head and the beak, down the chest and the belly and back to the tail; the tail's top edge curves into the
+     back, so the line never crosses itself. */
+  const OUTLINE = 'M6.5,47.5Q10.8,40.4 12,36C15,25 25,18 37,19.5C41,14.5 48,12.5 54,14.5C50.5,17.5 49,20.5 49,24C49,37 39,47 25,47C22.18,47 19.57,46.11 17.4,44.45Z';
   const WING = 'M22,37C27,29.5 36,27.5 43,29.5C40,38 32,43 22,37Z';
+  const BIRD_END = 3.4, NP = 320;
+  const sine = x => .5 - .5 * Math.cos(Math.PI * clamp(x));
+  const back = (x, c = 1.7) => { x = clamp(x); return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+  // a damped spring from 0 to 1: a small overshoot, then it settles
+  const spring = (x, k = 6.5, w = 10) => { x = clamp(x); return x >= 1 ? 1 : 1 - Math.exp(-k * x) * Math.cos(w * x) * (1 - x * .02); };
   let BIRD = null;
   function bird() {
     if (BIRD) return BIRD;
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.style.cssText = 'position:absolute;visibility:hidden'; document.body.appendChild(s);
-    const len = d => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.appendChild(p); return p.getTotalLength(); };
-    BIRD = { body: new Path2D(BODY), tail: new Path2D(TAIL), wing: new Path2D(WING), bl: len(BODY), tl: len(TAIL) }; s.remove(); return BIRD;
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', OUTLINE); s.appendChild(p);
+    const len = p.getTotalLength(), pts = [];
+    for (let i = 0; i <= NP; i++) { const q = p.getPointAtLength(len * i / NP); pts.push([q.x, q.y]); }
+    let beak = 0, near = 1e9; pts.forEach((q, i) => { const d = Math.hypot(q[0] - 54, q[1] - 14.5); if (d < near) { near = d; beak = i; } });
+    s.remove();
+    return BIRD = { wing: new Path2D(WING), pts, beak };
   }
-  // A line across folds in to the middle and is drawn on as the bird; the wing and the eye fill in last.
+  // Once drawn, the bird hops: it crouches, leaves stretched, squashes a little on landing and settles. The wing tip trails
+  // down as it rises and flaps up as it lands.
+  function hop(u) {
+    let ty = 0, sy = 1, wing = 0;
+    if (u > 0 && u < .12) sy = 1 - .06 * sine(u / .12);
+    else if (u >= .12 && u < .44) { const p = (u - .12) / .32; ty = -3.2 * Math.sin(Math.PI * p); sy = 1 + .05 * Math.abs(Math.cos(Math.PI * p)) * (p < .5 ? 1 - p : p); }
+    else if (u >= .44 && u < .66) sy = 1 - .05 * Math.sin(Math.PI * (u - .44) / .22);
+    if (u > .06 && u < .5) wing += .32 * Math.sin(Math.PI * (u - .06) / .44);
+    if (u >= .44) { const q = u - .44; wing += -.3 * Math.exp(-4.2 * q) * Math.sin(11 * q); }
+    return { ty, sy, sx: 1 + (1 - sy) * .7, wing };
+  }
+  // The line is drawn out from the middle; then it rises into the bird: a wave runs along it from the tail to the beak,
+  // every point of the outline moving straight up or down from the line to its place and settling with a small spring.
+  // The loose ends reel in to the tail tip and the beak. Then the wing grows out from where it joins the body (by the
+  // head, its tip swinging down toward the tail), the eye pops in, the bird hops, and it blinks once.
   function birdLine(ctx, t, k, W, H) {
-    const B = bird(), X0 = W * .06, X1 = W * .94, CX = W / 2, Y = H / 2 + 6;
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const q = einout(t / .9);
-    if (q < 1) { ctx.strokeStyle = k.text; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(lerp(X0, CX, q), Y); ctx.lineTo(lerp(X1, CX, q), Y); ctx.stroke(); }
-    const s = H / 60 * .8;
-    ctx.save(); ctx.translate(CX, Y - 6); ctx.scale(s, s); ctx.translate(-30.25, -30);
-    ctx.lineWidth = 1.5 / s; ctx.strokeStyle = k.text;
-    const d = einout((t - .35) / 1.5), d2 = eout((t - 1.6) / .45);
-    ctx.setLineDash([B.bl * d, B.bl * 2]); ctx.stroke(B.body);
-    ctx.setLineDash([B.tl * d2, B.tl * 2]); ctx.stroke(B.tail); ctx.setLineDash([]);
-    const f = eout((t - 1.8) / .7);
-    if (f > 0) { ctx.globalAlpha = f; ctx.fillStyle = k.sig; ctx.fill(B.wing); ctx.beginPath(); ctx.arc(44, 21, 2.3, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+    const B = bird(), s = H / 60 * .8, CX = W / 2, CY = H / 2, P0 = B.pts;
+    ctx.save(); ctx.translate(CX, CY); ctx.scale(s, s); ctx.translate(-30.25, -30);
+    const L = hop(t - 2.35);
+    ctx.translate(28, 47 + L.ty); ctx.scale(L.sx, L.sy); ctx.translate(-28, -47);
+    const xL = (W * .08 - CX) / s + 30.25, xR = (W * .92 - CX) / s + 30.25, yL = 38;
+    const grow = eout(t / .5);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 1.5 / s; ctx.strokeStyle = k.text;
+    if (grow > 0 && t < .42) { ctx.beginPath(); ctx.moveTo(lerp(30.25, xL, grow), yL); ctx.lineTo(lerp(30.25, xR, grow), yL); ctx.stroke(); }
+    else if (t >= .42) {
+      const P = P0.map(q => [q[0], lerp(yL, q[1], spring((t - (.42 + .7 * clamp((q[0] - 6.5) / 47.5))) / .7, 6.2, 9.5))]);
+      ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); for (let i = 1; i <= NP; i++) ctx.lineTo(P[i][0], P[i][1]); ctx.stroke();
+      const rl = einout((t - .45) / .8), rr = einout((t - .75) / .85), tip = P[0], bk = P[B.beak];
+      if (rl < 1) { ctx.beginPath(); ctx.moveTo(lerp(xL, tip[0], rl), lerp(yL, tip[1], rl)); ctx.lineTo(tip[0], tip[1]); ctx.stroke(); }
+      if (rr < 1) { ctx.beginPath(); ctx.moveTo(bk[0], bk[1]); ctx.lineTo(lerp(xR, bk[0], rr), lerp(yL, bk[1], rr)); ctx.stroke(); }
+    }
+    const w = clamp((t - 1.78) / .6);
+    if (w > 0) {
+      const r = spring(w, 5.2, 9), size = .45 + .55 * Math.min(1, r);
+      ctx.save(); ctx.translate(43, 29.5); ctx.rotate((1 - r) * .55 - L.wing * .8); ctx.scale(size, size); ctx.translate(-43, -29.5);
+      ctx.globalAlpha = clamp(w * 5); ctx.fillStyle = k.sig; ctx.fill(B.wing); ctx.restore(); ctx.globalAlpha = 1;
+    }
+    const e = clamp((t - 2.02) / .32);
+    if (e > 0) {
+      const blink = 1 - .88 * Math.sin(Math.PI * clamp((t - 3.02) / .17));
+      ctx.save(); ctx.translate(44, 21); ctx.scale(1, blink); ctx.fillStyle = k.sig; ctx.beginPath(); ctx.arc(0, 0, 2.3 * back(e, 2.6), 0, 7); ctx.fill(); ctx.restore();
+    }
     ctx.restore();
   }
   const cv = $('.hello canvas'), cx = cv.getContext('2d');
-  let birdT = still ? 3 : 0;
+  let birdT = still ? BIRD_END : 0;
   function drawBird(t) {
     const W = cv.offsetWidth, H = cv.offsetHeight, R = window.devicePixelRatio || 1;
     if (cv.width !== Math.round(W * R)) { cv.width = Math.round(W * R); cv.height = Math.round(H * R); }
@@ -472,8 +510,8 @@
   const DEMO = [
     () => {
       const t0 = performance.now() - birdT * 1000;
-      if (birdT >= 3) { drawBird(3); return; }
-      sc.frame(() => { birdT = (performance.now() - t0) / 1000; drawBird(Math.min(birdT, 3)); return birdT < 3; });
+      if (birdT >= BIRD_END) { drawBird(BIRD_END); return; }
+      sc.frame(() => { birdT = (performance.now() - t0) / 1000; drawBird(Math.min(birdT, BIRD_END)); return birdT < BIRD_END; });
     },
     () => {
       site.classList.remove('ads'); sw.setAttribute('aria-checked', 'true'); tag.classList.remove('on');
@@ -577,7 +615,7 @@
   $$('#pick button').forEach(b => b.addEventListener('click', () => {
     picked = b.dataset.c;
     $$('#pick button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
-    const swap = () => { root.classList.toggle('grey', picked === 'windows'); drawBird(3); };
+    const swap = () => { root.classList.toggle('grey', picked === 'windows'); drawBird(BIRD_END); };
     if (still) swap();
     else cv.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).onfinish = () => {
       swap(); cv.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, fill: 'forwards' });
@@ -594,9 +632,9 @@
     go(1);
   });
   $$('.sec .go .next').forEach(b => b.addEventListener('click', () => go(+b.closest('.sec').dataset.i + 1)));
-  addEventListener('resize', () => { if (cur === 0) drawBird(Math.min(birdT, 3)); });
+  addEventListener('resize', () => { if (cur === 0) drawBird(Math.min(birdT, BIRD_END)); });
   // The phone's app sets the look itself (also for Automatic); the bird follows it.
-  new MutationObserver(() => { if (cur === 0 || birdT >= 3) drawBird(Math.min(birdT, 3)); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  new MutationObserver(() => { if (cur === 0 || birdT >= BIRD_END) drawBird(Math.min(birdT, BIRD_END)); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 
   if (wv) {
     wv.addEventListener('message', ev => {

@@ -215,6 +215,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("newtab", RunNewTabTimingAsync);
         await Step("windows", RunWindowStepsAsync);
         await Step("profiles", RunProfileStepsAsync);
+        await Step("closeclick", RunCloseClickStepsAsync);
         await Step("media", RunMediaStepsAsync);
         await Step("youtube", RunYouTubeStepsAsync);
         await Step("home", RunHomeStepsAsync);

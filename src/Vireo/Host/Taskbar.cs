@@ -30,13 +30,24 @@ internal static class Taskbar
         using (var dc = visual.RenderOpen())
         {
             RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
+            // A clean gap around the dot (the bird is cut away there), so the two never blur into each other when small.
+            var around = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, 256, 256)), new EllipseGeometry(new Point(188, 188), 76, 76));
+            dc.PushClip(around);
             dc.DrawImage(bird, new Rect(0, 0, 256, 256));
-            DrawDot(dc, color, initial, new Point(186, 186), 62);
+            dc.Pop();
+            DrawDot(dc, color, initial, new Point(188, 188), 64);
         }
         var bmp = new RenderTargetBitmap(256, 256, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(visual);
         bmp.Freeze();
         return bmp;
+    }
+
+    /// <summary>The largest picture in an icon file (the first one is often the smallest, and blurs when stretched).</summary>
+    public static BitmapSource Largest(string icoPath)
+    {
+        var decoder = BitmapDecoder.Create(new Uri(icoPath), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        return decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
     }
 
     private static void DrawDot(DrawingContext dc, string color, string initial, Point at, double radius)
@@ -59,13 +70,12 @@ internal static class Taskbar
     {
         try
         {
-            var stamp = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{color}|{name}|2")))[..8].ToLowerInvariant();
+            var stamp = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{color}|{name}|3")))[..8].ToLowerInvariant();
             var key = profileId.Length == 0 ? "default" : profileId;
             var path = Path.Combine(folder, $"{key}.{stamp}.ico");
             if (File.Exists(path)) return path;
             Directory.CreateDirectory(folder);
-            var bird = BitmapFrame.Create(new Uri(birdPath), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            File.WriteAllBytes(path, Services.WebApps.Ico(Badged(bird, color, name)));
+            File.WriteAllBytes(path, Services.WebApps.Ico(Badged(Largest(birdPath), color, name)));
             foreach (var old in Directory.EnumerateFiles(folder, key + ".*.ico").Where(f => !string.Equals(f, path, StringComparison.OrdinalIgnoreCase)))
                 try { File.Delete(old); } catch { /* in use: next time */ }
             return path;

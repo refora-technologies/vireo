@@ -593,6 +593,12 @@ public class Surface
                 if (s_surfaces.Count == 0) AllClosed?.Invoke();
                 break;
 
+            // A click on Vireo's close button of a window behind: it closes at once, the click is not spent on bringing the
+            // window forward first (and nothing comes forward only to go).
+            case WM_MOUSEACTIVATE when HiWord(lParam) is WM_LBUTTONDOWN or WM_NCLBUTTONDOWN && LoWord(lParam) == HTCLOSE:
+                handled = true;
+                return new IntPtr(3); // MA_NOACTIVATE
+
             // Vireo's own minimize, maximize and close (in its interface, where Windows is told they are: snap layouts).
             case WM_NCLBUTTONDOWN:
             case WM_NCLBUTTONDBLCLK:
@@ -638,7 +644,8 @@ public class Surface
             }
             case WM_NCMOUSELEAVE:
                 _trackingNcLeave = false;
-                _pressedButton = 0;
+                // Still held down (the window was brought forward between press and release): the press stands.
+                if ((GetAsyncKeyState(0x01 /* VK_LBUTTON */) & 0x8000) == 0) _pressedButton = 0;
                 Input.CaptionButton(IntPtr.Zero, InputRouter.CaptionEvent.Leave);
                 break;
             case WM_NCRBUTTONUP:

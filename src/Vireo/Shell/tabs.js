@@ -21,8 +21,14 @@ function make(t) {
   e.addEventListener('auxclick', ev => { if (ev.button === 1) { ev.preventDefault(); send('tab', { a: 'close', id: e.dataset.id }); } });
   e.addEventListener('mousedown', ev => { if (ev.button === 1) ev.preventDefault(); }); // no autoscroll circle
   e.addEventListener('contextmenu', ev => { ev.preventDefault(); send('tab', { a: 'menu', id: e.dataset.id, x: ev.clientX, y: ev.clientY }); });
-  x.addEventListener('pointerdown', ev => ev.stopPropagation());
-  x.addEventListener('click', ev => { ev.stopPropagation(); send('tab', { a: 'close', id: e.dataset.id }); });
+  // Closes on release over the button (pressed on it first), as other browsers do. Not on "click": a window that is not in
+  // front comes forward between the press and the release, and that first click was lost (two clicks to close).
+  let xDown = false;
+  const closeTab = () => { if (xDown) { xDown = false; send('tab', { a: 'close', id: e.dataset.id }); } };
+  x.addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.button === 0) xDown = true; });
+  x.addEventListener('pointerup', ev => { ev.stopPropagation(); if (ev.button === 0) closeTab(); });
+  x.addEventListener('pointerleave', () => { xDown = false; });
+  x.addEventListener('click', ev => { ev.stopPropagation(); if (ev.detail === 0) { xDown = true; closeTab(); } }); // the keyboard
   badge.addEventListener('pointerdown', ev => ev.stopPropagation());
   badge.addEventListener('click', ev => { const k = badge.dataset.kind; if (!k || k === 'pinned') return; ev.stopPropagation(); send('tab', { a: k === 'capture' ? 'capture' : 'mute', id: e.dataset.id }); });
   requestAnimationFrame(() => requestAnimationFrame(() => e.classList.remove('entering')));

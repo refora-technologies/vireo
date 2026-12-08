@@ -189,6 +189,7 @@ public partial class App : Application
             if ((e.Args.Contains("--downloads") && e.Args.Contains("--quiet")) || e.Args.Contains("--startup") || e.Args.Contains("--restore")) { instance.Dispose(); Shutdown(0); return; }
             // "--downloads" (the Start menu's Vireo Downloads) brings the running Vireo's downloads forward.
             var link = e.Args.Contains("--downloads") ? DownloadsRequest : e.Args.Contains("--widget") ? WidgetRequest
+                : e.Args.Contains("--private") ? PrivateWindowRequest : e.Args.Contains("--new-window") ? NewWindowRequest
                 : AppArg(e.Args) is { } appId ? AppRequest + appId : e.Args.FirstOrDefault(a => !a.StartsWith("--") && !IsOptionValue(a)) ?? "";
             if (instance.Send(ForProfile(StartProfileId, link, StartProfileNamed))) { instance.Dispose(); Shutdown(0); return; }
         }
@@ -201,6 +202,8 @@ public partial class App : Application
                 if (link == DownloadsRequest) { Vireo.MainWindow.ShowDownloadsFromOutside(); return; }
                 // "Vireo.exe --widget" (Apps pinned on the taskbar, Alt+G from a shortcut): Apps comes up, with or without the browser.
                 if (link == WidgetRequest) { Vireo.Controls.PrismWidget.ShowWidget(); return; }
+                // The taskbar's "New window" and "New private window": in the profile named, else the one used last.
+                if (link == NewWindowRequest || link == PrivateWindowRequest) { Vireo.MainWindow.NewWindowFromOutside(profile, inPrivate: link == PrivateWindowRequest); return; }
                 // "Vireo.exe --app=gmail" (a pinned app, its shortcut): that app's window comes forward, or opens.
                 if (link.StartsWith(AppRequest, StringComparison.Ordinal)) { Vireo.MainWindow.OpenAppById(link[AppRequest.Length..], profile ?? ""); return; }
                 // The browser comes forward, or opens again (it was closed while the downloader, an app window or Apps ran).
@@ -265,6 +268,8 @@ public partial class App : Application
                 browser.Profile = Core.ProfileContext.Get(routed);
             if (quiet) browser.ShowActivated = false;
             browser.Show();
+            // Started from the taskbar's "New private window": a private window comes with it.
+            if (e.Args.Contains("--private")) _ = browser.Ready.ContinueWith(_ => browser.Dispatcher.BeginInvoke(browser.OpenPrivateWindow), TaskScheduler.Default);
             // The other profiles open at the last quit come back with it (not when this start named a profile or a link).
             if (!e.Args.Contains("--profile") && !e.Args.Any(a => !a.StartsWith("--") && !IsOptionValue(a)))
                 Vireo.MainWindow.ReopenOtherProfiles();
@@ -289,6 +294,10 @@ public partial class App : Application
         var id = request[ProfileRequest.Length..bar];
         return (id.Length == 0 || Profiles.ValidId(id) ? id : null, request[(bar + 1)..]);
     }
+
+    /// <summary>What a second start sends for "New window" and "New private window" (the taskbar's right-click list).</summary>
+    internal const string NewWindowRequest = "vireo:new-window";
+    internal const string PrivateWindowRequest = "vireo:new-private";
 
     /// <summary>What a second start sends to ask for the downloads (not an address: it cannot be mistaken for one).</summary>
     internal const string DownloadsRequest = "vireo:downloads";

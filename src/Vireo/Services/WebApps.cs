@@ -359,6 +359,82 @@ internal static class Shell
     }
 
     [DllImport("ole32.dll")] private static extern int PropVariantClear(ref PropVariant pvar);
+
+    // ---- A jump list for one taskbar identity (a profile's own group): what its right-click offers ----
+
+    [ComImport, Guid("6332debf-87b5-4670-90c0-5e57b408a49e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ICustomDestinationList
+    {
+        void SetAppID([MarshalAs(UnmanagedType.LPWStr)] string pszAppID);
+        void BeginList(out uint pcMinSlots, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
+        void AppendCategory([MarshalAs(UnmanagedType.LPWStr)] string pszCategory, [MarshalAs(UnmanagedType.Interface)] IObjectArray poa);
+        void AppendKnownCategory(int category);
+        void AddUserTasks([MarshalAs(UnmanagedType.Interface)] IObjectArray poa);
+        void CommitList();
+        void GetRemovedDestinations(ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
+        void DeleteList([MarshalAs(UnmanagedType.LPWStr)] string pszAppID);
+        void AbortList();
+    }
+
+    [ComImport, Guid("77f10cf0-3db5-4966-b520-b7c54fd35ed6")]
+    private class DestinationList;
+
+    [ComImport, Guid("92ca9dcd-5622-4bba-a805-5e9f541bd8c9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IObjectArray
+    {
+        void GetCount(out uint pcObjects);
+        void GetAt(uint uiIndex, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
+    }
+
+    [ComImport, Guid("5632b1a4-e38a-400a-928a-d4cd63230295"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IObjectCollection
+    {
+        void GetCount(out uint pcObjects);
+        void GetAt(uint uiIndex, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
+        void AddObject([MarshalAs(UnmanagedType.Interface)] object pvObject);
+        void AddFromArray([MarshalAs(UnmanagedType.Interface)] IObjectArray poaSource);
+        void RemoveObjectAt(uint uiIndex);
+        void Clear();
+    }
+
+    [ComImport, Guid("2d3468c1-36a7-43b6-ac24-d3f02fd9607a")]
+    private class EnumerableObjectCollection;
+
+    private static readonly PropertyKey TitleKey = new(new Guid("F29F85E0-4FF9-1068-AB91-08002B27B3D9"), 2);
+
+    /// <summary>
+    /// The right-click list of the taskbar group <paramref name="appId"/>: its tasks (title, arguments, icon), in order. Only
+    /// Vireo's own groups are given one.
+    /// </summary>
+    public static bool SetJumpList(string appId, IReadOnlyList<(string Title, string Arguments, string Icon)> tasks)
+    {
+        if (Environment.ProcessPath is not { } exe) return false;
+        try
+        {
+            var list = (ICustomDestinationList)new DestinationList();
+            list.SetAppID(appId);
+            var iid = typeof(IObjectArray).GUID;
+            list.BeginList(out _, ref iid, out _);
+            var items = (IObjectCollection)new EnumerableObjectCollection();
+            foreach (var (title, args, icon) in tasks)
+            {
+                var link = (IShellLinkW)new ShellLink();
+                link.SetPath(exe);
+                link.SetArguments(args);
+                link.SetIconLocation(icon, 0);
+                link.SetDescription(title);
+                var store = (IPropertyStore)link;
+                var key = TitleKey;
+                var v = PropVariant.FromString(title);
+                try { store.SetValue(ref key, ref v); store.Commit(); } finally { v.Dispose(); }
+                items.AddObject(link);
+            }
+            list.AddUserTasks((IObjectArray)items);
+            list.CommitList();
+            return true;
+        }
+        catch (Exception e) when (e is COMException or InvalidCastException) { return false; }
+    }
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern void SHChangeNotify(int eventId, uint flags, string? item1, IntPtr item2);
 
     /// <summary>

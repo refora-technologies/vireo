@@ -61,6 +61,17 @@ internal sealed partial class SelfTest
             MainWindow.SiteRulesNow.Set($"{baseUrl}/", null);
 
             await RunAppsProfileBarAsync(work);
+
+            // Settings says whose settings these are, and has where links from other programs open.
+            await w.ShowSettingsAsync();
+            await WaitFor(() => w.SettingsShowing, 6000);
+            await Task.Delay(600);
+            var page = w.Active!;
+            var text = await w.EvalAsync(page, "document.body.innerText");
+            Check("Settings says whose settings these are and has Links from other programs",
+                text.Contains($"{first.Name}'s settings") && text.Contains("Links from other programs"), text.Length > 120 ? text[..120] : text);
+            await Shot("45h-settings-profiles");
+            await w.CloseSettingsAsync();
             w.ShowProfiles();
             await Task.Delay(800);
             await Shot("45-profiles");

@@ -35,8 +35,9 @@
   transition: flex-basis var(--calm) var(--out), min-width var(--calm) var(--out), color var(--quick) var(--out), opacity var(--slow) var(--glide), transform var(--slow) var(--glide);
 }
 .tab.pinned { flex: 0 0 44px; min-width: 44px; padding: 0; justify-content: center; }
-.tab::before { /* the hover fill, inset from the tab's edge */
-  content: ''; position: absolute; inset: 2px 2px 5px 2px; border-radius: 6px; background: transparent; transition: background-color var(--calm) var(--out);
+.tab::before { /* the hover fill, inset from the tab's edge; drawn over the tab's insides, so clicks pass through it
+  (it took the press on the close button of a tab not shown: the tab was shown instead of closed) */
+  content: ''; position: absolute; pointer-events: none; inset: 2px 2px 5px 2px; border-radius: 6px; background: transparent; transition: background-color var(--calm) var(--out);
 }
 .tab:hover::before { background: var(--HoverColor); transition-duration: var(--fast); }
 .tab.active { background: var(--TabLayerColor); color: var(--TextColor); z-index: 1; }
@@ -50,7 +51,7 @@
 }
 /* A thin line between two tabs that are not shown (none beside the shown one or under the pointer). */
 .tab + .tab:not(.active):not(:hover)::after {
-  content: ''; position: absolute; left: 0; top: 11px; height: 16px; width: 1px; background: var(--Line2Color);
+  content: ''; position: absolute; pointer-events: none; left: 0; top: 11px; height: 16px; width: 1px; background: var(--Line2Color);
 }
 .tab.active + .tab::after, .tab:hover + .tab::after { display: none; }
 .tab .fav { width: 16px; height: 16px; flex: none; display: grid; place-items: center; position: relative; }

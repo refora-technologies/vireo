@@ -54,32 +54,71 @@ public partial class App : Application
     internal static string LookFor(string look) =>
         look == "light" || (look == "system" && WindowsAppsUseLight()) ? "light" : look == "black" ? "black" : "dark";
 
-    /// <summary>The look this run is in (read once at start).</summary>
+    /// <summary>The look Vireo is wearing now.</summary>
     internal static string CurrentLook => LightLook ? "light" : BlackLook ? "black" : "dark";
 
-    /// <summary>The "Windows" colour theme is in use (else Vireo's own). Read once at start, like the look.</summary>
+    /// <summary>The "Windows" colour theme is in use (else Vireo's own).</summary>
     internal static bool WindowsTheme { get; private set; }
 
-    /// <summary>
-    /// The chosen look's colours, then the theme on them (its StaticResources find that look's colours). Read once at start:
-    /// changing the look in Settings offers a restart, which brings the tabs back.
-    /// </summary>
+    /// <summary>The look's two dictionaries in the app's resources (its colours, then the theme on them).</summary>
+    private ResourceDictionary? _palette, _theme;
+
+    /// <summary>The chosen look's colours, then the theme on them (its StaticResources find that look's colours).</summary>
     private void LoadLook()
     {
         var look = "system";
         var theme = "vireo";
         try { var s = Settings.Load(AppFolder()); look = s.Look; theme = s.ColorTheme; } catch { /* the defaults */ }
+        PutOnLook(look, theme);
+        // Vireo's mark in the theme's colours: the teal bird, or the grey theme's black-and-white one (as Spectra had it).
+        GreyMark = WindowsTheme;
+        Resources["AppMark"] = Resources[WindowsTheme ? "AppMarkGrey" : "AppMarkTeal"];
+        // "Follow Windows": when Windows goes light or dark, Vireo follows at once.
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, e) =>
+        {
+            if (e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color)
+                Dispatcher.BeginInvoke(() => ChangeLook(s_look, WindowsTheme ? "windows" : "vireo"));
+        };
+    }
+
+    /// <summary>The look as chosen ("system" follows Windows).</summary>
+    private static string s_look = "system";
+
+    private void PutOnLook(string look, string theme)
+    {
+        s_look = look;
         LightLook = LookFor(look) == "light";
         BlackLook = LookFor(look) == "black";
         // The colour theme: Vireo's own (teal) or Windows' (its accent colour, Mica and greys, from Chethiya's Spectra).
         WindowsTheme = theme == "windows";
         var palette = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palette.{(WindowsTheme ? "Windows" : "")}{(LightLook ? "Light" : BlackLook ? "Black" : "Dark")}.xaml") };
         if (WindowsTheme) ApplyWindowsAccent(palette, LightLook);
-        Resources.MergedDictionaries.Add(palette);
-        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") });
-        // Vireo's mark in the theme's colours: the teal bird, or the grey theme's black-and-white one (as Spectra had it).
-        GreyMark = WindowsTheme;
-        Resources["AppMark"] = Resources[WindowsTheme ? "AppMarkGrey" : "AppMarkTeal"];
+        // The palette goes in first: the theme's StaticResources look its colours up as the theme is read.
+        var at = _palette is null ? -1 : Resources.MergedDictionaries.IndexOf(_palette);
+        if (at < 0) Resources.MergedDictionaries.Add(palette);
+        else
+        {
+            Resources.MergedDictionaries.Remove(_theme!);
+            Resources.MergedDictionaries[at] = palette;
+        }
+        var themeDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml") };
+        if (at < 0) Resources.MergedDictionaries.Add(themeDict); else Resources.MergedDictionaries.Insert(at + 1, themeDict);
+        _palette = palette; _theme = themeDict;
+    }
+
+    /// <summary>
+    /// The look or the colours were changed (in Settings, the welcome, or Windows went light or dark under "Follow Windows"):
+    /// everything wears them at once, without starting again. Returns whether anything changed.
+    /// </summary>
+    internal static bool ChangeLook(string look, string theme)
+    {
+        if (Current is not App app) return false;
+        var same = LookFor(look) == CurrentLook && (theme == "windows") == WindowsTheme;
+        s_look = look;
+        if (same) return false;
+        app.PutOnLook(look, theme);
+        Vireo.MainWindow.WearLookEverywhere();
+        return true;
     }
 
     /// <summary>The black-and-white bird is worn (the grey theme, or the welcome showing it before it is chosen).</summary>

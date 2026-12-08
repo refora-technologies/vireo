@@ -358,8 +358,6 @@
   const touch = matchMedia('(pointer: coarse)').matches;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const secs = $$('.sec'), S = i => secs[i];
-  // The look it opened in: light, black (the computer says so after the #) or dark.
-  const wasLook = root.dataset.theme === 'light' ? 'light' : root.classList.contains('black') ? 'black' : 'dark';
   let sysLight = matchMedia('(prefers-color-scheme: light)').matches;
 
   if (phone) $('#lookText').textContent = 'Tap one. Automatic follows your phone. Change it any time in Settings.';
@@ -495,7 +493,6 @@
     look.classList.add('chosen'); $('.side.' + real, look).classList.add('win');
     $$('.side', look).forEach(s => { if (!s.classList.contains(real)) s.classList.add('gone'); });
     if (phone) send({ t: 'set', k: 'look', v: t }); else send({ t: 'welcome-look', look: t });
-    if (!phone && real !== wasLook) $('#doneText').textContent = 'Blocking is on and downloads go through Vireo. Vireo opens again once, in its new look.';
     sc.after(still ? 0 : 800, () => {
       // For Automatic the phone's app sets the real one itself. Black is the dark look on pure black.
       if (!phone || t !== 'system') { root.dataset.theme = real === 'black' ? 'dark' : real; root.classList.toggle('black', real === 'black'); }

@@ -110,7 +110,7 @@ public partial class MainWindow
     private void PostSettingsTheme()
     {
         if (_settingsCore is null) return;
-        PostToSettings("settings-theme", new { vars = ThemeVars(), light = App.LightLook, reduced = Motion.Reduced });
+        PostToSettings("settings-theme", new { vars = ThemeVars(), light = App.LightLook, black = App.BlackLook && !_private, reduced = Motion.Reduced });
     }
 
     /// <summary>
@@ -175,14 +175,14 @@ public partial class MainWindow
         void Save() => _settings.Commit();
         var s = _settings;
 
-        // The look (as on the phone): it is set when Vireo starts, so a change offers a restart (the tabs come back).
+        // The look and the colours: put on at once, everywhere, without starting again.
         var looks = ui.Card(
             ui.Row("Look", "Light or dark for Vireo itself. Black: pure black behind everything, for screens that turn black off",
                 ui.Choice<string>([("Follow Windows", "system"), ("Light", "light"), ("Dark", "dark"), ("Black", "black")], s.Look is "light" or "dark" or "black" ? s.Look : "system", v =>
                 {
                     if (s.Look == v) return;
                     s.Look = v; Save();
-                    if (App.LookFor(v) != App.CurrentLook) ShowToast("The new look needs a restart", "", null, actions: [("Restart now", RestartForLook)]);
+                    App.ChangeLook(v, s.ColorTheme);
                 })),
             // The colour theme: Vireo's own teal, or Windows' accent colour with Mica and greys.
             ui.Row("Colour theme", Native.CanUseMica ? "Teal: Vireo's own colours. Grey: neutral greys with frosted glass, and the black-and-white bird" : "Teal: Vireo's own colours. Grey: neutral greys and the black-and-white bird",
@@ -190,7 +190,7 @@ public partial class MainWindow
                 {
                     if (s.ColorTheme == v) return;
                     s.ColorTheme = v; Save();
-                    if ((v == "windows") != App.WindowsTheme) ShowToast("The new colours need a restart", "", null, actions: [("Restart now", RestartForLook)]);
+                    App.ChangeLook(s.Look, v);
                 })),
             ui.Row("Dark pages", "Sites that have a dark look show it", ui.Switch(s.DarkPages, on => { s.DarkPages = on; Save(); })),
             ui.Row("Hide the top bar", $"It slides away while you are in the page and comes back, moving the page down, when you rest the pointer near the top, or with Alt{(Shortcuts.Label("address") is { Length: > 0 } a ? " or " + a : "")}.", ui.Switch(s.HideTopBar, on => { s.HideTopBar = on; Save(); ApplyBarModeEverywhere(); })),

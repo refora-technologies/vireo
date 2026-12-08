@@ -58,11 +58,14 @@ internal sealed partial class SelfTest
         await w.EvalAsync(tab, "document.getElementById('pickGo').click()");
         await WaitFor(() => w.Settings.ColorTheme == "windows", 4000);
         Check("Continue keeps the one picked", w.Settings.ColorTheme == "windows", w.Settings.ColorTheme);
+        Check("and the whole browser wears Grey at once, without starting again", App.WindowsTheme && App.GreyMark
+            && w.Mica == (Host.Surface.CanUseMaterial && !App.BlackLook && Environment.GetEnvironmentVariable("VIREO_NOMICA") != "1"), $"grey {App.WindowsTheme}, mica {w.Mica}");
         await Task.Delay(1200);
         await Shot("70d-welcome-grey");
-        MainWindow.WearMark(false);
         w.Settings.ColorTheme = colors;
         w.Settings.Commit();
+        App.ChangeLook(w.Settings.Look, colors);
+        Check("and back to Teal, live too", !App.WindowsTheme && !App.GreyMark && !w.Mica, $"grey {App.WindowsTheme}, mica {w.Mica}");
 
         async Task Section(int i, int wait)
         {
@@ -82,6 +85,7 @@ internal sealed partial class SelfTest
         await w.EvalAsync(tab, "document.querySelector('.side.black').click()");
         await WaitFor(() => w.Settings.Look == "black", 5000);
         Check("picking a side saves the look", w.Settings.Look == "black", w.Settings.Look);
+        Check("and the browser wears it at once, without starting again", App.BlackLook && App.CurrentLook == "black", App.CurrentLook);
         Check("and the other two sides give way", await w.EvalAsync(tab, "document.querySelectorAll('.split .side.gone').length === 2 && !document.querySelector('.side.black').classList.contains('gone')") == "true");
         await Task.Delay(1400);
         Check("then the page says it is set, in the new look", await w.EvalAsync(tab, "document.querySelector('.look').classList.contains('done') && document.documentElement.dataset.theme === 'dark' && document.documentElement.classList.contains('black') && getComputedStyle(document.body).backgroundColor === 'rgb(0, 0, 0)'") == "true");
@@ -98,6 +102,8 @@ internal sealed partial class SelfTest
 
         w.Settings.Look = look; // back as it was, so the rest runs in the look it started in
         w.Settings.Commit();
+        App.ChangeLook(look, w.Settings.ColorTheme);
+        Check("the look goes back live as well", App.CurrentLook == App.LookFor(look), App.CurrentLook);
         await w.EvalAsync(tab, "document.getElementById('done').click()");
         await WaitFor(() => tab.IsStartPage && tab.View?.CoreWebView2?.Source.Split('#')[0].EndsWith("/newtab.html") == true, 5000);
         Check("\"Start browsing\" goes to the start page", tab.View?.CoreWebView2?.Source.Split('#')[0].EndsWith("/newtab.html") == true, tab.View?.CoreWebView2?.Source);

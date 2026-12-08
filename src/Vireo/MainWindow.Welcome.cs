@@ -60,23 +60,17 @@ public partial class MainWindow
                 var theme = root.TryGetProperty("theme", out var th) && th.GetString() == "windows" ? "windows" : "vireo";
                 WearMark(theme == "windows");
                 if (_settings.ColorTheme != theme) { _settings.ColorTheme = theme; _settings.Commit(); }
+                App.ChangeLook(_settings.Look, theme);
                 break;
             case "welcome-apps":
                 Controls.PrismWidget.SetHome(root.TryGetProperty("home", out var h) && h.GetString() == "favs" ? "favs" : "all");
                 break;
             case "welcome-look":
                 var look = root.TryGetProperty("look", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;
-                if (look is "system" or "light" or "dark" or "black") { _settings.Look = look; _settings.Commit(); }
+                if (look is "system" or "light" or "dark" or "black") { _settings.Look = look; _settings.Commit(); App.ChangeLook(look, _settings.ColorTheme); }
                 break;
             case "welcome-done":
                 core.Navigate(StartPageUrl);
-                // A new look is put on by starting again (the window's colours are set as it opens). The welcome tab
-                // goes to the start page first, so the session brought back does not open the welcome again.
-                if (LookNeedsRestart && !SelfTesting)
-                {
-                    void Gone(object? s, CoreWebView2NavigationCompletedEventArgs e) { core.NavigationCompleted -= Gone; RestartForLook(); }
-                    core.NavigationCompleted += Gone;
-                }
                 break;
         }
         return true;
@@ -131,11 +125,6 @@ public partial class MainWindow
             image.BeginAnimation(UIElement.OpacityProperty, fadeOut);
         }
     }
-
-    /// <summary>Whether the look saved differs from the one this window opened in.</summary>
-    internal bool LookNeedsRestart =>
-        App.LookFor(_settings.Look) != App.CurrentLook
-        || (_settings.ColorTheme == "windows") != App.WindowsTheme;
 
     /// <summary>For tests: whether the welcome is due for this window's profile.</summary>
     internal bool WelcomeIsDue => _settings.WelcomeSeen < WelcomeVersion;

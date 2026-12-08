@@ -30,7 +30,12 @@ public class WebLayer : IInputTarget, IDisposable
     public bool IsReady => CoreWebView2 is not null;
 
     /// <summary>The colour shown before the page has drawn and where it draws nothing (alpha 0 or 255 only).</summary>
-    public System.Drawing.Color DefaultBackgroundColor { get; set; } = System.Drawing.Color.White;
+    public System.Drawing.Color DefaultBackgroundColor
+    {
+        get => _background;
+        set { _background = value; if (Composition is { } c) try { c.DefaultBackgroundColor = value; } catch { /* closing */ } }
+    }
+    private System.Drawing.Color _background = System.Drawing.Color.White;
 
     public event EventHandler? CoreWebView2InitializationCompleted;
     public event EventHandler? IsVisibleChanged;

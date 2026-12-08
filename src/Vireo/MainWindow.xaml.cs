@@ -68,14 +68,7 @@ public partial class MainWindow : Vireo.Host.Surface
         // Windows 11: the frame is Mica, drawn by Windows behind the window; the interface leaves the frame see-through over
         // it. A private window keeps its own solid colour, so it is never mistaken. The black look stays pure black: Mica
         // would tint it with the wallpaper.
-        var wantMica = !_private && App.WindowsTheme && !App.BlackLook && Host.Surface.CanUseMaterial && Environment.GetEnvironmentVariable("VIREO_NOMICA") != "1";
-        SetBackground(((SolidColorBrush)Look("FrameBrush")).Color);
-        DarkFrame = !App.LightLook;
-        if (wantMica)
-        {
-            Mica = true;
-            Material = (int)Native.Backdrop.Mica;
-        }
+        WearFrame();
         StateChanged += (_, _) => OnStateChanged();
         DpiChanged += (_, _) => OnStateChanged();
         Loaded += (_, _) => { if (SelfTesting) Native.KeepOnTestScreen(Handle); }; // a test run stays on its own screen
@@ -582,7 +575,7 @@ public partial class MainWindow : Vireo.Host.Surface
         Host.PageView view;
         for (var attempt = 1; ; attempt++)
         {
-            view = new Host.PageView(this) { DefaultBackgroundColor = App.LightLook ? System.Drawing.Color.FromArgb(255, 255, 255, 255) : App.BlackLook ? System.Drawing.Color.FromArgb(255, 0, 0, 0) : System.Drawing.Color.FromArgb(255, 32, 32, 32) };
+            view = new Host.PageView(this) { DefaultBackgroundColor = PageBackground };
             _frame.Attach(view);
             tab.View = view;
             try { await view.EnsureCoreWebView2Async(_env, controllerOptions); break; }

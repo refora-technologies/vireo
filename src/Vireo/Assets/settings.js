@@ -22,6 +22,7 @@ on('settings-theme', d => {
     if (/^--[A-Za-z0-9]+$/.test(k) && /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/.test(v)) root.style.setProperty(k, v);
   }
   root.classList.toggle('light', !!d.light);
+  if ('black' in d) root.classList.toggle('black', !!d.black);
   root.classList.toggle('reduced', !!d.reduced);
   root.dataset.themed = '';
 });

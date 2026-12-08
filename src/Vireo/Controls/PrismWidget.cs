@@ -735,6 +735,12 @@ internal sealed partial class PrismWidget : Window
         UserAppsChanged();
     }
 
+    /// <summary>The colours changed while Vireo runs: Apps takes the new accent.</summary>
+    internal static void LookChanged()
+    {
+        s_one?.Post(new JsonObject { ["event"] = "accent", ["data"] = AccentHex() });
+    }
+
     /// <summary>A site was installed or removed in Vireo: the open popup shows the new list.</summary>
     internal static void UserAppsChanged() => s_one?.Post(new JsonObject { ["event"] = "userApps", ["data"] = UserAppsJson() });
 

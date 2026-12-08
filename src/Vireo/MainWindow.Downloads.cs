@@ -22,10 +22,10 @@ public partial class MainWindow
     // A private window's list is kept in memory only: no record of what it downloaded is written anywhere.
     public DownloadEngine Downloads => _downloads ??= _private
         ? new DownloadEngine(null, OptionsFromSettings()) { ChooseFolder = PrivateDownloadFolder }
-        : SharedDownloads(_dataFolder, _settings);
+        : SharedDownloads(Profile);
 
     /// <summary>The profile's own settings (a private window's copy is never saved), for the choices a private window keeps.</summary>
-    private Settings SavedSettings => s_settings ?? (_savedSettings ??= Settings.Load(_dataFolder));
+    private Settings SavedSettings => Profile.Settings;
     private Settings? _savedSettings;
 
     /// <summary>For tests: answers the "where should private downloads go?" question instead of a person.</summary>

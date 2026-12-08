@@ -16,24 +16,31 @@ public partial class MainWindow
     private static readonly List<MainWindow> s_windows = [];
     /// <summary>Private windows: in no session and never "the" browser window, but they take every setting as it changes.</summary>
     private static readonly List<MainWindow> s_privates = [];
-    private static Settings? s_settings;
-    private static Library? s_library;
-    private static DownloadEngine? s_downloads;
-    private static Task<CoreWebView2Environment>? s_env;
 
     /// <summary>The window most recently in front: where links from other programs and download notices go.</summary>
     internal static MainWindow? LastActive { get; private set; }
+
+    /// <summary>The profile used last (the one a browser opened from the clock or a plain start opens in).</summary>
+    internal static string LastProfileId { get; private set; } = App.StartProfileId;
 
     internal static IReadOnlyList<MainWindow> NormalWindows => s_windows;
 
     /// <summary>What a newly opened window does once it is ready (show a tab it was given, bring back a saved window, ...).</summary>
     private Func<MainWindow, Task>? _fill;
 
-    private bool IsFirstWindow => !_private && !IsApp && s_windows.Count > 0 && s_windows[0] == this;
+    /// <summary>The first normal window of this window's profile: it owns the profile's saved session.</summary>
+    private bool IsFirstWindow => !_private && !IsApp && FirstWindowOf(Profile) == this;
+
+    /// <summary>The first normal window of a profile (the one that saves its session), if it has one.</summary>
+    private static MainWindow? FirstWindowOf(Core.ProfileContext p) => s_windows.FirstOrDefault(w => w.Profile == p);
+
+    /// <summary>Something of the profile is open: a browser window, an app window or a private window.</summary>
+    private static bool ProfileInUse(Core.ProfileContext p) =>
+        s_windows.Any(w => w.Profile == p) || s_apps.Any(w => w.Profile == p) || s_privates.Any(w => w.Profile == p);
 
     private void JoinWindows()
     {
-        Activated += (_, _) => { if (!_private && !IsApp) { LastActive = this; Controls.PrismWidget.FollowBrowser(this); } };
+        Activated += (_, _) => { if (!_private && !IsApp) { LastActive = this; LastProfileId = Profile.Id; Controls.PrismWidget.FollowBrowser(this); } };
         // Minimizing the browser leaves Apps on screen: it lets go of the browser first (Windows minimizes the windows a
         // window owns along with it), and takes hold again when the browser comes back (Activated, above).
         Minimizing += (_, _) => Controls.PrismWidget.LetGoOf(this);
@@ -46,20 +53,55 @@ public partial class MainWindow
         if (IsApp) { JoinApps(); return; }
         s_windows.Add(this);
         LastActive ??= this;
+        NoteOpenProfiles();
         Closed += (_, _) =>
         {
-            var wasFirst = s_windows.Count > 0 && s_windows[0] == this;
-            if (wasFirst) SaveSession(); // the session is saved by the first window, with every window in it
+            var wasFirst = FirstWindowOf(Profile) == this;
+            if (wasFirst) SaveSession(); // a profile's session is saved by its first window, with every window of it in it
             s_windows.Remove(this);
             if (LastActive == this) LastActive = s_windows.LastOrDefault();
-            if (s_windows.Count > 0)
-            {
-                // The next window takes over saving the session.
-                if (wasFirst) s_windows[0].StartSession();
-                return;
-            }
+            // The profile's next window takes over saving its session.
+            if (wasFirst && FirstWindowOf(Profile) is { } next) next.StartSession();
+            ReleaseProfileIfUnused(Profile);
+            // Quitting closes the windows one by one: what was open before that is what comes back next time.
+            if (s_windows.Count > 0 && !s_quitting && !s_leaving && !EndingSession) NoteOpenProfiles();
+            if (s_windows.Count > 0) return;
             ReleaseSharedIfLast();
         };
+    }
+
+    // ---- The profiles open at the last quit come back ----
+
+    private static string OpenProfilesPath => Path.Combine(Core.ProfileContext.Default.Folder, "open-profiles.txt");
+
+    /// <summary>Which profiles have a browser window now (the last window to close leaves the list as it was).</summary>
+    private static void NoteOpenProfiles()
+    {
+        var ids = s_windows.Select(w => w.Profile.Id).Distinct().ToList();
+        try
+        {
+            Directory.CreateDirectory(Core.ProfileContext.Default.Folder);
+            File.WriteAllLines(OpenProfilesPath, ids.Select(id => id.Length == 0 ? "-" : id));
+        }
+        catch { /* only the start's own profile comes back next time */ }
+    }
+
+    /// <summary>
+    /// A plain start brings back the other profiles that had windows when Vireo was last closed, each with its last session,
+    /// behind the first window.
+    /// </summary>
+    internal static void ReopenOtherProfiles()
+    {
+        if (SelfTesting) return;
+        string[] lines;
+        try { lines = File.Exists(OpenProfilesPath) ? File.ReadAllLines(OpenProfilesPath) : []; } catch { return; }
+        var known = Profiles.All().Select(p => p.Id).ToHashSet();
+        foreach (var line in lines.Select(l => l.Trim()).Distinct())
+        {
+            var id = line == "-" ? "" : line;
+            if (id == App.StartProfileId || !known.Contains(id) || s_windows.Any(w => w.Profile.Id == id)) continue;
+            new MainWindow { Profile = Core.ProfileContext.Get(id), ShowActivated = false }.Show();
+        }
     }
 
     /// <summary>
@@ -70,8 +112,7 @@ public partial class MainWindow
     {
         if (s_windows.Count > 0 || s_apps.Count > 0) return;
         s_parked = null;
-        s_library?.Dispose();
-        s_library = null;
+        foreach (var p in Core.ProfileContext.Loaded) ReleaseProfileIfUnused(p);
         // "Free memory" (the default) or "Keep running": Vireo stays by the clock, the Apps popup (if open) and downloads carry
         // on, and the page engine goes unless the popup uses it. "Quit" ends everything, the popup too.
         var quitting = s_quitting || s_leaving || EndingSession || (SelfTesting && !SelfTestClosesForReal);
@@ -79,26 +120,40 @@ public partial class MainWindow
         var appsStay = Controls.PrismWidget.IsShowing || Controls.PrismWidget.HiddenByClickJustNow;
         if (!quitting && (StaysInTray || s_keepDownloading || appsStay))
         {
-            EnterBackground(SharedDownloads(App.ProfileFolder(), SettingsNow), announce: !appsStay);
+            EnterBackground(SharedDownloads(Core.ProfileContext.Default), announce: !appsStay);
             if (Controls.PrismWidget.HiddenByClickJustNow) Controls.PrismWidget.ShowWidget();
             return;
         }
-        if (s_keepDownloading && s_downloads is { } engine) { EnterBackground(engine); return; } // the downloads go on
+        if (s_keepDownloading && Core.ProfileContext.Default.Downloads is { } engine) { EnterBackground(engine); return; } // the downloads go on
         Controls.PrismWidget.CloseForGood();
         HideParkTray();
         LeaveTray();
-        s_downloads?.Dispose();
-        s_downloads = null;
+        foreach (var p in Core.ProfileContext.Loaded) { p.Downloads?.Dispose(); p.Downloads = null; }
+    }
+
+    /// <summary>
+    /// Nothing of the profile is open any more: its history and bookmarks are closed and its page engine goes (both are made
+    /// again when something of it opens). The profile's downloads stay with the downloader by the clock.
+    /// </summary>
+    private static void ReleaseProfileIfUnused(Core.ProfileContext p)
+    {
+        if (ProfileInUse(p)) return;
+        p.Library?.Dispose();
+        p.Library = null;
+        DropEngineIfUnused(p);
     }
 
     /// <summary>For the self-test's Apps steps: closing the last window behaves as for a person (Vireo stays by the clock).</summary>
     internal static bool SelfTestClosesForReal;
 
     /// <summary>For tests: whether the page engine is running.</summary>
-    internal static bool EngineRunning => s_env is not null;
+    internal static bool EngineRunning => Core.ProfileContext.Loaded.Any(p => p.Env is not null);
 
-    /// <summary>Vireo's settings as last saved (read once, shared by every window and the popup).</summary>
-    internal static Settings SettingsNow => s_settings ??= Settings.Load(App.ProfileFolder());
+    /// <summary>
+    /// The settings that belong to Vireo as a whole (the look, closing, shortcuts, the downloader...: see Settings.AppWide),
+    /// as the first profile keeps them (every open profile has the same ones). A profile's own settings are its window's.
+    /// </summary>
+    internal static Settings SettingsNow => Core.ProfileContext.Default.Settings;
 
     /// <summary>
     /// The Apps popup closed for real (its memory went back). With no browser or app window, Vireo stays by the clock (and
@@ -108,7 +163,7 @@ public partial class MainWindow
     {
         DropEngineIfUnused();
         if (s_windows.Count > 0 || s_apps.Count > 0 || InBackground) return;
-        if (StaysInTray) EnterBackground(SharedDownloads(App.ProfileFolder(), SettingsNow), announce: false);
+        if (StaysInTray) EnterBackground(SharedDownloads(Core.ProfileContext.Default), announce: false);
         else Application.Current.Shutdown();
     }
 
@@ -116,7 +171,7 @@ public partial class MainWindow
     internal static IEnumerable<MainWindow> EveryWindow => s_windows.Concat(s_apps).Concat(s_privates).ToList();
 
     /// <summary>One environment for every window of this profile (the engine allows only one set of options per folder).</summary>
-    private Task<CoreWebView2Environment> EnvironmentFor(string data, bool lowEnd) => SharedEnvironmentAsync();
+    private Task<CoreWebView2Environment> EnvironmentFor(string data, bool lowEnd) => EnvironmentOf(Profile);
 
     /// <summary>
     /// The page engine every browser window, app window and the Apps popup share (one per profile). Started by whichever
@@ -126,17 +181,27 @@ public partial class MainWindow
     /// <summary>The engine <paramref name="dead"/> stopped: the next page to ask starts a new one (unless that already happened).</summary>
     internal static void ForgetEngine(CoreWebView2Environment? dead)
     {
-        if (dead is not null && s_env is { IsCompletedSuccessfully: true } env && env.Result == dead) s_env = null;
+        if (dead is null) return;
+        foreach (var p in Core.ProfileContext.Loaded)
+            if (p.Env is { IsCompletedSuccessfully: true } env && env.Result == dead) p.Env = null;
     }
 
-    internal static Task<CoreWebView2Environment> SharedEnvironmentAsync()
+    /// <summary>The page engine of the profile Apps shows (Apps runs on that profile's engine, with its sign-ins).</summary>
+    internal static Task<CoreWebView2Environment> SharedEnvironmentAsync() => EnvironmentOf(Controls.PrismWidget.Shown);
+
+    /// <summary>
+    /// A profile's page engine, over its own folder: every browser window, app window and Apps (while it shows the profile)
+    /// share it. Started by whichever needs it first; dropped when none of them is left (see DropEngineIfUnused).
+    /// </summary>
+    internal static Task<CoreWebView2Environment> EnvironmentOf(Core.ProfileContext profile)
     {
-        return s_env ??= Create();
-        static async Task<CoreWebView2Environment> Create()
+        return profile.Env ??= Create(profile);
+        static async Task<CoreWebView2Environment> Create(Core.ProfileContext profile)
         {
-            await s_engineGone; // the last engine has finished closing (a few seconds at most)
-            var data = App.ProfileFolder();
-            var settings = s_settings ??= Settings.Load(data);
+            await profile.EngineGone; // the profile's last engine has finished closing (a few seconds at most)
+            var data = profile.Folder;
+            Directory.CreateDirectory(data);
+            var settings = profile.Settings;
             var lowEnd = SuspensionPolicy.ForMemory(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes) == SuspensionSettings.LowEnd;
             var options = new CoreWebView2EnvironmentOptions(BrowserArguments(lowEnd, settings)) { AreBrowserExtensionsEnabled = true };
             if (Engine.LastUsedBy(data) is { } last && Engine.Version is { } ours && last > ours)
@@ -153,14 +218,20 @@ public partial class MainWindow
     /// </summary>
     internal static void DropEngineIfUnused()
     {
-        if (s_windows.Count > 0 || s_apps.Count > 0 || Controls.PrismWidget.IsAlive) return;
-        if (s_env is null) return;
-        s_env = null;
+        foreach (var p in Core.ProfileContext.Loaded.ToList()) DropEngineIfUnused(p);
+    }
+
+    /// <summary>The profile's engine goes when nothing of it is open (no window, and Apps is closed or shows another profile).</summary>
+    internal static void DropEngineIfUnused(Core.ProfileContext p)
+    {
+        if (ProfileInUse(p) || (Controls.PrismWidget.IsAlive && (Controls.PrismWidget.Shown == p || Controls.PrismWidget.PageProfile == p))) return;
+        if (p.Env is null) return;
+        p.Env = null;
         // Its processes take a moment to end. Until they have, a new start in the same folder would join the old engine as
-        // it closes (and that page would die with it): the next start waits for it (see SharedEnvironmentAsync).
-        var pid = s_enginePid;
-        s_enginePid = 0;
-        s_engineGone = pid == 0 ? Task.CompletedTask : Task.Run(async () =>
+        // it closes (and that page would die with it): the next start waits for it (see EnvironmentOf).
+        var pid = p.EnginePid;
+        p.EnginePid = 0;
+        p.EngineGone = pid == 0 ? Task.CompletedTask : Task.Run(async () =>
         {
             try
             {
@@ -172,21 +243,17 @@ public partial class MainWindow
         });
     }
 
-    /// <summary>The page engine's main process (noted when a page starts on it), and the wait for an old one to end.</summary>
-    private static int s_enginePid;
-    private static Task s_engineGone = Task.CompletedTask;
-
-    /// <summary>A page started on the shared engine: its main process is noted (see DropEngineIfUnused).</summary>
-    internal static void NoteEngineProcess(Microsoft.Web.WebView2.Core.CoreWebView2 core)
+    /// <summary>A page started on a profile's engine: its main process is noted (see DropEngineIfUnused).</summary>
+    internal static void NoteEngineProcess(Core.ProfileContext p, Microsoft.Web.WebView2.Core.CoreWebView2 core)
     {
-        try { s_enginePid = (int)core.BrowserProcessId; } catch { /* the page went away */ }
+        try { p.EnginePid = (int)core.BrowserProcessId; } catch { /* the page went away */ }
     }
 
     /// <summary>A new normal window beside this one (or at <paramref name="at"/>, in screen units), doing <paramref name="fill"/> once ready.</summary>
     internal MainWindow OpenWindow(Func<MainWindow, Task>? fill = null, Point? at = null, WindowPlace? place = null)
     {
         var normal = NormalBounds;
-        var win = new MainWindow(false) { _fill = fill, _place = place, Width = normal.Width, Height = normal.Height };
+        var win = new MainWindow(false) { Profile = Profile, _fill = fill, _place = place, Width = normal.Width, Height = normal.Height };
         if (at is { } p) { win.Left = p.X; win.Top = p.Y; }
         else { win.Left = normal.Left + 36; win.Top = normal.Top + 36; }
         if (WindowState == WindowState.Maximized && at is null && place is null) win.WindowState = WindowState.Maximized;
@@ -215,6 +282,32 @@ public partial class MainWindow
     }
 
     private void OnMenuNewWindow(object sender, RoutedEventArgs e) { HideMenu(); OpenWindow(); }
+
+    /// <summary>
+    /// A profile's window comes forward (with <paramref name="link"/>, if any), or one opens: the first one of a profile
+    /// brings back its last session. Every profile runs in this one Vireo.
+    /// </summary>
+    internal static MainWindow OpenProfile(string id, string? link = null)
+    {
+        var p = Core.ProfileContext.Get(id);
+        if (s_windows.LastOrDefault(w => w.Profile == p) is { } open) { open.OpenFromOutside(link ?? ""); return open; }
+        var win = new MainWindow { Profile = p };
+        win.Show();
+        if (!string.IsNullOrWhiteSpace(link)) win.OpenFromOutside(link);
+        return win;
+    }
+
+    /// <summary>Closes everything of a profile (its browser and app windows), so its data can go.</summary>
+    internal static void CloseProfile(string id)
+    {
+        foreach (var w in s_windows.Concat(s_apps).Concat(s_privates).Where(w => w.Profile.Id == id).ToList()) w.Close();
+        if (Core.ProfileContext.Loaded.FirstOrDefault(p => p.Id == id) is { } gone)
+        {
+            gone.Downloads?.Dispose();
+            gone.Downloads = null;
+            DropEngineIfUnused(gone);
+        }
+    }
 
     // ---- Moving a tab to a window of its own ----
 
@@ -383,7 +476,8 @@ public partial class MainWindow
     {
         foreach (var w in s_windows.ToList())
         {
-            if (w == this || !w.IsVisible || w.WindowState == WindowState.Minimized) continue;
+            // A tab keeps its profile: it only joins windows of the same one.
+            if (w == this || w.Profile != Profile || !w.IsVisible || w.WindowState == WindowState.Minimized) continue;
             if (w.TabStripScreenRect() is { } r && r.Contains(screen)) return w;
         }
         return null;
@@ -419,8 +513,8 @@ public partial class MainWindow
     }
 
     /// <summary>The session is written by the first window, whichever window changed.</summary>
-    private void SaveAnySession()
-    {
-        if (s_windows.Count > 0) s_windows[0].SaveSession();
-    }
+    private void SaveAnySession() => FirstWindowOf(Profile)?.SaveSession();
+
+    /// <summary>Every open profile's session is written (each by its first window).</summary>
+    private static void SaveAllSessions() { foreach (var p in Core.ProfileContext.Loaded.ToList()) FirstWindowOf(p)?.SaveSession(); }
 }

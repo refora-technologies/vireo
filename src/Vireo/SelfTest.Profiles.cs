@@ -6,38 +6,164 @@ namespace Vireo;
 
 internal sealed partial class SelfTest
 {
-    /// <summary>A second profile runs as its own Vireo with its own data (profiles are local: nothing is synced).</summary>
+    /// <summary>
+    /// A second profile opens in this same Vireo, as a window of its own with its own data: its own folder, cookies and
+    /// settings, while the settings that belong to Vireo as a whole follow from one profile to the other. Its page engine
+    /// goes when its last window closes. (Profiles are local: nothing is synced.)
+    /// </summary>
     private async Task RunProfileStepsAsync()
     {
-        // ---- Profiles: a second one runs as its own Vireo with its own data ----
+        var before = Environment.GetEnvironmentVariable("VIREO_PROFILES_ROOT");
         var root = Path.Combine(Path.GetTempPath(), "vireo-selftest-profiles-" + Guid.NewGuid().ToString("N"));
         Environment.SetEnvironmentVariable("VIREO_PROFILES_ROOT", root);
-        Process? other = null;
+        MainWindow? win = null;
+        Profile? work = null;
         try
         {
-            var work = Profiles.Add("Work", Profiles.Colors[1]);
+            work = Profiles.Add("Work", Profiles.Colors[1]);
+            MainWindow.ShowProfileEverywhere();
+            // Two profiles: each window wears its profile's colour and name (with one, nothing showed).
+            var first = Profiles.Find("");
+            Check("with two profiles the window shows its profile's name and colour", w.ProfileShown == (first.Name, first.Color), $"{w.ProfileShown}");
+            for (var i = 0; i < 30 && (await w.ProfileBandDrawnAsync() ?? "") is "" or "transparent"; i++) await Task.Delay(100);
+            Check("the window's bar is drawn in its profile's colour", string.Equals(await w.ProfileBandDrawnAsync(), first.Color, StringComparison.OrdinalIgnoreCase), await w.ProfileBandDrawnAsync());
+            await Shot("45a-profile-band");
+
+            // The profile button's menu: whose browser this is, the others, moving the tab, adding.
+            w.ShowProfileMenu();
+            await Task.Delay(600);
+            var menu = await w.ShellQueryAsync<string>("(() => { const m = document.querySelector('.menu'); return m ? [...m.querySelectorAll('.profile-head .title, .item.profile .label span:first-child')].map(e => e.textContent).join(',') : 'no menu'; })()");
+            Check("the profile menu says whose browser this is and lists the other profiles", menu == $"{first.Name},Work", menu);
+            await Shot("45b-profile-menu");
+            w.HideMenu();
+
+            // Adding a profile says what it keeps apart and what is shared, before it is made.
+            w.ShowAddProfile();
+            await Task.Delay(800);
+            await Shot("45c-profile-add");
+            w.CloseDrawer();
+
+            // A link from another program, no site rule: the chooser asks (Enter takes the one used last).
+            w.AskProfileForLink($"{baseUrl}/plain.html?from=chooser");
+            await Task.Delay(600);
+            var chooser = await w.ShellQueryAsync<string>("(() => { const m = document.querySelector('.menu'); return m ? [...m.querySelectorAll('.item.profile')].map(e => e.querySelector('.key')?.textContent || '').join(',') : 'no menu'; })()");
+            Check("a link from another program asks which profile, the one used last on Enter", chooser == "Enter,2", chooser);
+            await Shot("45d-link-chooser");
+            w.HideMenu(); // closed without a choice: it still opens, in the one used last
+            var opened = await WaitFor(() => w.AllTabs.Any(t => t.Url.Contains("from=chooser")), 6000);
+            Check("closed without a choice, the link still opens (in the profile used last)", opened);
+            foreach (var t in w.AllTabs.Where(t => t.Url.Contains("from=chooser")).ToList()) await w.CloseTabAsync(t, remember: false);
+
+            // A site kept in Work: its links go there without asking.
+            MainWindow.SiteRulesNow.Set($"{baseUrl}/", work.Id);
+            var routed = MainWindow.RouteLink($"{baseUrl}/plain.html", canAsk: true);
+            Check("a site kept in a profile opens there without asking", routed is (Core.LinkRoute.Rule, var rp) && rp == work.Id, $"{routed}");
+            MainWindow.SiteRulesNow.Set($"{baseUrl}/", null);
+
+            await RunAppsProfileBarAsync(work);
             w.ShowProfiles();
             await Task.Delay(800);
             await Shot("45-profiles");
-            var before = Process.GetProcessesByName("Vireo").Select(p => p.Id).ToHashSet();
-            Profiles.Launch(work.Id);
-            for (var i = 0; i < 60 && other is null; i++)
-            {
-                await Task.Delay(500);
-                other = Process.GetProcessesByName("Vireo").FirstOrDefault(p => !before.Contains(p.Id));
-            }
-            string title = "";
-            for (var i = 0; i < 40 && other is not null && !title.Contains("Work"); i++) { await Task.Delay(500); other.Refresh(); title = other.MainWindowTitle; }
-            Check("a second profile opens in its own Vireo", other is not null && title.Contains("Work"), title);
-            Check("with a data folder of its own", Directory.Exists(Profiles.FolderOf(work.Id)) && Profiles.FolderOf(work.Id) != w.DataFolder, Profiles.FolderOf(work.Id));
             w.CloseDrawer();
+
+            var processes = Process.GetProcessesByName("Vireo").Length;
+            win = MainWindow.OpenProfile(work.Id);
+            await win.Ready;
+            Check("a second profile opens as a window of this Vireo", win.Profile.Id == work.Id && win != w, win.Profile.Id);
+            Check("no second Vireo starts for it", Process.GetProcessesByName("Vireo").Length == processes, $"{processes} -> {Process.GetProcessesByName("Vireo").Length}");
+            Check("with a data folder of its own", win.DataFolder == Profiles.FolderOf(work.Id) && win.DataFolder != w.DataFolder, win.DataFolder);
+            Check("its window says whose it is", win.Title.Contains("Work"), win.Title);
+            Check("in Work's own colour and name", win.ProfileShown == ("Work", Profiles.Colors[1]), $"{win.ProfileShown}");
+
+            // Cookies stay with their profile: one set in the first profile is not seen by the same site in Work.
+            var mine = await w.OpenTabAsync($"{baseUrl}/plain.html");
+            await WaitFor(() => !mine.IsLoading, 10000);
+            await w.EvalAsync(mine, "document.cookie = 'who=first; path=/; max-age=600'");
+            var theirs = await win.OpenTabAsync($"{baseUrl}/plain.html");
+            await WaitFor(() => !theirs.IsLoading, 10000);
+            var seen = await win.EvalAsync(theirs, "document.cookie");
+            var own = await w.EvalAsync(mine, "document.cookie");
+            Check("a cookie of one profile is not seen in another", own.Contains("who=first") && !seen.Contains("who=first"), $"first {own}, work {seen}");
+
+            // Its own settings are its own; Vireo's (app-wide) ones follow.
+            var search = w.Settings.SearchTemplate;
+            win.Settings.SearchTemplate = "https://example.org/?q={0}";
+            win.Settings.Commit();
+            Check("a profile's own setting stays in that profile", w.Settings.SearchTemplate == search, w.Settings.SearchTemplate);
+            var hint = w.Settings.PaletteHintShown;
+            win.Settings.PaletteHintShown = !hint;
+            win.Settings.Commit();
+            Check("a setting of Vireo as a whole follows into every profile", w.Settings.PaletteHintShown == !hint);
+            win.Settings.PaletteHintShown = hint;
+            win.Settings.Commit();
+
+            // Closing its last window lets its page engine go; the first profile's stays.
+            var profile = win.Profile;
+            win.Close();
+            await WaitFor(() => profile.Env is null, 5000);
+            Check("closing a profile's last window lets its page engine go", profile.Env is null && w.Profile.Env is not null);
+            await w.CloseTabAsync(mine);
         }
         finally
         {
-            try { if (other is { HasExited: false }) { other.Kill(entireProcessTree: true); other.WaitForExit(5000); } } catch { }
-            Environment.SetEnvironmentVariable("VIREO_PROFILES_ROOT", null);
+            if (work is not null) MainWindow.CloseProfile(work.Id);
+            Environment.SetEnvironmentVariable("VIREO_PROFILES_ROOT", before);
             await Task.Delay(1500);
             try { Directory.Delete(root, true); } catch { }
+            MainWindow.ShowProfileEverywhere();
+        }
+        Check("with one profile again the window looks as it did", w.ProfileShown == (null, null), $"{w.ProfileShown}");
+    }
+
+    /// <summary>
+    /// Apps with two profiles: the bar along the bottom says whose apps are shown and fits at every icon size; switching shows
+    /// the other profile's apps in its colour (from the bar, or Ctrl+2), and is remembered.
+    /// </summary>
+    private async Task RunAppsProfileBarAsync(Profile work)
+    {
+        var first = Profiles.Find("");
+        Controls.PrismWidget.ShowWidget();
+        await WaitFor(() => Controls.PrismWidget.IsShowing && Controls.PrismWidget.PageReadyForTest, 20000);
+        try
+        {
+            await Task.Delay(900);
+            var bar = await AppsEval("(() => { const b = document.getElementById('pbar'); return b && !b.hidden ? b.querySelectorAll('.pf:not(.more)').length + ':' + document.getElementById('pName').textContent : 'no bar'; })()");
+            Check("Apps shows a profile bar with both profiles, and whose apps these are", bar == $"\"2:{first.Name}\"", bar);
+            foreach (var size in new[] { "s", "m", "l" })
+            {
+                await AppsEval($"document.querySelector('#segSize [data-v={size}]')?.click()");
+                await Task.Delay(700);
+                var fits = await AppsEval("(() => { const b = document.getElementById('pbar'); return b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().bottom <= innerHeight + 1; })()");
+                Check($"the profile bar fits the Apps window ({size} icons)", fits == "true", fits);
+                await AppsShot($"45e-apps-profiles-{size}");
+            }
+            await AppsEval("document.querySelector('#segSize [data-v=m]')?.click()");
+
+            // Ctrl+2: the second profile's apps, in its colour; remembered for next time.
+            await AppsEval("document.dispatchEvent(new KeyboardEvent('keydown', { key: '2', ctrlKey: true, bubbles: true }))");
+            await WaitFor(() => Controls.PrismWidget.Shown.Id == work.Id, 3000);
+            await Task.Delay(700);
+            var shown = await AppsEval("document.getElementById('pName').textContent + ':' + document.body.style.getPropertyValue('--accent').trim().toUpperCase()");
+            Check("Ctrl+2 shows Work's apps, in Work's colour", Controls.PrismWidget.Shown.Id == work.Id && shown == $"\"Work:{work.Color.ToUpperInvariant()}\"", shown);
+            Check("and Apps remembers it", MainWindow.SettingsNow.AppsProfile == work.Id, MainWindow.SettingsNow.AppsProfile);
+            await AppsShot("45f-apps-work");
+
+            // The full list rises from the bar.
+            await AppsEval("document.querySelector('#profile .who').click()");
+            await Task.Delay(500);
+            var rows = await AppsEval("document.querySelectorAll('#psheet:not([hidden]) .prow').length");
+            Check("the profile list opens from the header, with every profile", rows == "2", rows);
+            await AppsShot("45g-apps-list");
+            await AppsEval("document.querySelector('#psheet .prow').click()");
+            await WaitFor(() => Controls.PrismWidget.Shown.Id == "", 3000);
+            Check("picking a profile in the list shows its apps", Controls.PrismWidget.Shown.Id == "");
+        }
+        finally
+        {
+            Controls.PrismWidget.ShowProfile("");
+            Controls.PrismWidget.HideWidget();
+            MainWindow.SettingsNow.AppsProfile = "";
+            MainWindow.SettingsNow.Commit();
         }
     }
 }

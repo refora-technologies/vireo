@@ -127,7 +127,7 @@ public partial class MainWindow
                 return true;
             case "home-app":
                 // "Continue where you left off": an installed app opens in its own window.
-                if (root.TryGetProperty("id", out var ai) && ai.GetString() is { } appId && WebApps.Find(appId) is { Installed: true } app) _ = OpenAppAsync(app);
+                if (root.TryGetProperty("id", out var ai) && ai.GetString() is { } appId && Profile.Apps.Find(appId) is { Installed: true } app) _ = OpenAppAsync(app);
                 return true;
             case "home-free":
                 _ = Dispatcher.InvokeAsync(async () => { await FreeMemoryNowAsync(); SendHome(core); });
@@ -206,7 +206,7 @@ public partial class MainWindow
         bool Open(string url) => _tabs.Any(t => SameAddress(t.Url, url)) || items.Any(i => i.url is { } u && SameAddress(u, url));
         static bool Web(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host != StartHost; // not Vireo's own pages
         static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? (u.Host.StartsWith("www.") ? u.Host[4..] : u.Host) : "";
-        if (_settings.RememberPlaces && s_places is { } places)
+        if (_settings.RememberPlaces && Places is { } places)
             foreach (var p in places.Recent(12))
             {
                 if (items.Count >= 4) break;
@@ -227,21 +227,22 @@ public partial class MainWindow
             items.Add(new("closed", c.Title.Length > 0 ? c.Title : Host(c.Url), Host(c.Url), c.Url, null, SiteIcons.DataUri(c.Url), 0, "Closed tab"));
         }
         if (items.Count < 4)
-            foreach (var a in WebApps.All().Where(a => a.Installed && AppWindowFor(a.Id) is null))
+            foreach (var a in Profile.Apps.All().Where(a => a.Installed && AppWindowFor(a.Id, a.Profile) is null))
             {
                 if (items.Count >= 4) break;
-                items.Add(new("app", a.Name, Host(a.Url), null, a.Id, AppIconUri(a.Id), 0, "App"));
+                items.Add(new("app", a.Name, Host(a.Url), null, a.Id, AppIconUri(a), 0, "App"));
             }
         return items;
     }
 
     /// <summary>An installed app's icon as a picture the start page can show (read once per app).</summary>
-    private static string? AppIconUri(string id)
+    private static string? AppIconUri(WebApp app)
     {
+        var id = app.Profile + "/" + app.Id;
         if (s_appIconUris.TryGetValue(id, out var known)) return known;
         try
         {
-            var path = WebApps.PngPath(id);
+            var path = Core.ProfileContext.Get(app.Profile).Apps.PngPath(app.Id);
             var uri = System.IO.File.Exists(path) ? "data:image/png;base64," + Convert.ToBase64String(System.IO.File.ReadAllBytes(path)) : null;
             if (uri is not null) s_appIconUris[id] = uri;
             return uri;

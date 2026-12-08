@@ -38,7 +38,63 @@ internal sealed partial class PrismWidget : Window
     /// <summary>Waits (at most <paramref name="ms"/>) for the widget to show its page: mini mode shrinks into the real widget.</summary>
     internal static Task ReadyAsync(int ms) => s_one is { } w && !w._pageReady.Task.IsCompleted ? Task.WhenAny(w._pageReady.Task, Task.Delay(ms)) : Task.CompletedTask;
 
-    private static string PrefsPath => Path.Combine(App.ProfileFolder(), "prism-widget.json");
+    /// <summary>
+    /// The profile whose apps Apps shows. Apps is one window for all profiles; it shows one at a time, the one shown last
+    /// (Settings.AppsProfile) unless Vireo was started for a profile by name.
+    /// </summary>
+    internal static Core.ProfileContext Shown { get; set; } = FirstShown();
+
+    /// <summary>The profile whose page engine runs Apps' own page (the profile shown when it opened).</summary>
+    internal static Core.ProfileContext? PageProfile { get; private set; }
+
+    private static Core.ProfileContext FirstShown()
+    {
+        if (App.StartProfileNamed) return Core.ProfileContext.Get(App.StartProfileId);
+        try
+        {
+            var last = Vireo.MainWindow.SettingsNow.AppsProfile;
+            if (last.Length > 0 && Profiles.All().Any(p => p.Id == last)) return Core.ProfileContext.Get(last);
+        }
+        catch { /* the first profile */ }
+        return Core.ProfileContext.Get(App.StartProfileId);
+    }
+
+    /// <summary>The profiles as Apps' profile bar shows them: colour, name, how many apps, and whether something is open.</summary>
+    private static JsonObject ProfilesJson()
+    {
+        var list = new JsonArray();
+        foreach (var p in Profiles.All())
+        {
+            var ctx = Core.ProfileContext.Loaded.FirstOrDefault(c => c.Id == p.Id);
+            var apps = (ctx ?? Core.ProfileContext.Get(p.Id)).Apps.All().Count(a => a.Installed);
+            var windows = Vireo.MainWindow.NormalWindows.Count(w => w.Profile.Id == p.Id);
+            list.Add(new JsonObject
+            {
+                ["id"] = p.Id, ["name"] = p.Name, ["color"] = p.Color,
+                ["initial"] = p.Name.Trim().Length > 0 ? p.Name.Trim()[..1].ToUpperInvariant() : "?",
+                ["apps"] = apps,
+                ["status"] = p.Id == Shown.Id ? "Shown now" : windows > 0 ? (windows == 1 ? "1 window open" : $"{windows} windows open") : "Not open",
+            });
+        }
+        return new JsonObject { ["shown"] = Shown.Id, ["list"] = list };
+    }
+
+    /// <summary>Apps shows another profile's apps (Ctrl+1..9, the profile bar, the list): remembered for next time.</summary>
+    internal static void ShowProfile(string id)
+    {
+        if (Profiles.All().All(p => p.Id != id) || id == Shown.Id) return;
+        Shown = Core.ProfileContext.Get(id);
+        var s = Vireo.MainWindow.SettingsNow;
+        s.AppsProfile = id;
+        s.Commit();
+        if (s_one is not { } w) return;
+        w.Post(new JsonObject { ["event"] = "profiles", ["data"] = ProfilesJson() });
+        w.Post(new JsonObject { ["event"] = "userApps", ["data"] = UserAppsJson() });
+        w.Post(new JsonObject { ["event"] = "openApps", ["data"] = new JsonArray(OpenAppIds().Select(x => (JsonNode)x!).ToArray()) });
+    }
+
+    /// <summary>Apps' own choices (icon size, names, favourites...): kept with the first profile, the same for every profile.</summary>
+    private static string PrefsPath => Path.Combine(Core.ProfileContext.Default.Folder, "prism-widget.json");
 
     /// <summary>Shows the widget (made the first time), or hides it when it is already in front.</summary>
     public static void Toggle()
@@ -362,11 +418,12 @@ internal sealed partial class PrismWidget : Window
     private async Task StartAsync()
     {
         // The engine the browser shares, started now if nothing else has (the popup works with no browser window open).
+        PageProfile = Shown;
         var env = _engine = await Vireo.MainWindow.SharedEnvironmentAsync();
         if (_closing) return;
         await _view.EnsureCoreWebView2Async(env);
         Vireo.MainWindow.TellVisibilityWhenAnswering(_view); // shown and hidden without waiting on the engine, never after it went
-        Vireo.MainWindow.NoteEngineProcess(_view.CoreWebView2);
+        Vireo.MainWindow.NoteEngineProcess(PageProfile ?? Shown, _view.CoreWebView2);
         if (Vireo.MainWindow.ScrollbarsHidden) _ = _view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Vireo.MainWindow.NoScrollbarsScript);
         var core = _view.CoreWebView2;
         core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
@@ -415,6 +472,17 @@ internal sealed partial class PrismWidget : Window
         switch (name)
         {
             case "drag": Native.DragWindow(this); return null;
+            case "getProfiles": return ProfilesJson();
+            case "showProfile": if (args.Count > 0 && args[0]?.GetValue<string>() is { } shown) ShowProfile(shown); return true;
+            case "openProfileBrowser":
+                if (args.Count > 0 && args[0]?.GetValue<string>() is { } pid && Profiles.All().Any(p => p.Id == pid)) Vireo.MainWindow.OpenProfile(pid);
+                return true;
+            case "addProfile":
+                {
+                    var win = Vireo.MainWindow.OpenProfile(Shown.Id);
+                    _ = win.Ready.ContinueWith(_ => win.Dispatcher.BeginInvoke(win.ShowAddProfile), TaskScheduler.Default);
+                    return true;
+                }
             case "getPrefs":
                 _prefs["launchOnStartup"] = AutoStartOn(); // Vireo's own "Start with Windows", the one switch for both
                 _prefs["closeToTray"] = Vireo.MainWindow.CloseToTray; // Vireo's own "When you close Vireo", the one switch for both
@@ -457,10 +525,10 @@ internal sealed partial class PrismWidget : Window
                 return true;
             case "launchApp": await LaunchAsync(args.Count > 0 ? args[0] as JsonObject : null); return true;
             case "closeApp": await CloseAppAsync(args.Count > 0 ? args[0]?.GetValue<string>() : null); return true;
-            case "getInstalledApps": return new JsonArray(WebApps.All().Where(a => a.Installed).Select(a => (JsonNode)a.Id!).ToArray());
+            case "getInstalledApps": return new JsonArray(Shown.Apps.All().Where(a => a.Installed).Select(a => (JsonNode)a.Id!).ToArray());
             case "installApp": return InstallApp(args.Count > 0 ? args[0]?.GetValue<string>() : null);
             case "uninstallApp":
-                if (args.Count > 0 && args[0]?.GetValue<string>() is { } gone && WebApps.Find(gone) is { Installed: true } installed) { WebApps.Uninstall(installed); UserAppsChanged(); return true; }
+                if (args.Count > 0 && args[0]?.GetValue<string>() is { } gone && Shown.Apps.Find(gone) is { Installed: true } installed) { Shown.Apps.Uninstall(installed); UserAppsChanged(); return true; }
                 return false;
             case "pinToTaskbar": return await PinToTaskbarAsync();
             case "addSite":
@@ -526,7 +594,7 @@ internal sealed partial class PrismWidget : Window
         if (Browser is { } w) { w.OpenFromOutside(url); return; }
         if (Vireo.MainWindow.InBackground) { Vireo.MainWindow.OpenBrowserFromBackground(url); return; }
         // Only app windows are open: the browser opens for it.
-        var fresh = new Vireo.MainWindow();
+        var fresh = new Vireo.MainWindow { Profile = Shown };
         fresh.Show();
         fresh.OpenFromOutside(url);
     }
@@ -540,7 +608,7 @@ internal sealed partial class PrismWidget : Window
         var id = payload?["id"]?.GetValue<string>();
         var url = payload?["url"]?.GetValue<string>();
         if (string.IsNullOrEmpty(url)) return;
-        var app = (id is not null ? WebApps.Find(id) ?? CatalogApp(id) : null) ?? new WebApp(WebApps.NewId(payload?["name"]?.GetValue<string>() ?? "app"), payload?["name"]?.GetValue<string>() ?? url, url);
+        var app = (id is not null ? Shown.Apps.Find(id) ?? CatalogApp(id) : null) ?? new WebApp(Shown.Apps.NewId(payload?["name"]?.GetValue<string>() ?? "app"), payload?["name"]?.GetValue<string>() ?? url, url);
         if (url != app.Url) app = app with { Url = url };
         Point? at = null;
         if (payload?["at"] is JsonArray { Count: 2 } p && p[0]?.GetValue<double>() is double x && p[1]?.GetValue<double>() is double y) at = new Point(x, y);
@@ -575,8 +643,8 @@ internal sealed partial class PrismWidget : Window
     }
 
     private static IEnumerable<string> OpenAppIds() =>
-        Catalog.Where(c => Vireo.MainWindow.AppWindowFor(c.Key) is not null || FindTabs(c.Value).Any()).Select(c => c.Key)
-            .Concat(WebApps.All().Where(a => a.Installed && !Catalog.ContainsKey(a.Id) && Vireo.MainWindow.AppWindowFor(a.Id) is not null).Select(a => a.Id))
+        Catalog.Where(c => Vireo.MainWindow.AppWindowFor(c.Key, Shown.Id) is not null || FindTabs(c.Value).Any()).Select(c => c.Key)
+            .Concat(Shown.Apps.All().Where(a => a.Installed && !Catalog.ContainsKey(a.Id) && Vireo.MainWindow.AppWindowFor(a.Id, a.Profile) is not null).Select(a => a.Id))
             .ToList();
 
     private void PushOpenApps()
@@ -615,17 +683,17 @@ internal sealed partial class PrismWidget : Window
     private static bool InstallApp(string? id)
     {
         if (id is null || CatalogApp(id) is not { } app || CatalogIcon(id) is not { } png || WebApps.Load(File.ReadAllBytes(png)) is not { } icon) return false;
-        var known = WebApps.Find(id);
-        WebApps.Install((known ?? app) with { Name = known?.Name ?? app.Name }, icon);
+        var known = Shown.Apps.Find(id);
+        Shown.Apps.Install((known ?? app) with { Name = known?.Name ?? app.Name }, icon);
         return true;
     }
 
     /// <summary>A Google app of the widget's catalogue as an app of its own (for "Vireo.exe --app=gmail" and the widget).</summary>
     internal static WebApp? CatalogApp(string id) =>
-        Catalog.TryGetValue(id, out var url) ? new WebApp(id, s_names.GetValueOrDefault(id, id), url) : null;
+        Catalog.TryGetValue(id, out var url) ? new WebApp(id, s_names.GetValueOrDefault(id, id), url) { Profile = Shown.Id } : null;
 
     /// <summary>Every app of the catalogue (with an installed copy's own name and place when there is one).</summary>
-    internal static List<WebApp> CatalogApps() => [.. Catalog.Keys.Select(id => WebApps.Find(id) ?? CatalogApp(id)).OfType<WebApp>()];
+    internal static List<WebApp> CatalogApps() => [.. Catalog.Keys.Select(id => Shown.Apps.Find(id) ?? CatalogApp(id)).OfType<WebApp>()];
 
     /// <summary>The catalogue's app for a site (so a YouTube tab opened as an app gets YouTube's own icon).</summary>
     internal static WebApp? CatalogAppForHost(string host) =>
@@ -648,25 +716,34 @@ internal sealed partial class PrismWidget : Window
     private static JsonArray UserAppsJson()
     {
         var list = new JsonArray();
-        foreach (var a in WebApps.All().Where(a => a.Installed && CatalogApp(a.Id) is null).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase))
+        foreach (var a in Shown.Apps.All().Where(a => a.Installed && CatalogApp(a.Id) is null).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             var icon = "";
-            try { var png = WebApps.PngPath(a.Id); if (File.Exists(png) && new FileInfo(png).Length < 400_000) icon = "data:image/png;base64," + Convert.ToBase64String(File.ReadAllBytes(png)); }
+            try { var png = Shown.Apps.PngPath(a.Id); if (File.Exists(png) && new FileInfo(png).Length < 400_000) icon = "data:image/png;base64," + Convert.ToBase64String(File.ReadAllBytes(png)); }
             catch { /* the letter tile the page draws */ }
             list.Add(new JsonObject { ["id"] = a.Id, ["name"] = a.Name, ["url"] = a.Url, ["icon"] = icon });
         }
         return list;
     }
 
+    /// <summary>A profile was added, removed, renamed or recoloured: the open popup shows it.</summary>
+    internal static void ProfilesChanged()
+    {
+        // The shown profile was removed: Apps shows the first one.
+        if (Profiles.All().All(p => p.Id != Shown.Id)) Shown = Core.ProfileContext.Default;
+        s_one?.Post(new JsonObject { ["event"] = "profiles", ["data"] = ProfilesJson() });
+        UserAppsChanged();
+    }
+
     /// <summary>A site was installed or removed in Vireo: the open popup shows the new list.</summary>
     internal static void UserAppsChanged() => s_one?.Post(new JsonObject { ["event"] = "userApps", ["data"] = UserAppsJson() });
 
-    /// <summary>The popup's own taskbar identity (also its Start menu shortcut's), per profile.</summary>
-    private static string AppsUserModelId => "Vireo.Apps" + (App.ProfileId.Length > 0 ? "." + App.ProfileId : "");
+    /// <summary>The popup's own taskbar identity (also its Start menu shortcut's), one for every profile.</summary>
+    private static string AppsUserModelId => "Vireo.Apps";
 
     /// <summary>Its Start menu shortcut: "Vireo Apps", opening only the popup (no browser).</summary>
     internal static string StartMenuShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-        App.ProfileId.Length > 0 ? $"Vireo Apps ({App.ProfileId}).lnk" : "Vireo Apps.lnk");
+        "Vireo Apps.lnk");
 
     /// <summary>
     /// "Apps on the taskbar": a Start menu shortcut that opens only the popup, shown selected in Explorer, where a right-click
@@ -688,10 +765,18 @@ internal sealed partial class PrismWidget : Window
     internal static void RefreshAppsShortcuts()
     {
         if (Environment.ProcessPath is not { } exe || !File.Exists(AppsIcon)) return;
-        var args = (App.ProfileId.Length > 0 ? $"--profile {App.ProfileId} " : "") + "--widget";
+        var args = "--widget";
         foreach (var link in new[] { StartMenuShortcut, PinnedShortcut })
             try { if (File.Exists(link)) Shell.CreateShortcut(link, exe, args, AppsIcon, AppsUserModelId, "Vireo Apps: your apps, without the browser"); }
             catch (Exception e) { App.Log("Apps shortcut icon", e); }
+        // 1.3 made a "Vireo Apps (<profile>)" entry per profile: one Apps shows every profile now, so those go.
+        if (Vireo.MainWindow.SelfTesting) return;
+        try
+        {
+            foreach (var old in Directory.EnumerateFiles(Path.GetDirectoryName(StartMenuShortcut)!, "Vireo Apps (*).lnk"))
+                File.Delete(old);
+        }
+        catch (Exception e) { App.Log("Old Apps shortcuts", e); }
     }
 
     private async Task<bool> PinToTaskbarAsync()
@@ -699,7 +784,7 @@ internal sealed partial class PrismWidget : Window
         if (Environment.ProcessPath is not { } exe) return false;
         try
         {
-            var args = (App.ProfileId.Length > 0 ? $"--profile {App.ProfileId} " : "") + "--widget";
+            var args = "--widget";
             Shell.CreateShortcut(StartMenuShortcut, exe, args, AppsIcon, AppsUserModelId, "Vireo Apps: your apps, without the browser");
             var hwnd = new WindowInteropHelper(this).Handle;
             if (hwnd != IntPtr.Zero) Shell.SetWindowIdentity(hwnd, AppsUserModelId, $"\"{exe}\" {args}", "Vireo Apps", AppsIcon);
@@ -850,7 +935,7 @@ internal sealed partial class PrismWidget : Window
 
     // "Start with Windows" in the widget's options is Vireo's own setting (one Run entry; see AutoStart): the same switch as
     // in Settings. At sign-in Vireo restores where it was, and the widget shows if it was showing.
-    private static bool AutoStartOn() => AutoStart.IsOn(App.ProfileId, Vireo.MainWindow.AutoStartKey);
+    private static bool AutoStartOn() => AutoStart.IsOn("", Vireo.MainWindow.AutoStartKey);
 
     private static void SetStartWithWindows(bool on) => Vireo.MainWindow.SetStartWithWindows(on);
 

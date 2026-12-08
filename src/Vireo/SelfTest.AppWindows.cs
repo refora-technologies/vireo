@@ -145,7 +145,7 @@ internal sealed partial class SelfTest
         // Vireo as the default browser: a link from another program that belongs to an installed app opens in the app's
         // window, not in a browser tab; any other link still opens in the browser. (The app is only listed in the test
         // profile's apps.json: no shortcuts are made.)
-        WebApps.Save(app with { Installed = true });
+        w.Profile.Apps.Save(app with { Installed = true });
         try
         {
             var tabsBefore = w.AllTabs.Count;
@@ -158,18 +158,22 @@ internal sealed partial class SelfTest
                 && !(win.Active?.Url.Contains("other.html") ?? false));
             foreach (var t in w.AllTabs.Where(t => t.Url.Contains("from=outside")).ToList()) await w.CloseTabAsync(t, remember: false);
 
+            var tabsThen = string.Join(" | ", w.AllTabs.Select(t => t.Url));
             win.Close();
             await WaitFor(() => MainWindow.AppWindowFor(app.Id) is null, 4000);
+            var tabsClosed = w.AllTabs.Count;
             MainWindow.OpenBrowserFromOutside(site.Base + "/app/?from=closed");
             var reopened = await WaitFor(() => MainWindow.AppWindowFor(app.Id) is { Active: { IsLoading: false } at } && at.Url.Contains("from=closed"), 10000);
-            Check("with the app closed, its link opens the app's window at that link", reopened && w.AllTabs.Count == tabsBefore,
-                $"{MainWindow.AppWindowFor(app.Id)?.Active?.Url ?? "no app window"} loading {MainWindow.AppWindowFor(app.Id)?.Active?.IsLoading}; browser tabs {tabsBefore} -> {w.AllTabs.Count}: {string.Join(" | ", w.AllTabs.Select(t => t.Url))}");
+            // No browser tab was opened for it (a tab an earlier step left may close itself meanwhile: counted tabs are not compared).
+            var openedInBrowser = w.AllTabs.Any(t => t.Url.Contains("from=closed"));
+            Check("with the app closed, its link opens the app's window at that link", reopened && !openedInBrowser && w.AllTabs.Count <= tabsBefore,
+                $"{MainWindow.AppWindowFor(app.Id)?.Active?.Url ?? "no app window"} loading {MainWindow.AppWindowFor(app.Id)?.Active?.IsLoading}; browser tabs {tabsBefore} -> {tabsClosed} after closing the app -> {w.AllTabs.Count}: {string.Join(" | ", w.AllTabs.Select(t => t.Url))} (before: {tabsThen})");
             win = MainWindow.AppWindowFor(app.Id) ?? win;
             tab = win.Active!;
             win.NavigateActive(site.Base + "/app/");
             await WaitFor(() => !tab.IsLoading && tab.Title == "Call");
         }
-        finally { WebApps.Forget(app.Id); }
+        finally { w.Profile.Apps.Forget(app.Id); }
 
         // The menu: an app window is already an app.
         Check("an app window's menu does not offer Install as an app", !win.MenuOffersInstallForTest());

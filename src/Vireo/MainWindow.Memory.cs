@@ -18,9 +18,8 @@ public partial class MainWindow
     /// <summary>Starting with Windows with "Start minimized" chosen: the windows come back minimized to the taskbar.</summary>
     internal static bool StartMinimizedNow { get; set; }
 
-    private static PlaceMemory? s_places;
-    private static SessionState? s_startSession;
-    private static bool s_startSessionRead;
+    /// <summary>This window's profile's memory of where you were in pages.</summary>
+    private PlaceMemory? Places => _private || SelfTesting ? null : Profile.Places; // none in the self-test, as before
     private static bool s_crashChecked;
     /// <summary>The session being brought back was in mini mode (its windows stay out of sight).</summary>
     private static bool s_startMini;
@@ -51,12 +50,12 @@ public partial class MainWindow
     }
 
     /// <summary>The last session: read once when Vireo starts, then the one saved last (a browser opened again gets its tabs back).</summary>
-    private static SessionState? LastSession()
+    private SessionState? LastSession()
     {
-        if (s_startSessionRead) return s_startSession;
-        s_startSessionRead = true;
-        s_startSession = SessionStore.Load(Path.Combine(App.ProfileFolder(), "session.json"));
-        return s_startSession;
+        if (Profile.StartSessionRead) return Profile.StartSession;
+        Profile.StartSessionRead = true;
+        Profile.StartSession = SessionStore.Load(Path.Combine(Profile.Folder, "session.json"));
+        return Profile.StartSession;
     }
 
     private static bool InSelfTest => SelfTest.TryParse(Environment.GetCommandLineArgs(), out _, out _);
@@ -72,9 +71,9 @@ public partial class MainWindow
         // Shown minimized on purpose ("--widget"), or a window of a session that comes back in mini mode: it stays out of sight.
         // App windows are not part of mini mode: they come back as they were.
         var mini = WindowState == WindowState.Minimized || (!IsApp && place is not null && s_startMini);
-        if (place is null && _fill is null && s_windows.Count > 0 && s_windows[0] == this)
+        if (place is null && _fill is null && FirstWindowOf(Profile) == this)
         {
-            var settings = s_settings ??= Settings.Load(App.ProfileFolder());
+            var settings = Profile.Settings;
             var last = LastSession();
             place = last?.Place;
             s_startMini = (last?.Mini == true && settings.RestoreTabs) || StartsInTray(last, settings);
@@ -205,7 +204,7 @@ public partial class MainWindow
     /// </summary>
     private void AfterRestore(SessionState? last)
     {
-        s_startSessionRead = false; // a browser opened again later in this run (from the downloader, say) reads the session afresh
+        Profile.StartSessionRead = false; // a browser opened again later in this run (from the downloader, say) reads the session afresh
         RegisterWithRestartManager();
         DecideStartWithWindows();
         var mini = last?.Mini == true && _settings.RestoreTabs;
@@ -265,7 +264,7 @@ public partial class MainWindow
         }
         if (newDocument) tab.RestorePending = false;
         // A video or an article seen before: carry on from there (the page's own resume, if it has one, wins).
-        if (s_places?.Find(source) is { } place) PostRestore(core, source, place.Article ? place.Scroll : 0, place.Video, force: false);
+        if (Places?.Find(source) is { } place) PostRestore(core, source, place.Article ? place.Scroll : 0, place.Video, force: false);
     }
 
     private static void PostRestore(CoreWebView2 core, string url, double scroll, double video, bool force)
@@ -285,7 +284,7 @@ public partial class MainWindow
         tab.ScrollY = Math.Max(0, Num(root, "y"));
         tab.VideoTime = Math.Max(0, Num(root, "v"));
         tab.VideoPlaying = root.TryGetProperty("p", out var p) && p.ValueKind == JsonValueKind.True;
-        if (_settings.RememberPlaces) s_places?.Note(url, tab.DisplayTitle, tab.ScrollY, tab.VideoTime, Num(root, "d"), tab.Readable);
+        if (_settings.RememberPlaces) Places?.Note(url, tab.DisplayTitle, tab.ScrollY, tab.VideoTime, Num(root, "d"), tab.Readable);
     }
 
     /// <summary>What to remember of a tab: its page and, while it is still on that page, where you were in it.</summary>
@@ -308,7 +307,7 @@ public partial class MainWindow
 
     // ---- Crashes and Windows restarts ----
 
-    private static string RunningMarker => Path.Combine(App.ProfileFolder(), "running");
+    private static string RunningMarker => Core.ProfileContext.Default.RunningMarker;
 
     /// <summary>
     /// Was the last run ended without closing (a crash, the task manager, power lost)? A small file says Vireo is running; a
@@ -336,15 +335,18 @@ public partial class MainWindow
 
     /// <summary>Windows reopens Vireo (and its tabs) after it restarts for an update.</summary>
     private static void RegisterWithRestartManager() =>
-        Native.RegisterRestart("--restore" + (App.ProfileId.Length > 0 ? $" --profile {App.ProfileId}" : ""));
+        Native.RegisterRestart("--restore");
 
     /// <summary>Windows is signing out or shutting down: everything is written now, while there is still time.</summary>
     internal static void SaveEverythingNow()
     {
         try
         {
-            if (s_windows.Count > 0) s_windows[0].SaveSession(inBackground: false);
-            s_places?.SaveIfChanged();
+            foreach (var p in Core.ProfileContext.Loaded)
+            {
+                FirstWindowOf(p)?.SaveSession(inBackground: false);
+                if (p.HasPlaces) p.Places.SaveIfChanged();
+            }
             foreach (var app in s_apps.ToList()) app.Remember(stillOpen: true);
             Controls.PrismWidget.SaveNow();
             Services.Settings.WaitForWrites();
@@ -356,7 +358,7 @@ public partial class MainWindow
     // ---- Start with Windows ----
 
     /// <summary>"Start Vireo with Windows" (Settings, and the widget's own switch): the one Run entry of this profile.</summary>
-    internal static bool SetStartWithWindows(bool on) => Environment.ProcessPath is { } exe && AutoStart.Set(on, exe, App.ProfileId, AutoStartKey);
+    internal static bool SetStartWithWindows(bool on) => Environment.ProcessPath is { } exe && AutoStart.Set(on, exe, "", AutoStartKey);
 
     /// <summary>
     /// Once: Vireo starts with Windows (a decision for 1.3), said in a notice with a way to turn it off. The downloader's and
@@ -367,14 +369,15 @@ public partial class MainWindow
         if (Environment.ProcessPath is not { } exe) return;
         // A self-test never reaches Windows' real Run key, even before it has switched to its own test key.
         if (SelfTesting && AutoStartKey == AutoStart.DefaultRunKey) return;
-        AutoStart.Migrate(exe, App.ProfileId, AutoStartKey);
-        AutoStart.Refresh(exe, App.ProfileId, AutoStartKey);
+        AutoStart.FoldProfiles(exe, AutoStartKey); // 1.3's one entry per profile: one Vireo runs them all now
+        AutoStart.Migrate(exe, "", AutoStartKey);
+        AutoStart.Refresh(exe, "", AutoStartKey);
         if (_settings.StartupDecided) return;
         _settings.StartupDecided = true;
         _settings.Commit();
         // On for everyone once (only the small icon by the clock starts, see App.OnStartup "--startup"); the welcome shows it,
         // with its switch, and Settings, Tabs and memory, has it too.
-        if (!AutoStart.IsOn(App.ProfileId, AutoStartKey)) SetStartWithWindows(true);
+        if (!AutoStart.IsOn("", AutoStartKey)) SetStartWithWindows(true);
     }
 
     // ---- Memory saver (Prism's memory budget) ----

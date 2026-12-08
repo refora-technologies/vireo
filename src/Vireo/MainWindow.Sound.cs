@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -54,16 +54,18 @@ public partial class MainWindow
 
     private static async Task ApplyAudioNameAsync()
     {
-        if (s_audio is null || s_env is null) return;
-        uint[] pids;
-        try { pids = [.. (await s_env).GetProcessInfos().Select(p => (uint)p.ProcessId)]; }
-        catch { return; }
+        if (s_audio is null || !EngineRunning) return;
+        var list = new List<uint>();
+        foreach (var p in Core.ProfileContext.Loaded.ToList())
+            if (p.Env is { } env)
+                try { list.AddRange((await env).GetProcessInfos().Select(i => (uint)i.ProcessId)); } catch { /* that engine went away */ }
+        uint[] pids = [.. list];
         var playing = EveryWindow.SelectMany(w => w._tabs.Where(t => t.IsPlayingAudio).Select(t => w)).ToList();
         var apps = playing.Where(w => w.IsApp).Select(w => w._app!.Name).ToList();
         var name = AudioNaming.Label(apps, browserPlaying: playing.Any(w => !w.IsApp));
         var icon = App.IconPath;
         // One app window playing: its own name and icon ("Vireo – YouTube").
-        if (name != AudioNaming.Name && playing.FirstOrDefault(w => w.IsApp)?._app is { } app && WebApps.IcoPath(app.Id) is var ico && File.Exists(ico)) icon = ico;
+        if (name != AudioNaming.Name && playing.FirstOrDefault(w => w.IsApp)?._app is { } app && Core.ProfileContext.Get(app.Profile).Apps.IcoPath(app.Id) is var ico && File.Exists(ico)) icon = ico;
         s_audio.Update(pids, name, icon);
     }
 

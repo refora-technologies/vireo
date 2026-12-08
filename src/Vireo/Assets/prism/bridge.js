@@ -57,6 +57,12 @@
     onUserApps: on('userApps'),
     pinToTaskbar: () => call('pinToTaskbar'),
     addSite: (address) => call('addSite', address || ''),
+    // Profiles: Apps shows one profile's apps at a time.
+    getProfiles: () => call('getProfiles'),
+    showProfile: (id) => call('showProfile', id),
+    openProfileBrowser: (id) => call('openProfileBrowser', id),
+    addProfile: () => call('addProfile'),
+    onProfiles: on('profiles'),
   };
 
   // The widget opening and going (PrismWidget.Motion.cs fades the window): the page settles from a hair smaller and lower
@@ -179,6 +185,22 @@
       call('getKeepBoth').then(show);
       k.addEventListener('click', () => call('setKeepBoth', !k.classList.contains('on')).then(show));
       ctl.insertBefore(k, b.nextSibling);
+    }
+    // The pin as a row in the options too: under 340 px wide the header keeps only Options, Minimize and Close (the
+    // name needs the room), and the pin is found here.
+    const top = document.getElementById('swTop');
+    if (top && top.closest('.row')) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.title = 'Apps stays open beside the browser instead of going when you click back into it.';
+      row.innerHTML = '<span>Keep open with the browser</span><button class="sw" id="swKeepBoth"><i></i></button>';
+      top.closest('.row').before(row);
+      const sw = row.querySelector('.sw');
+      const pin = document.getElementById('btnKeepBoth');
+      const read = () => call('getKeepBoth').then((on) => { sw.classList.toggle('on', !!on); pin?.classList.toggle('on', !!on); });
+      read();
+      document.getElementById('btnPrefs')?.addEventListener('click', read);
+      sw.addEventListener('click', () => call('setKeepBoth', !sw.classList.contains('on')).then(read));
     }
     // "Save memory in mini mode": Vireo's own setting (the same switch as in Settings, Tabs and memory).
     const tray = document.getElementById('swTray');

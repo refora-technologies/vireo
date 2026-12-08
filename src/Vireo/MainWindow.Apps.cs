@@ -27,7 +27,7 @@ public partial class MainWindow
     internal string? AppId => _app?.Id;
 
     /// <summary>The window of an app, if one is open.</summary>
-    internal static MainWindow? AppWindowFor(string id) => s_apps.FirstOrDefault(w => w._app?.Id == id);
+    internal static MainWindow? AppWindowFor(string id, string profile = "") => s_apps.FirstOrDefault(w => w._app?.Id == id && w.Profile.Id == profile);
     internal static IReadOnlyList<MainWindow> AppWindows => s_apps;
 
     // ---- Opening ----
@@ -37,7 +37,7 @@ public partial class MainWindow
     internal static async Task<MainWindow> OpenAppAsync(WebApp app, bool forceNew = false, Point? at = null, BrowserTab? adopt = null, MainWindow? from = null, bool learn = true, bool behind = false, string? link = null)
     {
         if (learn) NoteAppUse(app.Id); // one more use, for "Order by use" (not when Vireo reopens the apps that were open)
-        if (!forceNew && adopt is null && AppWindowFor(app.Id) is { } open)
+        if (!forceNew && adopt is null && AppWindowFor(app.Id, app.Profile) is { } open)
         {
             open.OpenFromOutside("");
             if (link is not null)
@@ -51,6 +51,7 @@ public partial class MainWindow
         var done = new TaskCompletionSource<MainWindow>();
         var win = new MainWindow(app)
         {
+            Profile = Core.ProfileContext.Get(app.Profile),
             _fill = async w =>
             {
                 if (adopt is not null && from is not null) await w.AdoptAsync(adopt, from);
@@ -68,28 +69,33 @@ public partial class MainWindow
     }
 
     /// <summary>"Vireo.exe --app=&lt;id&gt;": an installed app, or one of the widget's Google apps.</summary>
-    internal static WebApp? ResolveApp(string id) => WebApps.Find(id) ?? Controls.PrismWidget.CatalogApp(id);
+    internal static WebApp? ResolveApp(string id, string profile = "") =>
+        Core.ProfileContext.Get(profile).Apps.Find(id) ?? (Controls.PrismWidget.CatalogApp(id) is { } c ? c with { Profile = profile } : null);
 
     /// <summary>A link from another program that belongs to one of your apps (a site installed as an app, or an Apps popup app
     /// you have opened as one, such as Meet) opens in that app's window (it comes forward, or opens), not in a browser tab, as
     /// other browsers do. False when no app takes it.</summary>
     internal static bool OpenInApp(string link)
     {
-        if (string.IsNullOrWhiteSpace(link) || WebApps.ForLink(link) is not { } app) return false;
+        if (string.IsNullOrWhiteSpace(link) || AppForLink(link) is not { } app) return false;
         _ = OpenAppAsync(app, link: link.Trim().Trim('"'));
         return true;
     }
 
-    internal static void OpenAppById(string id)
+    /// <summary>The app, in any profile, a link from another program belongs to (the first profile first).</summary>
+    private static WebApp? AppForLink(string link) =>
+        Profiles.All().Select(p => Core.ProfileContext.Get(p.Id).Apps.ForLink(link)).FirstOrDefault(a => a is not null);
+
+    internal static void OpenAppById(string id, string profile = "")
     {
-        if (ResolveApp(id) is { } app) _ = OpenAppAsync(app);
+        if (ResolveApp(id, profile) is { } app) _ = OpenAppAsync(app);
         else if (LastActive is { } w) w.BringForward();
     }
 
     /// <summary>The apps that were open when Vireo last closed come back (the browser's first window calls this once ready).</summary>
     private void ReopenApps()
     {
-        var apps = WebApps.All().Where(a => a.WasOpen && AppWindowFor(a.Id) is null).ToList();
+        var apps = Profile.Apps.All().Where(a => a.WasOpen && AppWindowFor(a.Id, a.Profile) is null).ToList();
         if (apps.Count == 0) return;
         foreach (var app in apps) _ = OpenAppAsync(app, learn: false, behind: true);
         // The browser is what was opened: the apps come back behind it, not over it.
@@ -102,8 +108,8 @@ public partial class MainWindow
         s_apps.Add(this);
         Title = app.Name;
         // The up-to-date icon: Google apps take the widget's (Assets/prism/app-icons), installed sites their own.
-        WebApps.EnsureIcons(app.Id, Controls.PrismWidget.CatalogIcon(app.Id));
-        if (!File.Exists(WebApps.PngPath(app.Id))) WebApps.WriteIcons(app.Id, WebApps.LetterIcon(app.Name));
+        Profile.Apps.EnsureIcons(app.Id, Controls.PrismWidget.CatalogIcon(app.Id));
+        if (!File.Exists(Profile.Apps.PngPath(app.Id))) Profile.Apps.WriteIcons(app.Id, WebApps.LetterIcon(app.Name));
         ShowAppIcon();
         PlaceAppWindow();
         SourceInitialized += (_, _) => SetTaskbarIdentity();
@@ -128,27 +134,27 @@ public partial class MainWindow
     private void SetTaskbarIdentity()
     {
         if (_app is not { } app || Environment.ProcessPath is not { } exe) return;
-        Services.Shell.SetWindowIdentity(Handle, WebApps.AppUserModelId(app.Id), $"\"{exe}\" {WebApps.Arguments(app.Id)}", app.Name, WebApps.IcoPath(app.Id) + ",0");
+        Services.Shell.SetWindowIdentity(Handle, Profile.Apps.AppUserModelId(app.Id), $"\"{exe}\" {Profile.Apps.Arguments(app.Id)}", app.Name, Profile.Apps.IcoPath(app.Id) + ",0");
         // A pin made before its icon was last drawn again points at a file that is gone (a blank page on the taskbar): mended
         // once the window has settled.
-        var id = WebApps.AppUserModelId(app.Id);
-        var icon = WebApps.IcoPath(app.Id);
+        var id = Profile.Apps.AppUserModelId(app.Id);
+        var icon = Profile.Apps.IcoPath(app.Id);
         Dispatcher.BeginInvoke(() => Services.Shell.RepointPins(id, icon), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     private void ShowAppIcon()
     {
-        if (_app is not { } app || !File.Exists(WebApps.PngPath(app.Id))) return;
+        if (_app is not { } app || !File.Exists(Profile.Apps.PngPath(app.Id))) return;
         try
         {
             var image = new BitmapImage();
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
             image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
-            image.UriSource = new Uri(WebApps.PngPath(app.Id));
+            image.UriSource = new Uri(Profile.Apps.PngPath(app.Id));
             image.EndInit();
             image.Freeze();
-            Icon = (ImageSource?)WindowIcon(app.Id) ?? image;
+            Icon = (ImageSource?)WindowIcon(app) ?? image;
             _bar.AppIcon = IconUrl(image);
             QueueToolbar();
         }
@@ -159,9 +165,9 @@ public partial class MainWindow
     /// The window's icon from the app's .ico: its largest picture, which the window scales smoothly to each size Windows asks
     /// for (title bar, taskbar, Alt+Tab at every scaling). The first frame, 16 px, looked small and soft stretched up.
     /// </summary>
-    private static BitmapFrame? WindowIcon(string id)
+    private static BitmapFrame? WindowIcon(WebApp app)
     {
-        var path = WebApps.IcoPath(id);
+        var path = Core.ProfileContext.Get(app.Profile).Apps.IcoPath(app.Id);
         if (!File.Exists(path)) return null;
         try
         {
@@ -175,7 +181,7 @@ public partial class MainWindow
     /// <summary>Where the app was, if that place is still on a screen; otherwise a comfortable size in the middle.</summary>
     private void PlaceAppWindow()
     {
-        var saved = WebApps.Find(_app!.Id) ?? _app;
+        var saved = Profile.Apps.Find(_app!.Id) ?? _app;
         var sameAppOpen = s_apps.Any(a => a != this && a._app?.Id == _app.Id);
         // The remembered place, in screen pixels with its screen: applied exactly once the window exists (ApplyRememberedPlace),
         // through the same screen fallback as browser windows. A second window of the same app does not take it (it would sit
@@ -236,9 +242,9 @@ public partial class MainWindow
         var b = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth > 0 ? ActualWidth : Width, ActualHeight > 0 ? ActualHeight : Height) : RestoreBounds;
         // Gone from the list while the window was open (uninstalled from the widget or another window): what is kept now is
         // only its place, never the old "installed" state.
-        var current = WebApps.Find(app.Id) ?? app with { Installed = false, Desktop = false };
+        var current = Profile.Apps.Find(app.Id) ?? app with { Installed = false, Desktop = false };
         var bounds = b.IsEmpty || double.IsInfinity(b.Width) ? current.Bounds : [Math.Round(b.X), Math.Round(b.Y), Math.Round(b.Width), Math.Round(b.Height)];
-        try { WebApps.Save(current with { Bounds = bounds, Maximized = WindowState == WindowState.Maximized, Place = CurrentPlace() ?? current.Place, WasOpen = stillOpen }); }
+        try { Profile.Apps.Save(current with { Bounds = bounds, Maximized = WindowState == WindowState.Maximized, Place = CurrentPlace() ?? current.Place, WasOpen = stillOpen }); }
         catch { /* the next move writes it */ }
     }
 
@@ -276,19 +282,22 @@ public partial class MainWindow
 
     // ---- Links out of an app ----
 
-    /// <summary>The browser window links from apps go to; one is opened when the browser is closed.</summary>
-    private static async Task<MainWindow> BrowserForAppsAsync()
+    /// <summary>The browser window of this app's profile that links from the app go to; one opens when it has none.</summary>
+    private Task<MainWindow> BrowserForAppsAsync() => BrowserForProfileAsync(Profile);
+
+    /// <summary>A browser window of the profile (the one in front if it is), opened when the profile has none.</summary>
+    private static async Task<MainWindow> BrowserForProfileAsync(Core.ProfileContext profile)
     {
-        var w = LastActive is { } last && s_windows.Contains(last) ? last : s_windows.FirstOrDefault();
+        var w = LastActive is { } last && s_windows.Contains(last) && last.Profile == profile ? last : s_windows.LastOrDefault(x => x.Profile == profile);
         if (w is null && InBackground)
         {
-            OpenBrowserFromBackground(null);
-            w = LastActive ?? s_windows.FirstOrDefault();
+            OpenBrowserFromBackground(null, profile.Id);
+            w = s_windows.LastOrDefault(x => x.Profile == profile);
             if (w is not null) await w.Ready;
         }
         if (w is null)
         {
-            w = new MainWindow();
+            w = new MainWindow { Profile = profile };
             w.Show();
             await w.Ready;
         }
@@ -338,7 +347,7 @@ public partial class MainWindow
         var show = tab is { Installable: true } && !_private && !IsApp && Uri.TryCreate(tab.Url, UriKind.Absolute, out var u)
             && Controls.PrismWidget.CatalogAppForHost(u.Host) is null
             && Controls.PrismWidget.CatalogAppForHost(u.Host.StartsWith("www.") ? u.Host[4..] : "www." + u.Host) is null
-            && !WebApps.All().Any(a => a.Installed && Uri.TryCreate(a.Url, UriKind.Absolute, out var au) && au.Host == u.Host);
+            && !Profile.Apps.All().Any(a => a.Installed && Uri.TryCreate(a.Url, UriKind.Absolute, out var au) && au.Host == u.Host);
         if (show == _bar.Install) return;
         _bar.Install = show;
         if (show)
@@ -395,10 +404,10 @@ public partial class MainWindow
             if (IsApp)
             {
                 // An app already in its own window (a Google app from the widget, a tab opened as an app): it gets its shortcuts.
-                var app = WebApps.Find(_app!.Id) ?? _app;
-                var dialog = new Controls.InstallAppDialog(DialogOwner, app.Name, WebApps.Load(File.ReadAllBytes(WebApps.PngPath(app.Id))) ?? WebApps.LetterIcon(app.Name), null);
+                var app = Profile.Apps.Find(_app!.Id) ?? _app;
+                var dialog = new Controls.InstallAppDialog(DialogOwner, app.Name, WebApps.Load(File.ReadAllBytes(Profile.Apps.PngPath(app.Id))) ?? WebApps.LetterIcon(app.Name), null);
                 if (dialog.ShowDialog() != true) return;
-                WebApps.Install(app with { Name = dialog.AppName, Desktop = dialog.Desktop }, dialog.AppIcon);
+                Profile.Apps.Install(app with { Name = dialog.AppName, Desktop = dialog.Desktop }, dialog.AppIcon);
                 Controls.PrismWidget.UserAppsChanged(); // it shows in Apps too
                 ShowToast($"{dialog.AppName} is installed", $"In {Shortcuts.Tip("Apps", "apps")} and the Start menu" + (dialog.Desktop ? ", and on the desktop" : ""), null);
                 return;
@@ -409,8 +418,8 @@ public partial class MainWindow
             var icon = catalog is not null && Controls.PrismWidget.CatalogIcon(catalog.Id) is { } png ? WebApps.Load(File.ReadAllBytes(png)) : null;
             var ask = new Controls.InstallAppDialog(DialogOwner, name, icon, icon is null && core is not null ? () => PageIconAsync(core) : null);
             if (ask.ShowDialog() != true) return;
-            var id = WebApps.NewId(ask.AppName);
-            var installedApp = WebApps.Install(new WebApp(id, ask.AppName, tab.Url) { Desktop = ask.Desktop }, ask.AppIcon);
+            var id = Profile.Apps.NewId(ask.AppName);
+            var installedApp = Profile.Apps.Install(new WebApp(id, ask.AppName, tab.Url) { Desktop = ask.Desktop }, ask.AppIcon);
             Controls.PrismWidget.UserAppsChanged(); // it shows in Apps too
             // Like Chrome: the page moves into the app's new window, as it is.
             await MoveTabToAppAsync(tab, installedApp);
@@ -431,14 +440,14 @@ public partial class MainWindow
     private async void OnMenuUninstallApp(object sender, RoutedEventArgs e)
     {
         HideMenu();
-        if (_app is not { } app || WebApps.Find(app.Id) is not { Installed: true } installed) return;
+        if (_app is not { } app || Profile.Apps.Find(app.Id) is not { Installed: true } installed) return;
         var where = new List<string> { "the Start menu" };
-        if (File.Exists(WebApps.DesktopShortcut(installed))) where.Add("the desktop");
+        if (File.Exists(Profile.Apps.DesktopShortcut(installed))) where.Add("the desktop");
         var answer = MessageBox.Show(DialogOwner, $"Uninstall {installed.Name}?\n\nIts shortcuts in {string.Join(" and ", where)} are removed. The page moves to a tab in Vireo; your sign-ins and data stay.",
             "Vireo", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
         if (answer != MessageBoxResult.OK) return;
         _uninstalled = true;
-        WebApps.Uninstall(installed);
+        Profile.Apps.Uninstall(installed);
         Controls.PrismWidget.UserAppsChanged();
         await MoveToBrowserAndCloseAsync();
     }
@@ -466,15 +475,15 @@ public partial class MainWindow
     {
         if (!Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) return;
         var app = Controls.PrismWidget.CatalogAppForHost(u.Host) is { } google
-            ? (WebApps.Find(google.Id) ?? google)
-            : new WebApp(WebApps.NewId(SiteName(tab)), SiteName(tab), tab.Url);
-        if (WebApps.Find(app.Id) is null) WebApps.Save(app);
-        var fresh = Controls.PrismWidget.CatalogIcon(app.Id) is null && !File.Exists(WebApps.PngPath(app.Id));
+            ? (Profile.Apps.Find(google.Id) ?? google)
+            : new WebApp(Profile.Apps.NewId(SiteName(tab)), SiteName(tab), tab.Url);
+        if (Profile.Apps.Find(app.Id) is null) Profile.Apps.Save(app);
+        var fresh = Controls.PrismWidget.CatalogIcon(app.Id) is null && !File.Exists(Profile.Apps.PngPath(app.Id));
         await MoveTabToAppAsync(tab, app);
         // A site of its own: its best icon replaces the letter tile once found.
-        if (fresh && tab.View?.CoreWebView2 is { } core && await PageIconAsync(core) is { } icon && AppWindowFor(app.Id) is { } win)
+        if (fresh && tab.View?.CoreWebView2 is { } core && await PageIconAsync(core) is { } icon && AppWindowFor(app.Id, app.Profile) is { } win)
         {
-            WebApps.WriteIcons(app.Id, icon);
+            Profile.Apps.WriteIcons(app.Id, icon);
             win.ShowAppIcon();
             win.SetTaskbarIdentity();
         }

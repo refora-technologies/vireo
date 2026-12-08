@@ -79,6 +79,28 @@ public static class AutoStart
         return Set(true, exePath, profile, runKey);
     }
 
+    /// <summary>
+    /// Every profile runs in one Vireo now: the profiles' own entries (1.3 made one per profile) become the one "Vireo"
+    /// entry, which is on if any of them was. True when there was something to fold.
+    /// </summary>
+    public static bool FoldProfiles(string exePath, string runKey = DefaultRunKey)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(runKey, writable: true);
+            if (key is null) return false;
+            var theirs = key.GetValueNames().Where(IsProfiles).ToList();
+            if (theirs.Count == 0) return false;
+            foreach (var name in theirs) key.DeleteValue(name, throwOnMissingValue: false);
+            key.SetValue(ValueName(""), Command(exePath, ""));
+            return true;
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException) { return false; }
+
+        static bool IsProfiles(string n) => n.StartsWith("Vireo (", StringComparison.Ordinal)
+            || n.StartsWith("Vireo Downloads (", StringComparison.Ordinal) || n.StartsWith("Vireo apps (", StringComparison.Ordinal);
+    }
+
     /// <summary>Every profile's entry goes, old names too (uninstalling).</summary>
     public static void RemoveAll(string runKey = DefaultRunKey)
     {

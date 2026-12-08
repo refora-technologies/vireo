@@ -278,3 +278,51 @@ body:not(.full) #btnView .i-mini { display: none; }
 .app.more .plus::after { transform: rotate(90deg); }
 .app.more:hover .plus { border-color: rgba(255,255,255,.6); transform: rotate(90deg); }
 .app.more .icon::before { display: none; }
+
+/* ---------- profiles (two or more): the ring takes the shown profile's colour; the bar and the list switch ---------- */
+body.multi .avatar::before { background: var(--accent); animation: none; transition: background .6s var(--flow); }
+body.multi .profile .who { cursor: pointer; }
+.pbar {
+  flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px 10px; overflow: hidden; white-space: nowrap;
+  border-top: 1px solid rgba(255,255,255,.07); -webkit-app-region: no-drag;
+}
+.pf {
+  flex: none; height: 32px; min-width: 32px; display: inline-flex; align-items: center; gap: 7px; padding: 0 4px; border-radius: 16px;
+  color: var(--text); font: 600 12px/1 "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  transition: background .2s var(--flow), transform .3s var(--spring);
+}
+.pf.named { padding-right: 11px; }
+.pf:hover { background: rgba(255,255,255,.08); }
+.pf:active { transform: scale(.95); transition-duration: .12s; }
+.pf.on { background: color-mix(in srgb, var(--pc) 24%, transparent); }
+.pf .face, .prow .face {
+  flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--pc); color: #0A0D0C; font: 700 11px/1 "Segoe UI", sans-serif;
+}
+.pf .pn { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.pf.more { justify-content: center; padding: 0 8px; color: var(--muted); font-size: 13px; }
+body[data-size="s"] .pf { height: 28px; min-width: 28px; }
+body[data-size="s"] .pf .face { width: 22px; height: 22px; }
+body[data-size="s"] .avatar { width: 38px; height: 38px; }
+body[data-size="s"] .avatar img { width: 32px; height: 32px; }
+.psheet {
+  position: fixed; left: 8px; right: 8px; bottom: 8px; max-height: calc(100% - 80px); overflow-y: auto; z-index: 20;
+  padding: 6px; border-radius: 16px; background: rgba(28, 30, 34, .97); border: 1px solid rgba(255,255,255,.08);
+  box-shadow: 0 12px 40px rgba(0,0,0,.5); animation: rise .28s var(--flow);
+}
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+.prow {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; text-align: left; color: var(--text);
+  transition: background .2s var(--flow);
+}
+.prow:hover, .prow:focus-visible { background: rgba(255,255,255,.07); outline: none; }
+.prow.on { background: color-mix(in srgb, var(--pc) 20%, transparent); }
+.prow .face { width: 30px; height: 30px; font-size: 13px; }
+.prow .pt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.prow .pn { font: 600 13px/1.3 "Segoe UI", sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .ps { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .pk { flex: none; color: var(--muted); font: 11px/1 Consolas, monospace; }
+.pact { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 6px 4px; }
+@media (prefers-reduced-motion: reduce) { .psheet { animation: none; } }
+/* Narrow (small icons): the header keeps Options, Minimize and Close, so whose apps these are is never cut short. */
+@media (max-width: 339px) { #btnBrowserMode, #btnKeepBoth { display: none; } }

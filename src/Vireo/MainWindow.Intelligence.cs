@@ -17,9 +17,8 @@ namespace Vireo;
 //  - housekeeping in All tabs: the same page open twice, tabs untouched for days (only ever suggested).
 public partial class MainWindow
 {
-    private static UseMemory? s_learned;
     /// <summary>Launch counts and the sites already offered as apps (learned.json in the profile folder).</summary>
-    internal static UseMemory Learned => s_learned ??= new UseMemory(Path.Combine(App.ProfileFolder(), "learned.json"));
+    internal static UseMemory Learned => Controls.PrismWidget.Shown.Learned;
 
     private static Dictionary<string, (int Visits, double Score)>? s_siteUse;
     private static DateTime s_siteUseAt;
@@ -29,7 +28,7 @@ public partial class MainWindow
     {
         if (s_siteUse is null || DateTime.UtcNow - s_siteUseAt > TimeSpan.FromMinutes(1))
         {
-            s_siteUse = s_library?.SiteUse(DateTime.Now) ?? [];
+            s_siteUse = Controls.PrismWidget.Shown.Library?.SiteUse(DateTime.Now) ?? [];
             s_siteUseAt = DateTime.UtcNow;
         }
         return s_siteUse;
@@ -42,10 +41,10 @@ public partial class MainWindow
     /// <summary>"Order by use" (off by default): the widget's apps and the start page's sites by real use. One setting for Settings and the widget.</summary>
     internal static bool OrderByUse
     {
-        get => (s_settings ??= Settings.Load(App.ProfileFolder())).OrderByUse;
+        get => Controls.PrismWidget.Shown.Settings.OrderByUse;
         set
         {
-            var s = s_settings ??= Settings.Load(App.ProfileFolder());
+            var s = Controls.PrismWidget.Shown.Settings;
             if (s.OrderByUse == value) return;
             s.OrderByUse = value;
             s.Commit();
@@ -90,8 +89,8 @@ public partial class MainWindow
     /// <summary>Forgets what Vireo learned: app use, the sites offered as apps, and the places remembered in pages. History is separate.</summary>
     internal void ClearLearned()
     {
-        Learned.Clear();
-        s_places?.Clear();
+        foreach (var p in Core.ProfileContext.Loaded) p.Learned.Clear();
+        foreach (var p in Core.ProfileContext.Loaded) if (p.HasPlaces) p.Places.Clear();
         ForgetSiteUse();
         ForgetHabits();
         foreach (var w in s_windows) w._homeTopKey = w._homeContinueKey = "";
@@ -163,7 +162,7 @@ public partial class MainWindow
     private Suggestion? AppSuggestion(string text)
     {
         if (_private || IsApp || text.Length < 2) return null;
-        var installed = WebApps.All().Where(a => a.Installed && AppSense.NameMatches(text, a.Name, installed: true)).ToList();
+        var installed = Profile.Apps.All().Where(a => a.Installed && AppSense.NameMatches(text, a.Name, installed: true)).ToList();
         var candidates = installed.Count > 0 ? installed
             : Controls.PrismWidget.CatalogApps().Where(a => AppSense.NameMatches(text, a.Name, installed: false)).ToList();
         if (candidates.Count == 0) return null;
@@ -200,7 +199,7 @@ public partial class MainWindow
             ShowToast("Copied", answer);
             return;
         }
-        if (s.AppId is { } id && ResolveApp(id) is { } app)
+        if (s.AppId is { } id && ResolveApp(id, Profile.Id) is { } app)
         {
             LeaveAddress();
             _ = OpenAppAsync(app);
@@ -236,11 +235,11 @@ public partial class MainWindow
         if (_private || IsApp || tab != Active || !Uri.TryCreate(url, UriKind.Absolute, out var u)) return;
         if (Controls.PrismWidget.CatalogAppForHost(u.Host) is not { } app) return;
         var site = Frecency.Site(u.Host);
-        if (Learned.WasOffered(site)) return;
-        var installed = WebApps.Find(app.Id) is { Installed: true };
+        if (Profile.Learned.WasOffered(site)) return;
+        var installed = Profile.Apps.Find(app.Id) is { Installed: true };
         var visits = SiteUse().GetValueOrDefault(site).Visits;
-        if (!AppSense.ShouldOffer(visits, alreadyOffered: false, installed, AppWindowFor(app.Id) is not null)) return;
-        Learned.MarkOffered(site);
+        if (!AppSense.ShouldOffer(visits, alreadyOffered: false, installed, AppWindowFor(app.Id, Profile.Id) is not null)) return;
+        Profile.Learned.MarkOffered(site);
         ShowToast($"Open {app.Name} as an app?", "In its own window", null, actions:
         [
             ("Open as app", () => { if (_tabs.Contains(tab)) _ = OpenTabAsAppAsync(tab); }),
@@ -253,9 +252,9 @@ public partial class MainWindow
     {
         ForgetSiteUse();
         if (Active is not { } tab || Frecency.SiteOf(url) is not { } site) return false;
-        var was = Learned.WasOffered(site);
+        var was = Profile.Learned.WasOffered(site);
         MaybeOfferApp(tab, url);
-        return !was && Learned.WasOffered(site);
+        return !was && Profile.Learned.WasOffered(site);
     }
 
     // ---- Tab housekeeping (All tabs) ----

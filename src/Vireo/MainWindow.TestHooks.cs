@@ -131,4 +131,11 @@ public partial class MainWindow
             "(() => { const c = document.getElementById('palette'), p = document.getElementById('page'); if (!c || !p) return null; const a = c.getBoundingClientRect(), b = p.getBoundingClientRect(); return [a.left - b.left, a.top - b.top, b.right - a.right]; })()");
         return r is { Length: 3 } ? (r[0], r[1], r[2]) : (double.NaN, double.NaN, double.NaN);
     }
+
+    /// <summary>For tests: the profile's name and colour band the toolbar shows (null: one profile, nothing shown).</summary>
+    internal (string? Name, string? Band) ProfileShown => (_bar.ProfileName, _bar.ProfileBand);
+
+    /// <summary>For tests: whether the window's interface wears a profile colour, and which.</summary>
+    internal Task<string?> ProfileBandDrawnAsync() => ShellQueryAsync<string>(
+        "document.documentElement.classList.contains('profiled') ? getComputedStyle(document.documentElement).getPropertyValue('--profile').trim() : ''");
 }

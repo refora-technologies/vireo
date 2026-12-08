@@ -311,7 +311,7 @@ public partial class MainWindow
 
     private static readonly ConditionalWeakTable<CoreWebView2, string> s_noScrollbarIds = new();
 
-    internal static bool ScrollbarsHidden => s_settings?.ShowScrollbars != true;
+    internal static bool ScrollbarsHidden => SettingsNow?.ShowScrollbars != true;
 
     private static async void HideScrollbarsIn(CoreWebView2 core)
     {

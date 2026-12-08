@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 
 namespace Vireo;
 
@@ -10,7 +10,7 @@ internal sealed partial class SelfTest
         using var site = new PageSite().Html("/launched.html", "<!doctype html><title>Launched</title><body>from another program</body>");
         var tabs = w.AllTabs.Count;
         var psi = new ProcessStartInfo(Environment.ProcessPath!, $"\"{site.Base}/launched.html\"") { UseShellExecute = false };
-        psi.Environment["VIREO_DATA"] = App.ProfileFolder();
+        psi.Environment["VIREO_DATA"] = App.AppFolder();
         var watch = Stopwatch.StartNew();
         using var second = Process.Start(psi)!;
         var left = second.WaitForExit(15000);
@@ -23,7 +23,7 @@ internal sealed partial class SelfTest
         Check("in front", tab is not null && w.Active == tab && tab.Title == "Launched", tab?.Title);
 
         // pressing the shortcut again with nothing to open just brings the window forward
-        using var third = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, Environment = { ["VIREO_DATA"] = App.ProfileFolder() } })!;
+        using var third = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, Environment = { ["VIREO_DATA"] = App.AppFolder() } })!;
         Check("starting it with no link just returns to the window", third.WaitForExit(15000) && third.ExitCode == 0 && w.AllTabs.Count == tabs + 1);
     }
 }

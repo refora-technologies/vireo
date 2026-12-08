@@ -124,7 +124,7 @@ public partial class MainWindow
         if (OffersInstall) items.Add(new MenuEntry("install-app", "Install as an app", Hint: "Adds this site to Apps", Img: "icons/apps.png", Kind: "install"));
         if (IsApp) items.Add(new MenuEntry("open-in-browser", "Open in Vireo", Icon: "\uE8A7"));
         if (SoundMenuEntry() is { } mute) items.Add(mute);
-        if (IsApp && WebApps.Find(_app!.Id) is { Installed: true }) items.Add(new MenuEntry("uninstall", $"Uninstall {_app!.Name}…", Icon: "\uE74D"));
+        if (IsApp && Profile.Apps.Find(_app!.Id) is { Installed: true }) items.Add(new MenuEntry("uninstall", $"Uninstall {_app!.Name}…", Icon: "\uE74D"));
         items.Add(MenuEntry.Line);
         var going = Downloads.Items.Where(i => i.Parent is null && i.State == DownloadState.Downloading).ToList();
         items.Add(going.Count > 0

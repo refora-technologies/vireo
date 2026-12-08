@@ -22,6 +22,8 @@ function pick(m, id, keep) {
 
 function glyph(it) {
   if (it.img) return el('img', { class: 'ic img', src: it.img, alt: '' });
+  // A profile: its initial on a dot of its colour.
+  if (it.kind === 'profile' || it.kind === 'profile-head') return el('span', { class: 'ic avatar', text: it.icon || '', style: `background:${it.value || 'var(--Surface3Color)'}` });
   return el('span', { class: 'ic', text: it.checked ? '' : it.icon || '' });
 }
 
@@ -48,6 +50,14 @@ function item(m, it, depth) {
       // Installing the site: set apart in a soft accent card with Apps' icon.
       return hovers(el('div', { class: 'item install', role: 'menuitem', tabindex: '-1', 'data-id': it.id, onclick: () => pick(m, it.id) },
         el('div', { class: 'well' }, glyph(it), el('div', { class: 'lines' }, el('span', { class: 'title', text: it.label || '' }), it.hint ? el('span', { class: 'sub', text: it.hint }) : null))), depth);
+    case 'caption':
+      return el('div', { class: 'mcap', role: 'presentation', text: it.label || '' });
+    case 'caption-strong':
+      return el('div', { class: 'mcap strong', role: 'presentation', text: it.label || '' });
+    case 'profile-head':
+      // Whose browser this is, in one sentence.
+      return el('div', { class: 'profile-head', role: 'presentation' }, glyph(it),
+        el('div', { class: 'lines' }, el('span', { class: 'title', text: it.label || '' }), it.hint ? el('span', { class: 'sub', text: it.hint }) : null));
     case 'tabs': {
       // The tabs: how many sleep and the memory they use, the grid of all of them, and Sleep other tabs.
       const row = hovers(tipped(el('div', { class: 'item grow', role: 'menuitem', tabindex: '-1', 'data-id': it.id, onclick: () => pick(m, it.id) },
@@ -64,13 +74,28 @@ function item(m, it, depth) {
     it.sub ? el('span', { class: 'ic end', text: '' }) : null,
     it.key ? el('span', { class: 'key' + (it.kind === 'key-accent' ? ' accent' : it.kind === 'key-quiet' ? ' quiet' : ''), text: it.key }) : null,
     el('span', { class: 'label' }, el('span', { text: it.label || '' }), it.hint && it.kind !== 'tip-only' && !it.sub ? el('small', { text: it.hint }) : null));
+  if (it.kind === 'profile') row.classList.add('profile');
+  if (it.kind === 'check-keep') {
+    // A choice inside the menu (it stays open): ticks on and off here, and the window is told.
+    row.classList.add('check');
+    row.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const on = row.getAttribute('aria-checked') !== 'true';
+      row.setAttribute('aria-checked', String(on));
+      row.querySelector('.ic').textContent = on ? '' : '';
+      pick(m, it.id, true);
+    });
+    hovers(row, depth);
+    return row;
+  }
+  if (it.kind === 'hint-end') row.classList.add('hint-end');
   if (it.kind === 'tip-only' && it.hint) tipped(row, it.hint);
   if (it.sub) {
     row.addEventListener('click', () => openSub(m, row, it, depth));
     row.addEventListener('pointerenter', () => { select(row); clearTimeout(row._t); row._t = setTimeout(() => openSub(m, row, it, depth), 250); });
     // Its submenu open, it stays lit (the way to what is shown); otherwise the highlight leaves with the pointer.
     row.addEventListener('pointerleave', () => { clearTimeout(row._t); if (!open?.subs[depth]) row.classList.remove('sel'); });
-  } else if (!it.disabled) {
+  } else if (!it.disabled && it.kind !== 'check-keep') {
     row.addEventListener('click', () => pick(m, it.id));
     hovers(row, depth);
   }
@@ -129,12 +154,14 @@ on('menu', m => {
   close(true);
   // Hung from one of the interface's own buttons (at): x and y are then from its left and its bottom.
   const at = m.at && $(m.at)?.getBoundingClientRect();
-  if (at) m = { ...m, x: at.left + (m.x ?? 0), y: at.bottom + (m.y ?? 0) };
+  if (at) m = { ...m, x: (m.alignRight ? at.right : at.left) + (m.x ?? 0), y: at.bottom + (m.y ?? 0) };
   const card = build(m, m.items || [], 0);
   open = { id: m.id, card, subs: [] };
   place(card, m.x ?? 0, m.y ?? 0, !!m.alignRight);
   settle(card, m.alignRight || (m.x ?? 0) > innerWidth / 2 ? '100% 0' : '0 0');
   card.focus({ preventScroll: true });
+  // A menu that answers a question lights its likely answer at once (Enter takes it).
+  if (m.select != null) { const r = card.querySelectorAll('.item:not(.disabled)')[m.select]; if (r) select(r); }
   follow(320);
 });
 
@@ -194,7 +221,7 @@ export const isOpen = () => !!open;
 addEventListener('pointerdown', ev => {
   if (!open || ev.target.closest('.menu')) return;
   // A click on the menu's own button is the button's to answer (it closes the menu, and does not open it again).
-  if (ev.target.closest('#menu')) { close(true); return; }
+  if (ev.target.closest('#menu, #profile')) { close(true); return; }
   close();
 }, true);
 addEventListener('keydown', ev => {
@@ -208,4 +235,9 @@ addEventListener('keydown', ev => {
   else if (ev.key === 'ArrowUp') { ev.preventDefault(); select(rows[(i - 1 + rows.length) % rows.length]); }
   else if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowRight') { if (i >= 0 && (ev.key !== 'ArrowRight' || rows[i].querySelector('.end'))) { ev.preventDefault(); rows[i].click(); } }
   else if (ev.key === 'ArrowLeft' && open.subs.length) { ev.preventDefault(); closeSub(open.subs.length - 1); }
+  // A row that shows a single key ("2") is picked by that key.
+  else if (ev.key.length === 1 && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
+    const row = rows.find(r => r.querySelector('.key')?.textContent === ev.key);
+    if (row) { ev.preventDefault(); row.click(); }
+  }
 }, true);

@@ -184,6 +184,8 @@ function fitWindow() {
     const rowH = first ? first.offsetHeight + 4 : cell; // offsetHeight ignores the entrance animation's scale
     const searching = !!content.dataset.searching || homeAll();
     let height = Math.round(top + Math.min(rows, searching ? 5 : 99) * rowH + 30);
+    const bar = $('#pbar');
+    if (!bar.hidden) height += bar.offsetHeight;
     // Options open: tall enough for the whole panel (with a short grid its last rows fell below the window).
     const prefs = $('#prefs');
     if (!prefs.hidden && !prefs.classList.contains('closing')) height = Math.max(height, prefs.offsetTop + prefs.offsetHeight + 12);
@@ -271,6 +273,127 @@ function showMenu(e, id) {
   m.style.top = Math.min(e.clientY, innerHeight - h - 8) + 'px';
 }
 
+/* ---------- profiles: Apps shows one profile's apps at a time; the bar along the bottom switches ---------- */
+let profiles = null; // { shown, list: [{ id, name, color, initial, apps, status }] }, only with two or more profiles
+const shownProfile = () => profiles?.list.find((p) => p.id === profiles.shown);
+
+function useProfiles(data) {
+  const before = profiles?.shown;
+  profiles = data && data.list && data.list.length > 1 ? data : null;
+  document.body.classList.toggle('multi', !!profiles);
+  $('#pbar').hidden = !profiles;
+  if (!profiles) { toggleSheet(false); if (before !== undefined) showProfile(profile); fitWindow(); return; }
+  // The shown profile's colour: the header's ring, the glow, the switches.
+  document.body.style.setProperty('--accent', shownProfile().color);
+  document.body.style.setProperty('--accent-ink', '#0A0D0C');
+  headerForProfile();
+  layoutBar();
+  if (!$('#psheet').hidden) renderSheet();
+  // Another profile: its grid comes in from the side it was picked on.
+  if (before !== undefined && before !== profiles.shown && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const from = profiles.list.findIndex((p) => p.id === before), to = profiles.list.findIndex((p) => p.id === profiles.shown);
+    $('#content').animate([{ opacity: 0, transform: `translateX(${to > from ? 28 : -28}px)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  fitWindow();
+}
+
+/** The header says whose apps these are: the profile's name, and the account signed in, if any. */
+function headerForProfile() {
+  const me = shownProfile();
+  if (!me) return;
+  $('#pName').textContent = me.name;
+  $('#profile').title = `${me.name}'s apps. Click for all profiles.`;
+}
+
+function pickProfile(id) {
+  toggleSheet(false);
+  if (!profiles || id === profiles.shown) return;
+  api.showProfile?.(id);
+}
+
+function faceButton(p, named) {
+  const b = document.createElement('button');
+  b.className = 'pf' + (p.id === profiles.shown ? ' on' : '') + (named ? ' named' : '');
+  b.style.setProperty('--pc', p.color);
+  b.title = `${p.name}: ${p.status}`;
+  b.setAttribute('aria-label', `${p.name}, ${p.status}`);
+  if (p.id === profiles.shown) b.setAttribute('aria-current', 'true');
+  const f = document.createElement('span');
+  f.className = 'face';
+  f.textContent = p.initial;
+  b.append(f);
+  if (named) { const n = document.createElement('span'); n.className = 'pn'; n.textContent = p.name; b.append(n); }
+  b.addEventListener('click', () => pickProfile(p.id));
+  return b;
+}
+
+/**
+ * The bar fits by measuring, not by counting: every profile with its name first; names go from the right (the shown one
+ * keeps its own) until it fits; then faces fold, from the right, behind "+N".
+ */
+function layoutBar() {
+  const bar = $('#pbar');
+  if (!profiles || bar.hidden) return;
+  const list = profiles.list;
+  const others = list.filter((p) => p.id !== profiles.shown);
+  const build = (unnamed, folded) => {
+    const hide = new Set(others.slice(others.length - folded).map((p) => p.id));
+    const bare = new Set(others.slice(Math.max(0, others.length - unnamed)).map((p) => p.id));
+    const kids = list.filter((p) => !hide.has(p.id)).map((p) => faceButton(p, !bare.has(p.id)));
+    const more = document.createElement('button');
+    more.className = 'pf more';
+    if (folded > 0) { more.textContent = `+${folded}`; more.title = 'All profiles'; more.addEventListener('click', () => toggleSheet()); }
+    else { more.textContent = '+'; more.title = 'Add a profile'; more.addEventListener('click', () => api.addProfile?.()); }
+    more.setAttribute('aria-label', more.title);
+    bar.replaceChildren(...kids, more);
+  };
+  const fits = () => bar.scrollWidth <= bar.clientWidth + 1;
+  for (let unnamed = 0; unnamed <= others.length; unnamed++) { build(unnamed, 0); if (fits()) return; }
+  for (let folded = 1; folded <= others.length; folded++) { build(others.length, folded); if (fits()) return; }
+}
+
+/** The full list: a sheet rising from the bar, with each profile, its apps and what is open, and the ways out. */
+function toggleSheet(show) {
+  const sheet = $('#psheet');
+  const open = show ?? sheet.hidden;
+  if (!profiles && open) return;
+  sheet.hidden = !open;
+  document.body.classList.toggle('sheet-open', open);
+  if (open) { renderSheet(); sheet.querySelector('button')?.focus(); }
+}
+
+function renderSheet() {
+  const sheet = $('#psheet');
+  if (!profiles) return;
+  const rows = profiles.list.map((p, i) => {
+    const r = document.createElement('button');
+    r.className = 'prow' + (p.id === profiles.shown ? ' on' : '');
+    r.style.setProperty('--pc', p.color);
+    const f = document.createElement('span'); f.className = 'face'; f.textContent = p.initial;
+    const t = document.createElement('span'); t.className = 'pt';
+    const n = document.createElement('span'); n.className = 'pn'; n.textContent = p.name;
+    const s = document.createElement('span'); s.className = 'ps'; s.textContent = `${p.apps === 0 ? 'No apps added' : p.apps === 1 ? '1 app added' : p.apps + ' apps added'} · ${p.status}`;
+    t.append(n, s);
+    const k = document.createElement('span'); k.className = 'pk'; k.textContent = i < 9 ? `Ctrl+${i + 1}` : '';
+    r.append(f, t, k);
+    r.addEventListener('click', () => pickProfile(p.id));
+    return r;
+  });
+  const me = shownProfile();
+  const actions = document.createElement('div');
+  actions.className = 'pact';
+  const browser = document.createElement('button');
+  browser.className = 'pill ghost';
+  browser.textContent = `Open ${me.name}'s browser`;
+  browser.addEventListener('click', () => { toggleSheet(false); api.openProfileBrowser?.(me.id); });
+  const add = document.createElement('button');
+  add.className = 'pill ghost';
+  add.textContent = 'Add a profile';
+  add.addEventListener('click', () => { toggleSheet(false); api.addProfile?.(); });
+  actions.append(browser, add);
+  sheet.replaceChildren(...rows, actions);
+}
+
 /* ---------- profile (detected from your signed-in Google session) ---------- */
 function showProfile(p) {
   profile = p && (p.name || p.email) ? p : null;
@@ -292,6 +415,7 @@ function showProfile(p) {
     $('#acctBtn').textContent = 'Sign in';
     $('#acctBtn').classList.remove('ghost');
   }
+  if (profiles) headerForProfile();
   const acc = document.querySelector('.app[data-id="account"] .icon');
   if (acc) { acc.innerHTML = ''; acc.append(iconImg(APP_MAP.account)); }
 }
@@ -358,7 +482,8 @@ document.addEventListener('mousedown', (e) => {
   if (!e.target.closest('#prefs') && !e.target.closest('#btnPrefs')) togglePrefs(false);
   if (!e.target.closest('#menu')) $('#menu').hidden = true;
 });
-document.querySelector('#profile .avatar').addEventListener('click', () => (profile ? launch(APP_MAP.account) : openSignIn()));
+document.querySelector('#profile .avatar').addEventListener('click', () => (profiles ? toggleSheet() : profile ? launch(APP_MAP.account) : openSignIn()));
+document.querySelector('#profile .who').addEventListener('click', () => { if (profiles) toggleSheet(); });
 $('#acctBtn').addEventListener('click', () => { togglePrefs(false); openSignIn(); });
 $('#btnBrowser').addEventListener('click', () => { togglePrefs(false); api.openPrimaryBrowser(''); });
 $('#btnDefault').addEventListener('click', async () => { togglePrefs(false); await api.setDefaultBrowser(); toast('In Windows Settings, choose Vireo for links (HTTP/HTTPS)'); });
@@ -428,6 +553,15 @@ $('#q').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#q').value = ''; render(); $('#q').blur(); }
 });
 document.addEventListener('keydown', (e) => {
+  // Profiles: Ctrl+1..9 shows that profile's apps, Ctrl+Tab and Ctrl+Shift+Tab go round them.
+  if (profiles && e.ctrlKey && !e.altKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); const p = profiles.list[+e.key - 1]; if (p) pickProfile(p.id); return; }
+  if (profiles && e.ctrlKey && e.key === 'Tab') {
+    e.preventDefault();
+    const i = profiles.list.findIndex((p) => p.id === profiles.shown), n = profiles.list.length;
+    pickProfile(profiles.list[(i + (e.shiftKey ? n - 1 : 1)) % n].id);
+    return;
+  }
+  if (e.key === 'Escape' && !$('#psheet').hidden) { toggleSheet(false); return; }
   if (e.key === 'Escape') closeMenus();
   if (e.target === $('#q') || e.target.tagName === 'INPUT' || e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.key.length === 1 && /\S/.test(e.key)) $('#q').focus();
@@ -435,6 +569,8 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('blur', () => { $('#menu').hidden = true; });
 
 api.onProfileUpdated?.((p) => showProfile(p));
+api.onProfiles?.((data) => useProfiles(data));
+addEventListener('resize', () => { if (profiles) layoutBar(); });
 api.onOpenAppsChanged?.((ids) => {
   openIds = new Set(ids || []);
   document.querySelectorAll('.app').forEach((el) => el.classList.toggle('running', openIds.has(el.dataset.id)));
@@ -464,6 +600,7 @@ document.addEventListener('visibilitychange', async () => {
   const ink = await api.getAccentInk?.().catch(() => null); // what reads on the accent (dark on Vireo's teal)
   if (ink) document.body.style.setProperty('--accent-ink', ink);
   applyUi();
+  useProfiles(await api.getProfiles?.().catch(() => null));
   showProfile(prefs.userProfile);
   render();
 })();

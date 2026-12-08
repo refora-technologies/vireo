@@ -218,14 +218,14 @@ public partial class MainWindow
                 ui.Choice<string>([("Splash", "splash"), ("Ribbons", "ribbons"), ("Into the button", "button"), ("Slash", "slash"), ("Cross-cut", "crosscut")],
                     Controls.ShredMotion.Kinds.Contains(s.ShredMotion) ? s.ShredMotion : "splash", v => { s.ShredMotion = v; Save(); })),
             ui.Row("Remember where you were in pages", "Tabs come back scrolled where you left them, and a video you reopen carries on from where you stopped. Kept on this computer only, never for private windows.",
-                ui.Switch(s.RememberPlaces, on => { s.RememberPlaces = on; Save(); if (!on) s_places?.Clear(); })),
+                ui.Switch(s.RememberPlaces, on => { s.RememberPlaces = on; Save(); if (!on) Places?.Clear(); })),
             ui.Row("Order by use", "Apps' tiles and the start page's sites by how often and how lately you use them, worked out on this computer. Off: your own order.",
                 ui.Switch(s.OrderByUse, on => { s.OrderByUse = on; Save(); _homeTopKey = ""; })));
 
         // Starting and closing: what stays running, and how much memory it keeps (one place for all of it).
         var startup = ui.Card(
             ui.Row("Start Vireo with Windows", "At sign-in only Vireo's small icon by the clock starts (about 10 MB). The browser and Apps open from it, or from the taskbar, when you want them. Windows' Startup apps list shows it as Vireo.",
-                ui.Switch(AutoStart.IsOn(App.ProfileId, AutoStartKey), on => SetStartWithWindows(on))),
+                ui.Switch(AutoStart.IsOn("", AutoStartKey), on => SetStartWithWindows(on))),
             ui.Row("Keep Apps ready at sign-in", "Apps opens at once after sign-in, for the memory of the page engine (about 100 MB) from the start.",
                 ui.Switch(s.KeepAppsReadyAtSignIn, on => { s.KeepAppsReadyAtSignIn = on; Save(); })),
             // Closing never swaps the browser for Apps (see CloseRules).
@@ -270,8 +270,7 @@ public partial class MainWindow
         var yours = ui.Card(
             ui.Block("Default browser", "Web links and pages from other programs open in Vireo. Windows asks you to confirm.", defaultRow),
             ui.Row("Bring your data here", "Bookmarks and history from Chrome, Edge, Firefox and others.", SmallButton(ui, "Import…", ShowImport)),
-            ui.Row("Extensions", "Add features from an unpacked extension folder or file.", SmallButton(ui, "Manage…", ShowExtensions)),
-            ui.Row("Profiles", "Separate browsers for work and personal: their own sign-ins, history and settings.", ui.Button("Manage…", ShowProfiles)));
+            ui.Row("Extensions", "Add features from an unpacked extension folder or file.", SmallButton(ui, "Manage…", ShowExtensions)));
 
         var about = ui.Card(
             ui.Slot("updates", UpdatesCard),
@@ -334,20 +333,43 @@ public partial class MainWindow
             ui.Row("Use Vireo as your download manager", "The downloader keeps its icon in the notification area, by the clock, also when the browser is closed (it uses about 35 MB), and tells you when each download is finished.",
                 ui.Switch(s.DownloadManager, on => { s.DownloadManager = on; Save(); ApplyDownloadManagerChoices(); })),
             ui.Row("Start Vireo with Windows", "The same switch as in Tabs and memory: at sign-in only the small icon by the clock starts (about 10 MB), ready for downloads.",
-                ui.Switch(AutoStart.IsOn(App.ProfileId, AutoStartKey), on => SetAutoStart(on))),
+                ui.Switch(AutoStart.IsOn("", AutoStartKey), on => SetAutoStart(on))),
             ui.Row("Offer links you copy", "A link to a file copied in another program brings a \"Download this?\" notice by the clock. What you copy is looked at on this computer only and never kept.",
                 ui.Switch(s.WatchClipboard, on => { s.WatchClipboard = on; Save(); ApplyDownloadManagerChoices(); })),
             ui.Row("Sort downloads into folders", "Video, Music, Pictures, Documents, Programs and Compressed, inside the download folder. A folder you pick yourself is left as it is.",
                 ui.Switch(s.SortByType, on => { s.SortByType = on; Save(); })));
 
+        // Profiles: whose settings these are, where links from other programs open, and the sites kept in a profile.
+        var all = Profiles.All();
+        var several = all.Count > 1;
+        var me = CurrentProfileInfo;
+        UiNode? whose = several ? ui.Card(ui.Columns("auto minmax(0, 1fr)",
+            ui.Badge(me.Name.Trim().Length > 0 ? me.Name.Trim()[..1].ToUpperInvariant() : "?", me.Color, 30).Margin(0, 0, 12, 0),
+            ui.Stack(ui.Text($"{me.Name}'s settings", 13.5, 600),
+                ui.Muted("The look, shortcuts, closing, starting with Windows, updates, memory and the downloader are the same in every profile. Everything else here is this profile's own."))
+                .With("self", "center")).Margin(14, 12, 14, 12)) : null;
+        var linkChoices = new List<(string, string)> { ("Ask", "ask"), ("The one used last", "last") };
+        linkChoices.AddRange(all.Select(p => ($"Always {p.Name}", p.Id.Length == 0 ? "-" : p.Id)));
+        var rules = SiteRulesNow.All;
+        var profilesCard = ui.Card(
+            ui.Row("Profiles", "Separate browsers for work and personal: their own sign-ins, history, bookmarks, downloads and apps.", ui.Button("Manage…", ShowProfiles)),
+            several ? ui.Block("Links from other programs (all profiles)", "A link clicked in another program, for a site with no rule: ask which profile, use the one used last, or always one.",
+                ui.Choice<string>(linkChoices, s.LinkProfile, v => { s.LinkProfile = v; Save(); })) : null,
+            several && rules.Count > 0 ? ui.Block("Sites kept in a profile (all profiles)", "Links to these sites always open in their profile, from anywhere.",
+                ui.Stack([.. rules.Select(r => (UiNode?)ui.Columns("minmax(0, 1fr) auto auto",
+                    ui.Text(r.Site, 12.5).With("self", "center"),
+                    ui.Text(Profiles.Find(r.Profile).Name, 12.5, color: "Text2").With("self", "center").Margin(0, 0, 10, 0),
+                    ui.IconButton(0xE711, () => { SiteRulesNow.Set(r.Site, null); PostSettings(); }, $"Stop keeping {r.Site} in {Profiles.Find(r.Profile).Name}", size: 28, glyphSize: 12)))])) : null);
+
         return
         [
-            ("Look", "", [looks]), // Vireo's own icons (the eye)
+            ("Look", "", whose is null ? [looks] : [whose, looks]), // Vireo's own icons (the eye)
             ("Privacy and blocking", "", [BlockingCard(ui), privacy]),
             ("Search", "", [search]),
             ("Downloads", "", [downloads, manager]),
             ("Tabs and memory", "", [tabs, startup, memory]),
             ("Browser", "", [yours]),
+            ("Profiles", "", [profilesCard]),
             ("Shortcuts", "", [ui.Slot("shortcuts", ShortcutCards)]),
             ("About", "", [about]),
         ];

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.CompilerServices;
 using Microsoft.Web.WebView2.Core;
 using Vireo.Services;
@@ -49,7 +49,7 @@ public partial class MainWindow
     }
 
     /// <summary>A page outside the browser windows (the Apps popup): the style chosen in Settings, in place before it loads.</summary>
-    internal static Task SmoothScrollInAsync(CoreWebView2 core) => InjectSmoothScrollAsync(core, s_settings is { } s ? SmoothStyle(s) : "off");
+    internal static Task SmoothScrollInAsync(CoreWebView2 core) => InjectSmoothScrollAsync(core, SettingsNow is { } s ? SmoothStyle(s) : "off");
 
     private static async Task InjectSmoothScrollAsync(CoreWebView2 core, string style)
     {
@@ -77,7 +77,7 @@ public partial class MainWindow
                     RunQuietly(core, $"window.__vireoSmooth && window.__vireoSmooth.set('{style}')");
                 }
         }
-        if (Controls.PrismWidget.Page is { } apps && s_settings is { } settings)
+        if (Controls.PrismWidget.Page is { } apps && SettingsNow is { } settings)
         {
             var style = SmoothStyle(settings);
             _ = InjectSmoothScrollAsync(apps, style);

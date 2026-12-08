@@ -25,7 +25,7 @@ public partial class MainWindow
     /// <summary>Where "start with Windows" is written: Windows' Run key, or a key of their own for tests.</summary>
     internal static string AutoStartKey = AutoStart.DefaultRunKey;
 
-    private bool SetAutoStart(bool on) => Environment.ProcessPath is { } exe && AutoStart.Set(on, exe, App.ProfileId, AutoStartKey);
+    private bool SetAutoStart(bool on) => Environment.ProcessPath is { } exe && AutoStart.Set(on, exe, "", AutoStartKey);
 
     /// <summary>
     /// "Use Vireo for downloads" from the welcome page: the downloader stays in the notification area, starts with Windows,

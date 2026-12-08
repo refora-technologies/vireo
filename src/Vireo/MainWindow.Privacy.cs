@@ -10,6 +10,9 @@ namespace Vireo;
 public partial class MainWindow
 {
     private readonly bool _private;
+
+    /// <summary>The profile this window belongs to (its settings, history, downloads, engine and apps). Set before the window shows.</summary>
+    internal Core.ProfileContext Profile { get; set; } = Core.ProfileContext.Get(App.StartProfileId);
     private readonly HashSet<string> _httpAllowed = new(StringComparer.OrdinalIgnoreCase);
 
     public MainWindow() : this(false) { }
@@ -63,7 +66,7 @@ public partial class MainWindow
     {
         // Beside this window at its normal size (a maximized window's size is the whole screen and more), maximized like it.
         var normal = NormalBounds;
-        var win = new MainWindow(true) { Left = normal.Left + 36, Top = normal.Top + 36, Width = normal.Width, Height = normal.Height };
+        var win = new MainWindow(true) { Profile = Profile, Left = normal.Left + 36, Top = normal.Top + 36, Width = normal.Width, Height = normal.Height };
         if (WindowState == WindowState.Maximized) win.WindowState = WindowState.Maximized;
         win.Show();
         win.KeepOnScreen();

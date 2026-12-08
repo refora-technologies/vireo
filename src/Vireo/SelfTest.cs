@@ -61,6 +61,14 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
 
     public async Task RunAsync()
     {
+        // Never the person's own profiles: a test that would open them stops here, before anything is written.
+        var real = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vireo");
+        if (string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Profiles.Root)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(real)), StringComparison.OrdinalIgnoreCase)
+            || Core.ProfileContext.Loaded.Any(p => p.Folder.StartsWith(real, StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine("FAIL  the self-test would use the real profiles folder: stopped");
+            Environment.Exit(3);
+        }
         // Whatever steps run, and in whatever order, nothing the test downloads ever lands in the person's own Downloads folder.
         var testDownloads = Path.GetFullPath(Path.Combine(outDir, "test-downloads"));
         Directory.CreateDirectory(testDownloads);

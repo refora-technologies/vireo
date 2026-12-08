@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Media;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -47,7 +47,7 @@ public partial class MainWindow
                 if (_settings.WelcomeSeen < WelcomeVersion) { _settings.WelcomeSeen = WelcomeVersion; _settings.Commit(); }
                 // Automatic follows Windows: the page shows the side it will be.
                 // Start with Windows is shown as it is (on by default, see DecideStartWithWindows), and what Apps shows.
-                try { core.PostWebMessageAsJson(JsonSerializer.Serialize(new { t = "welcome", sysLight = App.WindowsAppsUseLight(), startup = AutoStart.IsOn(App.ProfileId, AutoStartKey), appsHome = Controls.PrismWidget.Home })); } catch { /* the page went away */ }
+                try { core.PostWebMessageAsJson(JsonSerializer.Serialize(new { t = "welcome", sysLight = App.WindowsAppsUseLight(), startup = AutoStart.IsOn("", AutoStartKey), appsHome = Controls.PrismWidget.Home })); } catch { /* the page went away */ }
                 break;
             case "welcome-startup":
                 SetStartWithWindows(root.TryGetProperty("on", out var st) && st.ValueKind == JsonValueKind.True);

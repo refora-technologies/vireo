@@ -150,13 +150,13 @@ public partial class MainWindow : Vireo.Host.Surface
 
     private async Task StartAsync()
     {
-        var data = App.ProfileFolder();
+        var data = Profile.Folder;
         Directory.CreateDirectory(data);
         ShowProfile();
         _dataFolder = data;
         if (!_private && BlockDays.Folder.Length == 0) BlockDays.Folder = data;
         // Every normal window works on the same settings; a private window has its own copy that is never saved.
-        _settings = _private ? Settings.Load(data) : (s_settings ??= Settings.Load(data));
+        _settings = _private ? Settings.Load(data) : Profile.Settings;
         ApplyScrollbarLook();
         if (_private) { _settings.Detach(); Title = "Vireo (Private)"; QueueWindow(); }
         // The welcome (a first start, or once after an update) opens with the window maximized, so it is seen whole.
@@ -200,7 +200,7 @@ public partial class MainWindow : Vireo.Host.Surface
             s_startLinkUsed = true;
             // The first pages wait (briefly) for the ad and tracker lists, so none of them loads before blocking is complete.
             await FiltersReady(TimeSpan.FromSeconds(3));
-            if (!selfTest) { s_places ??= new PlaceMemory(Path.Combine(data, "places.json")); crashed = CheckCrashMarker(); }
+            if (!selfTest) { crashed = CheckCrashMarker(); }
             var last = selfTest ? null : LastSession();
             restoredSession = last;
             var restored = !selfTest && !_private && _settings.RestoreTabs && last is not null && await RestoreSessionAsync(last);
@@ -601,7 +601,7 @@ public partial class MainWindow : Vireo.Host.Surface
         }
         var core = view.CoreWebView2;
         WireKeys(view); // Vireo's shortcuts while the page has the keyboard
-        NoteEngineProcess(core);
+        NoteEngineProcess(Profile, core);
         // The start page's files are for the start page: other sites may not load or frame them.
         core.SetVirtualHostNameToFolderMapping(StartHost, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
         if (!_private && WindowsAccentScript is { } accentScript) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(accentScript);
@@ -1082,6 +1082,7 @@ public partial class MainWindow : Vireo.Host.Surface
             case "bookmarks": ToggleDrawer("Bookmarks", ShowBookmarks); return true;
             case "bookmarksbar": ToggleBookmarksBar(); return true;
             case "media": ToggleDrawer("Media", ShowMedia); return true;
+            case "profiles": if (!IsApp) ShowProfileMenu(); return true;
             case "grabber": _ = ShowBatchGrabberAsync(); return true;
             case "extensions": ToggleDrawer("Extensions", ShowExtensions); return true;
             case "settings": ShowSettings(); return true;

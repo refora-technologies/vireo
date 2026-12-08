@@ -43,7 +43,7 @@ public partial class MainWindow
 
     internal MainWindow OpenPrivateWindowForTest()
     {
-        var win = new MainWindow(true) { Left = Left + 40, Top = Top + 40, Width = Width, Height = Height };
+        var win = new MainWindow(true) { Profile = Profile, Left = Left + 40, Top = Top + 40, Width = Width, Height = Height };
         win.Show();
         return win;
     }

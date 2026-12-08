@@ -58,7 +58,16 @@ export function show(s) {
   showMedia(s.media);
   showDownloads(s.downloads);
   $('#update-dot').hidden = !s.update;
-  if (s.profile) { const p = $('#profile-initial'); p.textContent = s.profile.initial || 'P'; p.style.background = s.profile.color || ''; p.style.color = s.profile.ink || ''; }
+  if (s.profile) {
+    const p = $('#profile-initial'), name = $('#profile-name');
+    p.textContent = s.profile.initial || 'P'; p.style.background = s.profile.color || ''; p.style.color = s.profile.ink || '';
+    // Two or more profiles: the window wears its profile's colour (band and tint) and its name.
+    name.textContent = s.profile.name || ''; name.hidden = !s.profile.name;
+    $('#profile').classList.toggle('named', !!s.profile.name);
+    document.documentElement.classList.toggle('profiled', !!s.profile.band);
+    document.documentElement.style.setProperty('--profile', s.profile.band || 'transparent');
+    document.documentElement.style.setProperty('--profile-chip', s.profile.name ? s.profile.color : 'transparent');
+  }
   const cap = $('#capture'), capWas = !cap.hidden;
   cap.hidden = !s.capture;
   if (s.capture) {

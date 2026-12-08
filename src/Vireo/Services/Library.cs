@@ -65,6 +65,7 @@ public sealed class Library : IDisposable
     public IReadOnlyList<Bookmark> Bookmarks { get { lock (_lock) return [.. _bookmarks.OrderByDescending(b => b.AddedAt)]; } }
     public IReadOnlyList<BookmarkFolder> Folders { get { lock (_lock) return [.. _folders]; } }
     public IReadOnlyList<HistoryEntry> History { get { lock (_lock) return [.. _history.OrderByDescending(h => h.LastVisit)]; } }
+    public int HistoryCount { get { lock (_lock) return _history.Count; } }
 
     /// <summary>Two addresses are the same page if they differ only by the part after "#".</summary>
     public static string Key(string url)

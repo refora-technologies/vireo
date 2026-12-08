@@ -1,4 +1,4 @@
-using Vireo.Services;
+﻿using Vireo.Services;
 
 namespace Vireo;
 
@@ -6,8 +6,8 @@ namespace Vireo;
 // quiet "Suggested for now" row on the start page with the reason for each ("You usually open this around 9 PM").
 public partial class MainWindow
 {
-    private static Habits? s_habits;
-    internal static Habits HabitsNow => s_habits ??= Habits.Load(App.ProfileFolder());
+    /// <summary>This window's profile's habits.</summary>
+    private Habits HabitsNow => Profile.Habits;
 
     /// <summary>A page opened in a normal window (private windows teach nothing; RecordVisit already checks).</summary>
     private void LearnHabit(string url, string title)
@@ -32,7 +32,7 @@ public partial class MainWindow
     /// <summary>Forgets every habit (with "Clear what Vireo learned" and with clearing history).</summary>
     internal static void ForgetHabits()
     {
-        HabitsNow.Clear();
+        foreach (var p in Core.ProfileContext.Loaded) p.Habits.Clear();
         foreach (var w in s_windows) w._homeSuggestKey = "";
     }
 }

@@ -57,6 +57,7 @@ public static class Shortcuts
         new("bookmarks", "Bookmarks", "Panels", ["Ctrl+Shift+O"]),
         new("bookmarksbar", "Show the bookmarks bar", "Panels", ["Ctrl+Shift+B"]),
         new("media", "Media on this page", "Panels", ["Ctrl+Shift+M"]),
+        new("profiles", "Profiles", "Panels", ["Ctrl+Shift+U"]),
         new("grabber", "Page Grabber", "Panels", ["Ctrl+Shift+G"]),
         new("extensions", "Extensions", "Panels", ["Ctrl+Shift+E"]),
         new("settings", "Settings", "Panels", ["Ctrl+,"]),

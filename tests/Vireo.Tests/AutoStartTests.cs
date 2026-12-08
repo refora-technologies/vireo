@@ -88,6 +88,28 @@ public sealed class AutoStartTests : IDisposable
     }
 
     [Fact]
+    public void The_profiles_own_entries_from_1_3_become_the_one_entry()
+    {
+        AutoStart.Set(true, @"C:\V\Vireo.exe", "work", _key);
+        using (var key = Registry.CurrentUser.CreateSubKey(_key))
+        {
+            key.SetValue("Vireo apps (home)", "x");
+            key.SetValue("Other program", "x.exe");
+        }
+        Assert.True(AutoStart.FoldProfiles(@"C:\V\Vireo.exe", _key));
+        Assert.Equal(@"""C:\V\Vireo.exe"" --startup", Value("Vireo"));
+        Assert.Null(Value("Vireo (work)"));
+        Assert.Null(Value("Vireo apps (home)"));
+        Assert.Equal("x.exe", Value("Other program"));
+        Assert.False(AutoStart.FoldProfiles(@"C:\V\Vireo.exe", _key)); // nothing left to fold
+
+        // Turned off by the person (no profile entries left): folding does not turn it back on.
+        AutoStart.Set(false, @"C:\V\Vireo.exe", "", _key);
+        Assert.False(AutoStart.FoldProfiles(@"C:\V\Vireo.exe", _key));
+        Assert.False(AutoStart.IsOn("", _key));
+    }
+
+    [Fact]
     public void Turning_it_off_also_removes_an_old_entry()
     {
         using (var key = Registry.CurrentUser.CreateSubKey(_key)) key.SetValue("Vireo apps", "x");

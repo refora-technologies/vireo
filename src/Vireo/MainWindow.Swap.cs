@@ -140,14 +140,14 @@ public partial class MainWindow
         }
         PrismWidget.HideWidget();
         ShowParkTray();
-        if (s_windows.Count > 0) s_windows[0].SaveSession();
+        SaveAllSessions();
         if (!quiet) FirstTimeTrayHint();
     }
 
     /// <summary>The first time Vireo hides in the tray, one calm note says where it went (only ever once).</summary>
     private static void FirstTimeTrayHint()
     {
-        if (s_tray is null || s_settings is not { CloseToTrayHintShown: false } s || SelfTesting) return;
+        if (s_tray is null || SettingsNow is not { CloseToTrayHintShown: false } s || SelfTesting) return;
         s.CloseToTrayHintShown = true;
         s.Commit();
         s_tray.Balloon("Vireo is still running in the tray", "Right-click the icon to quit.");
@@ -156,12 +156,12 @@ public partial class MainWindow
     /// <summary>"When you close Vireo": keep running in the tray (true, the default) or quit. One setting for Settings and the widget.</summary>
     internal static bool CloseToTray
     {
-        get => CloseRules.ToTray((s_settings ??= Settings.Load(App.ProfileFolder())).CloseAction);
+        get => CloseRules.ToTray(SettingsNow.CloseAction);
         set
         {
             // The popup's "Keep running in tray": on keeps Vireo in the notification area (the chosen way, "free" unless "tray"
             // was picked in Settings); off quits.
-            var s = s_settings ??= Settings.Load(App.ProfileFolder());
+            var s = SettingsNow;
             var action = value ? (CloseRules.ToTray(s.CloseAction) ? s.CloseAction : CloseRules.Free) : CloseRules.Quit;
             if (s.CloseAction == action) return;
             s.CloseAction = action;
@@ -172,10 +172,10 @@ public partial class MainWindow
     /// <summary>"Save memory in mini mode" (off by default). One setting for Settings and the widget.</summary>
     internal static bool SaveRamInMini
     {
-        get => (s_settings ??= Settings.Load(App.ProfileFolder())).SaveRamInMini;
+        get => SettingsNow.SaveRamInMini;
         set
         {
-            var s = s_settings ??= Settings.Load(App.ProfileFolder());
+            var s = SettingsNow;
             if (s.SaveRamInMini == value) return;
             s.SaveRamInMini = value;
             s.Commit();
@@ -205,7 +205,7 @@ public partial class MainWindow
     private static void ShowMini()
     {
         PrismWidget.ShowWidget();
-        if (s_windows.Count > 0) s_windows[0].SaveSession();
+        SaveAllSessions();
     }
 
     /// <summary>The widget was closed (or minimized) in mini mode: Vireo goes to the tray, the browser stays put away.</summary>
@@ -222,7 +222,7 @@ public partial class MainWindow
         {
             // Only app windows (or nothing) are open: the browser opens.
             if (InBackground) OpenBrowserFromBackground(null);
-            else { var fresh = new MainWindow(); fresh.Show(); }
+            else { var fresh = new MainWindow { Profile = Core.ProfileContext.Get(LastProfileId) }; fresh.Show(); }
             return;
         }
         w.Park();
@@ -327,7 +327,7 @@ public partial class MainWindow
             if (w != this) w.UnminimizeAsItWas();
         }
         HideParkTrayIfIdle();
-        if (s_windows.Count > 0) s_windows[0].SaveSession();
+        SaveAllSessions();
     }
 
     /// <summary>
@@ -337,7 +337,7 @@ public partial class MainWindow
     private static void ShowParkTray()
     {
         // One icon for all of Vireo: the downloader's (see MainWindow.Background), which also brings back what was put away.
-        EnsureTray(SharedDownloads(App.ProfileFolder(), SettingsNow));
+        EnsureTray(SharedDownloads(Core.ProfileContext.Default));
         UpdateTrayTip();
     }
 
@@ -364,7 +364,7 @@ public partial class MainWindow
         // As GoogleAP's tray had: the Google apps widget and the everyday apps, one click away (not ones already listed above).
         var quick = new List<(string Text, Action Do)?> { (Shortcuts.Tip("Apps", "apps"), PrismWidget.ShowWidget) };
         foreach (var id in TrayQuickApps)
-            if (ResolveApp(id) is { } app && !s_hiddenApps.Any(w => w._app?.Id == id))
+            if (ResolveApp(id, Controls.PrismWidget.Shown.Id) is { } app && !s_hiddenApps.Any(w => w._app?.Id == id))
                 quick.Add(($"Open {app.Name}", () => _ = OpenAppAsync(app)));
         quick.Add(null);
         quick.Add(("Downloads", ShowTrayWindow));

@@ -26,7 +26,7 @@ public partial class MainWindow
         _sessionTimer.Tick += (_, _) =>
         {
             SaveSession(inBackground: true); // the timer's saves write off the window's thread
-            if (s_places is { } places) _ = Task.Run(places.SaveIfChanged);
+            if (Places is { } places) _ = Task.Run(places.SaveIfChanged);
         };
         _sessionTimer.Start();
         Closed += (_, _) => _sessionTimer?.Stop();
@@ -60,8 +60,8 @@ public partial class MainWindow
         if (!_settings.RestoreTabs || _visitEnded) state = state with { Tabs = [], Active = 0, More = null, Mini = false };
         // The browser opened again while Vireo keeps running (closed to the clock, with Apps, a call or downloads) brings back
         // these tabs, not the ones Vireo started with.
-        s_startSession = state;
-        s_startSessionRead = true;
+        Profile.StartSession = state;
+        Profile.StartSessionRead = true;
         var json = SessionStore.ToJson(state);
         if (json == _lastSession) return;
         _lastSession = json;
@@ -196,7 +196,7 @@ public partial class MainWindow
             Active = null;
             // Every window lost the same engine: the first to notice starts the new one, the others join it (same options, or it refuses).
             var dead = _env;
-            if (s_env is null || await s_env == dead) s_env = null;
+            if (Profile.Env is null || await Profile.Env == dead) Profile.Env = null;
             _env = await EnvironmentFor(_dataFolder, _lowEnd);
             // The interface first: without it the window has no tabs, no address box and no buttons.
             await _frame.RestartShellAsync(_env);

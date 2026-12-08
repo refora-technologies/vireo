@@ -88,6 +88,15 @@ public sealed class Settings
     public bool DownloadManager { get; set; }
     /// <summary>Offer to download a link to a file copied in another program. Read on this computer only, never kept.</summary>
     public bool WatchClipboard { get; set; }
+
+    /// <summary>
+    /// A link from another program with two or more profiles and no site rule: "ask" (a small chooser, once per site if
+    /// told to remember), "last" (the profile used last), or a profile's id (always that one).
+    /// </summary>
+    public string LinkProfile { get; set; } = "ask";
+
+    /// <summary>The profile Apps showed last (Apps shows one profile's apps at a time).</summary>
+    public string AppsProfile { get; set; } = "";
     /// <summary>Put downloads in Video, Music, Documents, ... folders inside the download folder.</summary>
     public bool SortByType { get; set; }
     /// <summary>Android: downloads wait while the phone is on mobile data, and carry on on Wi-Fi.</summary>
@@ -291,6 +300,48 @@ public sealed class Settings
                 catch { /* the next change tries again */ }
             }, TaskScheduler.Default);
     }
+
+    /// <summary>
+    /// The settings that belong to Vireo as a whole, the same in every profile: the look, keyboard shortcuts, what closing
+    /// does, updates, the memory saver, scrolling and the top bar, and the downloader by the clock. Everything else is the
+    /// profile's own. (A unit test checks every property is in exactly one of the two lists.)
+    /// </summary>
+    public static readonly string[] AppWide =
+    [
+        nameof(Look), nameof(ColorTheme), nameof(ShortcutKeys), nameof(GlobalShortcuts), nameof(AutoUpdate), nameof(WhatsNewSeen),
+        nameof(CloseAction), nameof(PlayingWhenClosing), nameof(AppsCloseAction), nameof(KeepAppsReadyAtSignIn), nameof(CloseToTrayHintShown),
+        nameof(TrayHintShown), nameof(CloseWithDownloads), nameof(StartMinimized), nameof(StartupDecided), nameof(SaveRamInMini),
+        nameof(WelcomeSeen), nameof(PaletteHintShown), nameof(ShowScrollbars), nameof(HideTopBar), nameof(HideTopBarInApps),
+        nameof(SmoothScroll), nameof(DownloadManager), nameof(WatchClipboard), nameof(MemoryBudgetMB), nameof(SleepHiddenTabs),
+        nameof(SleepAfterSeconds), nameof(FreeAfterMinutes), nameof(ShredMotion), nameof(LinkProfile), nameof(AppsProfile),
+    ];
+
+    /// <summary>Takes the app-wide settings (see <see cref="AppWide"/>) from <paramref name="s"/>.</summary>
+    public void TakeAppWideFrom(Settings s)
+    {
+        Look = s.Look; ColorTheme = s.ColorTheme; ShortcutKeys = new(s.ShortcutKeys); GlobalShortcuts = s.GlobalShortcuts;
+        AutoUpdate = s.AutoUpdate; WhatsNewSeen = s.WhatsNewSeen; CloseAction = s.CloseAction; PlayingWhenClosing = s.PlayingWhenClosing;
+        AppsCloseAction = s.AppsCloseAction; KeepAppsReadyAtSignIn = s.KeepAppsReadyAtSignIn; CloseToTrayHintShown = s.CloseToTrayHintShown;
+        TrayHintShown = s.TrayHintShown; CloseWithDownloads = s.CloseWithDownloads; StartMinimized = s.StartMinimized;
+        StartupDecided = s.StartupDecided; SaveRamInMini = s.SaveRamInMini; WelcomeSeen = s.WelcomeSeen; PaletteHintShown = s.PaletteHintShown;
+        ShowScrollbars = s.ShowScrollbars; HideTopBar = s.HideTopBar; HideTopBarInApps = s.HideTopBarInApps; SmoothScroll = s.SmoothScroll;
+        DownloadManager = s.DownloadManager; WatchClipboard = s.WatchClipboard; MemoryBudgetMB = s.MemoryBudgetMB;
+        SleepHiddenTabs = s.SleepHiddenTabs; SleepAfterSeconds = s.SleepAfterSeconds; FreeAfterMinutes = s.FreeAfterMinutes;
+        ShredMotion = s.ShredMotion; LinkProfile = s.LinkProfile; AppsProfile = s.AppsProfile;
+    }
+
+    /// <summary>Whether any app-wide setting differs from <paramref name="s"/>'s.</summary>
+    public bool DiffersAppWide(Settings s) =>
+        Look != s.Look || ColorTheme != s.ColorTheme || GlobalShortcuts != s.GlobalShortcuts || AutoUpdate != s.AutoUpdate
+        || WhatsNewSeen != s.WhatsNewSeen || CloseAction != s.CloseAction || PlayingWhenClosing != s.PlayingWhenClosing
+        || AppsCloseAction != s.AppsCloseAction || KeepAppsReadyAtSignIn != s.KeepAppsReadyAtSignIn || CloseToTrayHintShown != s.CloseToTrayHintShown
+        || TrayHintShown != s.TrayHintShown || CloseWithDownloads != s.CloseWithDownloads || StartMinimized != s.StartMinimized
+        || StartupDecided != s.StartupDecided || SaveRamInMini != s.SaveRamInMini || WelcomeSeen != s.WelcomeSeen || PaletteHintShown != s.PaletteHintShown
+        || ShowScrollbars != s.ShowScrollbars || HideTopBar != s.HideTopBar || HideTopBarInApps != s.HideTopBarInApps || SmoothScroll != s.SmoothScroll
+        || DownloadManager != s.DownloadManager || WatchClipboard != s.WatchClipboard || MemoryBudgetMB != s.MemoryBudgetMB
+        || SleepHiddenTabs != s.SleepHiddenTabs || SleepAfterSeconds != s.SleepAfterSeconds || FreeAfterMinutes != s.FreeAfterMinutes
+        || ShredMotion != s.ShredMotion || LinkProfile != s.LinkProfile || AppsProfile != s.AppsProfile
+        || ShortcutKeys.Count != s.ShortcutKeys.Count || ShortcutKeys.Any(kv => !s.ShortcutKeys.TryGetValue(kv.Key, out var v) || !v.SequenceEqual(kv.Value));
 
     /// <summary>Waits for settings still being written (before reading them, and when Vireo closes).</summary>
     public static void WaitForWrites()

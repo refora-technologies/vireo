@@ -20,8 +20,9 @@ public partial class App : Application
             ? Path.Combine(Path.GetFullPath(data), "crash.log")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vireo", "crash.log");
 
-    /// <summary>The profile this Vireo runs ("--profile work"); empty for the default one.</summary>
-    internal static string ProfileId { get; private set; } = ProfileFrom(Environment.GetCommandLineArgs());
+    /// <summary>The profile asked for when Vireo started ("--profile work"); empty for the default one. Every window has its
+    /// own (see MainWindow.Profile): this is only where the first window starts.</summary>
+    internal static string StartProfileId { get; private set; } = ProfileFrom(Environment.GetCommandLineArgs());
 
     /// <summary>The id after "--profile", if it is a valid one.</summary>
     internal static string ProfileFrom(string[] args)
@@ -30,9 +31,8 @@ public partial class App : Application
         return i >= 0 && i + 1 < args.Length && Profiles.ValidId(args[i + 1]) ? args[i + 1] : "";
     }
 
-    /// <summary>The folder the person's data lives in (the same rule the window uses).</summary>
-    internal static string ProfileFolder() =>
-        ProfileId.Length > 0 ? Profiles.FolderOf(ProfileId) : Environment.GetEnvironmentVariable("VIREO_DATA") ?? Profiles.FolderOf("");
+    /// <summary>The first profile's folder, which also keeps what belongs to Vireo as a whole (the look, Apps' own choices).</summary>
+    internal static string AppFolder() => Core.ProfileContext.Default.Folder;
 
     internal static SingleInstance? Instance;
 
@@ -68,7 +68,7 @@ public partial class App : Application
     {
         var look = "system";
         var theme = "vireo";
-        try { var s = Settings.Load(ProfileFolder()); look = s.Look; theme = s.ColorTheme; } catch { /* the defaults */ }
+        try { var s = Settings.Load(AppFolder()); look = s.Look; theme = s.ColorTheme; } catch { /* the defaults */ }
         LightLook = LookFor(look) == "light";
         BlackLook = LookFor(look) == "black";
         // The colour theme: Vireo's own (teal) or Windows' (its accent colour, Mica and greys, from Chethiya's Spectra).
@@ -163,6 +163,10 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         ShutdownMode = ShutdownMode.OnExplicitShutdown; // Vireo decides (EndWhen)
+        // A self-test keeps to its own list of profiles: the person's own profiles (their names, their folders) never show.
+        if (e.Args.Contains("--selftest") && Environment.GetEnvironmentVariable("VIREO_PROFILES_ROOT") is null)
+            Environment.SetEnvironmentVariable("VIREO_PROFILES_ROOT", System.IO.Path.Combine(Environment.GetEnvironmentVariable("VIREO_DATA") is { Length: > 0 } data
+                ? data : System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vireo-selftest"), "profiles-root"));
         Vireo.Host.Surface.AllClosed += () => Current.Dispatcher.BeginInvoke(EndIfLastClosed);
         // "Vireo.exe --pin-apps <shortcut>": pins Vireo Apps to the taskbar, then ends (see Services/TaskbarPin).
         if (e.Args.Length >= 2 && e.Args[0] == "--pin-apps") { Shutdown(Services.TaskbarPin.Pin(e.Args[1]) ? 0 : 1); return; }
@@ -177,8 +181,8 @@ public partial class App : Application
         // Uninstalling: out of the list of browsers, and the downloader no longer starts with Windows.
         if (e.Args.Contains("--unregister")) { DefaultBrowser.Unregister(); AutoStart.RemoveAll(); Shutdown(0); return; }
 
-        // Only one Vireo per profile: a second launch hands its link to the first and leaves.
-        var instance = new SingleInstance(ProfileFolder());
+        // Only one Vireo, whatever the profile: a second launch hands its request (and the profile it names) to the first and leaves.
+        var instance = new SingleInstance(AppFolder());
         if (!instance.IsFirst)
         {
             // Windows starting Vireo at sign-in (or after an update) while it already runs: nothing to do, and nothing comes forward.
@@ -186,20 +190,21 @@ public partial class App : Application
             // "--downloads" (the Start menu's Vireo Downloads) brings the running Vireo's downloads forward.
             var link = e.Args.Contains("--downloads") ? DownloadsRequest : e.Args.Contains("--widget") ? WidgetRequest
                 : AppArg(e.Args) is { } appId ? AppRequest + appId : e.Args.FirstOrDefault(a => !a.StartsWith("--") && !IsOptionValue(a)) ?? "";
-            if (instance.Send(link)) { instance.Dispose(); Shutdown(0); return; }
+            if (instance.Send(ForProfile(StartProfileId, link, StartProfileNamed))) { instance.Dispose(); Shutdown(0); return; }
         }
         else
         {
             Instance = instance;
-            instance.Received += link => Dispatcher.BeginInvoke(() =>
+            instance.Received += request => Dispatcher.BeginInvoke(() =>
             {
+                var (profile, link) = ProfileOf(request);
                 if (link == DownloadsRequest) { Vireo.MainWindow.ShowDownloadsFromOutside(); return; }
                 // "Vireo.exe --widget" (Apps pinned on the taskbar, Alt+G from a shortcut): Apps comes up, with or without the browser.
                 if (link == WidgetRequest) { Vireo.Controls.PrismWidget.ShowWidget(); return; }
                 // "Vireo.exe --app=gmail" (a pinned app, its shortcut): that app's window comes forward, or opens.
-                if (link.StartsWith(AppRequest, StringComparison.Ordinal)) { Vireo.MainWindow.OpenAppById(link[AppRequest.Length..]); return; }
+                if (link.StartsWith(AppRequest, StringComparison.Ordinal)) { Vireo.MainWindow.OpenAppById(link[AppRequest.Length..], profile ?? ""); return; }
                 // The browser comes forward, or opens again (it was closed while the downloader, an app window or Apps ran).
-                Vireo.MainWindow.OpenBrowserFromOutside(link);
+                Vireo.MainWindow.OpenBrowserFromOutside(link, profile);
             });
         }
         // Vireo's own page engine must be there (a damaged install says so once, instead of failing page by page).
@@ -217,6 +222,10 @@ public partial class App : Application
 
         // Alt+G (Apps) and Alt+M (mini mode) from anywhere, for as long as Vireo runs (unless turned off in Settings).
         if (!e.Args.Contains("--selftest")) Vireo.Controls.PrismWidget.RegisterHotkeys();
+        // Profiles removed more than 7 days ago: their data goes now.
+        if (!e.Args.Contains("--selftest")) _ = Task.Run(() => Profiles.Purge());
+        // Right-click on the taskbar: "Open as <profile>", once Vireo is up.
+        Dispatcher.BeginInvoke(Vireo.MainWindow.ShowJumpList, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         // "Vireo.exe --downloads": only the downloader, in the notification area; no browser window and no page engine.
         if (e.Args.Contains("--downloads") && !e.Args.Contains("--selftest")) Vireo.MainWindow.StartDownloaderOnly(quiet: e.Args.Contains("--quiet"));
         // At sign-in (Start Vireo with Windows): only the small icon by the clock, no browser and no page engine; the browser
@@ -248,11 +257,37 @@ public partial class App : Application
             var quiet = e.Args.Contains("--startup") || e.Args.Contains("--restore");
             Vireo.MainWindow.QuietStart = quiet;
             if (e.Args.Contains("--startup"))
-                try { Vireo.MainWindow.StartMinimizedNow = Settings.Load(ProfileFolder()).StartMinimized; } catch { /* the default */ }
+                try { Vireo.MainWindow.StartMinimizedNow = Settings.Load(AppFolder()).StartMinimized; } catch { /* the default */ }
             var browser = new Vireo.MainWindow();
+            // Started for a link with two or more profiles: the site's rule (or Settings' "always <profile>") says where it opens.
+            if (!StartProfileNamed && e.Args.FirstOrDefault(a => !a.StartsWith("--") && !IsOptionValue(a)) is { } firstLink
+                && Vireo.MainWindow.RouteLink(firstLink, canAsk: false) is (_, { } routed) && routed != browser.Profile.Id)
+                browser.Profile = Core.ProfileContext.Get(routed);
             if (quiet) browser.ShowActivated = false;
             browser.Show();
+            // The other profiles open at the last quit come back with it (not when this start named a profile or a link).
+            if (!e.Args.Contains("--profile") && !e.Args.Any(a => !a.StartsWith("--") && !IsOptionValue(a)))
+                Vireo.MainWindow.ReopenOtherProfiles();
         }
+    }
+
+    /// <summary>What a second start sends for a profile named on its command line ("vireo:profile:work|" before the request).</summary>
+    internal const string ProfileRequest = "vireo:profile:";
+
+    internal static string ForProfile(string profile, string request, bool named = false) =>
+        profile.Length > 0 || named ? $"{ProfileRequest}{profile}|{request}" : request;
+
+    /// <summary>The start named its profile ("--profile work"; "--profile -" is the first profile, as the jump list opens it).</summary>
+    internal static bool StartProfileNamed => Environment.GetCommandLineArgs().Contains("--profile");
+
+    /// <summary>The profile a request names (null when it names none) and the request itself.</summary>
+    internal static (string? Profile, string Request) ProfileOf(string request)
+    {
+        if (!request.StartsWith(ProfileRequest, StringComparison.Ordinal)) return (null, request);
+        var bar = request.IndexOf('|');
+        if (bar < 0) return (null, request);
+        var id = request[ProfileRequest.Length..bar];
+        return (id.Length == 0 || Profiles.ValidId(id) ? id : null, request[(bar + 1)..]);
     }
 
     /// <summary>What a second start sends to ask for the downloads (not an address: it cannot be mistaken for one).</summary>

@@ -9,8 +9,8 @@ namespace Vireo.Services;
 public sealed record Profile(string Id, string Name, string Color);
 
 /// <summary>
-/// The profiles on this computer. Each one keeps everything in a folder of its own and runs as its own Vireo (one process per
-/// profile), so nothing can leak from one to another: not cookies, not sign-ins, not history. The first profile ("Personal")
+/// The profiles on this computer. Each one keeps everything in a folder of its own, with its own page engine (all of them in
+/// one Vireo), so nothing can leak from one to another: not cookies, not sign-ins, not history. The first profile ("Personal")
 /// is the one Vireo always had, in its old place.
 /// </summary>
 public static class Profiles
@@ -76,16 +76,90 @@ public static class Profiles
         Save(list);
     }
 
-    /// <summary>Takes a profile off the list and deletes everything it kept. The default profile cannot be removed.</summary>
-    public static bool Remove(string id)
+    /// <summary>How long a removed profile can be brought back before its data is deleted.</summary>
+    public static readonly TimeSpan KeptAfterRemoving = TimeSpan.FromDays(7);
+
+    /// <summary>A removed profile, kept (with its folder) until <see cref="KeptAfterRemoving"/> has passed.</summary>
+    public sealed record Removed(Profile Profile, DateTime At)
+    {
+        public DateTime Until => At + KeptAfterRemoving;
+    }
+
+    private static string RemovedPath => Path.Combine(Root, "profiles-removed.json");
+
+    /// <summary>
+    /// Takes a profile off the list. Its data stays for 7 days (Bring back), then <see cref="Purge"/> deletes it. The default
+    /// profile cannot be removed.
+    /// </summary>
+    public static bool Remove(string id, DateTime? now = null)
     {
         if (!ValidId(id)) return false;
         var list = All();
-        if (list.RemoveAll(p => p.Id == id) == 0) return false;
+        var gone = list.FirstOrDefault(p => p.Id == id);
+        if (gone is null) return false;
+        list.Remove(gone);
         Save(list);
-        try { if (Directory.Exists(FolderOf(id))) Directory.Delete(FolderOf(id), recursive: true); }
-        catch { /* still open in its own Vireo: the folder goes the next time */ }
+        var removed = RemovedRaw();
+        removed.RemoveAll(r => r.Profile.Id == id);
+        removed.Add(new Removed(gone, now ?? DateTime.UtcNow));
+        SaveRemoved(removed);
         return true;
+    }
+
+    /// <summary>The removed profiles that can still be brought back.</summary>
+    public static List<Removed> RemovedList(DateTime? now = null)
+    {
+        var at = now ?? DateTime.UtcNow;
+        return [.. RemovedRaw().Where(r => ValidId(r.Profile.Id) && r.Until > at)];
+    }
+
+    /// <summary>Every removed profile on record, past its 7 days or not (Purge deletes the old ones' data).</summary>
+    private static List<Removed> RemovedRaw()
+    {
+        try { return File.Exists(RemovedPath) ? JsonSerializer.Deserialize<List<Removed>>(File.ReadAllText(RemovedPath)) ?? [] : []; }
+        catch { return []; }
+    }
+
+    /// <summary>Puts a removed profile back on the list, with everything it kept. False when it is gone for good.</summary>
+    public static bool BringBack(string id, DateTime? now = null)
+    {
+        if (RemovedList(now).FirstOrDefault(r => r.Profile.Id == id) is not { } r) return false;
+        var removed = RemovedRaw();
+        removed.RemoveAll(x => x.Profile.Id == id);
+        SaveRemoved(removed);
+        var list = All();
+        if (list.All(p => p.Id != id)) { list.Add(r.Profile); Save(list); }
+        return true;
+    }
+
+    /// <summary>Deletes the data of profiles removed more than 7 days ago (and of any left over). Returns how many went.</summary>
+    public static int Purge(DateTime? now = null)
+    {
+        var at = now ?? DateTime.UtcNow;
+        var all = RemovedRaw();
+        var listed = All().Select(p => p.Id).ToHashSet();
+        var purged = 0;
+        foreach (var r in all.Where(r => r.Until <= at && ValidId(r.Profile.Id) && !listed.Contains(r.Profile.Id)).ToList())
+        {
+            try { if (Directory.Exists(FolderOf(r.Profile.Id))) Directory.Delete(FolderOf(r.Profile.Id), recursive: true); }
+            catch { continue; /* still in use: next time */ }
+            all.Remove(r);
+            purged++;
+        }
+        if (purged > 0) SaveRemoved(all);
+        return purged;
+    }
+
+    private static void SaveRemoved(List<Removed> list)
+    {
+        try
+        {
+            Directory.CreateDirectory(Root);
+            var tmp = RemovedPath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(list));
+            File.Move(tmp, RemovedPath, overwrite: true);
+        }
+        catch { /* written again with the next change */ }
     }
 
     /// <summary>The command line that opens a profile: no extra words for the default one.</summary>

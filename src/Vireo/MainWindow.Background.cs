@@ -41,7 +41,7 @@ public partial class MainWindow
     internal static TimeSpan ExitWhenDoneAfter = TimeSpan.FromSeconds(60);
 
     /// <summary>The person uses Vireo as their download manager: the downloader stays in the notification area.</summary>
-    private static bool Resident => s_settings is { DownloadManager: true };
+    private static bool Resident => SettingsNow is { DownloadManager: true };
 
     /// <summary>Vireo stays in the notification area when nothing else is open: a download manager, or "When you close the browser" is not "Quit".</summary>
     private static bool StaysInTray => Resident || CloseRules.ToTray(SettingsNow.CloseAction);
@@ -97,23 +97,24 @@ public partial class MainWindow
     internal static void StartDownloaderOnly(bool quiet)
     {
         App.EndWhen = ShutdownMode.OnExplicitShutdown;
-        var folder = App.ProfileFolder();
+        var folder = Core.ProfileContext.Default.Folder;
         Directory.CreateDirectory(folder);
-        var settings = s_settings ??= Settings.Load(folder);
-        if (Environment.ProcessPath is { } exe) AutoStart.Refresh(exe, App.ProfileId);
-        EnterBackground(SharedDownloads(folder, settings), announce: false);
+        var settings = SettingsNow;
+        if (Environment.ProcessPath is { } exe) AutoStart.Refresh(exe, "");
+        EnterBackground(SharedDownloads(Core.ProfileContext.Default), announce: false);
         if (!quiet) ShowTrayWindow();
     }
 
-    /// <summary>The download engine every normal window and the downloader share (one per profile, made once).</summary>
-    private static DownloadEngine SharedDownloads(string dataFolder, Settings settings)
+    /// <summary>A profile's download engine: its own list and folder, shared by its windows and the downloader (made once).</summary>
+    private static DownloadEngine SharedDownloads(Core.ProfileContext profile)
     {
-        if (s_downloads is { } running) return running;
-        var engine = new DownloadEngine(Path.Combine(dataFolder, "downloads"), OptionsFrom(settings));
+        if (profile.Downloads is { } running) return running;
+        var settings = profile.Settings;
+        var engine = new DownloadEngine(Path.Combine(profile.Folder, "downloads"), OptionsFrom(settings));
         // Settings changed in any window apply to downloads at once (and stop applying once this engine is gone).
-        settings.Changed += () => { if (s_downloads == engine) ApplyOptions(engine.Options, settings); };
-        s_downloads = engine;
-        Schedule.Use(engine, settings); // a "start at" time chosen earlier is kept
+        settings.Changed += () => { if (profile.Downloads == engine) ApplyOptions(engine.Options, settings); };
+        profile.Downloads = engine;
+        if (profile.IsDefault) Schedule.Use(engine, settings); // a "start at" time chosen earlier is kept
         return engine;
     }
 
@@ -150,7 +151,7 @@ public partial class MainWindow
         UpdateTray(engine);
         var running = engine.Items.Any(i => i.IsActive);
         if (announce && running) s_tray!.Balloon("Vireo keeps downloading", "The browser is closed. Click the Vireo icon here to see the downloads.");
-        else if (announce && Resident && s_settings is { TrayHintShown: false } s)
+        else if (announce && Resident && SettingsNow is { TrayHintShown: false } s)
         {
             // Said once: where the downloader went.
             s.TrayHintShown = true;
@@ -180,7 +181,7 @@ public partial class MainWindow
             s_trayStates.Clear();
             foreach (var i in engine.Items) s_trayStates[i] = i.State;
             s_trayTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1.5) };
-            s_trayTimer.Tick += (_, _) => { if (s_downloads is { } e) UpdateTray(e); };
+            s_trayTimer.Tick += (_, _) => { if (Core.ProfileContext.Default.Downloads is { } e) UpdateTray(e); };
             s_trayTimer.Start();
         }
         UpdateClipboardWatch();
@@ -189,15 +190,15 @@ public partial class MainWindow
     /// <summary>Called when the download-manager choices change: the icon and the clipboard watch follow them.</summary>
     internal static void ApplyDownloadManagerChoices()
     {
-        if (s_downloads is not { } engine) return;
-        if (Resident || s_background || s_settings is { WatchClipboard: true }) EnsureTray(engine);
+        if (Core.ProfileContext.Default.Downloads is not { } engine) return;
+        if (Resident || s_background || SettingsNow is { WatchClipboard: true }) EnsureTray(engine);
         else if (s_tray is not null) LeaveTray();
         UpdateClipboardWatch();
     }
 
     private static void UpdateClipboardWatch()
     {
-        var want = s_tray is not null && s_settings is { WatchClipboard: true };
+        var want = s_tray is not null && SettingsNow is { WatchClipboard: true };
         if (want && s_clipboard is null)
         {
             s_clipboard = new ClipboardWatch();
@@ -216,7 +217,7 @@ public partial class MainWindow
     /// </summary>
     private static void OfferCopiedLink(Uri link)
     {
-        if (s_tray is null || s_downloads is not { } engine) return;
+        if (s_tray is null || Core.ProfileContext.Default.Downloads is not { } engine) return;
         var url = FileHosts.DirectAddress(link) ?? link.ToString();
         if (!s_offered.Add(url)) return;
         if (engine.Items.Any(i => i.Url == url && i.State == DownloadState.Downloading)) return;
@@ -302,12 +303,12 @@ public partial class MainWindow
         var now = NowPlaying();
         s_tray.Tip = CloseRules.Tip(now is { Playing: true } p ? p.Tab.DisplayTitle : null, now?.Tab.IsMuted == true);
         // Checked often only while something changes by the second (downloads, something playing); calmly otherwise.
-        if (s_trayTimer is { } t) t.Interval = TimeSpan.FromSeconds(now is not null || (s_downloads?.Items.Any(i => i.IsActive) ?? false) ? 1.5 : 6);
+        if (s_trayTimer is { } t) t.Interval = TimeSpan.FromSeconds(now is not null || (Core.ProfileContext.Default.Downloads?.Items.Any(i => i.IsActive) ?? false) ? 1.5 : 6);
     }
 
     private static void ShowTrayWindow()
     {
-        if (s_downloads is not { } engine) return;
+        if (Core.ProfileContext.Default.Downloads is not { } engine) return;
         if (s_trayWindow is null)
         {
             s_trayWindow = new TrayDownloadsWindow(engine);
@@ -324,8 +325,23 @@ public partial class MainWindow
             };
         }
         s_trayWindow.Describe(s_background);
+        s_trayWindow.ShowProfiles(ProfilesDownloading());
         if (s_trayWindow.IsVisible) s_trayWindow.Hide();
         else s_trayWindow.ShowNearTray();
+    }
+
+    /// <summary>
+    /// The profiles whose downloads the downloader by the clock shows: the first profile, and every other profile with
+    /// downloads this run (each profile keeps its own list and folder).
+    /// </summary>
+    internal static List<(string Name, string Color, Downloads.DownloadEngine Engine)> ProfilesDownloading()
+    {
+        var list = new List<(string, string, Downloads.DownloadEngine)>();
+        var all = Profiles.All();
+        foreach (var p in all)
+            if (Core.ProfileContext.Loaded.FirstOrDefault(c => c.Id == p.Id)?.Downloads is { } engine && (p.Id.Length == 0 || engine.Items.Count > 0))
+                list.Add((p.Name, p.Color, engine));
+        return list;
     }
 
     /// <summary>Brings this window in front (from the notification area, or a second start of Vireo).</summary>
@@ -343,15 +359,15 @@ public partial class MainWindow
     }
 
     /// <summary>Back to the browser, in this process: the downloads keep running and show in its panel as before.</summary>
-    internal static void OpenBrowserFromBackground(string? link)
+    internal static void OpenBrowserFromBackground(string? link, string? profile = null)
     {
         if (!InBackground) return;
         s_background = false;
         s_trayWindow?.Hide();
         // A download manager keeps its icon while the browser is open; otherwise it goes.
-        if (!Resident && s_settings is not { WatchClipboard: true }) LeaveTray();
+        if (!Resident && SettingsNow is not { WatchClipboard: true }) LeaveTray();
         App.EndWhen = ShutdownMode.OnLastWindowClose;
-        var window = new MainWindow();
+        var window = new MainWindow { Profile = Core.ProfileContext.Get(profile ?? LastProfileId) };
         window.Show();
         if (!string.IsNullOrWhiteSpace(link)) window.OpenFromOutside(link);
     }
@@ -360,15 +376,23 @@ public partial class MainWindow
     /// Vireo started again from outside (Start menu, taskbar, a link from another program): the browser comes forward, or
     /// opens (with the tabs you had) when it was closed while an app window or Apps kept Vireo running.
     /// </summary>
-    internal static void OpenBrowserFromOutside(string link)
+    internal static void OpenBrowserFromOutside(string link, string? profile = null)
     {
         // A link of one of your apps (Vireo as the default browser, a link clicked in another program) opens in that app.
-        if (OpenInApp(link)) return;
-        if (InBackground) { OpenBrowserFromBackground(link); return; }
-        var w = LastActive is { } last && s_windows.Contains(last) ? last : s_windows.LastOrDefault();
+        if (profile is null && OpenInApp(link)) return;
+        // With two or more profiles: the site's rule, else the chooser (or the profile Settings says).
+        if (profile is null && RouteLink(link, canAsk: s_windows.Count > 0 && !InBackground) is var (route, routed))
+        {
+            if (route == Core.LinkRoute.Ask) { (LastActive is { } a && s_windows.Contains(a) ? a : s_windows[^1]).AskProfileForLink(link); return; }
+            profile = routed;
+        }
+        if (InBackground) { OpenBrowserFromBackground(link, profile); return; }
+        // A profile asked for by name ("--profile work", its desktop shortcut): one of its windows; otherwise the window in front.
+        var w = LastActive is { } last && s_windows.Contains(last) && (profile is null || last.Profile.Id == profile) ? last
+            : s_windows.LastOrDefault(x => profile is null || x.Profile.Id == profile);
         if (w is null)
         {
-            w = new MainWindow();
+            w = new MainWindow { Profile = Core.ProfileContext.Get(profile ?? LastProfileId) };
             w.Show();
         }
         w.OpenFromOutside(link);
@@ -379,8 +403,8 @@ public partial class MainWindow
     {
         s_background = false;
         LeaveTray();
-        s_downloads?.Dispose();
-        s_downloads = null;
+        Core.ProfileContext.Default.Downloads?.Dispose();
+        Core.ProfileContext.Default.Downloads = null;
         Application.Current.Shutdown();
     }
 
@@ -394,15 +418,15 @@ public partial class MainWindow
     /// <summary>For tests: the page engine's processes for this profile.</summary>
     internal async Task<List<int>> EngineProcessIdsAsync()
     {
-        if (s_env is null) return [];
-        var env = await s_env;
+        if (Profile.Env is not { } running) return [];
+        var env = await running;
         return [.. env.GetProcessInfos().Select(p => p.ProcessId)];
     }
 
     /// <summary>For tests: the tray's downloads window, opened and closed without a click.</summary>
     internal static void ShowTrayWindowForTest()
     {
-        if (s_downloads is null) return;
+        if (Core.ProfileContext.Default.Downloads is null) return;
         if (s_trayWindow is null) { ShowTrayWindow(); s_trayWindow?.Hide(); }
         s_trayWindow?.ShowOffScreenForTest();
     }

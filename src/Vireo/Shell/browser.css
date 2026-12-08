@@ -159,6 +159,14 @@
 .ring.spin { animation: ring-spin 1s linear infinite; }
 @keyframes ring-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
 #profile .initial { width: 22px; height: 22px; border-radius: 11px; background: var(--Surface3Color); display: grid; place-items: center; font: 600 11px var(--ui); color: var(--TextColor); }
+/* Two or more profiles: the name beside the initial, in a chip of the profile's colour. */
+#profile.named { width: auto; height: 30px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px 0 4px; margin: 0 2px; border-radius: 15px; background: color-mix(in srgb, var(--profile-chip, var(--AccentColor)) 15%, transparent); }
+#profile.named .initial { font-weight: 700; }
+#profile.named:hover { background: color-mix(in srgb, var(--profile-chip, var(--AccentColor)) 24%, transparent); }
+#profile-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12.5px var(--ui); color: var(--TextColor); }
+/* The window wears its profile's colour: a 2 px band along the top and a light tint behind the tabs. */
+:root.profiled #bar { background-image: linear-gradient(color-mix(in srgb, var(--profile) 12%, transparent), color-mix(in srgb, var(--profile) 7%, transparent) 40px, transparent 40px); }
+:root.profiled #bar::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--profile); z-index: 3; pointer-events: none; }
 #menu .dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 4px; background: var(--AccentColor); box-shadow: 0 0 0 1.5px var(--TabLayerColor); }
 
 /* While a page loads: a short bar of light along the toolbar's bottom edge. */
@@ -308,6 +316,17 @@
 .menu .rule { height: 1px; margin: 5px 4px; background: var(--LineColor); flex: none; }
 .menu .item.update { margin-bottom: 4px; color: var(--AccentColor); font-weight: 600; }
 .menu .item.update .ic { color: var(--AccentColor); }
+/* Profiles (the profile button's menu): a dot of the profile's colour with its initial; whose browser this is at the top. */
+.menu .ic.avatar { width: 22px; height: 22px; margin: 0 11px 0 -1px; border-radius: 11px; display: grid; place-items: center; font: 700 11px/1 var(--ui); color: #0A0D0C; }
+.menu .item.profile .label small { color: var(--Text2Color); }
+.menu .profile-head { display: flex; align-items: center; gap: 2px; margin: 2px 2px 4px; padding: 10px 10px 10px 8px; border-radius: 10px; background: var(--Surface2Color); }
+.menu .profile-head .ic.avatar { width: 36px; height: 36px; border-radius: 18px; margin-right: 12px; font-size: 16px; }
+.menu .profile-head .lines { display: flex; flex-direction: column; min-width: 0; white-space: normal; }
+.menu .profile-head .title { font: 600 14px var(--ui); color: var(--TextColor); }
+.menu .profile-head .sub { margin-top: 2px; font-size: 11.5px; line-height: 15px; color: var(--Text2Color); }
+.menu .mcap { padding: 6px 10px 3px; font: 600 11px var(--ui); letter-spacing: .02em; color: var(--Text3Color); }
+.menu .mcap.strong { padding: 0 10px 8px; font: 500 13px var(--ui); letter-spacing: 0; color: var(--TextColor); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu .item.hint-end .label { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; }
 /* The page's moves: a row of 40 px icon buttons sharing the width. */
 .menu .icons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 2px 2px 4px; }
 .menu .ibtn {

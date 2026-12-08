@@ -106,7 +106,7 @@ public partial class MainWindow
     {
         if (s_updater is null) return;
         SaveAnySession();
-        if (!s_updater.Install(reopen: true, App.ProfileId))
+        if (!s_updater.Install(reopen: true, ""))
         {
             ShowToast("The update could not start", "It will be tried again when Vireo closes.", isError: true);
             return;
@@ -127,7 +127,7 @@ public partial class MainWindow
             if (exe is null) return;
             App.Instance?.Dispose(); // the new one must be the first Vireo of this profile
             var start = new ProcessStartInfo(exe) { UseShellExecute = false };
-            if (App.ProfileId.Length > 0) { start.ArgumentList.Add("--profile"); start.ArgumentList.Add(App.ProfileId); }
+            if (Profile.Id.Length > 0) { start.ArgumentList.Add("--profile"); start.ArgumentList.Add(Profile.Id); }
             Process.Start(start);
             Application.Current.Shutdown();
         }
@@ -140,7 +140,7 @@ public partial class MainWindow
     /// </summary>
     internal static void InstallUpdateOnExit()
     {
-        if (s_installing || s_updater is not { State: UpdateState.Ready } u || s_settings is not { AutoUpdate: true }) return;
+        if (s_installing || s_updater is not { State: UpdateState.Ready } u || SettingsNow is not { AutoUpdate: true }) return;
         try
         {
             var me = Environment.ProcessId;

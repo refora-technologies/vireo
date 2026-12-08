@@ -301,7 +301,7 @@ public partial class MainWindow
             media = new { hidden = b.MediaHidden, count = b.MediaCount, text = b.MediaText, quality = b.MediaQuality, found = b.MediaFound, glyph = b.MediaGlyph },
             downloads = new { active = b.DownloadsActive, progress = b.DownloadsProgress, badge = b.DownloadsBadge },
             update = b.Update,
-            profile = new { initial = b.ProfileInitial, color = b.ProfileColor, ink = b.ProfileInk },
+            profile = new { initial = b.ProfileInitial, color = b.ProfileColor, ink = b.ProfileInk, name = b.ProfileName, band = b.ProfileBand },
             capture = b.Capture,
             sound = b.Sound,
             app = IsApp ? new { title = b.AppTitle, icon = b.AppIcon } : null,
@@ -478,7 +478,7 @@ internal sealed class ToolbarState
     public double DownloadsProgress;
     public int DownloadsBadge;
     public string ProfileInitial = "P";
-    public string? ProfileColor, ProfileInk;
+    public string? ProfileColor, ProfileInk, ProfileName, ProfileBand;
     public string Capture = "";
     public string Sound = "";
     public string AppTitle = "";

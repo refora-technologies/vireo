@@ -55,9 +55,13 @@ public sealed class TrayDownloadsWindow : Window
         Grid.SetRow(head, 0);
         root.Children.Add(head);
 
-        var panel = new DownloadsPanel(engine);
-        Grid.SetRow(panel, 1);
-        root.Children.Add(panel);
+        root.RowDefinitions.Insert(1, new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(_chips, 1);
+        root.Children.Add(_chips);
+        _body.Content = new DownloadsPanel(engine);
+        _shown = engine;
+        Grid.SetRow(_body, 2);
+        root.Children.Add(_body);
 
         var foot = new Grid { Margin = new Thickness(16, 8, 16, 14) };
         foot.ColumnDefinitions.Add(new ColumnDefinition());
@@ -70,7 +74,7 @@ public sealed class TrayDownloadsWindow : Window
         open.Click += (_, _) => OpenBrowserRequested?.Invoke();
         Grid.SetColumn(open, 1);
         foot.Children.Add(open);
-        Grid.SetRow(foot, 2);
+        Grid.SetRow(foot, 3);
         root.Children.Add(foot);
         Content = root;
         Describe(true);
@@ -78,6 +82,53 @@ public sealed class TrayDownloadsWindow : Window
         Deactivated += (_, _) => Hide();
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Hide(); };
         SourceInitialized += (_, _) => Native.StyleWindow(this); // dark frame and rounded corners, like the browser
+    }
+
+    // ---- Downloads by profile (two or more profiles with downloads) ----
+
+    private readonly WrapPanel _chips = new() { Margin = new Thickness(14, 4, 14, 4), Visibility = Visibility.Collapsed };
+    private readonly ContentControl _body = new();
+    private DownloadEngine _shown;
+
+    /// <summary>One downloader, every profile's downloads: a chip per profile (with how many run), the list of the chosen one.</summary>
+    public void ShowProfiles(IReadOnlyList<(string Name, string Color, DownloadEngine Engine)> profiles)
+    {
+        if (profiles.All(p => p.Engine != _shown) && profiles.Count > 0) Show(profiles[0].Engine);
+        _chips.Children.Clear();
+        _chips.Visibility = profiles.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (profiles.Count < 2) return;
+        foreach (var (name, color, engine) in profiles)
+        {
+            var ink = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(color);
+            var running = engine.Items.Count(i => i.IsActive);
+            var on = engine == _shown;
+            var face = new Border
+            {
+                Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = new System.Windows.Media.SolidColorBrush(ink),
+                Child = new TextBlock { Text = name.Trim().Length > 0 ? name.Trim()[..1].ToUpperInvariant() : "?", FontSize = 10, FontWeight = FontWeights.Bold,
+                    Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0A, 0x0D, 0x0C)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            };
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(face);
+            row.Children.Add(new TextBlock { Text = running > 0 ? $"{name}  {running}" : name, Margin = new Thickness(7, 0, 0, 0), FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            var chip = new Border
+            {
+                Child = row, Padding = new Thickness(4, 4, 11, 4), Margin = new Thickness(0, 0, 6, 6), CornerRadius = new CornerRadius(14), Cursor = Cursors.Hand,
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb((byte)(on ? 0x3D : 0x14), ink.R, ink.G, ink.B)),
+                ToolTip = running > 0 ? $"{name}: {running} downloading" : $"{name}'s downloads",
+            };
+            System.Windows.Automation.AutomationProperties.SetName(chip, $"{name}'s downloads");
+            var target = engine;
+            chip.MouseLeftButtonUp += (_, _) => { Show(target); ShowProfiles(profiles); };
+            _chips.Children.Add(chip);
+        }
+    }
+
+    private void Show(DownloadEngine engine)
+    {
+        if (engine == _shown) return;
+        _shown = engine;
+        _body.Content = new DownloadsPanel(engine);
     }
 
     /// <summary>For tests: shown off screen, without taking the focus from whatever the person is using.</summary>

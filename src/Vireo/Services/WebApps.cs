@@ -490,6 +490,61 @@ internal static class Shell
         if (changed > 0) SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0, null, IntPtr.Zero);
         return changed;
     }
+    /// <summary>
+    /// Where Vireo's own shortcuts are: the taskbar pins, the Start menu and the desktop. The self-test and unit tests point
+    /// this at a folder of their own.
+    /// </summary>
+    internal static (string Dir, bool Deep)[] VireoShortcutFolders = DefaultVireoShortcutFolders();
+
+    private static (string, bool)[] DefaultVireoShortcutFolders() =>
+        [.. DefaultPinFolders().Select(d => (d, true)), (Environment.GetFolderPath(Environment.SpecialFolder.Programs), false),
+            (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), false)];
+
+    /// <summary>
+    /// Vireo's own shortcuts show <paramref name="icon"/>: the teal bird (the exe's own icon) or, with the Grey colours, the
+    /// black-and-white one, so a pinned Vireo on the taskbar changes with the colours. The taskbar draws a pinned button
+    /// from its shortcut, not from the window. Only shortcuts that start this Vireo.exe with nothing after it (not an app,
+    /// a profile or the downloader) and carry no id of their own are touched. Returns how many were changed.
+    /// </summary>
+    public static int RepointVireoShortcuts(string exe, string icon)
+    {
+        var changed = 0;
+        foreach (var (dir, deep) in VireoShortcutFolders)
+        {
+            string[] files;
+            try { files = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.lnk", deep ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly) : []; }
+            catch { continue; }
+            foreach (var file in files)
+            {
+                IShellLinkW? link = null;
+                try
+                {
+                    link = (IShellLinkW)new ShellLink();
+                    ((IPersistFile)link).Load(file, 2 /* STGM_READWRITE */);
+                    var text = new System.Text.StringBuilder(1024);
+                    link.GetPath(text, text.Capacity, IntPtr.Zero, 0);
+                    if (!string.Equals(Path.GetFullPath(text.ToString()), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase)) continue;
+                    text.Clear(); link.GetArguments(text, text.Capacity);
+                    if (text.ToString().Trim().Length > 0) continue;
+                    var key = Key(PidId);
+                    ((IPropertyStore)link).GetValue(ref key, out var v);
+                    string? id;
+                    try { id = v.AsString; } finally { v.Dispose(); }
+                    if (!string.IsNullOrEmpty(id)) continue;
+                    text.Clear(); link.GetIconLocation(text, text.Capacity, out var index);
+                    if (string.Equals(text.ToString(), icon, StringComparison.OrdinalIgnoreCase) && index == 0) continue;
+                    link.SetIconLocation(icon, 0);
+                    ((IPersistFile)link).Save(file, true);
+                    SHChangeNotify(0x00002000 /* SHCNE_UPDATEITEM */, 0x0005 /* SHCNF_PATHW */, file, IntPtr.Zero);
+                    changed++;
+                }
+                catch { /* not a shortcut Vireo can read or write: left as it is */ }
+                finally { if (link is not null) Marshal.ReleaseComObject(link); }
+            }
+        }
+        if (changed > 0) SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0, null, IntPtr.Zero);
+        return changed;
+    }
     [DllImport("shell32.dll")] private static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
 
     private static readonly Guid AppUserModel = new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");

@@ -83,6 +83,21 @@ public partial class MainWindow
     }
 
     /// <summary>
+    /// A pinned Vireo on the taskbar, and its Start menu and desktop shortcuts, wear the colours' bird too: the taskbar draws a
+    /// pinned button from its shortcut, so the shortcut's icon is pointed at the grey or the teal one. Off the window's thread.
+    /// </summary>
+    internal static void ShowMarkOnShortcuts()
+    {
+        if (SelfTesting || Environment.ProcessPath is not { } exe) return;
+        var icon = App.GreyMark && System.IO.File.Exists(App.IconPath) ? App.IconPath : exe;
+        _ = System.Threading.Tasks.Task.Run(() =>
+        {
+            try { Services.Shell.RepointVireoShortcuts(exe, icon); }
+            catch (Exception e) { App.Log("Shortcut icons", e); }
+        });
+    }
+
+    /// <summary>
     /// Vireo's bird, teal or black-and-white, on everything at once (the window's corner, its tabs, the taskbar button, the
     /// icon by the clock), each fading softly into the new one. The welcome uses it to show the grey theme before it is chosen.
     /// </summary>
@@ -102,6 +117,7 @@ public partial class MainWindow
             if (!w.IsApp && icon is not null) w.Icon = icon;
         }
         s_tray?.RefreshIcon();
+        ShowMarkOnShortcuts();
 
         static void Swap(System.Windows.Controls.Image image, ImageSource mark)
         {

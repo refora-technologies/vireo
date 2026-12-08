@@ -229,6 +229,7 @@ public partial class App : Application
         if (!e.Args.Contains("--selftest")) _ = Task.Run(() => Profiles.Purge());
         // Right-click on the taskbar: "Open as <profile>", once Vireo is up.
         Dispatcher.BeginInvoke(Vireo.MainWindow.ShowJumpList, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Dispatcher.BeginInvoke(Vireo.MainWindow.ShowMarkOnShortcuts, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         // "Vireo.exe --downloads": only the downloader, in the notification area; no browser window and no page engine.
         if (e.Args.Contains("--downloads") && !e.Args.Contains("--selftest")) Vireo.MainWindow.StartDownloaderOnly(quiet: e.Args.Contains("--quiet"));
         // At sign-in (Start Vireo with Windows): only the small icon by the clock, no browser and no page engine; the browser

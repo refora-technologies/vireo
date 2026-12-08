@@ -81,6 +81,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         MainWindow.AutoStartKey = TestRunKey;
         // Nor Windows' real taskbar pins: the test's apps mend pins in a folder of its own.
         Services.Shell.PinFolders = [Path.GetFullPath(Path.Combine(outDir, "test-pins"))];
+        Services.Shell.VireoShortcutFolders = [(Path.GetFullPath(Path.Combine(outDir, "test-shortcuts")), true)];
         TrayIcon.SilentForTest = true;
         try { await RunStepsAsync(); }
         catch (Exception e) { Check("no crash", false, e.ToString()); }

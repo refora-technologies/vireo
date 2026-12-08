@@ -378,6 +378,12 @@ public class Surface
         // A material shows through the inside only where the window's frame is extended over it (all of it).
         var margins = material > 0 ? new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 } : new MARGINS();
         _ = DwmExtendFrameIntoClientArea(Handle, ref margins);
+        // With the frame over the inside, Windows draws its own minimize, maximize and close there, showing through the
+        // see-through bar under Vireo's (they looked doubled on Mica). It draws them only for a window with a system menu
+        // style: on a material that style is left off (Vireo shows the system menu itself, and its own buttons).
+        var style = (uint)GetWindowLong(Handle, GWL_STYLE).ToInt64();
+        var wanted = material > 0 ? style & ~WS_SYSMENU : style | WS_SYSMENU;
+        if (wanted != style) SetWindowLong(Handle, GWL_STYLE, (IntPtr)wanted);
         if (CanUseMaterial) _ = DwmSetWindowAttribute(Handle, DWMWA_SYSTEMBACKDROP_TYPE, ref material, sizeof(int));
         Backdrop.Opacity = material > 0 ? 0 : 1;
     }
@@ -400,6 +406,8 @@ public class Surface
     /// <summary>For the self-test: the corner and outline Vireo last asked Windows for (1 square, 2 round; outline
     /// 0xFFFFFFFE none, 0xFFFFFFFF Windows' own).</summary>
     public int CornersForTest { get; private set; } = 2;
+    /// <summary>For the self-test: whether Windows may draw its own minimize, maximize and close (the system menu style).</summary>
+    public bool SystemButtonsForTest => Handle != IntPtr.Zero && ((uint)GetWindowLong(Handle, GWL_STYLE).ToInt64() & WS_SYSMENU) != 0;
     public int OutlineForTest { get; private set; } = unchecked((int)0xFFFFFFFF);
 
     /// <summary>The window covers its whole monitor, with no frame (a video, a game, F11).</summary>

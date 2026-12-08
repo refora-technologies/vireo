@@ -60,12 +60,14 @@ internal sealed partial class SelfTest
         Check("Continue keeps the one picked", w.Settings.ColorTheme == "windows", w.Settings.ColorTheme);
         Check("and the whole browser wears Grey at once, without starting again", App.WindowsTheme && App.GreyMark
             && w.Mica == (Host.Surface.CanUseMaterial && !App.BlackLook && Environment.GetEnvironmentVariable("VIREO_NOMICA") != "1"), $"grey {App.WindowsTheme}, mica {w.Mica}");
+        Check("and Windows' own window buttons stay hidden under Vireo's on Grey", !w.Mica || !w.SystemButtonsForTest);
         await Task.Delay(1200);
         await Shot("70d-welcome-grey");
         w.Settings.ColorTheme = colors;
         w.Settings.Commit();
         App.ChangeLook(w.Settings.Look, colors);
         Check("and back to Teal, live too", !App.WindowsTheme && !App.GreyMark && !w.Mica, $"grey {App.WindowsTheme}, mica {w.Mica}");
+        Check("and the system menu style is back for the plain frame", w.SystemButtonsForTest);
 
         async Task Section(int i, int wait)
         {

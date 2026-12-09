@@ -26,6 +26,12 @@ internal sealed partial class SelfTest
         // What could clip or flatten the glow: every element above it, with its overflow, containment, stacking and filters.
         var chain = await w.EvalAsync(tab, "(() => { const out = []; let e = document.querySelector('#cinematics canvas'); while (e && e !== document.documentElement) { const s = getComputedStyle(e); const r = e.getBoundingClientRect(); out.push(`${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${e.className && typeof e.className === 'string' ? '.' + e.className.split(' ').slice(0,2).join('.') : ''} [${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}] ov ${s.overflowX}/${s.overflowY} contain ${s.contain} pos ${s.position} z ${s.zIndex} tf ${s.transform === 'none' ? '-' : 'yes'} filt ${s.filter === 'none' ? '-' : s.filter} bg ${s.backgroundColor} iso ${s.isolation} op ${s.opacity}`); e = e.parentElement; } return out.join(' || '); })()");
         Console.WriteLine("AMBIENT CHAIN " + System.Text.Json.JsonSerializer.Deserialize<string>(chain));
+        // YouTube's own look of the glow (Vireo's style off for a moment): what Vireo must keep.
+        await w.EvalAsync(tab, "(() => { const s = document.getElementById('vireo-ambient'); if (s && s.sheet) s.sheet.disabled = true; window.__vireoGlowOff = true; })()");
+        await Task.Delay(1500);
+        var own = await w.EvalAsync(tab, "(() => { const c = document.getElementById('cinematics'); return [c, ...c.querySelectorAll('*')].map(e => `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? '.' + e.className.split(' ').join('.') : ''} filter=${getComputedStyle(e).filter} op=${getComputedStyle(e).opacity} tf=${getComputedStyle(e).transform} mask=${(getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage || '').slice(0, 160)} style=${(e.getAttribute('style') || '').slice(0, 200)}`).join(' || '); })()");
+        await w.EvalAsync(tab, "(() => { const s = document.getElementById('vireo-ambient'); if (s && s.sheet) s.sheet.disabled = false; window.__vireoGlowOff = false; })()");
+        Console.WriteLine("AMBIENT YOUTUBE-OWN " + own);
         var fitted = await w.EvalAsync(tab, "window.__vireoGlowFit ? window.__vireoGlowFit() : 'no glow script'");
         Console.WriteLine($"AMBIENT FIT {fitted}");
         // A candidate look to try without rebuilding: VIREO_AMBIENT_CSS replaces Vireo's colour style ("e-candidate").

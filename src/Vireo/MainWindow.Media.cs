@@ -37,12 +37,12 @@ public partial class MainWindow
 
     /// <summary>
     /// YouTube's Ambient mode (the glow of the video around the player), strong and smooth: its colours more vivid and a
-    /// little lifted, and not cut off at the theatre area's edge (this style); its reach, fade, smoothness and grain are set by Assets/ambient-glow.js, which fits them to
+    /// little lifted, and not cut off at the theatre area's edge (this style); its reach, fade and smoothness are set by Assets/ambient-glow.js, which fits them to
     /// the player and the window. Only on YouTube; turning Ambient mode off in YouTube still turns it off.
     /// </summary>
     private static string YouTubeAmbientScript =>
         "(()=>{const h=location.hostname;if(h!=='youtube.com'&&!h.endsWith('.youtube.com'))return;const add=()=>{if(document.getElementById('vireo-ambient'))return;" +
-        "const s=document.createElement('style');s.id='vireo-ambient';s.textContent='#cinematics{filter:" + AmbientColour + ";overflow:visible!important}';" +
+        "const s=document.createElement('style');s.id='vireo-ambient';s.textContent='#cinematics{--vireo-glow-colour:" + AmbientColour + ";overflow:visible!important}';" +
         "(document.head||document.documentElement).appendChild(s)};if(document.documentElement)add();else document.addEventListener('DOMContentLoaded',add,{once:true});})();";
 
     /// <summary>How the glow's colours are lifted: vivid colour, only a little more light (more light washes a big page out).</summary>
@@ -64,7 +64,7 @@ public partial class MainWindow
         // Keeps playing in a hidden tab or a minimized window (Assets/playon.js; acts on YouTube only).
         if (PlayOnScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(PlayOnScript);
         _ = core.AddScriptToExecuteOnDocumentCreatedAsync(YouTubeAmbientScript);
-        // The glow's reach, fade, smoothness and grain, fitted to the player and the window (Assets/ambient-glow.js; YouTube only).
+        // The glow's reach, fade and smoothness, fitted to the player and the window (Assets/ambient-glow.js; YouTube only).
         if (AmbientGlowScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(AmbientGlowScript);
         // Which media buttons the page answers (previous, next), for the Now playing card (Assets/media-actions.js).
         if (MediaActionsScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(MediaActionsScript);

@@ -30,20 +30,19 @@ internal sealed partial class SelfTest
         Check("and its real title and length", yt is not null && yt.Title.Contains("Never Gonna Give You Up") && yt.DurationSec is > 200 and < 225, $"{yt?.Title} {yt?.DurationSec}");
         Check("the toolbar button counts it", w.MediaBadge == "1", w.MediaBadge);
 
-        // The ambient glow behind the player: playing (muted), it is drawn, and Vireo's fine grain is in it so its colours
-        // blend instead of stepping. (The picture, 29-youtube-glow, is for the eye.)
+        // The ambient glow behind the player: playing (muted), Vireo fits it: colours made stronger first and blurred after
+        // (the other order showed lines across the page); YouTube's own soft fade, no mask (one drew streaks), no grain.
         await w.EvalAsync(tab, "(() => { const v = document.querySelector('video'); if (v) { v.muted = true; v.play(); } })()");
-        string glow = "";
+        var fit = "";
         for (var i = 0; i < 20; i++)
         {
             await Task.Delay(500);
-            glow = await w.EvalAsync(tab, "(() => { const c = document.getElementById('cinematics'); if (!c) return 'none'; const k = c.querySelector('canvas'); if (!k) return 'no canvas'; const m = getComputedStyle(k).webkitMaskImage || getComputedStyle(k).maskImage || ''; return (m.includes('data:image/png') ? 'grain in its mask' : 'no grain') + ', ' + c.querySelectorAll('canvas').length + ' canvases, ' + c.querySelectorAll('canvas.vireo-grain').length + ' grain layers'; })()");
-            if (glow.Contains("grain in its mask")) break;
+            fit = await w.EvalAsync(tab, "(() => { const c = document.getElementById('cinematics'); const k = c && c.querySelector('canvas'); if (!k) return 'no glow'; const cs = getComputedStyle(k); return JSON.stringify({ fit: window.__vireoGlowFit ? window.__vireoGlowFit() : '', filter: cs.filter, mask: (cs.webkitMaskImage || cs.maskImage || '').slice(0, 40), grain: (cs.webkitMaskImage || cs.maskImage || '').includes('data:'), overflow: getComputedStyle(c).overflow, hostFilter: getComputedStyle(c).filter, layers: c.querySelectorAll('canvas.vireo-grain').length }); })()");
+            if (fit.Contains("blur(")) break;
         }
-        Check("YouTube's ambient glow has Vireo's fine grain in it, in the glow's own mask (no grey layer over the page)", glow.StartsWith("\"grain in its mask") && glow.Contains(" 0 grain layers"), glow);
-        // The glow reaches past YouTube's own box and the theatre area: fitted to the player, its colours lifted, nothing cut off.
-        var fit = await w.EvalAsync(tab, "(() => { const c = document.getElementById('cinematics'); const k = c && c.querySelector('canvas'); return JSON.stringify({ fit: window.__vireoGlowFit ? window.__vireoGlowFit() : '', blur: k ? k.style.filter : '', overflow: c ? getComputedStyle(c).overflow : '', filter: c ? getComputedStyle(c).filter : '' }); })()");
-        Check("the glow is fitted to the player, blurred smooth, and not cut off at YouTube's box", fit.Contains("blur(") && fit.Contains("visible") && fit.Contains("saturate") && !fit.Contains("\\\"fit\\\":\\\"\\\""), fit);
+        var colourThenBlur = fit.IndexOf("saturate", StringComparison.Ordinal) is var sat and >= 0 && fit.IndexOf("blur(", StringComparison.Ordinal) > sat;
+        Check("the glow's colours are made stronger first, then blurred (no lines across the page)", colourThenBlur && fit.Contains("\\\"hostFilter\\\":\\\"none"), fit);
+        Check("the glow fades as YouTube draws it, with no mask, no grain and no grey layer, and is not cut off", !fit.Contains("linear-gradient") && fit.Contains("\\\"grain\\\":false") && fit.Contains("\\\"layers\\\":0") && fit.Contains("visible") && !fit.Contains("\\\"fit\\\":\\\"\\\""), fit);
         await Task.Delay(1500);
         await Shot("29-youtube-glow");
         await w.EvalAsync(tab, "(() => { const v = document.querySelector('video'); if (v) v.pause(); })()");

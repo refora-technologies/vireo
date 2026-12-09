@@ -154,7 +154,11 @@ function showDownloads(d) {
 // Escape, the arrows, Tab, Delete) go there; the text and selection it sets (a site's name finished as it is typed, the
 // page's address put back) come here.
 
-const sel = () => ({ start: address.selectionStart ?? address.value.length, end: address.selectionEnd ?? address.value.length });
+// Every change made in the box itself has a number ("v"), sent with everything the box tells the window. The window's
+// answers say which change they were made from: an answer made from an older one (a site's name finished for "da" that
+// arrives after Backspace) is old news and must not put the deleted letters back.
+let edit = 0;
+const sel = () => ({ start: address.selectionStart ?? address.value.length, end: address.selectionEnd ?? address.value.length, v: edit });
 const mods = ev => ({ ctrl: ev.ctrlKey, shift: ev.shiftKey, alt: ev.altKey });
 let pasting = false;
 
@@ -174,12 +178,16 @@ address.addEventListener('blur', () => {
 });
 address.addEventListener('paste', () => { pasting = true; });
 address.addEventListener('input', ev => {
+  edit++;
   typed = address.value;
   hint.hidden = !!typed;
   hint.classList.toggle('typed', !!typed);
   const paste = pasting || ev.inputType === 'insertFromPaste' || ev.inputType === 'insertFromDrop';
   pasting = false;
-  send('omni', { a: 'type', text: address.value, paste, ...sel() });
+  // Letters put in (typed, or an IME's), not deleted: only then may the window finish a site's name. A deletion that
+  // counted as typing finished the name again after every Backspace (the last letters could not be cleared).
+  const insert = !paste && (ev.inputType || 'insertText').startsWith('insert');
+  send('omni', { a: 'type', text: address.value, paste, insert, ...sel() });
 });
 // The selection moves (clicks, Shift+arrows, Home and End): the window keeps it, for completing a site's name.
 for (const type of ['keyup', 'mouseup', 'select']) address.addEventListener(type, () => { if (editing) send('omni', { a: 'select', ...sel() }); });
@@ -190,6 +198,7 @@ address.addEventListener('keydown', ev => {
     ev.preventDefault();
     send('omni', { a: 'key', key: ev.key, ...mods(ev), ...sel() });
   } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
+    edit++; // answers to what was there before this key are stale from now
     // Said first (deleting never brings a finished name back); the text that results follows as typing.
     send('omni', { a: 'key', key: ev.key, ...mods(ev), ...sel() });
   }
@@ -201,6 +210,8 @@ address.addEventListener('contextmenu', ev => {
 
 /** The window set the text or the selection (it is not typing: nothing is sent back). */
 on('omni-set', d => {
+  // Made from an older state of the box while it is being edited: the box has moved on (see "edit" above).
+  if (editing && d.v != null && d.v < edit) return;
   if (d.text != null && address.value !== d.text) address.value = d.text;
   if (document.activeElement === address) {
     const n = address.value.length;

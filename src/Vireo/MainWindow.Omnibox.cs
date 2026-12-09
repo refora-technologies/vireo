@@ -19,6 +19,11 @@ internal sealed class OmniboxModel(MainWindow window)
 {
     private string _text = "";
     private int _start, _length;
+    /// <summary>
+    /// The number of the box's latest change that has arrived here ("v" in its messages). Everything sent back carries it,
+    /// so the box can tell an answer made from an older state of itself (and drop it: deleted letters never come back).
+    /// </summary>
+    private long _seen;
 
     public bool IsKeyboardFocused { get; private set; }
     public bool IsKeyboardFocusWithin => IsKeyboardFocused;
@@ -79,7 +84,7 @@ internal sealed class OmniboxModel(MainWindow window)
         if (IsKeyboardFocused) { IsKeyboardFocused = false; LostKeyboardFocus?.Invoke(); }
     }
 
-    private void Send() => window.Shell.Post("omni-set", new { text = _text, start = _start, length = _length });
+    private void Send() => window.Shell.Post("omni-set", new { text = _text, start = _start, length = _length, v = _seen });
 
     public event Action? TextChanged;
     /// <summary>A letter typed (not a paste, not the window's own change).</summary>
@@ -99,6 +104,7 @@ internal sealed class OmniboxModel(MainWindow window)
     /// <summary>What the box in the interface did.</summary>
     public void FromShell(string action, JsonElement m)
     {
+        if (m.TryGetProperty("v", out var ver) && ver.TryGetInt64(out var v) && v > _seen) _seen = v;
         switch (action)
         {
             case "focus":
@@ -112,7 +118,8 @@ internal sealed class OmniboxModel(MainWindow window)
                 var text = Str(m, "text");
                 var paste = m.TryGetProperty("paste", out var p) && p.ValueKind == JsonValueKind.True;
                 ReadSelection(m, text.Length);
-                if (paste) Pasted?.Invoke(); else TextInput?.Invoke();
+                // Only letters put in count as typing (a deletion never brings a finished site name back).
+                if (paste) Pasted?.Invoke(); else if (Flag(m, "insert")) TextInput?.Invoke();
                 if (text != _text) { _text = text; TextChanged?.Invoke(); }
                 break;
             }

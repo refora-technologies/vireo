@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using Vireo.Services;
 
 namespace Vireo;
@@ -25,6 +26,7 @@ internal sealed partial class SelfTest
         w.TypeInAddress(typed); // put in by Vireo (or deleted): nothing is finished
         await Task.Delay(500);
         Check("text not typed letter by letter is left alone", w.AddressText == typed, w.AddressText);
+        await RunAddressDeleteStepsAsync(authority);
 
         // Switch to tab: the page open in another tab is offered as that tab.
         w.TypeInAddress("file.html");
@@ -90,5 +92,68 @@ internal sealed partial class SelfTest
         w.ClearLearned();
         Check("Clear what Vireo learned forgets it", MainWindow.Learned.IsEmpty);
         w.ForegroundForTest = null;
+    }
+
+    /// <summary>
+    /// Typing and deleting in the address box for real (keys through Windows): after a site's name was finished, Backspace
+    /// takes the finished part away and every further Backspace removes a letter; the name is never finished again while
+    /// deleting, slowly or quickly, and the box can be emptied.
+    /// </summary>
+    private async Task RunAddressDeleteStepsAsync(string authority)
+    {
+        Task<string?> Box() => w.ShellQueryAsync<string>("document.getElementById('address').value");
+        async Task Longer(int than, int ms)
+        {
+            for (var t = 0; t < ms; t += 100) { if ((await Box())?.Length > than) return; await Task.Delay(100); }
+        }
+        async Task Ready()
+        {
+            await Front();
+            w.FocusAddressForTest();
+            await Task.Delay(300);
+            Press(Key.LeftCtrl, Key.A);
+            Press(Key.Back);
+            await Task.Delay(300);
+        }
+
+        // Slowly: a pause after each key, long enough for every answer from the window to arrive.
+        await Ready();
+        Press(Key.D1); await Task.Delay(120); Press(Key.D2);
+        await Longer(2, 3000);
+        var completed = await Box();
+        Check("typing 12 for real finishes the site's name", completed == authority, completed);
+        Press(Key.Back);
+        await Task.Delay(900);
+        var afterOne = await Box();
+        Check("Backspace takes the finished part away, and it does not come back", afterOne == "12", afterOne);
+        Press(Key.Back);
+        await Task.Delay(900);
+        Press(Key.Back);
+        await Task.Delay(900);
+        var empty = await Box();
+        Check("and two more Backspaces empty the box", empty == "", $"'{empty}'");
+
+        // Quickly: the keys come faster than the window answers. Four Backspaces for three letters: if the name was finished
+        // before they came, the first one takes the finished part away (as in other browsers).
+        await Ready();
+        foreach (var k in new[] { Key.D1, Key.D2, Key.D7, Key.Back, Key.Back, Key.Back, Key.Back })
+        {
+            Press(k);
+            await Task.Delay(25);
+        }
+        await Task.Delay(1200);
+        var quick = await Box();
+        Check("typing and deleting quickly leaves the box empty", quick == "", $"'{quick}'");
+
+        // Typing on after a finished name still replaces it.
+        await Ready();
+        Press(Key.D1); await Task.Delay(120); Press(Key.D2);
+        await Longer(2, 3000);
+        Press(Key.D7);
+        await Task.Delay(900);
+        var on = await Box();
+        Check("typing on replaces the finished part with what is typed (and finishes it again)", on is not null && on.StartsWith("127") && (on == "127" || on == authority), on);
+        Press(Key.Escape);
+        await Task.Delay(300);
     }
 }

@@ -59,6 +59,7 @@ public partial class MainWindow
     {
         Address.Focus();
         _typed = true;
+        _inlineArmed = false; // put in, not typed letter by letter: nothing is finished
         Address.Text = text;
     }
 

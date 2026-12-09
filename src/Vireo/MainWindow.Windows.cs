@@ -20,8 +20,37 @@ public partial class MainWindow
     /// <summary>The window most recently in front: where links from other programs and download notices go.</summary>
     internal static MainWindow? LastActive { get; private set; }
 
-    /// <summary>The profile used last (the one a browser opened from the clock or a plain start opens in).</summary>
-    internal static string LastProfileId { get; private set; } = App.StartProfileId;
+    /// <summary>
+    /// The profile used last (the one a browser opened from the clock or a plain start opens in). Kept on disk, so Vireo
+    /// started again opens in the profile that was in use, not always the first one.
+    /// </summary>
+    internal static string LastProfileId
+    {
+        get => s_lastProfile;
+        private set
+        {
+            if (value == s_lastProfile) return;
+            s_lastProfile = value;
+            try { File.WriteAllText(LastProfilePath, value.Length == 0 ? "-" : value); } catch { /* only a convenience */ }
+        }
+    }
+
+    private static string s_lastProfile = App.StartProfileNamed ? App.StartProfileId : SavedLastProfile() ?? App.StartProfileId;
+
+    private static string LastProfilePath => Path.Combine(Core.ProfileContext.Default.Folder, "last-profile.txt");
+
+    /// <summary>The profile used last time, if it still exists.</summary>
+    internal static string? SavedLastProfile()
+    {
+        try
+        {
+            if (!File.Exists(LastProfilePath)) return null;
+            var line = File.ReadAllText(LastProfilePath).Trim();
+            var id = line == "-" ? "" : line;
+            return id.Length == 0 || (Profiles.ValidId(id) && Profiles.All().Any(p => p.Id == id)) ? id : null;
+        }
+        catch { return null; }
+    }
 
     internal static IReadOnlyList<MainWindow> NormalWindows => s_windows;
 
@@ -90,16 +119,18 @@ public partial class MainWindow
     /// A plain start brings back the other profiles that had windows when Vireo was last closed, each with its last session,
     /// behind the first window.
     /// </summary>
-    internal static void ReopenOtherProfiles()
+    internal static void ReopenOtherProfiles(string started) => ReopenOtherProfiles(started, OpenProfilesPath);
+
+    /// <summary>The same, from a given list (the self-test plays a quit and a new start with it).</summary>
+    internal static void ReopenOtherProfiles(string started, string listPath)
     {
-        if (SelfTesting) return;
         string[] lines;
-        try { lines = File.Exists(OpenProfilesPath) ? File.ReadAllLines(OpenProfilesPath) : []; } catch { return; }
+        try { lines = File.Exists(listPath) ? File.ReadAllLines(listPath) : []; } catch { return; }
         var known = Profiles.All().Select(p => p.Id).ToHashSet();
         foreach (var line in lines.Select(l => l.Trim()).Distinct())
         {
             var id = line == "-" ? "" : line;
-            if (id == App.StartProfileId || !known.Contains(id) || s_windows.Any(w => w.Profile.Id == id)) continue;
+            if (id == started || !known.Contains(id) || s_windows.Any(w => w.Profile.Id == id)) continue;
             new MainWindow { Profile = Core.ProfileContext.Get(id), ShowActivated = false }.Show();
         }
     }

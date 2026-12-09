@@ -108,11 +108,33 @@ internal sealed partial class SelfTest
             win.Settings.PaletteHintShown = hint;
             win.Settings.Commit();
 
+            // The profile used last is remembered on disk: Vireo started again opens in it, and the others open at the quit
+            // come back behind it.
+            win.Activate();
+            await WaitFor(() => MainWindow.SavedLastProfile() == work.Id, 3000);
+            Check("the profile used last is remembered for the next start", MainWindow.SavedLastProfile() == work.Id, MainWindow.SavedLastProfile());
+            w.Activate();
+            await WaitFor(() => MainWindow.SavedLastProfile() == "", 3000);
+            Check("and changes as another profile is used", MainWindow.SavedLastProfile() == "", MainWindow.SavedLastProfile());
+
             // Closing its last window lets its page engine go; the first profile's stays.
             var profile = win.Profile;
             win.Close();
             await WaitFor(() => profile.Env is null, 5000);
             Check("closing a profile's last window lets its page engine go", profile.Env is null && w.Profile.Env is not null);
+
+            // A start in the first profile with Work also open at the last quit: Work comes back, behind, with no second
+            // window of the first profile.
+            var list = Path.Combine(Path.GetTempPath(), $"vireo-open-profiles-{Guid.NewGuid():N}.txt");
+            File.WriteAllLines(list, ["-", work.Id]);
+            var count = MainWindow.NormalWindows.Count;
+            MainWindow.ReopenOtherProfiles("", list);
+            var back = MainWindow.NormalWindows.FirstOrDefault(x => x.Profile.Id == work.Id);
+            Check("a start brings back the other profiles open at the last quit, behind, and only those",
+                back is not null && MainWindow.NormalWindows.Count == count + 1 && !back.IsActive && MainWindow.NormalWindows.Count(x => x.Profile.Id == "") == 1,
+                $"{count} -> {MainWindow.NormalWindows.Count}");
+            if (back is not null) { await back.Ready; back.Close(); }
+            File.Delete(list);
             await w.CloseTabAsync(mine);
         }
         finally

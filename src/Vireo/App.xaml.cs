@@ -302,6 +302,11 @@ public partial class App : Application
             if (e.Args.Contains("--startup"))
                 try { Vireo.MainWindow.StartMinimizedNow = Settings.Load(AppFolder()).StartMinimized; } catch { /* the default */ }
             var browser = new Vireo.MainWindow();
+            // A plain start (no profile named, no link): the profile used last, in front; the others open at the last quit come
+            // back behind it (below).
+            var plain = !StartProfileNamed && !e.Args.Any(a => !a.StartsWith("--") && !IsOptionValue(a));
+            if (plain && !e.Args.Contains("--selftest") && Vireo.MainWindow.SavedLastProfile() is { } last && last != browser.Profile.Id)
+                browser.Profile = Core.ProfileContext.Get(last);
             // Started for a link with two or more profiles: the site's rule (or Settings' "always <profile>") says where it opens.
             if (!StartProfileNamed && e.Args.FirstOrDefault(a => !a.StartsWith("--") && !IsOptionValue(a)) is { } firstLink
                 && Vireo.MainWindow.RouteLink(firstLink, canAsk: false) is (_, { } routed) && routed != browser.Profile.Id)
@@ -311,8 +316,8 @@ public partial class App : Application
             // Started from the taskbar's "New private window": a private window comes with it.
             if (e.Args.Contains("--private")) _ = browser.Ready.ContinueWith(_ => browser.Dispatcher.BeginInvoke(browser.OpenPrivateWindow), TaskScheduler.Default);
             // The other profiles open at the last quit come back with it (not when this start named a profile or a link).
-            if (!e.Args.Contains("--profile") && !e.Args.Any(a => !a.StartsWith("--") && !IsOptionValue(a)))
-                Vireo.MainWindow.ReopenOtherProfiles();
+            if (plain && !e.Args.Contains("--selftest"))
+                Vireo.MainWindow.ReopenOtherProfiles(browser.Profile.Id);
         }
     }
 

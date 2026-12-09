@@ -37,10 +37,10 @@ internal sealed partial class SelfTest
         for (var i = 0; i < 20; i++)
         {
             await Task.Delay(500);
-            glow = await w.EvalAsync(tab, "(() => { const c = document.getElementById('cinematics'); if (!c) return 'none'; const g = c.querySelector(':scope > canvas.vireo-grain'); return (g ? 'grain ' + g.width + 'x' + g.height : 'no grain') + ', ' + c.querySelectorAll('canvas').length + ' canvases'; })()");
-            if (glow.Contains("grain ") && !glow.Contains("grain 1x1")) break;
+            glow = await w.EvalAsync(tab, "(() => { const c = document.getElementById('cinematics'); if (!c) return 'none'; const k = c.querySelector('canvas'); if (!k) return 'no canvas'; const m = getComputedStyle(k).webkitMaskImage || getComputedStyle(k).maskImage || ''; return (m.includes('data:image/png') ? 'grain in its mask' : 'no grain') + ', ' + c.querySelectorAll('canvas').length + ' canvases, ' + c.querySelectorAll('canvas.vireo-grain').length + ' grain layers'; })()");
+            if (glow.Contains("grain in its mask")) break;
         }
-        Check("YouTube's ambient glow has Vireo's fine grain in it", glow.Contains("grain ") && !glow.Contains("grain 1x1"), glow);
+        Check("YouTube's ambient glow has Vireo's fine grain in it, in the glow's own mask (no grey layer over the page)", glow.StartsWith("\"grain in its mask") && glow.Contains(" 0 grain layers"), glow);
         await Task.Delay(1500);
         await Shot("29-youtube-glow");
         await w.EvalAsync(tab, "(() => { const v = document.querySelector('video'); if (v) v.pause(); })()");

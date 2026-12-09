@@ -36,31 +36,20 @@ public partial class MainWindow
     internal static bool SelfTesting;
 
     /// <summary>
-    /// YouTube's Ambient mode (the glow of the video around the player), stronger: its own glow layer is made brighter and
-    /// more colourful. Only on YouTube; turning Ambient mode off in YouTube still turns it off.
-    /// <para>
-    /// The glow layer is a box around the player (its canvases), and the brighter glow reached that box's edges, where it
-    /// stopped in a visible rectangle (across the page's header, beside the player). The outer band of each canvas now fades
-    /// softly to nothing, so the glow dies away the way it does further out; near the player its strength is the same.
-    /// </para>
+    /// YouTube's Ambient mode (the glow of the video around the player), strong and smooth: its colours more vivid and a
+    /// little lifted, and not cut off at the theatre area's edge (this style); its reach, fade, smoothness and grain are set by Assets/ambient-glow.js, which fits them to
+    /// the player and the window. Only on YouTube; turning Ambient mode off in YouTube still turns it off.
     /// </summary>
-    private const string AmbientFadeMask =
-        "linear-gradient(to right,transparent 0%,rgba(0,0,0,.18) 3%,rgba(0,0,0,.5) 7%,rgba(0,0,0,.82) 11%,#000 15%,#000 85%,rgba(0,0,0,.82) 89%,rgba(0,0,0,.5) 93%,rgba(0,0,0,.18) 97%,transparent 100%)," +
-        "linear-gradient(to bottom,transparent 0%,rgba(0,0,0,.18) 4%,rgba(0,0,0,.5) 9%,rgba(0,0,0,.82) 15%,#000 21%,#000 79%,rgba(0,0,0,.82) 85%,rgba(0,0,0,.5) 91%,rgba(0,0,0,.18) 96%,transparent 100%)";
-
-    /// <summary>The glow's mask: Vireo's fine grain (Assets/ambient-grain.js; fully open until it is there), then the soft edges.</summary>
-    private const string AmbientMask = "var(--vireo-grain,linear-gradient(#000,#000))," + AmbientFadeMask;
-    private const string AmbientMaskSize = "128px 128px,100% 100%,100% 100%";
-
-    private const string YouTubeAmbientScript =
-        "(()=>{if(!/(^|\\.)youtube\\.com$/.test(location.hostname))return;const add=()=>{if(document.getElementById('vireo-ambient'))return;" +
-        "const s=document.createElement('style');s.id='vireo-ambient';s.textContent='#cinematics{filter:brightness(1.6) saturate(1.5)}" +
-        "#cinematics canvas{-webkit-mask-image:" + AmbientMask + ";mask-image:" + AmbientMask + ";-webkit-mask-size:" + AmbientMaskSize + ";mask-size:" + AmbientMaskSize +
-        ";-webkit-mask-repeat:repeat,no-repeat,no-repeat;mask-repeat:repeat,no-repeat,no-repeat;-webkit-mask-composite:source-in;mask-composite:intersect}';" +
+    private static string YouTubeAmbientScript =>
+        "(()=>{const h=location.hostname;if(h!=='youtube.com'&&!h.endsWith('.youtube.com'))return;const add=()=>{if(document.getElementById('vireo-ambient'))return;" +
+        "const s=document.createElement('style');s.id='vireo-ambient';s.textContent='#cinematics{filter:" + AmbientColour + ";overflow:visible!important}';" +
         "(document.head||document.documentElement).appendChild(s)};if(document.documentElement)add();else document.addEventListener('DOMContentLoaded',add,{once:true});})();";
 
-    private static string? s_ambientGrain;
-    private static string AmbientGrainScript => s_ambientGrain ??= ReadAsset("ambient-grain.js");
+    /// <summary>How the glow's colours are lifted: vivid colour, only a little more light (more light washes a big page out).</summary>
+    internal static string AmbientColour => Environment.GetEnvironmentVariable("VIREO_AMBIENT_COLOUR") is { Length: > 0 } c && SelfTesting ? c : "brightness(1.3) saturate(1.75)";
+
+    private static string? s_ambientGlow;
+    private static string AmbientGlowScript => s_ambientGlow ??= ReadAsset("ambient-glow.js");
 
     private static string? s_mediaActions;
     private static string MediaActionsScript => s_mediaActions ??= ReadAsset("media-actions.js");
@@ -75,8 +64,8 @@ public partial class MainWindow
         // Keeps playing in a hidden tab or a minimized window (Assets/playon.js; acts on YouTube only).
         if (PlayOnScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(PlayOnScript);
         _ = core.AddScriptToExecuteOnDocumentCreatedAsync(YouTubeAmbientScript);
-        // A fine grain in the glow, so its colours blend instead of stepping (Assets/ambient-grain.js; YouTube only).
-        if (AmbientGrainScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(AmbientGrainScript);
+        // The glow's reach, fade, smoothness and grain, fitted to the player and the window (Assets/ambient-glow.js; YouTube only).
+        if (AmbientGlowScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(AmbientGlowScript);
         // Which media buttons the page answers (previous, next), for the Now playing card (Assets/media-actions.js).
         if (MediaActionsScript.Length > 0) _ = core.AddScriptToExecuteOnDocumentCreatedAsync(MediaActionsScript);
         MainWindow O() => tab.Owner ?? this;

@@ -41,6 +41,9 @@ internal sealed partial class SelfTest
             if (glow.Contains("grain in its mask")) break;
         }
         Check("YouTube's ambient glow has Vireo's fine grain in it, in the glow's own mask (no grey layer over the page)", glow.StartsWith("\"grain in its mask") && glow.Contains(" 0 grain layers"), glow);
+        // The glow reaches past YouTube's own box and the theatre area: fitted to the player, its colours lifted, nothing cut off.
+        var fit = await w.EvalAsync(tab, "(() => { const c = document.getElementById('cinematics'); const k = c && c.querySelector('canvas'); return JSON.stringify({ fit: window.__vireoGlowFit ? window.__vireoGlowFit() : '', blur: k ? k.style.filter : '', overflow: c ? getComputedStyle(c).overflow : '', filter: c ? getComputedStyle(c).filter : '' }); })()");
+        Check("the glow is fitted to the player, blurred smooth, and not cut off at YouTube's box", fit.Contains("blur(") && fit.Contains("visible") && fit.Contains("saturate") && !fit.Contains("\\\"fit\\\":\\\"\\\""), fit);
         await Task.Delay(1500);
         await Shot("29-youtube-glow");
         await w.EvalAsync(tab, "(() => { const v = document.querySelector('video'); if (v) v.pause(); })()");

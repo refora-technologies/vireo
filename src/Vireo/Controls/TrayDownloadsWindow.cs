@@ -140,13 +140,30 @@ public sealed class TrayDownloadsWindow : Window
         Show();
     }
 
-    /// <summary>Opens just above the notification area, at the bottom right of the screen (where the tray icon is).</summary>
-    public void ShowNearTray()
+    /// <summary>
+    /// Opens beside Vireo's icon in the notification area (<paramref name="icon"/>, in screen pixels; null: by the clock of the
+    /// screen the pointer is on), inside that screen's work area, at its own scaling.
+    /// </summary>
+    public void ShowNearTray(Services.PixelRect? icon)
     {
-        var area = SystemParameters.WorkArea;
-        Left = area.Right - Width - 12;
-        Top = area.Bottom - Height - 12;
+        PlaceNearTray(this, icon, Width, Height);
         Show();
         Activate();
+    }
+
+    /// <summary>
+    /// Puts a window that opens from the notification area beside the icon, in screen pixels (Services.TrayPlacement). Moved
+    /// twice: the first move takes it onto its screen, where Windows tells it that screen's scaling; the second puts it in
+    /// its exact place at that scaling.
+    /// </summary>
+    internal static Services.PixelRect? PlaceNearTray(Window window, Services.PixelRect? icon, double widthDip, double heightDip)
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+        Host.Win32.GetCursorPos(out var pointer);
+        if (Services.TrayPlacement.ScreenOf(icon, (pointer.X, pointer.Y), Native.Screens()) is not { } screen) return null;
+        var r = Services.TrayPlacement.Place(screen, icon, widthDip, heightDip);
+        Native.PlaceWindow(hwnd, r.X, r.Y, r.Width, r.Height);
+        Native.PlaceWindow(hwnd, r.X, r.Y, r.Width, r.Height);
+        return r;
     }
 }

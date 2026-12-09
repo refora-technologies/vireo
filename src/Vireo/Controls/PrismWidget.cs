@@ -158,10 +158,10 @@ internal sealed partial class PrismWidget : Window
         Background = (System.Windows.Media.Brush)FindResource("Bg");
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, ResizeBorderThickness = new Thickness(0), GlassFrameThickness = new Thickness(-1), UseAeroCaptionButtons = false, CornerRadius = new CornerRadius(0) });
         Content = _view;
-        PlaceOnScreen();
         SourceInitialized += (_, _) =>
         {
             Native.StyleWindow(this);
+            PlaceOnScreen(); // in screen pixels, once it has a window (before it is seen)
             // Acrylic, as Prism had: the desktop shows softly through the widget.
             if (Native.UseMica(this, Native.Backdrop.Acrylic)) Background = System.Windows.Media.Brushes.Transparent;
             // The first show of a session: out of sight until the page has drawn (the engine takes a moment to start), so the
@@ -178,7 +178,14 @@ internal sealed partial class PrismWidget : Window
             }
         };
         Loaded += async (_, _) => await StartAsync();
-        LocationChanged += (_, _) => { _prefs["widgetPos"] = new JsonArray(Left, Top); SavePrefsSoon(); };
+        LocationChanged += (_, _) =>
+        {
+            // Where it was moved to, in screen pixels (Windows' units changed with each screen's scaling).
+            if (!Native.TryWindowRect(new WindowInteropHelper(this).Handle, out var r)) return;
+            _prefs.Remove("widgetPos");
+            _prefs["widgetPx"] = new JsonArray(r.Left, r.Top);
+            SavePrefsSoon();
+        };
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible && Vireo.MainWindow.SelfTesting) Native.KeepOnTestScreen(this); // a test run stays on its own screen
@@ -402,15 +409,35 @@ internal sealed partial class PrismWidget : Window
         Post(new JsonObject { ["event"] = "nowPlaying", ["data"] = data });
     }
 
+    /// <summary>
+    /// Where it opens, in screen pixels: where it was last moved to, if that is still on a screen; else at the top right of
+    /// the work area of the screen the pointer is on (the toolbar's button, the taskbar or the tray was just used there), at
+    /// that screen's scaling. Moved twice, as the tray downloader is: onto its screen, then exactly in place.
+    /// </summary>
     private void PlaceOnScreen()
     {
-        var area = SystemParameters.WorkArea;
-        if (_prefs["widgetPos"] is JsonArray { Count: 2 } p && p[0]?.GetValue<double>() is double x && p[1]?.GetValue<double>() is double y
-            && x > SystemParameters.VirtualScreenLeft - 100 && x < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 100
-            && y > SystemParameters.VirtualScreenTop - 20 && y < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 80)
-        { Left = x; Top = y; return; }
-        Left = area.Right - Width - 16;
-        Top = area.Top + 16;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        var screens = Native.Screens();
+        if (screens.Count == 0) return;
+        PixelRect r;
+        if (_prefs["widgetPx"] is JsonArray { Count: 2 } p && p[0]?.GetValue<int>() is int x && p[1]?.GetValue<int>() is int y
+            && screens.FirstOrDefault(s => x + 40 >= s.Work.X && x + 40 < s.Work.Right && y + 20 >= s.Work.Y && y + 20 < s.Work.Bottom) is { } was)
+        {
+            var scale = Math.Max(96, was.Dpi) / 96.0;
+            int w = (int)Math.Round(Width * scale), h = (int)Math.Round(Height * scale);
+            r = new PixelRect(Math.Clamp(x, was.Work.X, Math.Max(was.Work.X, was.Work.Right - w)), Math.Clamp(y, was.Work.Y, Math.Max(was.Work.Y, was.Work.Bottom - h)), w, h);
+        }
+        else
+        {
+            Vireo.Host.Win32.GetCursorPos(out var pt);
+            var on = TrayPlacement.ScreenOf(null, (pt.X, pt.Y), screens)!;
+            var scale = Math.Max(96, on.Dpi) / 96.0;
+            int w = (int)Math.Round(Width * scale), h = (int)Math.Round(Height * scale), m = (int)Math.Round(16 * scale);
+            r = new PixelRect(on.Work.Right - m - w, on.Work.Y + m, w, h);
+        }
+        Native.PlaceWindow(hwnd, r.X, r.Y, r.Width, r.Height);
+        Native.PlaceWindow(hwnd, r.X, r.Y, r.Width, r.Height);
     }
 
     private CoreWebView2Environment? _engine;

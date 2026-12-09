@@ -327,7 +327,7 @@ public partial class MainWindow
         s_trayWindow.Describe(s_background);
         s_trayWindow.ShowProfiles(ProfilesDownloading());
         if (s_trayWindow.IsVisible) s_trayWindow.Hide();
-        else s_trayWindow.ShowNearTray();
+        else s_trayWindow.ShowNearTray(s_tray?.IconRect());
     }
 
     /// <summary>

@@ -54,6 +54,26 @@ internal sealed partial class SelfTest
         await Task.Delay(1200);
         SavePicture(MainWindow.TrayWindowForTest, "62-tray-downloads.png");
         MainWindow.HideTrayWindowForTest();
+        // Opening from the tray: beside the icon, inside the work area, at that screen's scaling. Played on the test's screen
+        // with an icon where a taskbar's notification area would be (bottom right).
+        if (MainWindow.TrayWindowForTest is Controls.TrayDownloadsWindow tray
+            && (Native.Screens().FirstOrDefault(sc => Native.TestScreenWork is { } t && sc.Work.Overlap(t) > 0) ?? Native.Screens().FirstOrDefault(sc => sc.Primary)) is { } screen)
+        {
+            var scale = screen.Dpi / 96.0;
+            var icon = new Services.PixelRect(screen.Work.Right - (int)(80 * scale), screen.Work.Bottom - (int)(30 * scale), (int)(24 * scale), (int)(24 * scale));
+            var at = Controls.TrayDownloadsWindow.PlaceNearTray(tray, icon, tray.Width, tray.Height);
+            tray.ShowActivated = false;
+            tray.Show();
+            await Task.Delay(500);
+            Native.TryWindowRect(new System.Windows.Interop.WindowInteropHelper(tray).Handle, out var r);
+            var inside = r.Left >= screen.Work.X && r.Top >= screen.Work.Y && r.Right <= screen.Work.Right && r.Bottom <= screen.Work.Bottom;
+            Check("the tray downloader opens inside the work area, beside the icon, at the screen's scaling",
+                inside && Math.Abs(r.Right - r.Left - 400 * scale) <= 2 && r.Right > screen.Work.Right - 200 * scale && screen.Work.Bottom - r.Bottom <= 14 * scale,
+                $"window {r.Left},{r.Top}-{r.Right},{r.Bottom}, work {screen.Work}, dpi {screen.Dpi}, planned {at}");
+            tray.Hide();
+            tray.ShowActivated = true;
+        }
+        else Check("the tray downloader's place can be checked", false);
         var dialog = new CloseDownloadsDialog(null, 2) { WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, Left = -4000, Top = 0 };
         dialog.Show();
         await Task.Delay(700);

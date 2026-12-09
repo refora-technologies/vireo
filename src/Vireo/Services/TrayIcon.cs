@@ -37,6 +37,37 @@ public sealed class TrayIcon : IDisposable
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern bool Shell_NotifyIcon(int message, ref NotifyIconData data);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NotifyIconIdentifier
+    {
+        public int Size;
+        public IntPtr Window;
+        public int Id;
+        public Guid Item;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IconRectangle { public int Left, Top, Right, Bottom; }
+
+    [DllImport("shell32.dll")]
+    private static extern int Shell_NotifyIconGetRect(ref NotifyIconIdentifier id, out IconRectangle rect);
+
+    /// <summary>
+    /// Where the icon is on the screen, in pixels (null when Windows can't say: it is hidden in the overflow, or Explorer is
+    /// restarting). Windows that open from it are placed beside it.
+    /// </summary>
+    public PixelRect? IconRect()
+    {
+        if (_disposed) return null;
+        var id = new NotifyIconIdentifier { Size = Marshal.SizeOf<NotifyIconIdentifier>(), Window = _window.Handle, Id = 1 };
+        try
+        {
+            if (Shell_NotifyIconGetRect(ref id, out var r) != 0 || r.Right <= r.Left || r.Bottom <= r.Top) return null;
+            return new PixelRect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+        }
+        catch { return null; }
+    }
+
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int ExtractIconEx(string file, int index, IntPtr[]? large, IntPtr[]? small, int count);
 

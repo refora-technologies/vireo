@@ -91,6 +91,9 @@ internal sealed partial class PrismWidget : Window
         w.Post(new JsonObject { ["event"] = "profiles", ["data"] = ProfilesJson() });
         w.Post(new JsonObject { ["event"] = "userApps", ["data"] = UserAppsJson() });
         w.Post(new JsonObject { ["event"] = "openApps", ["data"] = new JsonArray(OpenAppIds().Select(x => (JsonNode)x!).ToArray()) });
+        // Its own Google account (or none): never the one of the profile shown before.
+        w.Post(new JsonObject { ["event"] = "profile", ["data"] = w.AccountOf(id)?.DeepClone() });
+        _ = w.RefreshProfileAsync(force: false);
     }
 
     /// <summary>Apps' own choices (icon size, names, favourites...): kept with the first profile, the same for every profile.</summary>
@@ -523,6 +526,8 @@ internal sealed partial class PrismWidget : Window
                     foreach (var (appId, score) in Vireo.MainWindow.AppUse(CatalogApps())) use[appId] = score;
                     answer["appUse"] = use;
                     answer["userApps"] = UserAppsJson();
+                    answer.Remove("accounts");
+                    answer["userProfile"] = AccountOf(Shown.Id)?.DeepClone(); // the shown profile's own Google account
                     return answer;
                 }
             case "toggleMini": Vireo.MainWindow.ToggleMini(); return true;
@@ -841,30 +846,77 @@ internal sealed partial class PrismWidget : Window
 
     // ---- Your Google profile, from the browser's own sign-in (as Prism read it) ----
 
+    /// <summary>
+    /// Each profile's Google account as Apps last read it (its name, address and picture), kept by profile: profiles have
+    /// their own sign-ins. The one account kept before profiles existed belongs to the first profile.
+    /// </summary>
+    private JsonObject Accounts()
+    {
+        if (_prefs["accounts"] is not JsonObject all) _prefs["accounts"] = all = new JsonObject();
+        if (_prefs["userProfile"] is JsonObject old) { _prefs.Remove("userProfile"); all["-"] ??= old; SavePrefsSoon(); }
+        return all;
+    }
+
+    private static string AccountKey(string profileId) => profileId.Length == 0 ? "-" : profileId;
+
+    internal JsonObject? AccountOf(string profileId) => Accounts()[AccountKey(profileId)] as JsonObject;
+
+    /// <summary>For the self-test: a profile's account as if Apps had read it.</summary>
+    internal static void SetAccountForTest(string profileId, JsonObject? account)
+    {
+        if (s_one is not { } w) return;
+        if (account is null) w.Accounts().Remove(AccountKey(profileId)); else w.Accounts()[AccountKey(profileId)] = account;
+        s_accountsSetByTest = w.Accounts().Count > 0; // while the test plays accounts, the real reading (no sign-in there) waits
+        if (profileId == Shown.Id) w.Post(new JsonObject { ["event"] = "profile", ["data"] = account?.DeepClone() });
+    }
+
+    /// <summary>For the self-test: the header as the popup shows it (name, line under it).</summary>
+    internal static async Task<string> HeaderForTest() =>
+        s_one?._view.CoreWebView2 is { } core
+            ? JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync("document.getElementById('pName').textContent + '|' + document.getElementById('pMail').textContent")) ?? ""
+            : "";
+
+    private static bool s_accountsSetByTest;
+
     private async Task RefreshProfileAsync(bool force)
     {
-        if (_syncing) return;
-        // One sign-in for the browser and Apps (the same page engine and profile). Whether you are signed in to Google is
-        // read from the engine's own cookies on this computer (no page, no network); only then are your name and picture
-        // fetched, at most every 12 hours. Signed out (in the browser or here), the header says "Sign in" again.
+        if (_syncing || s_accountsSetByTest) return;
+        // Each profile has its own sign-in: whether it is signed in to Google is read from that profile's own cookies on this
+        // computer (no page, no network); only then are the name and picture fetched, at most every 12 hours. Signed out,
+        // the header says "Sign in" again. A profile whose page engine is not running is not started just for this: its
+        // account as last read is shown until it runs.
         await Task.WhenAny(_pageReady.Task, Task.Delay(15000)); // its engine first (it starts with the popup)
+        var who = Shown;
         if (_closing || _view.CoreWebView2 is null) return;
-        if (!await SignedInToGoogleAsync())
-        {
-            if (_prefs["userProfile"] is not null) { _prefs.Remove("userProfile"); SavePrefs(); Post(new JsonObject { ["event"] = "profile", ["data"] = null }); }
-            return;
-        }
-        var p = _prefs["userProfile"] as JsonObject;
-        var updated = p?["updatedAt"]?.GetValue<long>() ?? 0;
-        if (!force && p is not null && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - updated < 12 * 3600 * 1000) return;
-        var env = await Vireo.MainWindow.SharedEnvironmentAsync();
-        var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero) return;
+        if (who != PageProfile && who.Env is null) return;
         _syncing = true;
         CoreWebView2Controller? hidden = null;
         try
         {
-            hidden = await env.CreateCoreWebView2ControllerAsync(hwnd);
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var env = await Vireo.MainWindow.EnvironmentOf(who);
+            // The popup's own page runs on the profile it started with; another profile's cookies are read through a
+            // hidden view of that profile's engine.
+            CoreWebView2CookieManager jar;
+            if (who == PageProfile) jar = _view.CoreWebView2.CookieManager;
+            else
+            {
+                hidden = await env.CreateCoreWebView2ControllerAsync(hwnd);
+                hidden.IsVisible = false;
+                jar = hidden.CoreWebView2.CookieManager;
+            }
+            var signedIn = await SignedInToGoogleAsync(jar);
+            var key = AccountKey(who.Id);
+            var p = Accounts()[key] as JsonObject;
+            if (!signedIn)
+            {
+                if (p is not null) { Accounts().Remove(key); SavePrefs(); if (Shown == who) Post(new JsonObject { ["event"] = "profile", ["data"] = null }); }
+                return;
+            }
+            var updated = p?["updatedAt"]?.GetValue<long>() ?? 0;
+            if (!force && p is not null && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - updated < 12 * 3600 * 1000) return;
+            hidden ??= await env.CreateCoreWebView2ControllerAsync(hwnd);
             hidden.IsVisible = false;
             var done = new TaskCompletionSource<bool>();
             hidden.CoreWebView2.NavigationCompleted += (_, e) => done.TrySetResult(e.IsSuccess);
@@ -896,9 +948,9 @@ internal sealed partial class PrismWidget : Window
                 }
                 catch { /* keep the old picture */ }
             }
-            _prefs["userProfile"] = profile;
+            Accounts()[key] = profile;
             SavePrefs();
-            Post(new JsonObject { ["event"] = "profile", ["data"] = profile.DeepClone() });
+            if (Shown == who) Post(new JsonObject { ["event"] = "profile", ["data"] = profile.DeepClone() });
         }
         catch (Exception ex) { App.Log("Prism widget profile", ex); }
         finally
@@ -908,12 +960,11 @@ internal sealed partial class PrismWidget : Window
         }
     }
 
-    /// <summary>A Google sign-in in this profile (the browser's or Apps'): its session cookie, read locally from the shared engine.</summary>
-    private async Task<bool> SignedInToGoogleAsync()
+    /// <summary>A Google sign-in in a profile: its session cookie, read locally from that profile's engine.</summary>
+    private static async Task<bool> SignedInToGoogleAsync(CoreWebView2CookieManager jar)
     {
         try
         {
-            if (_view.CoreWebView2?.CookieManager is not { } jar) return false;
             var cookies = await jar.GetCookiesAsync("https://accounts.google.com/");
             return cookies.Any(c => c.Name is "SID" or "__Secure-1PSID" or "SAPISID");
         }

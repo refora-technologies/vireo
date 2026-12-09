@@ -302,6 +302,8 @@ function headerForProfile() {
   const me = shownProfile();
   if (!me) return;
   $('#pName').textContent = me.name;
+  // Under the profile's name: its own Google account, or that it has none (never another profile's).
+  if (!profile) $('#pMail').textContent = 'Not signed in';
   $('#profile').title = `${me.name}'s apps. Click for all profiles.`;
 }
 

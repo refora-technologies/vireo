@@ -172,6 +172,13 @@ internal sealed partial class SelfTest
             }
             await AppsEval("document.querySelector('#segSize [data-v=m]')?.click()");
 
+            // Each profile's own Google account under its name (as if Apps had read them): the first profile has one, Work not yet.
+            Controls.PrismWidget.SetAccountForTest("", new System.Text.Json.Nodes.JsonObject { ["name"] = "First Person", ["email"] = "first@example.com" });
+            Controls.PrismWidget.SetAccountForTest(work.Id, null);
+            await Task.Delay(400);
+            var firstHeader = await Controls.PrismWidget.HeaderForTest();
+            Check("Apps shows the profile's own Google account under its name", firstHeader == $"{first.Name}|first@example.com", firstHeader);
+
             // Ctrl+2: the second profile's apps, in its colour; remembered for next time.
             await AppsEval("document.dispatchEvent(new KeyboardEvent('keydown', { key: '2', ctrlKey: true, bubbles: true }))");
             await WaitFor(() => Controls.PrismWidget.Shown.Id == work.Id, 3000);
@@ -179,6 +186,12 @@ internal sealed partial class SelfTest
             var shown = await AppsEval("document.getElementById('pName').textContent + ':' + document.body.style.getPropertyValue('--accent').trim().toUpperCase()");
             Check("Ctrl+2 shows Work's apps, in Work's colour", Controls.PrismWidget.Shown.Id == work.Id && shown == $"\"Work:{work.Color.ToUpperInvariant()}\"", shown);
             Check("and Apps remembers it", MainWindow.SettingsNow.AppsProfile == work.Id, MainWindow.SettingsNow.AppsProfile);
+            var workHeader = await Controls.PrismWidget.HeaderForTest();
+            Check("and Work, with no Google sign-in, never shows the first profile's account", workHeader == "Work|Not signed in", workHeader);
+            Controls.PrismWidget.SetAccountForTest(work.Id, new System.Text.Json.Nodes.JsonObject { ["name"] = "Work Person", ["email"] = "work@example.com" });
+            await Task.Delay(400);
+            workHeader = await Controls.PrismWidget.HeaderForTest();
+            Check("and its own account once it has one", workHeader == "Work|work@example.com", workHeader);
             await AppsShot("45f-apps-work");
 
             // The full list rises from the bar.
@@ -190,10 +203,15 @@ internal sealed partial class SelfTest
             await AppsEval("document.querySelector('#psheet .prow').click()");
             await WaitFor(() => Controls.PrismWidget.Shown.Id == "", 3000);
             Check("picking a profile in the list shows its apps", Controls.PrismWidget.Shown.Id == "");
+            await Task.Delay(400);
+            var backHeader = await Controls.PrismWidget.HeaderForTest();
+            Check("and back in the first profile, its own account again", backHeader == $"{first.Name}|first@example.com", backHeader);
         }
         finally
         {
             Controls.PrismWidget.ShowProfile("");
+            Controls.PrismWidget.SetAccountForTest("", null);
+            if (work is not null) Controls.PrismWidget.SetAccountForTest(work.Id, null);
             Controls.PrismWidget.HideWidget();
             MainWindow.SettingsNow.AppsProfile = "";
             MainWindow.SettingsNow.Commit();

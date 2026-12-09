@@ -89,7 +89,8 @@ function linkField() {
 function setName(box, name) {
   if (box._name === name) return;
   box._name = name;
-  const cut = name.length > 28 ? name.length - 12 : name.length;
+  let cut = name.length > 28 ? name.length - 12 : name.length;
+  while (cut < name.length - 4 && name[cut] === ' ') cut++; // the end never starts with a space
   box.replaceChildren(...[el('span', { class: 'dl-nh', text: name.slice(0, cut) }), cut < name.length ? el('span', { class: 'dl-nt', text: name.slice(cut) }) : null].filter(Boolean));
 }
 

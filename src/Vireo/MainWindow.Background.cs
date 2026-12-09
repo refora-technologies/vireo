@@ -349,6 +349,19 @@ public partial class MainWindow
         else s_trayWindow.ShowNearTray(s_tray?.IconRect());
     }
 
+    /// <summary>
+    /// A new look or colours: the tray window is made again in them (its parts take their colours when made); if it was open,
+    /// it opens again at once.
+    /// </summary>
+    internal static void TrayWindowLookChanged()
+    {
+        if (s_trayWindow is not { } old) return;
+        var open = old.IsVisible;
+        s_trayWindow = null;
+        old.Close();
+        if (open) ShowTrayWindow();
+    }
+
     /// <summary>For tests: the tray window with every profile's downloads, shown off screen (it does not take the focus).</summary>
     internal static Controls.TrayDownloadsWindow? ShowTrayDownloadsForTest()
     {

@@ -54,6 +54,12 @@ internal sealed partial class SelfTest
         Check("the time left sits apart at the right end", !string.IsNullOrEmpty(await w.ShellQueryAsync<string>("document.querySelector('.sp-card .dl-row.live .dl-right')?.textContent || ''")), "");
         Check("the restart note offers Resume all", (await w.ShellQueryAsync<string>("document.querySelector('.dl-note-title')?.textContent || ''")) == "1 download was stopped", "");
 
+        // Typing a link: the field changes quietly.
+        await w.ShellQueryAsync<bool>("(() => { document.querySelector('.sp-card .dl-input').focus(); return true; })()");
+        await Task.Delay(400);
+        await Shot("dl-panel-typing");
+        await w.ShellQueryAsync<bool>("(() => { document.activeElement?.blur(); return true; })()");
+
         // The list's menu, then a finished file's own.
         await w.ShellQueryAsync<bool>("(() => { document.querySelector('.sp-acts .dl-ib').click(); return true; })()");
         await Task.Delay(600);
@@ -70,7 +76,19 @@ internal sealed partial class SelfTest
         {
             await Task.Delay(1500);
             SavePicture(tray, "dl-tray.png");
-            tray.Hide();
+            // Another look while it is open: it is made again in the new colours (it kept the old ones before).
+            var was = ((System.Windows.Media.SolidColorBrush)tray.Background).Color;
+            var light = App.LightLook;
+            App.ChangeLook(light ? "dark" : "light", App.WindowsTheme ? "windows" : "vireo");
+            await Task.Delay(1200);
+            var again = MainWindow.ShowTrayDownloadsForTest();
+            await Task.Delay(1200);
+            var now = again?.Background is System.Windows.Media.SolidColorBrush b ? b.Color : was;
+            Check("the tray window takes a new look at once", again is not null && again != tray && now != was, $"{was} -> {now}");
+            if (again is not null) SavePicture(again, "dl-tray-other-look.png");
+            App.ChangeLook(light ? "light" : "dark", App.WindowsTheme ? "windows" : "vireo");
+            await Task.Delay(800);
+            MainWindow.ShowTrayDownloadsForTest()?.Hide();
         }
 
         foreach (var i in e.Items.Where(i => i.IsActive || i.State == DownloadState.Paused).ToList()) e.Cancel(i);

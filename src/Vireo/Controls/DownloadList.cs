@@ -334,12 +334,13 @@ public sealed class DownloadList : Grid
         row.Children.Add(typed);
         var box = new Border
         {
-            Height = 40, CornerRadius = new CornerRadius(12), Background = UiKit.Brush("Surface2"), BorderThickness = new Thickness(2), BorderBrush = Brushes.Transparent,
+            Height = 40, CornerRadius = new CornerRadius(12), Background = UiKit.Brush("Surface2"), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent,
             Margin = new Thickness(Side, 0, Side, 4), Child = row, Cursor = Cursors.IBeam,
         };
         box.MouseLeftButtonDown += (_, _) => _input.Focus();
-        _input.GotKeyboardFocus += (_, _) => box.BorderBrush = UiKit.Brush("Text");
-        _input.LostKeyboardFocus += (_, _) => box.BorderBrush = Brushes.Transparent;
+        // Typing in it: a quiet change (a step lighter, a fine edge), not a bright ring.
+        _input.GotKeyboardFocus += (_, _) => { box.Background = UiKit.Brush("Surface3"); box.BorderBrush = UiKit.Brush("Line2"); };
+        _input.LostKeyboardFocus += (_, _) => { box.Background = UiKit.Brush("Surface2"); box.BorderBrush = Brushes.Transparent; };
         _input.TextChanged += (_, _) =>
         {
             hint.Visibility = _input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -421,7 +422,7 @@ public sealed class DownloadList : Grid
         {
             if (m.IsLine) { menu.Items.Add(new Separator()); continue; }
             var (value, sub) = extra?.Invoke(m.Id) ?? (null, null);
-            var item = MenuLine(icons ? m.Glyph : null, m.Label, sub is not null ? "" : value ?? m.Key, m.Danger, m.Disabled, sub is not null ? value : null);
+            var item = MenuLine(icons ? m.Glyph : null, m.Label, sub is not null ? null : value ?? m.Key, m.Danger, m.Disabled, sub is not null ? value : null, more: sub is not null);
             if (sub is not null)
             {
                 item.StaysOpenOnClick = true;
@@ -448,13 +449,20 @@ public sealed class DownloadList : Grid
         return menu;
     }
 
-    private static MenuItem MenuLine(string? glyph, string label, string? key, bool danger, bool disabled, string? value)
+    private static MenuItem MenuLine(string? glyph, string label, string? key, bool danger, bool disabled, string? value, bool more = false)
     {
         var ink = UiKit.Brush(danger ? "Danger" : "Text");
         var head = new DockPanel { MinHeight = 20 };
         var icon = new TextBlock { Text = glyph, Width = 16, FontFamily = (FontFamily)UiKit.Find("Icons"), FontSize = 15, Foreground = danger ? ink : UiKit.Brush("Text2"), Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(icon, Dock.Left);
         if (glyph is not null) head.Children.Add(icon);
+        if (more)
+        {
+            // A submenu's arrow, in the icon font (the text font has none).
+            var arrow = new TextBlock { Text = "", FontFamily = (FontFamily)UiKit.Find("Icons"), FontSize = 12, Foreground = UiKit.Brush("Text3"), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(arrow, Dock.Right);
+            head.Children.Add(arrow);
+        }
         if (value is not null)
         {
             var v = new TextBlock { Text = value, FontSize = 12, Foreground = UiKit.Brush("Text3"), Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -464,7 +472,6 @@ public sealed class DownloadList : Grid
         head.Children.Add(new TextBlock { Text = label, Foreground = ink, VerticalAlignment = VerticalAlignment.Center });
         var item = new MenuItem { Header = head, IsEnabled = !disabled };
         if (key is { Length: > 0 }) item.InputGestureText = key;
-        if (key == "") item.FontFamily = (FontFamily)UiKit.Find("UiFont");
         return item;
     }
 
@@ -718,11 +725,15 @@ public sealed class DownloadList : Grid
             var full = new FormattedText(name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, _head.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip).WidthIncludingTrailingWhitespace;
             if (full <= width) { _head.Text = name; _tail.Visibility = Visibility.Collapsed; return; }
             var cut = name.Length - 12;
-            _head.Text = name[..cut];
+            while (cut < name.Length - 4 && char.IsWhiteSpace(name[cut])) cut++; // the end never starts with a space
+            _head.Text = name[..cut].TrimEnd();
             _tail.Text = name[cut..];
             _tail.Visibility = Visibility.Visible;
         }
     }
+
+    /// <summary>Nothing in the list has the keyboard: the field shows its quiet look until it is clicked.</summary>
+    public void ClearFocus() => Keyboard.ClearFocus();
 
     // ---- For tests ----
 

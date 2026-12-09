@@ -75,7 +75,8 @@ public static class DownloadView
     {
         var kind = KindOf(i);
         var name = string.IsNullOrEmpty(i.FileName) ? i.Url : i.FileName;
-        var host = HostOf(i.Url);
+        // The site it came from (the page's address), not the server that held the file (a video's server is a string of letters).
+        var host = HostOf(i.Referer ?? "") is { Length: > 0 } page ? page : HostOf(i.Url);
         var time = (i.CompletedAt ?? i.CreatedAt).ToString("HH:mm", CultureInfo.InvariantCulture);
         var share = i.State == DownloadState.Completed ? 1 : i.Total > 0 ? Math.Clamp((double)i.Downloaded / i.Total, 0, 1) : -1;
         string word = "", figures = "", note = "", right = "", reason = "", detail = name;

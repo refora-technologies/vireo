@@ -167,6 +167,7 @@ public sealed class TrayDownloadsWindow : Window
         PlaceNearTray(this, icon, Width, Height);
         Show();
         Activate();
+        _list.ClearFocus(); // the field is quiet until clicked (or a link is pasted into it)
     }
 
     /// <summary>

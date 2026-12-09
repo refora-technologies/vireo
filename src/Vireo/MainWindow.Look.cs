@@ -33,6 +33,7 @@ public partial class MainWindow
         foreach (var w in EveryWindow) w.WearLook();
         WearMark(App.WindowsTheme);
         Controls.PrismWidget.LookChanged();
+        TrayWindowLookChanged();
     }
 
     private void WearLook()

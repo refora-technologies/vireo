@@ -46,7 +46,7 @@ internal sealed partial class SelfTest
                     + ` card ${Math.round(c.left)},${Math.round(c.top)} shield ${Math.round(s.left)},${Math.round(s.bottom)}`; })()
                 """) ?? "no answer";
             Check("clicking it opens the site card, hung under it", win.PageInfoShowing && hung.StartsWith("under it"), hung);
-            await Shot("99b-app-site-card");
+            await Shot("99b-app-site-card", win);
             // The bar (folded away in an app window until wanted) came down for it, and stays while the card is open.
             await Task.Delay(2000);
             var still = await win.ShellQueryAsync<double>("document.getElementById('app-shield').getBoundingClientRect().top");
@@ -64,7 +64,7 @@ internal sealed partial class SelfTest
             await win.ShellQueryAsync<bool>("(() => { const b = document.querySelector('.c-card .c-link'); b?.click(); return !!b; })()");
             var panel = await WaitFor(() => win.DrawerContent is not null, 3000);
             Check("its blocking details open in the app's window", panel && !win.PageInfoShowing, $"panel {win.DrawerContent}");
-            await Shot("99c-app-blocking-panel");
+            await Shot("99c-app-blocking-panel", win);
             win.CloseDrawer();
             await Task.Delay(300);
         }

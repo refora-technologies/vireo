@@ -116,15 +116,20 @@ public partial class MainWindow
         var safe = WebUtility.HtmlEncode(from);
         // The address goes into an HTML attribute, so its quotes must be encoded too.
         var json = WebUtility.HtmlEncode(System.Text.Json.JsonSerializer.Serialize(from));
+        tab.StandsInFor = from; // the address box keeps showing what was asked for (the page itself has no address)
+        // Vireo's own look, light or dark.
+        var (bg, fg, dim, line, hover, bar) = App.LightLook
+            ? ("#F6F8F7", "#17201E", "#55635F", "rgba(0,0,0,.18)", "rgba(0,0,0,.05)", "#C98A1B")
+            : ("#161D1C", "#EAF2F0", "#A9BAB6", "rgba(255,255,255,.2)", "rgba(255,255,255,.07)", "#F2C46D");
         core.NavigateToString($$"""
             <!doctype html><meta charset="utf-8"><title>Not secure</title>
             <style>
-              html,body{height:100%;margin:0;background:#161D1C;color:#EAF2F0;font:15px/1.55 "Segoe UI Variable Text","Segoe UI",sans-serif}
+              html,body{height:100%;margin:0;background:{{bg}};color:{{fg}};font:15px/1.55 "Segoe UI Variable Text","Segoe UI",sans-serif}
               main{max-width:540px;margin:0 auto;padding-top:18vh;padding-inline:24px}
-              main:before{content:"";display:block;width:36px;height:3px;background:#F2C46D;margin-bottom:22px}
-              h1{font-size:22px;font-weight:600;margin:0 0 10px} p{color:#A9BAB6} code{color:#EAF2F0;word-break:break-all;font-family:Consolas,monospace;font-size:13.5px}
-              button{margin-top:18px;font:inherit;font-size:13.5px;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:9px 18px;background:transparent;color:#EAF2F0;cursor:pointer}
-              button:hover{background:rgba(255,255,255,.07)}
+              main:before{content:"";display:block;width:36px;height:3px;background:{{bar}};margin-bottom:22px}
+              h1{font-size:22px;font-weight:600;margin:0 0 10px} p{color:{{dim}}} code{color:{{fg}};word-break:break-all;font-family:Consolas,monospace;font-size:13.5px}
+              button{margin-top:18px;font:inherit;font-size:13.5px;border:1px solid {{line}};border-radius:10px;padding:9px 18px;background:transparent;color:{{fg}};cursor:pointer}
+              button:hover{background:{{hover}}}
             </style>
             <main>
               <h1>This site isn't available securely</h1>

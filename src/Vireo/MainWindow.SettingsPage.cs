@@ -387,6 +387,14 @@ public partial class MainWindow
     {
         UiNode Clear(string label, string what) => ui.Button(label, async () =>
         {
+            // The two that cannot be undone and take more than a list asks first: every saved password, or every sign-in.
+            var ask = what switch
+            {
+                "passwords" => ("Delete every saved password?", "Vireo forgets all the passwords it saved, for every site. This cannot be undone.", "Delete passwords"),
+                "cookies" => ("Clear cookies and site data?", "You will be signed out of every site, and what sites stored on this computer goes. This cannot be undone.", "Clear and sign out"),
+                _ => default((string, string, string)?),
+            };
+            if (ask is var (title, text, yes) && !Controls.AskDialog.Ask(DialogOwner, title, text, yes)) return;
             if (!_clearing.Add(what)) return;
             RedrawSettings("clear");
             try { await ClearBrowsingDataAsync(what); }

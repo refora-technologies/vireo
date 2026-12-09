@@ -39,6 +39,8 @@ internal sealed partial class SelfTest
         var secure = await w.OpenTabAsync("http://no-such-host.vireo-test.invalid/page");
         await WaitFor(() => secure.Title == "Not secure", 20000);
         Check("an http site with no secure version asks first", secure.Title == "Not secure", $"'{secure.Title}'");
+        await Task.Delay(300);
+        Check("and the address box still shows the address asked for (it can be read and changed)", w.AddressText.Contains("no-such-host.vireo-test.invalid/page") && secure.Url.Contains("no-such-host"), $"'{w.AddressText}' / {secure.Url}");
         await Shot("16-not-secure");
         await w.RunScriptAsync(secure, "document.querySelector('button').click()");
         await Task.Delay(1500);
@@ -61,7 +63,8 @@ internal sealed partial class SelfTest
         Check("and says it is private", win.IsPrivate && win.Title.Contains("Private"), win.Title);
         await win.RunScriptAsync(priv, "document.cookie='who=private; path=/'");
         await Task.Delay(300);
-        await Shot("17-private-window");
+        win.Activate();
+        await Shot("17-private-window", win);
 
         // A private window's download: the file is saved, but nothing else about it is written anywhere.
         // The first private download asks where private downloads go; that place is kept and used from then on.

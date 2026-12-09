@@ -50,6 +50,12 @@ public sealed class BrowserTab : INotifyPropertyChanged
     /// <summary>The plain-http address we swapped for https, in case the secure one cannot be reached.</summary>
     public string? UpgradedFrom { get; set; }
 
+    /// <summary>
+    /// A page Vireo drew itself in place of a site (the "not available securely" page) stands in for this address: the address
+    /// box shows it, so it can be read and changed, and the tab is remembered at it.
+    /// </summary>
+    public string? StandsInFor { get; set; }
+
     // Videos and audio found on the current page.
     /// <summary>The tab was opened by a page (a pop-up or a link opening a new tab), so it loads by itself and the page, not the address bar, gets the keyboard.</summary>
     public bool OpenedByPage { get; set; }

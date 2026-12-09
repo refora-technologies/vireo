@@ -77,6 +77,32 @@ public class LibraryTests
     }
 
     [Fact]
+    public void A_short_word_matches_only_at_the_start_of_a_word_so_a_busy_video_does_not_come_first()
+    {
+        using var lib = new Library(null);
+        // Watched often: "da" sits inside its address and title, never at the start of a word.
+        for (var i = 0; i < 30; i++) lib.Visit("https://www.youtube.com/watch?v=xYdaQ1", "Update today: the big reveal", DateTime.Now);
+        lib.Visit("https://datanodes.to/", "DataNodes", DateTime.Now.AddDays(-2));
+        lib.Visit("https://news.test/daily", "The daily brief", DateTime.Now.AddDays(-3));
+
+        var hits = lib.Search("da");
+        Assert.Equal(["https://datanodes.to/", "https://news.test/daily"], hits.Select(h => h.Url).ToArray());
+
+        // Three letters or more still match anywhere (as before).
+        Assert.Contains(lib.Search("dat"), h => h.Url.Contains("youtube") || h.Url.Contains("datanodes"));
+        Assert.Contains(lib.Search("pda"), h => h.Url.Contains("youtube"));
+    }
+
+    [Theory]
+    [InlineData("https://datanodes.to/", "da", true)]
+    [InlineData("https://www.datanodes.to/", "da", true)]
+    [InlineData("https://x.test/a-da-b", "da", true)]
+    [InlineData("https://youtube.com/watch?v=xYdaQ", "da", false)]
+    [InlineData("Update today", "da", false)]
+    [InlineData("", "da", false)]
+    public void Starts_a_word(string text, string word, bool expected) => Assert.Equal(expected, Library.StartsAWord(text, word));
+
+    [Fact]
     public void History_is_capped_and_drops_the_oldest()
     {
         using var lib = new Library(null);

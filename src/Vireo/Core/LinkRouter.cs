@@ -18,12 +18,8 @@ internal sealed class SiteRules
     public SiteRules(string folder)
     {
         _path = Path.Combine(folder, "site-rules.json");
-        try
-        {
-            if (File.Exists(_path))
-                _rules = new(JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(_path)) ?? [], StringComparer.OrdinalIgnoreCase);
-        }
-        catch { /* a damaged file: no rules, links are asked about again */ }
+        // A damaged file: no rules (links are asked about again), the file kept aside.
+        _rules = new(Services.SafeFile.Read(_path, t => JsonSerializer.Deserialize<Dictionary<string, string>>(t), () => []), StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>The site a link is on ("https://mail.company.com/x" gives "company.com"), or null for anything that is not a web page.</summary>

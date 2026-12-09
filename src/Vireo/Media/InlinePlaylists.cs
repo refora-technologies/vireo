@@ -103,7 +103,14 @@ public static class InlinePlaylists
     {
         if (Entries.Count <= MaxKept) return;
         foreach (var old in Entries.OrderBy(e => e.Value.At).Take(Entries.Count - MaxKept).ToList()) Entries.TryRemove(old.Key, out _);
+        // Their names and blob: addresses go with them (else these two grow with every video watched in a long session).
+        foreach (var (shape, id) in IdByShape.ToArray()) if (!Entries.ContainsKey(id)) IdByShape.TryRemove(shape, out _);
+        foreach (var (blob, address) in AddressByBlob.ToArray())
+            if (!Entries.ContainsKey(address[(address.LastIndexOf('/') + 1)..address.LastIndexOf('.')])) AddressByBlob.TryRemove(blob, out _);
     }
+
+    /// <summary>For tests: how many names and blob: addresses are remembered.</summary>
+    internal static (int Entries, int Shapes, int Blobs) CountsForTest => (Entries.Count, IdByShape.Count, AddressByBlob.Count);
 
     // ---- Playlists the page already received ----
 

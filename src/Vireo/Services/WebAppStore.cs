@@ -71,8 +71,8 @@ internal sealed class WebAppStore
     {
         lock (_lock)
         {
-            try { return File.Exists(ListPath) ? [.. (JsonSerializer.Deserialize<List<WebApp>>(File.ReadAllText(ListPath)) ?? []).Select(a => a with { Profile = _profile.Id })] : []; }
-            catch { return []; }
+            // A damaged list is kept aside (SafeFile) before installing an app saves a list of one over it.
+            return [.. SafeFile.Read(ListPath, t => JsonSerializer.Deserialize<List<WebApp>>(t), () => []).Select(a => a with { Profile = _profile.Id })];
         }
     }
 

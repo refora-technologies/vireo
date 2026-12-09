@@ -23,6 +23,17 @@ public class InlinePlaylistTests
     }
 
     [Fact]
+    public void A_long_session_of_videos_does_not_grow_the_remembered_names_without_end()
+    {
+        for (var i = 0; i < 700; i++)
+            InlinePlaylists.Add($"#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nhttps://many{i}.example.org/v{i}/0.ts\n#EXT-X-ENDLIST\n", Page, $"blob:https://watch.example.com/many-{i}");
+        var (entries, shapes, blobs) = InlinePlaylists.CountsForTest;
+        Assert.InRange(entries, 1, 200);
+        Assert.InRange(shapes, 1, entries);
+        Assert.InRange(blobs, 1, entries);
+    }
+
+    [Fact]
     public void Text_that_is_not_a_playlist_is_not_kept()
     {
         Assert.Null(InlinePlaylists.Add("console.log('hi')", Page, "blob:x"));

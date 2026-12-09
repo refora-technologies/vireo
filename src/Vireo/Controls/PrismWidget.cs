@@ -586,9 +586,16 @@ internal sealed partial class PrismWidget : Window
             case "fitWidget":
                 if (args.Count >= 2 && args[0]?.GetValue<double>() is double w && args[1]?.GetValue<double>() is double h)
                 {
+                    // Its own screen's work area (in this window's units), not the primary screen's.
+                    var area = SystemParameters.WorkArea;
+                    if (Vireo.Native.ScreenOf(new System.Windows.Interop.WindowInteropHelper(this).Handle) is { } screen)
+                    {
+                        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
+                        area = new Rect(screen.Work.X / dpi.DpiScaleX, screen.Work.Y / dpi.DpiScaleY, screen.Work.Width / dpi.DpiScaleX, screen.Work.Height / dpi.DpiScaleY);
+                    }
                     Width = Math.Clamp(w, 240, 720);
-                    Height = Math.Clamp(h, 200, SystemParameters.WorkArea.Height - 32);
-                    if (Top + Height > SystemParameters.WorkArea.Bottom) Top = Math.Max(SystemParameters.WorkArea.Top, SystemParameters.WorkArea.Bottom - Height);
+                    Height = Math.Clamp(h, 200, Math.Max(200, area.Height - 32));
+                    if (Top + Height > area.Bottom) Top = Math.Max(area.Top, area.Bottom - Height);
                 }
                 return true;
             case "minimize":

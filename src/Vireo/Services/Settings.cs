@@ -222,8 +222,8 @@ public sealed class Settings
         var path = System.IO.Path.Combine(folder, "settings.json");
         Settings s;
         var existed = File.Exists(path);
-        try { s = existed ? JsonSerializer.Deserialize(File.ReadAllText(path), SettingsJson.Default.Settings) ?? new() : new(); }
-        catch { s = new(); } // a damaged file must never stop the browser from starting
+        // A damaged file must never stop the browser from starting; it is kept aside (SafeFile) before the defaults are saved over it.
+        s = SafeFile.Read(path, t => JsonSerializer.Deserialize(t, SettingsJson.Default.Settings), () => new());
         s.IsNew = !existed;
         s.Path = path;
         if (s.Version < 2)

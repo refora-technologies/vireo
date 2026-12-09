@@ -32,7 +32,13 @@ public sealed class ShredDialog : Window
         var b = Native.WindowBounds(owner);
         var dpi = VisualTreeHelper.GetDpi(owner);
         Left = b.X / dpi.DpiScaleX; Top = b.Y / dpi.DpiScaleY; Width = b.Width / dpi.DpiScaleX; Height = b.Height / dpi.DpiScaleY;
-        if (owner.WindowState == WindowState.Maximized) { Left = SystemParameters.WorkArea.Left; Top = SystemParameters.WorkArea.Top; Width = SystemParameters.WorkArea.Width; Height = SystemParameters.WorkArea.Height; }
+        // Maximized, the window reaches past its screen's edges: the dim covers that screen's work area instead (the owner's
+        // own screen, in its pixels; never the primary screen's area, which is another screen when the owner is elsewhere).
+        if (owner.WindowState == WindowState.Maximized && Native.ScreenOf(new System.Windows.Interop.WindowInteropHelper(owner).Handle) is { } screen)
+        {
+            var w = screen.Work;
+            Left = w.X / dpi.DpiScaleX; Top = w.Y / dpi.DpiScaleY; Width = w.Width / dpi.DpiScaleX; Height = w.Height / dpi.DpiScaleY;
+        }
 
         var stack = new StackPanel { Margin = new Thickness(24, 22, 24, 20) };
         var title = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };

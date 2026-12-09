@@ -34,19 +34,13 @@ public static class Profiles
     public static List<Profile> All()
     {
         var list = new List<Profile> { Default };
-        try
+        // A damaged list: the default profile still works, and the list is kept aside (SafeFile) before any change saves over it.
+        var saved = SafeFile.Read(ListPath, t => JsonSerializer.Deserialize<List<Profile>>(t), () => []);
+        foreach (var p in saved)
         {
-            if (File.Exists(ListPath))
-            {
-                var saved = JsonSerializer.Deserialize<List<Profile>>(File.ReadAllText(ListPath)) ?? [];
-                foreach (var p in saved)
-                {
-                    if (p.Id.Length == 0) list[0] = p with { Name = Clean(p.Name, "Personal"), Color = ColorOr(p.Color) };
-                    else if (ValidId(p.Id) && list.All(x => x.Id != p.Id)) list.Add(p with { Name = Clean(p.Name, "Profile"), Color = ColorOr(p.Color) });
-                }
-            }
+            if (p.Id.Length == 0) list[0] = p with { Name = Clean(p.Name, "Personal"), Color = ColorOr(p.Color) };
+            else if (ValidId(p.Id) && list.All(x => x.Id != p.Id)) list.Add(p with { Name = Clean(p.Name, "Profile"), Color = ColorOr(p.Color) });
         }
-        catch { /* a damaged list: the default profile still works */ }
         return list;
     }
 
@@ -116,8 +110,7 @@ public static class Profiles
     /// <summary>Every removed profile on record, past its 7 days or not (Purge deletes the old ones' data).</summary>
     private static List<Removed> RemovedRaw()
     {
-        try { return File.Exists(RemovedPath) ? JsonSerializer.Deserialize<List<Removed>>(File.ReadAllText(RemovedPath)) ?? [] : []; }
-        catch { return []; }
+        return SafeFile.Read(RemovedPath, t => JsonSerializer.Deserialize<List<Removed>>(t), () => []);
     }
 
     /// <summary>Puts a removed profile back on the list, with everything it kept. False when it is gone for good.</summary>

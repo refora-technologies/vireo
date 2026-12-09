@@ -211,6 +211,28 @@ public partial class MainWindow
         Top = area.Top + (area.Height - Height) / 2;
         // Apps opened for the first time (or a second window of one) cascade, so none is hidden exactly behind another.
         if (_place is null) StepAsideFromOtherApps();
+        // ...and open on the screen of the browser window in use, in its pixels (not the primary screen's middle, which is
+        // another screen when the browser is on a second one). Applied once the window exists (ApplyRememberedPlace).
+        if (_place is null && FirstAppPlace(LastActive is { } b && b != this ? b.Handle : IntPtr.Zero) is { } first) _place = first;
+    }
+
+    /// <summary>
+    /// A first-time app window's place: 1100 x 760 (at most the work area less 40), in the middle of the screen <paramref name="near"/>
+    /// is on, stepped down and right by the number of app windows already open there. Null when that is the primary screen (WPF's
+    /// own placement is exact there) or there is no such window.
+    /// </summary>
+    private WindowPlace? FirstAppPlace(IntPtr near)
+    {
+        if (near == IntPtr.Zero || Native.ScreenOf(near) is not { } screen) return null;
+        if (screen.Primary) return null;
+        var scale = screen.Dpi / 96.0;
+        var work = screen.Work;
+        var w = (int)Math.Min(1100 * scale, work.Width - 40 * scale);
+        var h = (int)Math.Min(760 * scale, work.Height - 40 * scale);
+        var step = (int)(28 * scale) * Math.Min(8, s_apps.Count(a => a != this));
+        var x = work.X + (work.Width - w) / 2 + step;
+        var y = work.Y + (work.Height - h) / 2 + step;
+        return new WindowPlace(x, y, w, h, "normal", screen.Name, [work.X, work.Y, work.Width, work.Height], screen.Dpi);
     }
 
     /// <summary>Moves down and right, a step at a time, while another app window already starts at this spot.</summary>

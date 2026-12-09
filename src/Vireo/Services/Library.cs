@@ -410,7 +410,11 @@ public sealed class Library : IDisposable
         if (words.Length == 0) return [];
         lock (_lock)
         {
-            bool Hits(string url, string title) => words.All(w => url.Contains(w, StringComparison.OrdinalIgnoreCase) || title.Contains(w, StringComparison.OrdinalIgnoreCase));
+            // A word of one or two letters counts only at the start of a word ("da" finds datanodes.to and "Daily news", not a
+            // video whose address or title merely has "da" inside it); longer words count anywhere.
+            bool Hits(string url, string title) => words.All(w => w.Length >= 3
+                ? url.Contains(w, StringComparison.OrdinalIgnoreCase) || title.Contains(w, StringComparison.OrdinalIgnoreCase)
+                : StartsAWord(url, w) || StartsAWord(title, w));
             var now = DateTime.Now;
             double Rank(string url, string title, int visits, DateTime when, bool bookmark)
             {
@@ -437,6 +441,14 @@ public sealed class Library : IDisposable
             }
             return [.. found.Values.OrderByDescending(v => v.Score).Take(limit).Select(v => v.S)];
         }
+    }
+
+    /// <summary>Whether <paramref name="word"/> appears in <paramref name="text"/> at the start of a word (not after a letter or digit).</summary>
+    internal static bool StartsAWord(string text, string word)
+    {
+        for (var i = text.IndexOf(word, StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf(word, i + 1, StringComparison.OrdinalIgnoreCase))
+            if (i == 0 || !char.IsLetterOrDigit(text[i - 1])) return true;
+        return false;
     }
 
     /// <summary>
@@ -467,12 +479,9 @@ public sealed class Library : IDisposable
 
     private List<T> Read<T>(string name, System.Text.Json.Serialization.Metadata.JsonTypeInfo<List<T>> info)
     {
-        try
-        {
-            var path = System.IO.Path.Combine(_folder!, name);
-            return File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), info) ?? [] : [];
-        }
-        catch { return []; } // a damaged file starts empty rather than stopping the browser
+        // A damaged file starts empty rather than stopping the browser, but is kept aside first (SafeFile): the empty list
+        // saved at the next change must not be the end of the bookmarks.
+        return SafeFile.Read(System.IO.Path.Combine(_folder!, name), t => JsonSerializer.Deserialize(t, info), () => []);
     }
 
     public void Flush()

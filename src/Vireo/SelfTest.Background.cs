@@ -22,14 +22,32 @@ internal sealed partial class SelfTest
 
         var item = w.Downloads.Add(new DownloadRequest(baseUrl + "/generated/30000000.bin?throttle=150", "background.bin", Folder: folder));
         await WaitFor(() => item.State == DownloadState.Downloading && item.Downloaded > 0, 15000);
-        var engineProcesses = await w.EngineProcessIdsAsync();
+        var engineProcesses = (await w.EngineProcessIdsAsync()).ToList();
         GC.Collect();
         var before = Process.GetCurrentProcess().WorkingSet64;
 
+        // A second profile with a download of its own, and its window the last one closed: its download must carry on too
+        // (the downloader by the clock is the first profile's, the second's engine must not go with its window).
+        var root = Path.Combine(Path.GetTempPath(), "vireo-selftest-bgprofiles-" + Guid.NewGuid().ToString("N"));
+        var rootBefore = Environment.GetEnvironmentVariable("VIREO_PROFILES_ROOT");
+        Environment.SetEnvironmentVariable("VIREO_PROFILES_ROOT", root);
+        var work = Services.Profiles.Add("Work", Services.Profiles.Colors[1]);
+        var workWin = MainWindow.OpenProfile(work.Id);
+        await workWin.Ready;
+        var workItem = workWin.Downloads.Add(new DownloadRequest(baseUrl + "/generated/8000000.bin?throttle=150", "background-work.bin", Folder: folder));
+        await WaitFor(() => workItem.State == DownloadState.Downloading && workItem.Downloaded > 0, 15000);
+        engineProcesses = [.. engineProcesses, .. await workWin.EngineProcessIdsAsync()];
+
         var asked = 0;
         MainWindow.AnswerCloseQuestion = () => { asked++; return CloseChoice.Background; };
-        w.Close();
+        w.Close(); // not the last window: no question, and the first profile's download goes on
+        await Task.Delay(800);
+        workWin.Close();
         await WaitFor(() => MainWindow.InBackground, 5000);
+        Check("closing the last window (a second profile's) with downloads running asks once", asked == 1, $"asked {asked} times");
+        Check("both profiles' downloads carry on in the background", item.State is DownloadState.Downloading or DownloadState.Queued && workItem.State is DownloadState.Downloading or DownloadState.Queued,
+            $"{item.State} / {workItem.State}");
+        Check("and the tray downloader lists both profiles", MainWindow.ProfilesDownloading().Count == 2, string.Join(", ", MainWindow.ProfilesDownloading().Select(p => p.Name)));
         Check("closing with a download running asks what to do", asked == 1, $"asked {asked} times");
         Check("keep downloading: the browser closes and only the downloader stays", MainWindow.InBackground && !MainWindow.EveryWindow.Any(),
             $"{MainWindow.EveryWindow.Count()} windows");
@@ -82,6 +100,9 @@ internal sealed partial class SelfTest
 
         await WaitFor(() => item.State == DownloadState.Completed, 90000);
         Check("the download finishes with only the downloader running", item.State == DownloadState.Completed && new FileInfo(item.FinalPath).Length == 30_000_000, $"{item.State} {item.Error}");
+        await WaitFor(() => workItem.State is DownloadState.Completed or DownloadState.Failed, 60000);
+        Check("and so does the second profile's", workItem.State == DownloadState.Completed && new FileInfo(workItem.FinalPath).Length == 8_000_000, $"{workItem.State} {workItem.Error}");
+        Environment.SetEnvironmentVariable("VIREO_PROFILES_ROOT", rootBefore);
         await WaitFor(() => MainWindow.TrayTip == "Vireo: downloads finished", 5000);
         Check("and the tray icon says it is done", MainWindow.TrayTip == "Vireo: downloads finished", MainWindow.TrayTip);
 
@@ -89,7 +110,9 @@ internal sealed partial class SelfTest
         await WaitFor(() => MainWindow.EveryWindow.Any(x => x.IsLoaded), 15000);
         var again = MainWindow.EveryWindow.FirstOrDefault();
         Check("opening Vireo again brings the browser back", again is not null && !MainWindow.InBackground);
-        Check("with the finished download in its list", again is not null && again.Downloads.Items.Any(i => i.Id == item.Id && i.State == DownloadState.Completed));
+        // The window used last was Work's (closed last): Vireo comes back in it, with its finished download.
+        Check("in the profile used last (Work, closed last)", again?.Profile.Id == work.Id, again?.Profile.Id);
+        Check("with the finished download in its list", again is not null && again.Downloads.Items.Any(i => i.Id == workItem.Id && i.State == DownloadState.Completed));
         MainWindow.AnswerCloseQuestion = null;
     }
 

@@ -13,7 +13,8 @@ public static class Schedule
     public static readonly TimeSpan StillWorthIt = TimeSpan.FromHours(12);
 
     private static DispatcherTimer? s_timer;
-    private static DownloadEngine? s_engine;
+    /// <summary>Every profile's download engine, by profile id ("" is the first profile, whose settings keep the time).</summary>
+    private static readonly Dictionary<string, DownloadEngine> s_engines = [];
     private static Settings? s_settings;
 
     public static DateTime? At => s_settings?.ScheduledStart;
@@ -21,13 +22,22 @@ public static class Schedule
     /// <summary>For tests: what "now" is.</summary>
     internal static Func<DateTime> Now = () => DateTime.Now;
 
-    /// <summary>The engine and settings it works with (again whenever the engine is made anew).</summary>
+    /// <summary>The first profile's engine and the settings that keep the time (again whenever the engine is made anew).</summary>
     public static void Use(DownloadEngine engine, Settings settings)
     {
-        s_engine = engine;
+        s_engines[""] = engine;
         s_settings = settings;
         Arm();
     }
+
+    /// <summary>
+    /// Another profile's engine: a scheduled start starts its paused downloads too (the time is one for all of Vireo, and can
+    /// be chosen in any profile's window).
+    /// </summary>
+    public static void Include(string profileId, DownloadEngine engine) => s_engines[profileId] = engine;
+
+    /// <summary>A profile's engine went (its downloads were closed): it is no longer started.</summary>
+    public static void Forget(string profileId) => s_engines.Remove(profileId);
 
     public static void Set(DateTime? at)
     {
@@ -56,12 +66,13 @@ public static class Schedule
     /// <summary>Starts the waiting downloads if the time has come.</summary>
     internal static void CheckNow()
     {
-        if (At is not { } at || s_engine is not { } engine) return;
+        if (At is not { } at || s_engines.Count == 0) return;
         var late = Now() - at;
         if (late < TimeSpan.Zero) return;
         Set(null);
         if (late > StillWorthIt) return; // long past: starting downloads out of the blue now would surprise
-        foreach (var item in Waiting(engine)) engine.Resume(item);
+        foreach (var engine in s_engines.Values.ToList())
+            foreach (var item in Waiting(engine)) engine.Resume(item);
     }
 
     /// <summary>The next time it is <paramref name="hour"/>:00 (today if still ahead, else tomorrow).</summary>

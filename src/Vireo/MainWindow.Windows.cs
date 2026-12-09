@@ -336,6 +336,7 @@ public partial class MainWindow
         {
             gone.Downloads?.Dispose();
             gone.Downloads = null;
+            Services.Schedule.Forget(id);
             DropEngineIfUnused(gone);
         }
     }

@@ -57,13 +57,22 @@ on('panel', d => {
   for (const [k, v] of Object.entries(d.icons || {})) icons.set(k, v);
   if (d.update && now?.id === d.id) {
     const top = now.body.querySelector('[data-list]')?.scrollTop ?? 0;
-    const focused = document.activeElement?.closest?.('.sp-card') ? document.activeElement.dataset.id : null;
+    const active = document.activeElement?.closest?.('.sp-card') ? document.activeElement : null;
+    const focused = active?.dataset.id ?? null;
+    // A box being typed in keeps what is in it and where the caret is: the update was made from what the window had last
+    // heard, which can be a letter behind (a download finishing while the list is searched).
+    const typing = active && active.tagName === 'INPUT' ? { value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
     const { card, body } = build(d);
     now.card.replaceWith(card);
     now = { id: d.id, card, body };
     const list = body.querySelector('[data-list]');
     if (list) list.scrollTop = top;
-    if (focused) body.querySelector(`[data-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    const again = focused ? body.querySelector(`[data-id="${CSS.escape(focused)}"]`) : null;
+    if (again && typing && again.tagName === 'INPUT') {
+      if (again.value !== typing.value) again.value = typing.value;
+      again.focus({ preventScroll: true });
+      try { again.setSelectionRange(typing.start, typing.end); } catch { /* a box without a caret */ }
+    } else again?.focus({ preventScroll: true });
     return;
   }
   const first = !now;

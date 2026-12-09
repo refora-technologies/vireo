@@ -676,6 +676,12 @@ public partial class MainWindow : Vireo.Host.Surface
             ShowToast("That address could not be opened", target.Length > 80 ? target[..80] + "…" : target, null, isError: true);
             if (tab.Url.Length == 0 && !tab.IsStartPage) core.Navigate(StartPageUrl);
         }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            // The engine went in between (it is restarting): the address is kept, and the tab opens it when it comes back,
+            // as a tab still being made does. Never an error for typing an address.
+            if (!string.IsNullOrEmpty(url) && url != StartPageUrl) { tab.Url = url; tab.IsStartPage = false; }
+        }
     }
 
     private void OnSource(BrowserTab tab, string source)

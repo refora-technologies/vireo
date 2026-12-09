@@ -115,6 +115,7 @@ public partial class MainWindow
         settings.Changed += () => { if (profile.Downloads == engine) ApplyOptions(engine.Options, settings); };
         profile.Downloads = engine;
         if (profile.IsDefault) Schedule.Use(engine, settings); // a "start at" time chosen earlier is kept
+        else Schedule.Include(profile.Id, engine); // a scheduled start starts this profile's paused downloads too
         return engine;
     }
 

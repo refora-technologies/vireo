@@ -309,6 +309,44 @@ public class DownloadManagerTests
     }
 
     [Fact]
+    public async Task A_scheduled_start_starts_every_profiles_paused_downloads()
+    {
+        using var box = new Sandbox();
+        using var workBox = new Sandbox();
+        using var server = new TestServer(2_000_000) { ChunkDelayMs = 30 };
+        using var engine = box.Engine(connections: 2);
+        using var work = workBox.Engine(connections: 2);
+        var settings = new Vireo.Services.Settings();
+        var mine = engine.Add(new DownloadRequest(server.BaseUrl + "/file.bin"));
+        var theirs = work.Add(new DownloadRequest(server.BaseUrl + "/file.bin"));
+        for (var i = 0; i < 200 && (mine.Downloaded == 0 || theirs.Downloaded == 0); i++) await Task.Delay(25);
+        engine.Pause(mine);
+        work.Pause(theirs);
+        for (var i = 0; i < 200 && (mine.State != DownloadState.Paused || theirs.State != DownloadState.Paused); i++) await Task.Delay(25);
+        server.ChunkDelayMs = 0;
+
+        var now = new DateTime(2026, 11, 19, 22, 0, 0);
+        Vireo.Services.Schedule.Now = () => now;
+        try
+        {
+            Vireo.Services.Schedule.Use(engine, settings);
+            Vireo.Services.Schedule.Include("work", work);
+            Vireo.Services.Schedule.Set(now.AddHours(1)); // chosen in the Work window: the time is one for all of Vireo
+            now = now.AddHours(1).AddSeconds(5);
+            Vireo.Services.Schedule.CheckNow();
+            await engine.WhenIdleAsync(Limit);
+            await work.WhenIdleAsync(Limit);
+            Assert.Equal(DownloadState.Completed, mine.State);
+            Assert.Equal(DownloadState.Completed, theirs.State);
+        }
+        finally
+        {
+            Vireo.Services.Schedule.Now = () => DateTime.Now;
+            Vireo.Services.Schedule.Forget("work");
+        }
+    }
+
+    [Fact]
     public void A_start_time_long_past_is_dropped_without_starting_anything()
     {
         using var box = new Sandbox();

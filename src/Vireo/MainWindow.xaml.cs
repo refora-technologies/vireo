@@ -243,7 +243,8 @@ public partial class MainWindow : Vireo.Host.Surface
             var showing = ActivateAsync(spare); // the new tab is the active one from here
             if (spare.View?.CoreWebView2 is { } home) SendHome(home); // what it shows, as of now (it was made a while ago)
             await showing;
-            ScheduleSpare(400); // the next one is made as soon as the window is calm again
+            // The next one is made at once (behind what is on screen), so a second "+" soon after finds it ready too.
+            _ = Dispatcher.BeginInvoke(MakeSpareAsync, System.Windows.Threading.DispatcherPriority.Background);
             return spare;
         }
         var tab = new BrowserTab { IsStartPage = url is null && popup is null, Url = url ?? "", OpenedByPage = popup is not null, IsPinned = pinned, Owner = this, CountsDays = !_private };
@@ -414,9 +415,19 @@ public partial class MainWindow : Vireo.Host.Surface
         tab.Life = TabLife.Active;
         QueueTabs(); // its header lit (the strip keeps it in view)
         if (FindOpen) CloseFind();
+        // What was typed belonged to the tab left (or closed): the address box shows this tab's own address, even while it
+        // has the keyboard (Ctrl+T, type, Ctrl+W, Ctrl+T starts empty again).
+        if (previous is not null && previous != tab)
+        {
+            _typed = false;
+            CloseSuggestions();
+            Address.Text = UrlInput.Display(tab.Url);
+        }
         RefreshToolbar();
         UpdateShield();
         UpdateMediaButton();
+        // The Media panel open: it shows what this tab plays (not the tab left).
+        if (IsDrawerShowing("Media") && _mediaTab != tab) { _mediaOpen.Clear(); WatchMedia(tab); RefreshPanel("Media"); }
         UpdateBookmarksBar();
 
         var wasFreed = tab.View is null;
@@ -539,6 +550,7 @@ public partial class MainWindow : Vireo.Host.Surface
         var until = Environment.TickCount64 + (Motion.Reduced ? 0 : 600);
         await Task.Delay(Motion.Reduced ? 0 : 220);
         while (tab.View is { IsVisible: true } && Environment.TickCount64 < until) await Task.Delay(16);
+        if (KeepAsSpare(tab)) return; // an unused start page is the next new tab's (no new page to make)
         DisposeView(tab);
     }
 
@@ -575,7 +587,7 @@ public partial class MainWindow : Vireo.Host.Surface
         Host.PageView view;
         for (var attempt = 1; ; attempt++)
         {
-            view = new Host.PageView(this) { DefaultBackgroundColor = PageBackground };
+            view = new Host.PageView(this) { DefaultBackgroundColor = BackgroundFor(tab.Url) }; // right from the start: no change once it has loaded
             _frame.Attach(view);
             tab.View = view;
             try { await view.EnsureCoreWebView2Async(_env, controllerOptions); break; }
@@ -593,6 +605,8 @@ public partial class MainWindow : Vireo.Host.Surface
             }
         }
         var core = view.CoreWebView2;
+        tab.MadeWith = SpareKey(); // what it was made with (a start page closed unused can be the next new tab's)
+        FollowPageBackground(tab, view, core);
         WireKeys(view); // Vireo's shortcuts while the page has the keyboard
         NoteEngineProcess(Profile, core);
         // The start page's files are for the start page: other sites may not load or frame them.
@@ -995,7 +1009,7 @@ public partial class MainWindow : Vireo.Host.Surface
         {
             if (Active?.View?.CoreWebView2 is not { } c) return;
             if (Active.IsLoading) c.Stop();
-            else c.Reload();
+            else if (!TryAgain(Active, c)) c.Reload();
         }
         catch (InvalidOperationException) { }
     }

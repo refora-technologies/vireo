@@ -216,6 +216,29 @@ public sealed class Settings
 
     public event Action? Changed;
 
+    /// <summary>
+    /// The file's settings. One value of the wrong kind (a hand edit, an older or newer Vireo) costs only that value, not
+    /// every setting: it is dropped and the rest are read. Text that is not JSON at all still counts as damaged.
+    /// </summary>
+    internal static Settings? Parse(string text)
+    {
+        try { return JsonSerializer.Deserialize(text, SettingsJson.Default.Settings); }
+        catch (JsonException first) when (first.Path is { Length: > 2 })
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(text) is not System.Text.Json.Nodes.JsonObject obj) throw;
+            var path = first.Path;
+            for (var tries = 0; tries < 20; tries++)
+            {
+                // "$.WelcomeSeen" or "$.Sites.x.y": the top-level setting it belongs to goes.
+                var name = path![2..].Split('.', '[')[0].Trim('\'', '[', ']');
+                if (!obj.Remove(name)) throw;
+                try { return obj.Deserialize(SettingsJson.Default.Settings); }
+                catch (JsonException next) when (next.Path is { Length: > 2 }) { path = next.Path; }
+            }
+            throw;
+        }
+    }
+
     public static Settings Load(string folder)
     {
         WaitForWrites(); // a save still on its way is read, not the file before it
@@ -223,7 +246,7 @@ public sealed class Settings
         Settings s;
         var existed = File.Exists(path);
         // A damaged file must never stop the browser from starting; it is kept aside (SafeFile) before the defaults are saved over it.
-        s = SafeFile.Read(path, t => JsonSerializer.Deserialize(t, SettingsJson.Default.Settings), () => new());
+        s = SafeFile.Read(path, Parse, () => new());
         s.IsNew = !existed;
         s.Path = path;
         if (s.Version < 2)
@@ -260,7 +283,10 @@ public sealed class Settings
         s.CustomEngines.RemoveAll(e => e is null || !e.Template.Contains("{0}") || !e.Template.StartsWith("http", StringComparison.OrdinalIgnoreCase));
         s.Sites = s.Sites.Where(kv => kv.Value is not null && kv.Key.Length is > 0 and < 254).ToDictionary(kv => kv.Key, kv => kv.Value);
         if (string.IsNullOrWhiteSpace(s.DownloadFolder))
-            s.DownloadFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            // A copy on a data folder of its own (VIREO_DATA: tests) saves beside it, never into the person's own Downloads.
+            s.DownloadFolder = Environment.GetEnvironmentVariable("VIREO_DATA") is { Length: > 0 } data
+                ? System.IO.Path.Combine(data, "Downloads")
+                : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         s.DownloadConnections = Math.Clamp(s.DownloadConnections, 0, 32);
         s.MaxActiveDownloads = Math.Clamp(s.MaxActiveDownloads, 1, 10);
 #if !ANDROID // keyboard shortcuts are the desktop's (the phone shares this file)

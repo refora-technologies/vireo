@@ -62,9 +62,13 @@
 .k-stepper { display: flex; align-items: center; }
 .k-step { width: 32px; height: 32px; font-size: 18px; }
 .k-step-value { min-width: 84px; text-align: center; font: 400 12.5px var(--mono); }
-.k-input { width: 100%; min-width: 0; padding: 6px 8px; font: 400 13.5px var(--ui); color: var(--TextColor); background: var(--BgColor); caret-color: var(--AccentColor);
-  border: 1px solid var(--Line2Color); border-radius: 0; outline: none; user-select: text; -webkit-user-select: text; }
-.k-input:focus { border-color: var(--AccentColor); }
+/* A one-line text field (a profile's name), in a card: one tone above the card, the search field's shape and quiet focus. */
+.k-input { width: 100%; min-width: 0; height: 36px; padding: 0 12px; font: 400 13.5px var(--ui); color: var(--TextColor); background: var(--Surface3Color); caret-color: var(--AccentColor);
+  border: 1px solid transparent; border-radius: 10px; outline: none; user-select: text; -webkit-user-select: text;
+  transition: background-color var(--quick) var(--out), border-color var(--quick) var(--out); }
+.k-input:focus { background: var(--Surface4Color); border-color: var(--Line2Color); }
+/* Fields show their own focus (above); the general keyboard ring (base.css) is for buttons and rows. */
+.k-search-input:focus-visible, .k-input:focus-visible, .p-input:focus-visible { outline: none; }
 .k-swatches { display: flex; }
 .k-dot { width: 22px; height: 22px; margin-right: 8px; border-radius: 11px; border: 2px solid transparent; cursor: pointer; flex: none; }
 .k-dot.on { border-color: var(--TextColor); }
@@ -84,11 +88,13 @@
 .k-check.on .k-tick { visibility: visible; }
 .k-check-text { margin-left: 8px; }
 .k-slot { display: contents; }
-/* The Signal search field: Surface2, 40 tall, 10 px corners, a 2 px edge that shows (Text) only while typing. */
-.k-search { position: relative; display: flex; align-items: center; height: 40px; border-radius: 10px; border: 2px solid transparent; background: var(--Surface2Color); cursor: text; }
-.k-search:focus-within { border-color: var(--TextColor); }
-.k-search-glass { position: absolute; left: 12px; font-size: 18px; line-height: 1; color: var(--Text2Color); }
-.k-search-input { flex: 1; min-width: 0; margin: 0 8px 0 38px; padding: 0; border: 0; outline: none; background: transparent; color: var(--TextColor); caret-color: var(--AccentColor);
+/* The Signal search field: Surface2, 40 tall, 10 px corners. Typing in it is a quiet change (a step lighter, a fine edge),
+   the same as the downloads' link field: never a bright ring, never two. */
+.k-search { position: relative; display: flex; align-items: center; height: 40px; border-radius: 10px; border: 1px solid transparent; background: var(--Surface2Color); cursor: text;
+  transition: background-color var(--quick) var(--out), border-color var(--quick) var(--out); }
+.k-search:focus-within { background: var(--Surface3Color); border-color: var(--Line2Color); }
+.k-search-glass { position: absolute; left: 13px; font-size: 18px; line-height: 1; color: var(--Text2Color); }
+.k-search-input { flex: 1; min-width: 0; margin: 0 8px 0 39px; padding: 0; border: 0; outline: none; background: transparent; color: var(--TextColor); caret-color: var(--AccentColor);
   font: 400 14px var(--ui); user-select: text; -webkit-user-select: text; }
 .k-search-input::placeholder { color: var(--Text2Color); opacity: 1; }
 /* A page in a list: 7/10 inside (4 on the right), 8 px corners; its mark a 28 px Surface2 tile (6 px corners) 12 px from the words. */
@@ -137,4 +143,6 @@
 
 /* Folded parts (release notes) and the link that unfolds them. */
 .k-fold { overflow: hidden; }
-.k-fold-link { align-self: flex-start; margin-top: 10px; font: 600 13px var(--ui); color: var(--AccentColor); cursor: pointer; }
+.k-fold-link { align-self: flex-start; margin-top: 10px; font: 600 13px var(--ui); color: var(--AccentTextColor); cursor: pointer; }
+/* A panel's buttons kept on screen under its scrolling list, on a fine line. */
+.k-foot { flex: none; border-top: 1px solid var(--LineColor); }

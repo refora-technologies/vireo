@@ -211,11 +211,12 @@ public partial class MainWindow
                 Line(0xE8AB, "Vireo's updates")).Margin(14, 10, 14, 10)),
             ui.Heading("Start with"),
             ui.Card(ui.Choice<string>([("Nothing: start empty", "empty"), ($"A copy of {me.Name}'s bookmarks", "bookmarks"), ("Everything from another browser…", "import")],
-                _addStart, v => { _addStart = v; Again(); }).Margin(6)),
-            ui.Across(
-                ui.Button("Cancel", CloseDrawer).Margin(0, 0, 8, 0),
-                ui.Button(name.Length > 0 ? $"Create {name}" : "Create", Create, "primary")).Margin(0, 18, 0, 0)
-        ).Padding(20, 0, 20, 24);
+                _addStart, v => { _addStart = v; Again(); }).Margin(6))
+        ).Padding(20, 0, 20, 16);
+        // The buttons stay on screen under the list (they were cut off at the bottom of a short window).
+        yield return ui.Across(
+            ui.Button("Cancel", CloseDrawer).Margin(0, 0, 8, 0),
+            ui.Button(name.Length > 0 ? $"Create {name}" : "Create", Create, "primary")).Padding(20, 12, 20, 20).With("class", "k-foot");
     }
 
     /// <summary>The new profile starts with this profile's bookmarks and folders (a copy: each keeps its own from then on).</summary>

@@ -101,9 +101,14 @@ public partial class MainWindow
         batch.End();
         batch.Completed += (_, _) => Dispatcher.BeginInvoke(() =>
         {
-            v.Opacity = 1;
-            v.Scale = Vector3.One;
-            v.Properties.InsertVector3("Translation", Vector3.Zero);
+            // The tab may have been closed (its page let go) while it glided in: then there is nothing left to settle.
+            try
+            {
+                v.Opacity = 1;
+                v.Scale = Vector3.One;
+                v.Properties.InsertVector3("Translation", Vector3.Zero);
+            }
+            catch (ObjectDisposedException) { }
             done();
         });
     }

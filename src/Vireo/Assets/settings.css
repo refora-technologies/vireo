@@ -57,7 +57,7 @@ body { height: auto; min-height: 100%; overflow: visible; line-height: normal; c
 .st-key::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--HoverColor); opacity: 0; transition: opacity 220ms var(--out); }
 .st-key:hover::after { opacity: 1; transition-duration: 140ms; }
 .st-key.fixed { cursor: default; pointer-events: none; }
-.st-key.waiting { background: var(--HoverColor); color: var(--AccentColor); }
+.st-key.waiting { background: var(--HoverColor); color: var(--AccentTextColor); }
 .st-key.waiting::after { opacity: 0; }
 .st-keys .icon { width: 28px; height: 28px; margin: 2px 0 2px 4px; font-size: 12px; }
 .st-keys .icon.reset { margin-left: 2px; }

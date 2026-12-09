@@ -66,8 +66,13 @@ public sealed class Habits
         var host = HostOf(url);
         if (host.Length == 0) return false;
         if (!Sites.TryGetValue(host, out var site)) Sites[host] = site = new HabitSite();
-        if (!string.IsNullOrWhiteSpace(title)) site.Title = title.Length > 120 ? title[..120] : title;
-        if (site.Url.Length == 0 || Uri.TryCreate(url, UriKind.Absolute, out var u) && u.AbsolutePath is "/" or "") site.Url = url; // the site's front page when seen
+        // The site's name comes from its front page ("YouTube"), not from a page inside it ("tidal pools - Search"); until
+        // the front page is seen, the site is named by its address.
+        var front = Uri.TryCreate(url, UriKind.Absolute, out var at) && at.AbsolutePath is "/" or "" && at.Query.Length == 0;
+        if (front && !string.IsNullOrWhiteSpace(title)) site.Title = title.Length > 120 ? title[..120] : title;
+        // A habit is a site: it opens at the site's front page, never at the page that happened to be seen (a search's
+        // results, a sign-in step).
+        if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https") site.Url = $"{u.Scheme}://{u.Authority}/";
         var previousAt = LastAt;
         // (A clock that went back, or visits read out of order, never count as "the same sitting" or "next after".)
         var sameSitting = host == LastHost && now >= previousAt && now - previousAt < SameVisit;
@@ -113,7 +118,8 @@ public sealed class Habits
             else if (h.Hours[hr] >= 2 && hourShare >= 0.2) reason = $"You usually open this around {Clock(hr)}";
             else if (h.Days[day] >= 3 && dayShare >= 0.3) reason = $"Often on {DayNames[day]}";
             else if (h.Total >= 8) reason = "One of your most used";
-            scored.Add((new HabitSuggestion(host, h.Url, h.Title.Length > 0 ? h.Title : host, reason), score));
+            // Named as a site ("Amazon", not a page's slogan; the address when the title is no name).
+            scored.Add((new HabitSuggestion(host, Uri.TryCreate(h.Url, UriKind.Absolute, out var hu) ? $"{hu.Scheme}://{hu.Authority}/" : h.Url, h.Title.Length > 0 ? ShortName(h.Title, host) : host, reason), score));
         }
         return scored.OrderByDescending(x => x.Score).Take(limit).Select(x => x.S).ToList();
     }
@@ -155,9 +161,14 @@ public sealed class Habits
     private static string Clock(int hour) => $"{(hour % 12 == 0 ? 12 : hour % 12)} {(hour >= 12 ? "PM" : "AM")}";
 
     /// <summary>"(77) YouTube" or "Inbox (3) - Gmail" → a short site name for "Usually next after …".</summary>
-    private static string ShortName(string title, string host)
+    /// <summary>A "title" that is only an address (a page with no title shows its address there): no name to show.</summary>
+    internal static bool LooksLikeAddress(string t) =>
+        t.Length > 0 && !t.Contains(' ') && (t.Contains("://") || t.Contains('/') || t.Contains('?') || System.Text.RegularExpressions.Regex.IsMatch(t, @"^[\w.-]+\.[a-z]{2,}(:\d+)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+
+    internal static string ShortName(string title, string host)
     {
         var t = System.Text.RegularExpressions.Regex.Replace(title, @"^\s*\(\d+\+?\)\s*", "").Trim();
+        if (LooksLikeAddress(t)) return host;
         foreach (var sep in new[] { " - ", " – ", " — ", " | ", " · " })
         {
             var i = t.LastIndexOf(sep, StringComparison.Ordinal);

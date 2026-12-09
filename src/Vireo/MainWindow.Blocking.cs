@@ -378,6 +378,11 @@ public partial class MainWindow
                 if (_settings.BlockPopups) RecordPopupBlocked(tab, root.GetProperty("url").GetString() ?? "");
                 return;
             }
+            if (type == "try-again")
+            {
+                if (frame is null) TryAgain(tab, core);
+                return;
+            }
             if (type == "http-continue")
             {
                 HandleContinueHttp(core, root.GetProperty("u").GetString() ?? "");

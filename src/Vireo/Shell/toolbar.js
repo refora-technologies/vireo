@@ -239,7 +239,8 @@ on('suggest', d => {
   const opening = !list || list.hidden;
   if (!list) { list = el('div', { id: 'suggest', role: 'listbox', 'data-over': '' }); $('#layer').append(list); }
   const r = omni.getBoundingClientRect();
-  Object.assign(list.style, { left: `${r.left + 12}px`, top: `${r.bottom + 12}px`, width: `${Math.max(300, r.width + 24)}px` });
+  // Edge to edge with the address box above it, 6 px under it.
+  Object.assign(list.style, { left: `${r.left}px`, top: `${r.bottom + 6}px`, width: `${Math.max(300, r.width)}px`, boxSizing: 'border-box' });
   list.replaceChildren(...d.items.map((s, i) => el('div', { class: 'row' + (i === d.sel ? ' sel' : ''), role: 'option', 'data-i': i },
     el('span', { class: 'smark' + (s.accent ? ' accent' : '') },
       s.img ? el('img', { src: s.img, alt: '', width: s.imgSize || 16, height: s.imgSize || 16 }) : el('span', { class: 'glyph', text: s.glyph || '' })),

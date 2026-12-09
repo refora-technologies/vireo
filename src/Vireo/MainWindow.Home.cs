@@ -211,7 +211,7 @@ public partial class MainWindow
             {
                 if (items.Count >= 4) break;
                 if (!Web(p.Url) || Open(p.Url)) continue;
-                var title = p.Title.Length > 0 ? p.Title : Host(p.Url);
+                var title = p.Title.Length > 0 && !Habits.LooksLikeAddress(p.Title) ? p.Title : Host(p.Url);
                 if (p.Video > 0 && p.Duration > 0)
                 {
                     var left = TimeSpan.FromSeconds(Math.Max(0, p.Duration - p.Video));
@@ -224,7 +224,7 @@ public partial class MainWindow
         {
             if (items.Count >= 4) break;
             if (!Web(c.Url) || Open(c.Url)) continue;
-            items.Add(new("closed", c.Title.Length > 0 ? c.Title : Host(c.Url), Host(c.Url), c.Url, null, SiteIcons.DataUri(c.Url), 0, "Closed tab"));
+            items.Add(new("closed", c.Title.Length > 0 && !Habits.LooksLikeAddress(c.Title) ? c.Title : Host(c.Url), Host(c.Url), c.Url, null, SiteIcons.DataUri(c.Url), 0, "Closed tab"));
         }
         if (items.Count < 4)
             foreach (var a in Profile.Apps.All().Where(a => a.Installed && AppWindowFor(a.Id, a.Profile) is null))

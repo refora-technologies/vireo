@@ -114,6 +114,10 @@ internal sealed partial class SelfTest
             if (w.GrabberView?.CoreWebView2 is { } gc) try { drawn = await gc.ExecuteScriptAsync("document.querySelectorAll('.th').length + ' pictures, ' + document.getElementById('go').textContent + ' | ' + location.href + ' | ' + document.getElementById('sub').textContent"); } catch { /* loading */ }
         }
         Check("its page shows the pictures as previews, with the ticked ones counted on Download", drawn.Contains("Download") && !drawn.StartsWith("\"0 "), drawn);
+        // It wears the window's colours: Grey when the Grey colours are on (it kept Vireo's teal before).
+        var grey = App.WindowsTheme;
+        var wears = w.GrabberView?.CoreWebView2 is { } gv ? await gv.ExecuteScriptAsync("document.documentElement.classList.contains('win')") : "";
+        Check("the grabber wears the window's colours", wears == (grey ? "true" : "false"), $"Grey {grey}, page says {wears}");
         await Task.Delay(400);
         await Shot("29-page-grabber");
         await w.GrabAllForTestAsync();

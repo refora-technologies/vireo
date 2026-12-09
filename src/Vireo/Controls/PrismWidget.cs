@@ -434,7 +434,11 @@ internal sealed partial class PrismWidget : Window
         else
         {
             Vireo.Host.Win32.GetCursorPos(out var pt);
-            var on = TrayPlacement.ScreenOf(null, (pt.X, pt.Y), screens)!;
+            // Opened from a browser window's toolbar (that window in front): its screen. From the taskbar or the tray: the
+            // pointer's.
+            var front = Vireo.Host.Win32.GetForegroundWindow();
+            var on = (Vireo.MainWindow.LastActive is { } browser && front != IntPtr.Zero && browser.Handle == front ? Native.ScreenOf(front) : null)
+                ?? TrayPlacement.ScreenOf(null, (pt.X, pt.Y), screens)!;
             var scale = Math.Max(96, on.Dpi) / 96.0;
             int w = (int)Math.Round(Width * scale), h = (int)Math.Round(Height * scale), m = (int)Math.Round(16 * scale);
             r = new PixelRect(on.Work.Right - m - w, on.Work.Y + m, w, h);

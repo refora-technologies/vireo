@@ -128,6 +128,21 @@ function place(card, x, y, alignRight) {
   left = Math.max(6, Math.min(left, W - w - 6));
   if (top + h > H - 6) top = Math.max(6, H - h - 6);
   Object.assign(card.style, { left: `${left}px`, top: `${top}px`, visibility: '' });
+  moreCue(card);
+}
+
+/**
+ * A menu taller than the window: a soft fade with a small arrow sits on its bottom edge while rows are hidden below
+ * (Settings and Quit are last), and goes once the end is reached. Arrow keys scroll the lit row into view.
+ */
+function moreCue(card) {
+  if (card.scrollHeight <= card.clientHeight + 1) return;
+  const cue = el('div', { class: 'more-cue', 'aria-hidden': 'true' }, el('span', { class: 'glyph', text: '' }));
+  card.append(cue);
+  const update = () => cue.classList.toggle('gone', card.scrollTop + card.clientHeight >= card.scrollHeight - 2);
+  card.addEventListener('scroll', update, { passive: true });
+  cue.addEventListener('pointerdown', e => { e.preventDefault(); card.scrollBy({ top: card.clientHeight * .6, behavior: reduced() ? 'auto' : 'smooth' }); });
+  update();
 }
 
 /** Surface tension: from 96% with a fade, a hair past full size, and it settles; the rows follow it in. */
@@ -231,8 +246,8 @@ addEventListener('keydown', ev => {
   const rows = [...card.querySelectorAll('.item:not(.disabled)')];
   let i = rows.findIndex(r => r.classList.contains('sel'));
   if (ev.key === 'Escape') { ev.preventDefault(); if (open.subs.length) closeSub(open.subs.length - 1); else close(); }
-  else if (ev.key === 'ArrowDown') { ev.preventDefault(); select(rows[(i + 1) % rows.length]); }
-  else if (ev.key === 'ArrowUp') { ev.preventDefault(); select(rows[(i - 1 + rows.length) % rows.length]); }
+  else if (ev.key === 'ArrowDown') { ev.preventDefault(); const r = rows[(i + 1) % rows.length]; select(r); r.scrollIntoView({ block: 'nearest' }); }
+  else if (ev.key === 'ArrowUp') { ev.preventDefault(); const r = rows[(i - 1 + rows.length) % rows.length]; select(r); r.scrollIntoView({ block: 'nearest' }); }
   else if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowRight') { if (i >= 0 && (ev.key !== 'ArrowRight' || rows[i].querySelector('.end'))) { ev.preventDefault(); rows[i].click(); } }
   else if (ev.key === 'ArrowLeft' && open.subs.length) { ev.preventDefault(); closeSub(open.subs.length - 1); }
   // A row that shows a single key ("2") is picked by that key.

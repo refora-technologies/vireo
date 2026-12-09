@@ -231,6 +231,12 @@ public sealed class BrowserTab : INotifyPropertyChanged
     private bool PlayedLately => IsPlayingAudio || DateTime.UtcNow - AudioStoppedAt < QuietGrace;
     public TabLife Life { get => _life; set => Set(ref _life, value); }
     public bool CanGoBack { get => _canGoBack; set => Set(ref _canGoBack, value); }
+
+    /// <summary>The engine's number for the latest navigation that began in this tab.</summary>
+    public ulong LastNavigationId { get; set; }
+
+    /// <summary>The window settings its page was made with (scripts, look): a start page kept for later must match them.</summary>
+    public string MadeWith { get; set; } = "";
     public bool CanGoForward { get => _canGoForward; set => Set(ref _canGoForward, value); }
 
     public string DisplayTitle => !string.IsNullOrWhiteSpace(Title) ? Title : IsStartPage || string.IsNullOrEmpty(Url) ? "New tab"

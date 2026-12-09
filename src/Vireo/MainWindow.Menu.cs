@@ -121,7 +121,7 @@ public partial class MainWindow
         items.Add(new MenuEntry("private", "New private window", Icon: "\uF000", Key: Shortcuts.Label("private")));
         items.Add(new MenuEntry("openfile", "Open file…", Icon: "\uE8E5", Key: Shortcuts.Label("openfile")));
         items.Add(new MenuEntry("topbar", TopBarMenuText, Icon: "\uE740"));
-        if (OffersInstall) items.Add(new MenuEntry("install-app", "Install as an app", Hint: "Adds this site to Apps", Img: "icons/apps.png", Kind: "install"));
+        if (OffersInstall) items.Add(new MenuEntry("install-app", "Install as an app", Hint: "Adds this site to Apps", Icon: "", Kind: "install"));
         if (IsApp) items.Add(new MenuEntry("open-in-browser", "Open in Vireo", Icon: "\uE8A7"));
         if (SoundMenuEntry() is { } mute) items.Add(mute);
         if (IsApp && Profile.Apps.Find(_app!.Id) is { Installed: true }) items.Add(new MenuEntry("uninstall", $"Uninstall {_app!.Name}…", Icon: "\uE74D"));

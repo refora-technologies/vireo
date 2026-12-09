@@ -202,8 +202,9 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         ShutdownMode = ShutdownMode.OnExplicitShutdown; // Vireo decides (EndWhen)
-        // A self-test keeps to its own list of profiles: the person's own profiles (their names, their folders) never show.
-        if (e.Args.Contains("--selftest") && Environment.GetEnvironmentVariable("VIREO_PROFILES_ROOT") is null)
+        // A self-test, or any copy started on a data folder of its own (VIREO_DATA: tests and developers), keeps to its own
+        // list of profiles: the person's own profiles (their names, their folders) never show and cannot be changed from it.
+        if ((e.Args.Contains("--selftest") || Environment.GetEnvironmentVariable("VIREO_DATA") is { Length: > 0 }) && Environment.GetEnvironmentVariable("VIREO_PROFILES_ROOT") is null)
             Environment.SetEnvironmentVariable("VIREO_PROFILES_ROOT", System.IO.Path.Combine(Environment.GetEnvironmentVariable("VIREO_DATA") is { Length: > 0 } data
                 ? data : System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vireo-selftest"), "profiles-root"));
         Vireo.Host.Surface.AllClosed += () => Current.Dispatcher.BeginInvoke(EndIfLastClosed);

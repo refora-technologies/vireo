@@ -48,6 +48,16 @@ internal sealed partial class SelfTest
         w.Settings.HttpsOnly = false;
         w.Settings.Commit();
 
+        // A site that cannot be reached: Vireo's own page (not the engine's, with another browser's name), and Reload tries again.
+        var refused = await w.OpenTabAsync("http://127.0.0.1:9/nothing-here");
+        await WaitFor(() => refused.Title == "Can't reach the page", 20000);
+        var words = System.Text.Json.JsonSerializer.Deserialize<string>(await refused.View!.CoreWebView2.ExecuteScriptAsync(
+            "document.querySelector('h1')?.textContent + ' | ' + document.querySelector('button')?.textContent")) ?? "";
+        Check("a site that cannot be reached gets Vireo's own page", refused.Title == "Can't reach the page" && words.Contains("Nothing is answering at 127.0.0.1:9") && words.Contains("Try again"), $"'{refused.Title}' {words}");
+        Check("and the address box keeps the address asked for", refused.Url.Contains("127.0.0.1:9/nothing-here"), refused.Url);
+        await Shot("16b-cannot-reach");
+        await w.CloseTabAsync(refused);
+
         // A private window shares nothing with the normal one.
         await w.CloseTabAsync(secure);
         var normal = await w.OpenTabAsync(site.Base + "/ads.html");

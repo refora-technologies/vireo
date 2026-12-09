@@ -231,8 +231,13 @@ public partial class MainWindow
     private static string TabTitle(BrowserTab t) => t.Title is { Length: > 0 } title ? title : t.IsStartPage ? "New tab" : t.Url;
 
     /// <summary>A tab's changes (title, icon, loading, sound) show in the strip.</summary>
+    /// <summary>The tabs this window already listens to (a start page kept for the next new tab comes back: once is enough).</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<BrowserTab, object> _watched = new();
+
     private void WatchTab(BrowserTab tab)
     {
+        if (_watched.TryGetValue(tab, out _)) return;
+        _watched.Add(tab, this);
         tab.PropertyChanged += (_, e) =>
         {
             if (tab.Owner is { } owner && owner != this) return; // it moved to another window: that one shows it

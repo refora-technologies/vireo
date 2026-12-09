@@ -8,7 +8,9 @@ export const hooks = { changed: () => {} };
 const soon = () => hooks.changed();
 
 const px = v => (typeof v === 'number' ? `${v}px` : v);
-const colour = name => (name ? `var(--${name}Color)` : null);
+// The window's colour names, as in the native parts: "Accent" is the teal for words and glyphs (dark enough to read in
+// the light look); fills ask for "AccentFill".
+const colour = name => (name ? (name === 'Accent' ? 'var(--AccentTextColor)' : name === 'AccentFill' ? 'var(--AccentFillColor, var(--AccentColor))' : `var(--${name}Color)`) : null);
 const reduced = () => document.documentElement.classList.contains('reduced');
 
 /** What any part may carry: margin (m) and padding (p) as [top, right, bottom, left], how its kids line up across

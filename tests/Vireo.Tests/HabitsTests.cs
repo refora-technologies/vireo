@@ -78,4 +78,19 @@ public class HabitsTests
         Assert.False(h.Record("about:blank", "", Monday9pm));
         Assert.Empty(h.Sites);
     }
+
+    [Fact]
+    public void A_suggestion_opens_the_site_and_is_named_as_a_site()
+    {
+        var h = new Habits();
+        for (var d = 0; d < 3; d++) h.Record("https://www.bing.com/search?q=tidal+pools", "tidal pools - Search", Monday9pm.AddDays(-7 * d - 1));
+        for (var d = 0; d < 3; d++) h.Record("https://www.amazon.com/", "Amazon.com. Spend less. Smile more.", Monday9pm.AddDays(-7 * d - 1).AddMinutes(30));
+        for (var d = 0; d < 3; d++) h.Record("http://127.0.0.1:4173/plain.html?close10", "127.0.0.1:4173/plain.html?close10", Monday9pm.AddDays(-7 * d - 1).AddMinutes(50));
+        var all = h.Predict("", [], Monday9pm);
+        Assert.Equal("https://www.bing.com/", all.Single(s => s.Host == "bing.com").Url);
+        Assert.Equal("bing.com", all.Single(s => s.Host == "bing.com").Title);
+        Assert.Equal("amazon.com", all.Single(s => s.Host == "amazon.com").Title);
+        Assert.Equal("127.0.0.1", all.Single(s => s.Host == "127.0.0.1").Title);
+        Assert.Equal("http://127.0.0.1:4173/", all.Single(s => s.Host == "127.0.0.1").Url);
+    }
 }

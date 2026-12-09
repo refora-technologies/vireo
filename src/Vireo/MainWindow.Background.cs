@@ -102,6 +102,16 @@ public partial class MainWindow
         var settings = SettingsNow;
         if (Environment.ProcessPath is { } exe) AutoStart.Refresh(exe, "");
         EnterBackground(SharedDownloads(Core.ProfileContext.Default), announce: false);
+        // Every other profile with downloads on its list too: one stopped when Vireo closed is offered again in the same note.
+        foreach (var p in Profiles.All().Where(p => p.Id.Length > 0))
+        {
+            try
+            {
+                var records = Path.Combine(Core.ProfileContext.FolderFor(p.Id), "downloads");
+                if (Directory.Exists(records) && Directory.EnumerateFiles(records, "*.json").Any()) SharedDownloads(Core.ProfileContext.Get(p.Id));
+            }
+            catch (IOException) { /* that profile's list stays for when it opens */ }
+        }
         if (!quiet) ShowTrayWindow();
     }
 
@@ -324,11 +334,30 @@ public partial class MainWindow
                 if (s_background) QuitFromBackground();
                 else { s_quitting = true; s_trayWindow?.Hide(); foreach (var w in EveryWindow) w.Close(); }
             };
+            s_trayWindow.AppsRequested += () => { s_trayWindow?.Hide(); Controls.PrismWidget.ShowWidget(); };
+            s_trayWindow.SettingsRequested += () =>
+            {
+                s_trayWindow?.Hide();
+                if (s_background) OpenBrowserFromBackground(null);
+                if (LastActive is { } w) { w._settings.SettingsSection = "Downloads"; w.BringForward(); w.ShowSettings(); }
+            };
+            s_trayWindow.StartsWithWindows = () => AutoStart.IsOn("", AutoStartKey);
+            s_trayWindow.SetStartsWithWindows = on => SetStartWithWindows(on);
         }
-        s_trayWindow.Describe(s_background);
         s_trayWindow.ShowProfiles(ProfilesDownloading());
         if (s_trayWindow.IsVisible) s_trayWindow.Hide();
         else s_trayWindow.ShowNearTray(s_tray?.IconRect());
+    }
+
+    /// <summary>For tests: the tray window with every profile's downloads, shown off screen (it does not take the focus).</summary>
+    internal static Controls.TrayDownloadsWindow? ShowTrayDownloadsForTest()
+    {
+        if (Core.ProfileContext.Default.Downloads is null) return null;
+        if (s_trayWindow is null) { ShowTrayWindow(); s_trayWindow?.Hide(); }
+        if (s_trayWindow is not { } tray) return null;
+        tray.ShowProfiles(ProfilesDownloading());
+        tray.ShowOffScreenForTest();
+        return tray;
     }
 
     /// <summary>

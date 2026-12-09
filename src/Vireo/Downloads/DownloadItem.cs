@@ -78,6 +78,8 @@ public sealed class DownloadItem
     internal List<DownloadItem> Children { get; } = [];
     /// <summary>A line shown under the name while something special is going on ("Recording 02:13", "Joining video and audio…").</summary>
     public string? Note { get; set; }
+    /// <summary>It was running when Vireo last closed and came back paused: the list offers to resume all of these at once.</summary>
+    public bool StoppedByClose { get; set; }
     internal volatile bool FinishRequested;
     /// <summary>A server answered "too many connections" during this go: automatic connections add no more.</summary>
     internal volatile bool ToldTooMany;

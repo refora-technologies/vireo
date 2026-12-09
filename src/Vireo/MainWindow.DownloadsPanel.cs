@@ -11,8 +11,7 @@ namespace Vireo;
 public partial class MainWindow
 {
     private System.Windows.Threading.DispatcherTimer? _dlTimer;
-    private readonly List<double> _dlSpeeds = [];
-    private readonly Dictionary<DownloadItem, (string Group, DownloadState State)> _dlShown = [];
+    private readonly Dictionary<DownloadItem, (string Group, DownloadState State, bool Restart)> _dlShown = [];
     private readonly HashSet<string> _dlChanged = [];
     private bool _dlQueued;
     private CancellationTokenSource? _dlCheck;
@@ -27,8 +26,8 @@ public partial class MainWindow
 
     private void StartDownloadsPanel()
     {
-        _dlSpeeds.Clear();
         _dlShown.Clear();
+        _dlIconsSent.Clear();
         var engine = Downloads;
         engine.ItemAdded -= OnDlAdded;
         engine.ItemRemoved -= OnDlRemoved;
@@ -36,10 +35,6 @@ public partial class MainWindow
         engine.ItemAdded += OnDlAdded;
         engine.ItemRemoved += OnDlRemoved;
         engine.ItemChanged += OnDlChanged;
-        WhenDone.Changed -= OnDlWhen;
-        WhenDone.Changed += OnDlWhen;
-        Schedule.Changed -= OnDlWhen;
-        Schedule.Changed += OnDlWhen;
         if (_dlTimer is null)
         {
             _dlTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -52,14 +47,8 @@ public partial class MainWindow
         {
             PostDlList();
             PostDlSpeed();
-            Shell.Post("dl", new { when = WhenText() });
             // A link already on the clipboard is probably what you want to download.
-            try
-            {
-                if (System.Windows.Clipboard.ContainsText() && Uri.TryCreate(System.Windows.Clipboard.GetText().Trim(), UriKind.Absolute, out var u) && u.Scheme is "http" or "https")
-                    Shell.Post("dl", new { link = u.ToString() });
-            }
-            catch { /* the clipboard can be busy */ }
+            if (DownloadActions.LinkOnClipboard() is { } link) Shell.Post("dl", new { link });
         }, System.Windows.Threading.DispatcherPriority.Background);
     }
 
@@ -72,14 +61,11 @@ public partial class MainWindow
             engine.ItemRemoved -= OnDlRemoved;
             engine.ItemChanged -= OnDlChanged;
         }
-        WhenDone.Changed -= OnDlWhen;
-        Schedule.Changed -= OnDlWhen;
         _dlCheck?.Cancel();
     }
 
     private void OnDlAdded(DownloadItem item) => Dispatcher.BeginInvoke(() => { if (DownloadsPanelOpen) PostDlList(added: DlKey(item)); });
     private void OnDlRemoved(DownloadItem item) => Dispatcher.BeginInvoke(() => { if (DownloadsPanelOpen) PostDlList(); });
-    private void OnDlWhen() => Dispatcher.BeginInvoke(() => { if (DownloadsPanelOpen) Shell.Post("dl", new { when = WhenText() }); });
 
     private void OnDlChanged(DownloadItem item)
     {
@@ -95,134 +81,52 @@ public partial class MainWindow
             string[] keys;
             lock (_dlChanged) { keys = [.. _dlChanged]; _dlChanged.Clear(); }
             var items = Downloads.Items;
-            // One that moved between groups (it finished, or was resumed) takes its new place: the list is sent again.
-            if (items.Any(i => _dlShown.TryGetValue(i, out var was) && (was.Group != GroupOf(i) || was.State != i.State))) { PostDlList(); return; }
-            Shell.Post("dl", new { changed = items.Where(i => keys.Contains(DlKey(i))).Select(DlRow).ToArray() });
+            var now = DateTime.Now;
+            // One that moved between groups or changed what it is (it finished, failed, was resumed) takes its new place.
+            if (items.Any(i => _dlShown.TryGetValue(i, out var was) && (was.Group != DownloadView.GroupOf(i, now) || was.State != i.State || was.Restart != i.StoppedByClose))) { PostDlList(); return; }
+            Shell.Post("dl", new { changed = items.Where(i => keys.Contains(DlKey(i))).Select(i => DlRow(i, now)).ToArray() });
             PostDlSpeed(sample: false);
         });
     }
 
     private static string DlKey(DownloadItem i) => i.Id;
 
-    /// <summary>Which group a download is in: Now while it runs, waits or is paused; then the day it finished.</summary>
-    private static string GroupOf(DownloadItem i)
-    {
-        if (i.State is DownloadState.Downloading or DownloadState.Queued or DownloadState.Paused) return "Now";
-        var day = (i.CompletedAt ?? i.CreatedAt).Date;
-        return day == DateTime.Today ? "Today" : day == DateTime.Today.AddDays(-1) ? "Yesterday" : day.Year == DateTime.Today.Year ? day.ToString("dddd, d MMMM") : day.ToString("d MMMM yyyy");
-    }
-
     /// <summary>The downloads in the order the list shows them, top first (Now first, newest first in each group).</summary>
-    internal IReadOnlyList<DownloadItem> DownloadsInOrder() => Downloads.Items
-        .OrderBy(i => GroupOf(i) == "Now" ? 0 : 1)
-        .ThenByDescending(i => i.State is DownloadState.Downloading or DownloadState.Queued or DownloadState.Paused ? i.CreatedAt : i.CompletedAt ?? i.CreatedAt)
-        .ToList();
+    internal IReadOnlyList<DownloadItem> DownloadsInOrder() => DownloadView.Order(Downloads.Items.Select(i => (i, (ProfileTag?)null)), DateTime.Now).Select(x => x.Item).ToList();
+
+    private readonly HashSet<string> _dlIconsSent = [];
 
     private void PostDlList(string? added = null)
     {
+        var now = DateTime.Now;
         var ordered = DownloadsInOrder();
         _dlShown.Clear();
-        foreach (var i in ordered) _dlShown[i] = (GroupOf(i), i.State);
-        var finished = ordered.Any(i => i.State is DownloadState.Completed or DownloadState.Cancelled or DownloadState.Failed);
-        Shell.Post("dl", new { items = ordered.Select(DlRow).ToArray(), clear = finished, added = added is null ? null : new[] { added } });
-    }
-
-    /// <summary>One row as the interface draws it: the type badge and its tone, name, percentage, bar, status, buttons.</summary>
-    private static object DlRow(DownloadItem i)
-    {
-        var state = i.State switch
+        foreach (var i in ordered) _dlShown[i] = (DownloadView.GroupOf(i, now), i.State, i.StoppedByClose);
+        // Each type's icon goes once; rows name it by its key.
+        var icons = new Dictionary<string, string>();
+        foreach (var i in ordered)
         {
-            DownloadState.Downloading => "downloading", DownloadState.Queued => "queued", DownloadState.Paused => "paused",
-            DownloadState.Completed => "completed", DownloadState.Failed => "failed", _ => "cancelled",
-        };
-        var ext = Path.GetExtension(i.FileName).TrimStart('.').ToUpperInvariant();
-        if (ext.Length is 0 or > 4) ext = "FILE";
-        // The badge's letters turn green (Info) when done and red when it failed.
-        var tone = i.State switch { DownloadState.Completed => "Info", DownloadState.Failed => "Danger", DownloadState.Cancelled => "Text3", _ => "Text2" };
-        var fraction = i.State == DownloadState.Completed ? 1 : i.Total > 0 ? Math.Clamp((double)i.Downloaded / i.Total, 0, 1) : -1;
-        double share = -1;
-        if (i.State == DownloadState.Completed) share = 1;
-        else if (i.Total > 0)
-        {
-            long done;
-            lock (i.Lock) done = i.Segments.Count > 0 ? i.Segments.Sum(s => Math.Max(0, s.Done - s.Start)) : Interlocked.Read(ref i.StreamBytes);
-            share = Math.Clamp((double)done / i.Total, 0, 1);
+            var key = FileIcons.KeyOf(i.FinalPath);
+            if (_dlIconsSent.Add(key)) icons[key] = FileIcons.DataUrl(key);
         }
-        object[] buttons = i.State switch
-        {
-            DownloadState.Downloading or DownloadState.Queued => [B("", "Pause", "pause"), B("", "Cancel", "cancel")],
-            DownloadState.Paused => [B("", "Resume", "resume"), B("", "Cancel", "cancel")],
-            DownloadState.Completed => [B("", "Check the file against the checksum its site publishes", "checksum"), B("", "Show in folder", "folder"), B("", "Remove from the list (the file stays)", "remove")],
-            DownloadState.Failed => [B("", "Try again", "resume"), B("", "Remove from the list", "remove")],
-            _ => [B("", "Remove from the list", "remove")],
-        };
-        return new
-        {
-            key = DlKey(i), state, badge = ext, tone, group = GroupOf(i),
-            name = string.IsNullOrEmpty(i.FileName) ? i.Url : i.FileName,
-            tip = i.State == DownloadState.Completed ? i.FinalPath : i.Url,
-            pct = i.State is DownloadState.Downloading or DownloadState.Paused && fraction >= 0 ? $"{fraction * 100:0}%" : "",
-            status = DlStatus(i), share, buttons,
-        };
-        static object B(string glyph, string tip, string a) => new { glyph, tip, a };
+        var note = DownloadView.Restarted(ordered.Select(i => (i, (ProfileTag?)null)));
+        Shell.Post("dl", new { items = ordered.Select(i => DlRow(i, now)).ToArray(), icons, note = note is null ? null : new { note.Title, note.Detail }, added = added is null ? null : new[] { added } });
     }
 
-    private static string DlStatus(DownloadItem i)
+    /// <summary>One row as the interface draws it (the words and figures are Downloads/DownloadView's, the same as the tray's).</summary>
+    private static object DlRow(DownloadItem i, DateTime now)
     {
-        var size = i.Total > 0 ? Format.Bytes(i.Total) : "";
-        switch (i.State)
-        {
-            case DownloadState.Completed: return $"{size}{(size.Length > 0 ? " · " : "")}{Format.When(i.CompletedAt ?? i.CreatedAt)}";
-            case DownloadState.Failed: return i.Error ?? "Failed";
-            case DownloadState.Cancelled: return "Cancelled";
-            case DownloadState.Paused: return $"Paused · {Format.Bytes(i.Downloaded)}{(i.Total > 0 ? " / " + size : "")}{(i.CanResume || i.Total < 0 ? "" : " · restarts from the beginning")}";
-            case DownloadState.Queued: return "Waiting for a free slot";
-            default:
-            {
-                var parts = new List<string> { $"{Format.Bytes(i.Downloaded)}{(i.Total > 0 ? " / " + size : "")}" };
-                if (i.Speed > 1) parts.Add(Format.Speed(i.Speed));
-                var eta = Format.Eta(i.Eta);
-                if (eta.Length > 0) parts.Add(eta);
-                if (i.ActiveConnections > 1) parts.Add($"×{i.ActiveConnections}");
-                return string.Join(" · ", parts);
-            }
-        }
+        var r = DownloadView.Row(i, null, now);
+        return new { key = r.Key, kind = r.Kind, name = r.Name, group = r.Group, share = r.Share, word = r.Word, figures = r.Figures, note = r.Note, right = r.Right, reason = r.Reason, detail = r.Detail, icon = FileIcons.KeyOf(i.FinalPath) };
     }
 
-    /// <summary>The speed of everything running, what runs and waits, and the last minute (once something has moved).</summary>
+    /// <summary>The speed of everything running, how many, when all will be done, and the last minute's speeds.</summary>
     private void PostDlSpeed(bool sample = true)
     {
         var items = Downloads.Items;
-        var active = items.Where(i => i.State == DownloadState.Downloading).ToList();
-        var speed = active.Sum(i => i.Speed);
-        // The graph takes one reading a second; the figure follows the downloads as they report.
-        if (sample)
-        {
-            _dlSpeeds.Add(speed);
-            if (_dlSpeeds.Count > 60) _dlSpeeds.RemoveAt(0);
-        }
-        var text = Format.Speed(speed);
-        var space = text.IndexOf(' ');
-        var (num, unit) = space > 0 ? (text[..space], text[(space + 1)..]) : ("0", "KB/s");
-        var connections = active.Sum(i => i.ActiveConnections);
-        var waiting = items.Count(i => i.State == DownloadState.Queued);
-        var note = active.Count == 0 ? (waiting > 0 ? $"{waiting} waiting" : "Idle")
-            : $"{active.Count} downloading{(waiting > 0 ? $", {waiting} waiting" : "")} · {connections} connection{(connections == 1 ? "" : "s")}";
-        Shell.Post("dl", new { speed = new { num, unit, active = active.Count > 0, note, history = _dlSpeeds.ToArray() } });
-    }
-
-    /// <summary>What the Schedule button says: when paused downloads start, and what happens once all are done.</summary>
-    private static string WhenText()
-    {
-        var start = Schedule.At is { } at ? (at.Date == DateTime.Today ? $"Starts {at:HH:mm}" : $"Starts {at:ddd HH:mm}") : null;
-        var then = WhenDone.Choice switch { AfterDownloads.Sleep => "sleep", AfterDownloads.ShutDown => "shut down", _ => null };
-        return (start, then) switch
-        {
-            (null, null) => "Schedule…",
-            (_, null) => start!,
-            (null, _) => $"When done: {then}",
-            _ => $"{start}, then {then}",
-        };
+        var s = DownloadView.Summary(items);
+        // The last minute comes from the engine, which keeps it while anything downloads: full from the moment the panel opens.
+        Shell.Post("dl", new { summary = new { s.Active, s.Num, s.Unit, s.Count, s.Done, history = Downloads.SpeedHistory() } });
     }
 
     private void OnShellDownloads(JsonElement m)
@@ -231,56 +135,54 @@ public partial class MainWindow
         var item = engine.Items.FirstOrDefault(i => DlKey(i) == Str(m, "key"));
         switch (Str(m, "a"))
         {
-            case "add":
-                if (Uri.TryCreate(Str(m, "url"), UriKind.Absolute, out var u) && u.Scheme is "http" or "https")
-                    engine.Add(new DownloadRequest(FileHosts.DirectAddress(u) ?? u.ToString())); // a file host's share page: its direct address
-                break;
-            case "clear":
-                foreach (var done in engine.Items.Where(i => i.State is DownloadState.Completed or DownloadState.Cancelled or DownloadState.Failed).ToList()) engine.Remove(done);
-                break;
-            case "when": ShowWhenMenu(Num(m, "x"), Num(m, "y")); break;
+            case "add": DownloadActions.AddLink(engine, Str(m, "url")); break;
+            case "more": ShowDownloadsMenu(Num(m, "x"), Num(m, "y")); break;
+            case "context" when item is not null: ShowDownloadMenu(item, Num(m, "x"), Num(m, "y"), Flag(m, "right")); break;
+            case "resumeAll": DownloadActions.ResumeAll([engine]); break;
             case "pause" when item is not null: engine.Pause(item); break;
             case "resume" when item is not null: engine.Resume(item); break;
+            case "retry" when item is not null: DownloadActions.Retry(engine, item); break;
             case "cancel" when item is not null: engine.Cancel(item); break;
             case "remove" when item is not null: engine.Remove(item); break;
-            case "folder" when item is not null: Format.ShowInFolder(item.FinalPath); break;
-            case "checksum" when item is not null: Shell.Post("dl-check", new { key = DlKey(item), toggle = true }); break;
+            case "folder" when item is not null: DownloadActions.ShowInFolder(item); break;
             case "check" when item is not null: _ = CheckDownloadAsync(item, Str(m, "text")); break;
-            case "open" when item is not null:
-                try
-                {
-                    if (File.Exists(item.FinalPath)) Process.Start(new ProcessStartInfo(item.FinalPath) { UseShellExecute = true });
-                    else if (Directory.Exists(item.Folder)) Process.Start(new ProcessStartInfo("explorer.exe", item.Folder) { UseShellExecute = true });
-                }
-                catch { /* no program for this type */ }
-                break;
+            case "open" when item is not null: DownloadActions.Open(item); break;
         }
     }
 
-    /// <summary>
-    /// One small menu for time: when paused downloads start by themselves (Schedule), and what the computer does once
-    /// everything has finished (WhenDone, this time only).
-    /// </summary>
-    private void ShowWhenMenu(double x, double y)
+    /// <summary>A row's own menu (right-click, its More button, or the menu key): Downloads/DownloadMenus, as in the tray.</summary>
+    private void ShowDownloadMenu(DownloadItem item, double x, double y, bool alignRight = false)
     {
-        var starts = new (string Id, string Label, Func<DateTime?> When)[]
+        var engine = Downloads;
+        ShowShellMenu("download", x, y, DownloadMenus.ForRow(DownloadView.KindOf(item)).Select(ToEntry), id =>
+            DownloadMenus.Do(id, engine, item, DialogOwner, () => Shell.Post("dl-check", new { key = DlKey(item), toggle = true })),
+            alignRight: alignRight, context: !alignRight);
+    }
+
+    private static MenuEntry ToEntry(DownloadMenuItem m) =>
+        m.IsLine ? MenuEntry.Line : new MenuEntry(m.Id, m.Label, Icon: m.Glyph, Key: m.Key, Disabled: m.Disabled, Kind: m.Danger ? "danger" : null);
+
+    /// <summary>The list's ⋯ menu (Downloads/DownloadMenus, as in the tray, less Vireo's own lines).</summary>
+    private void ShowDownloadsMenu(double x, double y)
+    {
+        var engine = Downloads;
+        var finished = engine.Items.Any(i => i.State is DownloadState.Completed or DownloadState.Cancelled or DownloadState.Failed);
+        var items = DownloadMenus.ForList(finished).Select(m => m.Id switch
         {
-            ("start:none", Schedule.At is { } at ? $"Not scheduled (now: {at:ddd HH:mm})" : "Not scheduled", () => null),
-            ("start:hour", "In an hour", () => DateTime.Now.AddHours(1)),
-            ("start:night", "Tonight at 1:00", () => Schedule.Next(1)),
-            ("start:morning", "Tomorrow at 8:00", () => DateTime.Today.AddDays(1).AddHours(8)),
-        };
-        var dones = new (string Id, string Label, AfterDownloads Choice)[] { ("done:nothing", "Do nothing", AfterDownloads.Nothing), ("done:sleep", "Sleep", AfterDownloads.Sleep), ("done:off", "Shut down", AfterDownloads.ShutDown) };
-        var items = new List<MenuEntry> { new("h1", "Start paused downloads", Disabled: true, Kind: "quiet-disabled") };
-        items.AddRange(starts.Select((s, n) => new MenuEntry(s.Id, s.Label, Checked: n == 0 ? Schedule.At is null : false)));
-        items.Add(MenuEntry.Line);
-        items.Add(new MenuEntry("h2", "When everything is done (this time only)", Disabled: true, Kind: "quiet-disabled"));
-        items.AddRange(dones.Select(d => new MenuEntry(d.Id, d.Label, Checked: WhenDone.Choice == d.Choice)));
-        ShowShellMenu("when", x, y, items, id =>
+            "start" => ToEntry(m) with { Key = DownloadMenus.StartValue(), Sub = DownloadMenus.StartChoices().Select(c => new MenuEntry(c.Id, c.Label, Checked: c.On ? true : null)).ToList() },
+            "then" => ToEntry(m) with { Key = DownloadMenus.DoneValue(), Sub = DownloadMenus.DoneChoices().Select(c => new MenuEntry(c.Id, c.Label, Checked: c.On)).ToList() },
+            _ => ToEntry(m),
+        });
+        ShowShellMenu("downloads", x, y, items, id =>
         {
-            if (starts.FirstOrDefault(s => s.Id == id) is { Id: not null } s) Schedule.Set(s.When());
-            else if (dones.FirstOrDefault(d => d.Id == id) is { Id: not null } d) WhenDone.Choose(d.Choice, Downloads);
-        }, context: true);
+            if (DownloadMenus.PickWhen(id, engine)) return;
+            switch (id)
+            {
+                case "folder": try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", engine.Options.Folder) { UseShellExecute = true }); } catch { } break;
+                case "clear": DownloadActions.ClearFinished(engine); break;
+                case "settings": _settings.SettingsSection = "Downloads"; ShowSettings(); break;
+            }
+        }, alignRight: true);
     }
 
     /// <summary>Checks a finished file against the checksum pasted (or shows its SHA-256 when nothing was pasted).</summary>

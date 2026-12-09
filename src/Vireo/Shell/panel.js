@@ -22,7 +22,9 @@ function build(d) {
   const body = el('div', { class: 'sp-body' }, ...(d.body || []).map(b => render(b, act)));
   const card = el('div', { class: 'sp-card', role: 'complementary', 'aria-label': d.title || '' },
     el('div', { class: 'sp-head' }, el('div', { class: 'sp-name', text: d.title || '' }),
-      el('button', { class: 'icon', text: '\uE8BB', 'aria-label': 'Close', 'data-tip': 'panel-close', 'data-tip-text': 'Close (Esc)', onclick: () => send('panel', { id: d.id, a: 'close' }) })),
+      // A body's own buttons for the head ([data-head-actions], e.g. the downloads' menu) sit beside Close.
+      el('div', { class: 'sp-acts' }, ...[...body.querySelectorAll('[data-head-actions]')].flatMap(h => [...h.children]),
+        el('button', { class: 'icon', text: '\uE8BB', 'aria-label': 'Close', 'data-tip': 'panel-close', 'data-tip-text': 'Close (Esc)', onclick: () => send('panel', { id: d.id, a: 'close' }) }))),
     body);
   card.addEventListener('keydown', ev => {
     if (ev.key === 'Escape' && !ev.defaultPrevented) { ev.preventDefault(); send('panel', { id: d.id, a: 'close' }); }

@@ -263,8 +263,12 @@ public sealed partial class DownloadEngine : IDisposable
         item.FileName = Reserve(item.Folder, proposed);
     }
 
+    /// <summary>What a finished download says once its file has been moved or deleted (it stays in its day, greyed).</summary>
+    public const string MissingFile = "The file is no longer where it was saved.";
+
     public void Pause(DownloadItem item)
     {
+        item.StoppedByClose = false;
         lock (item.Lock)
         {
             item.RetryAttempts = 0;
@@ -278,6 +282,7 @@ public sealed partial class DownloadEngine : IDisposable
 
     public void Resume(DownloadItem item)
     {
+        item.StoppedByClose = false;
         lock (item.Lock)
         {
             if (item.State is not (DownloadState.Paused or DownloadState.Failed)) return;
@@ -293,6 +298,7 @@ public sealed partial class DownloadEngine : IDisposable
 
     public void Cancel(DownloadItem item)
     {
+        item.StoppedByClose = false;
         NoLongerWaiting(item);
         bool running;
         lock (item.Lock)
@@ -985,9 +991,38 @@ public sealed partial class DownloadEngine : IDisposable
 
     // ---- Speed ----
 
+    private readonly double[] _history = new double[60];
+    private int _historyAt, _historyCount, _sampleRun;
+
+    /// <summary>The total speed once a second over the last minute, oldest first (the downloads lists draw it as a line).</summary>
+    public double[] SpeedHistory()
+    {
+        lock (_history)
+        {
+            var copy = new double[_historyCount];
+            for (var i = 0; i < _historyCount; i++) copy[i] = _history[(_historyAt - _historyCount + i + 60) % 60];
+            return copy;
+        }
+    }
+
     private void Sample()
     {
         if (_disposed) return;
+        if (++_sampleRun % 2 == 0)
+        {
+            var total = Items.Where(i => i.State == DownloadState.Downloading).Sum(i => i.Speed);
+            lock (_history)
+            {
+                // Only while there is something to show: a minute after the last download, the line starts again empty.
+                if (total > 0 || (_historyCount > 0 && _history.Take(_historyCount).Any(v => v > 0)))
+                {
+                    _history[_historyAt] = total;
+                    _historyAt = (_historyAt + 1) % 60;
+                    _historyCount = Math.Min(60, _historyCount + 1);
+                }
+                else _historyCount = 0;
+            }
+        }
         // Something waits for the internet: the moment it is back, they carry on (a platform that tells Vireo calls
         // NetworkAvailable itself; this covers the ones that do not).
         bool waiting;
@@ -1097,7 +1132,8 @@ public sealed partial class DownloadEngine : IDisposable
                 }
                 // Whatever was running when the browser closed is simply paused.
                 item.State = r.State is DownloadState.Downloading or DownloadState.Queued ? DownloadState.Paused : r.State;
-                if (item.State == DownloadState.Completed && !File.Exists(item.FinalPath)) { item.State = DownloadState.Failed; item.Error = "The file is no longer where it was saved."; }
+                item.StoppedByClose = r.State is DownloadState.Downloading or DownloadState.Queued;
+                if (item.State == DownloadState.Completed && !File.Exists(item.FinalPath)) { item.State = DownloadState.Failed; item.Error = MissingFile; }
                 _items.Add(item);
             }
             catch { /* a damaged record is skipped */ }

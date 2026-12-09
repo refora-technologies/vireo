@@ -66,7 +66,7 @@ function item(m, it, depth) {
     }
   }
   const row = el('div', {
-    class: 'item' + (it.kind === 'update' ? ' update' : '') + (it.accent ? ' accent' : '') + (it.disabled ? ' disabled' : '') + (it.kind === 'quiet-disabled' ? ' quiet' : ''),
+    class: 'item' + (it.kind === 'update' ? ' update' : '') + (it.accent ? ' accent' : '') + (it.disabled ? ' disabled' : '') + (it.kind === 'quiet-disabled' ? ' quiet' : '') + (it.kind === 'danger' ? ' danger' : ''),
     role: it.checked != null ? 'menuitemcheckbox' : 'menuitem', 'aria-checked': it.checked != null ? String(!!it.checked) : null,
     'aria-disabled': it.disabled ? 'true' : null, tabindex: '-1', 'data-id': it.id ?? '',
   },

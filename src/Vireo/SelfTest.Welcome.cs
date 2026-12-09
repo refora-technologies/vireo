@@ -159,14 +159,12 @@ internal sealed partial class SelfTest
         w.Settings.Commit();
 
         // The checksum box under a finished download.
-        var panel = new DownloadsPanel(w.Downloads);
-        var host = new Window { Content = panel, Background = UiKit.Brush("Surface1"), Width = 420, Height = 600, Left = -4000, Top = 0, ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
+        var panel = new DownloadList(() => [(w.Downloads, null)]);
+        var host = new Window { Content = panel, Background = UiKit.Brush("Surface1"), Width = 400, Height = 600, Left = -4000, Top = 0, ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
         host.Show();
         await Task.Delay(500);
-        var row = FindRows(panel).First(r => r.Item == other);
-        row.ToggleChecksum();
+        var box = panel.OpenChecksumForTest(other.Id)!;
         await Task.Delay(300);
-        var box = row.ChecksumForTest!;
         box.PasteForTest(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(other.FinalPath))));
         await box.CheckForTestAsync();
         Check("a checksum from the site that matches says so", box.Said.StartsWith("It matches"), box.Said);
@@ -246,15 +244,5 @@ internal sealed partial class SelfTest
             Check("starting it again hands over to the running one", handed && again.ExitCode == 0 && !alone.HasExited);
         }
         try { alone.Kill(); alone.WaitForExit(5000); } catch { /* already gone */ }
-    }
-
-    private static IEnumerable<DownloadRow> FindRows(DependencyObject root)
-    {
-        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
-            if (child is DownloadRow r) yield return r;
-            foreach (var deeper in FindRows(child)) yield return deeper;
-        }
     }
 }

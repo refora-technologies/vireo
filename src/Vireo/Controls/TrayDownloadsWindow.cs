@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Controls.Primitives;
 using Vireo.Downloads;
 
 namespace Vireo.Controls;
@@ -14,25 +15,27 @@ public sealed class TrayDownloadsWindow : Window
 {
     public event Action? OpenBrowserRequested;
     public event Action? QuitRequested;
-    private readonly TextBlock _note = new() { FontSize = 11.5, Foreground = UiKit.Brush("Text3"), TextWrapping = TextWrapping.Wrap };
-    private readonly Button _open = new() { Content = "Open Vireo", Padding = new Thickness(16, 7, 16, 7) };
+    /// <summary>The Apps popup (the person's apps, with their profile).</summary>
+    public event Action? AppsRequested;
+    /// <summary>Settings, at Downloads (opens the browser).</summary>
+    public event Action? SettingsRequested;
+    /// <summary>Whether Vireo starts with Windows, and how to change it (the same switch as in Settings).</summary>
+    public Func<bool>? StartsWithWindows { get; set; }
+    public Action<bool>? SetStartsWithWindows { get; set; }
 
-    /// <summary>Says whether the browser is closed (only the downloader runs) or open.</summary>
-    public void Describe(bool browserClosed)
-    {
-        _note.Text = browserClosed ? "The browser is closed. Downloads carry on here, using very little." : "Your downloads, from the notification area.";
-        _open.Content = browserClosed ? "Open Vireo" : "Go to Vireo";
-    }
+    private List<(string Name, string Color, DownloadEngine Engine)> _profiles = [];
+    private readonly DownloadList _list;
 
     public TrayDownloadsWindow(DownloadEngine engine)
     {
+        _profiles = [("", "", engine)];
         Title = "Vireo downloads";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         Topmost = true; // only while it is open; it closes the moment another window is used
         Width = 400;
-        Height = 560;
+        Height = 620;
         Background = UiKit.Brush("Surface1");
         BorderBrush = UiKit.Brush("Line2");
         BorderThickness = new Thickness(1);
@@ -45,91 +48,106 @@ public sealed class TrayDownloadsWindow : Window
         root.RowDefinitions.Add(new RowDefinition());
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var head = new DockPanel { Margin = new Thickness(18, 16, 12, 6) };
-        var mark = new Image { Source = (System.Windows.Media.ImageSource)Application.Current.FindResource("AppMark"), Width = 22, Height = 22, Margin = new Thickness(0, 0, 10, 0) };
+        // The head: Vireo's mark, "Downloads", and the menu (the list's choices, then Vireo's own).
+        var head = new DockPanel { Height = 52, Margin = new Thickness(16, 0, 8, 0) };
+        var mark = new Image { Source = (System.Windows.Media.ImageSource)Application.Current.FindResource(App.WindowsTheme ? "AppMarkGrey" : "AppMark"), Width = 20, Height = 20, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        var more = DownloadList.GlyphButton("\uE712", "Downloads and Vireo");
+        more.Click += (_, _) => OpenMenu(more);
+        DockPanel.SetDock(mark, Dock.Left);
+        DockPanel.SetDock(more, Dock.Right);
         head.Children.Add(mark);
-        var titles = new StackPanel();
-        titles.Children.Add(new TextBlock { Text = "Vireo Downloads", FontSize = 15, FontWeight = FontWeights.SemiBold });
-        titles.Children.Add(_note);
-        head.Children.Add(titles);
+        head.Children.Add(more);
+        head.Children.Add(new TextBlock { Text = "Downloads", FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         Grid.SetRow(head, 0);
         root.Children.Add(head);
 
-        root.RowDefinitions.Insert(1, new RowDefinition { Height = GridLength.Auto });
-        Grid.SetRow(_chips, 1);
-        root.Children.Add(_chips);
-        _body.Content = new DownloadsPanel(engine);
-        _shown = engine;
-        Grid.SetRow(_body, 2);
-        root.Children.Add(_body);
+        _list = new DownloadList(Sources) { Owner = this };
+        Grid.SetRow(_list, 1);
+        root.Children.Add(_list);
 
-        var foot = new Grid { Margin = new Thickness(16, 8, 16, 14) };
-        foot.ColumnDefinitions.Add(new ColumnDefinition());
-        foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var quit = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = "Quit", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 6, 10, 6), ToolTip = "Stop downloading and close Vireo (unfinished downloads carry on next time)" };
-        quit.Click += (_, _) => QuitRequested?.Invoke();
-        foot.Children.Add(quit);
-        var open = _open;
-        open.Style = (Style)Application.Current.FindResource("PrimaryButton");
+        // The way to the rest of Vireo: the Apps popup and the browser, labelled.
+        var foot = new UniformGrid { Columns = 2, Margin = new Thickness(12, 8, 12, 12) };
+        var apps = Footer("\uECA5", "Apps", "Surface3", "Text");
+        apps.ToolTip = "Your apps, with their profile";
+        apps.Margin = new Thickness(0, 0, 4, 0);
+        apps.Click += (_, _) => AppsRequested?.Invoke();
+        var open = Footer("\uE8A7", "Open Vireo", "Text", "Bg");
+        open.Margin = new Thickness(4, 0, 0, 0);
         open.Click += (_, _) => OpenBrowserRequested?.Invoke();
-        Grid.SetColumn(open, 1);
+        foot.Children.Add(apps);
         foot.Children.Add(open);
-        Grid.SetRow(foot, 3);
+        Grid.SetRow(foot, 2);
         root.Children.Add(foot);
         Content = root;
-        Describe(true);
 
-        Deactivated += (_, _) => Hide();
+        Deactivated += (_, _) => { if (!_menuOpen) Hide(); };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Hide(); };
         SourceInitialized += (_, _) => Native.StyleWindow(this); // dark frame and rounded corners, like the browser
     }
 
-    // ---- Downloads by profile (two or more profiles with downloads) ----
+    private static Button Footer(string glyph, string text, string fill, string ink)
+    {
+        var b = DownloadList.FillButton(text, fill, ink, height: 40, radius: 12, size: 14);
+        if (b.Content is Grid face && face.Children[^1] is ContentPresenter label)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new TextBlock { Text = glyph, FontFamily = (System.Windows.Media.FontFamily)Application.Current.FindResource("Icons"), FontSize = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+            label.Content = row;
+        }
+        return b;
+    }
 
-    private readonly WrapPanel _chips = new() { Margin = new Thickness(14, 4, 14, 4), Visibility = Visibility.Collapsed };
-    private readonly ContentControl _body = new();
-    private DownloadEngine _shown;
+    private bool _menuOpen;
 
-    /// <summary>One downloader, every profile's downloads: a chip per profile (with how many run), the list of the chosen one.</summary>
+    private void OpenMenu(UIElement under)
+    {
+        var engine = _profiles.FirstOrDefault().Engine;
+        var finished = _profiles.Any(p => p.Engine.Items.Any(i => i.State is DownloadState.Completed or DownloadState.Cancelled or DownloadState.Failed));
+        var on = StartsWithWindows?.Invoke() == true;
+        var items = DownloadMenus.ForList(finished).Concat([DownloadMenuItem.Line, new DownloadMenuItem("autostart", "Start with Windows", on ? "\uE73E" : ""), new DownloadMenuItem("quit", "Quit Vireo", "\uE7E8")]);
+        var menu = DownloadList.Menu(items, id =>
+        {
+            if (engine is not null && DownloadMenus.PickWhen(id, engine)) return;
+            switch (id)
+            {
+                case "folder": if (engine is not null) try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", engine.Options.Folder) { UseShellExecute = true }); } catch { } break;
+                case "clear": foreach (var p in _profiles) DownloadActions.ClearFinished(p.Engine); break;
+                case "settings": SettingsRequested?.Invoke(); break;
+                case "autostart": SetStartsWithWindows?.Invoke(!on); break;
+                case "quit": QuitRequested?.Invoke(); break;
+            }
+        }, id => id switch
+        {
+            "start" => (DownloadMenus.StartValue(), DownloadMenus.StartChoices()),
+            "then" => (DownloadMenus.DoneValue(), DownloadMenus.DoneChoices()),
+            _ => (null, null),
+        });
+        menu.PlacementTarget = under;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.HorizontalOffset = -menu.MinWidth + 32;
+        menu.Opened += (_, _) => _menuOpen = true;
+        menu.Closed += (_, _) => _menuOpen = false;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>Every profile's downloads in one list; a row from a profile carries its name once more than one has downloads.</summary>
+    private IReadOnlyList<(DownloadEngine Engine, ProfileTag? Tag)> Sources()
+    {
+        var withItems = _profiles.Count(p => p.Engine.Items.Count > 0);
+        return _profiles.Select(p => (p.Engine, withItems > 1 && p.Name.Length > 0 ? new ProfileTag(p.Name, p.Color) : null)).ToList();
+    }
+
+    /// <summary>The profiles whose downloads the list shows (the first profile first).</summary>
     public void ShowProfiles(IReadOnlyList<(string Name, string Color, DownloadEngine Engine)> profiles)
     {
-        if (profiles.All(p => p.Engine != _shown) && profiles.Count > 0) Show(profiles[0].Engine);
-        _chips.Children.Clear();
-        _chips.Visibility = profiles.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        if (profiles.Count < 2) return;
-        foreach (var (name, color, engine) in profiles)
-        {
-            var ink = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(color);
-            var running = engine.Items.Count(i => i.IsActive);
-            var on = engine == _shown;
-            var face = new Border
-            {
-                Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = new System.Windows.Media.SolidColorBrush(ink),
-                Child = new TextBlock { Text = name.Trim().Length > 0 ? name.Trim()[..1].ToUpperInvariant() : "?", FontSize = 10, FontWeight = FontWeights.Bold,
-                    Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0A, 0x0D, 0x0C)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-            };
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(face);
-            row.Children.Add(new TextBlock { Text = running > 0 ? $"{name}  {running}" : name, Margin = new Thickness(7, 0, 0, 0), FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            var chip = new Border
-            {
-                Child = row, Padding = new Thickness(4, 4, 11, 4), Margin = new Thickness(0, 0, 6, 6), CornerRadius = new CornerRadius(14), Cursor = Cursors.Hand,
-                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb((byte)(on ? 0x3D : 0x14), ink.R, ink.G, ink.B)),
-                ToolTip = running > 0 ? $"{name}: {running} downloading" : $"{name}'s downloads",
-            };
-            System.Windows.Automation.AutomationProperties.SetName(chip, $"{name}'s downloads");
-            var target = engine;
-            chip.MouseLeftButtonUp += (_, _) => { Show(target); ShowProfiles(profiles); };
-            _chips.Children.Add(chip);
-        }
+        if (profiles.Count == 0) return;
+        var changed = profiles.Count != _profiles.Count || profiles.Zip(_profiles).Any(x => x.First.Engine != x.Second.Engine);
+        _profiles = [.. profiles];
+        if (changed && IsVisible) { _list.Stop(); _list.Start(); }
     }
 
-    private void Show(DownloadEngine engine)
-    {
-        if (engine == _shown) return;
-        _shown = engine;
-        _body.Content = new DownloadsPanel(engine);
-    }
+    internal DownloadList ListForTest => _list;
 
     /// <summary>For tests: shown off screen, without taking the focus from whatever the person is using.</summary>
     internal void ShowOffScreenForTest()

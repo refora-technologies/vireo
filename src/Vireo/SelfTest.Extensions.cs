@@ -24,6 +24,96 @@ internal sealed partial class SelfTest
         return dir;
     }
 
+    /// <summary>The sample extension as a store would serve it: a CRX3 file signed with <paramref name="key"/>.</summary>
+    private static byte[] StoreFile(System.Security.Cryptography.RSA key, string version, string? extraPermission = null)
+    {
+        var dir = MakeSampleExtension();
+        try
+        {
+            var manifest = Path.Combine(dir, "manifest.json");
+            var text = File.ReadAllText(manifest).Replace("\"1.2.3\"", $"\"{version}\"");
+            if (extraPermission is not null) text = text.Replace("\"action\":", $"\"permissions\": [\"{extraPermission}\"], \"action\":");
+            File.WriteAllText(manifest, text);
+            var zip = Path.Combine(Path.GetTempPath(), "vireo-store-ext-" + Guid.NewGuid().ToString("N")[..6] + ".zip");
+            ZipFile.CreateFromDirectory(dir, zip);
+            var bytes = File.ReadAllBytes(zip);
+            File.Delete(zip);
+            return Services.Crx3.Pack(bytes, key);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { /* gone */ } }
+    }
+
+    /// <summary>
+    /// "Add to Vireo" on a store's page, offline: the store's file is given to Vireo as the store would send it. It is checked
+    /// (signature, and that it is the extension on the page), what it can do is said before it is added, it keeps its store
+    /// id, and it is kept up to date (an update asking for more waits).
+    /// </summary>
+    private async Task RunStoreExtensionStepsAsync(PageSite site)
+    {
+        using var key = System.Security.Cryptography.RSA.Create(2048);
+        var id = Services.Crx3.IdForKey(key.ExportSubjectPublicKeyInfo());
+        var serve = StoreFile(key, "1.2.3");
+        var asked = "";
+        var answer = true;
+        w.StoreSource = (_, _) => Task.FromResult(serve);
+        w.StoreAskForTest = (title, text) => { asked = title + "\n" + text; return answer; };
+        try
+        {
+            Check("a store's extension page is known by its address",
+                Services.StoreExtensions.FromPage($"https://chromewebstore.google.com/detail/vireo-test/{id}") == (Services.ExtensionStore.Chrome, id));
+
+            answer = false;
+            var declined = await w.AddFromStoreAsync(Services.ExtensionStore.Chrome, id);
+            await w.RefreshExtensionsAsync();
+            Check("saying no adds nothing", !declined && w.InstalledExtensions.All(e => e.Id != id), asked);
+
+            answer = true;
+            var added = await w.AddFromStoreAsync(Services.ExtensionStore.Chrome, id);
+            await w.RefreshExtensionsAsync();
+            Check("an extension from a store is added after saying what it can do",
+                added && asked.Contains("Read and change what you see on every site") && asked.Contains("signed by its publisher"), asked);
+            var ext = w.InstalledExtensions.FirstOrDefault(e => e.Id == id);
+            Check("it keeps its store id (the publisher's key is in its manifest)", ext is not null, string.Join(", ", w.InstalledExtensions.Select(e => e.Id)));
+            var tab = await w.OpenTabAsync(site.Base + "/plain.html");
+            await WaitFor(() => !tab.IsLoading && tab.Title == "Plain");
+            for (var i = 0; i < 30 && await w.EvalAsync(tab, "document.documentElement.getAttribute('data-vireo-ext')") != "\"yes\""; i++) await Task.Delay(200);
+            Check("and it runs", await w.EvalAsync(tab, "document.documentElement.getAttribute('data-vireo-ext')") == "\"yes\"");
+            await w.CloseTabAsync(tab, remember: false);
+
+            serve = StoreFile(key, "1.3.0");
+            var updated = await w.UpdateStoreExtensionsAsync();
+            Check("a newer version from its store is put in", updated == 1 && w.InstalledExtensions.FirstOrDefault(e => e.Id == id)?.Manifest.Version == "1.3.0",
+                $"{updated} updated, now {w.InstalledExtensions.FirstOrDefault(e => e.Id == id)?.Manifest.Version}");
+            serve = StoreFile(key, "1.4.0", "cookies");
+            updated = await w.UpdateStoreExtensionsAsync();
+            Check("an update that asks for more waits for you", updated == 0 && w.InstalledExtensions.FirstOrDefault(e => e.Id == id)?.Manifest.Version == "1.3.0",
+                $"{updated} updated, now {w.InstalledExtensions.FirstOrDefault(e => e.Id == id)?.Manifest.Version}");
+            w.ShowExtensions();
+            await Task.Delay(900);
+            await Shot("36b-extensions-store");
+            w.CloseDrawer();
+
+            await w.Extensions.RemoveAsync(w.CurrentProfile!, id);
+            var good = StoreFile(key, "1.2.3");
+            serve = (byte[])good.Clone();
+            serve[^40] ^= 0xFF; // changed after it was signed
+            var changed = await w.AddFromStoreAsync(Services.ExtensionStore.Chrome, id);
+            serve = good;
+            using var other = System.Security.Cryptography.RSA.Create(2048);
+            var wrongId = await w.AddFromStoreAsync(Services.ExtensionStore.Chrome, Services.Crx3.IdForKey(other.ExportSubjectPublicKeyInfo()));
+            await w.RefreshExtensionsAsync();
+            Check("a file changed after signing is refused", !changed);
+            Check("a file that is another extension than the page's is refused", !wrongId && w.InstalledExtensions.All(e => e.Id != id));
+        }
+        finally
+        {
+            w.StoreSource = null;
+            w.StoreAskForTest = null;
+            foreach (var e in w.InstalledExtensions.ToList()) await w.Extensions.RemoveAsync(w.CurrentProfile!, e.Id);
+            await w.RefreshExtensionsAsync();
+        }
+    }
+
     /// <summary>Installing, running, showing and removing a real extension.</summary>
     private async Task RunExtensionStepsAsync()
     {
@@ -86,6 +176,8 @@ internal sealed partial class SelfTest
 
             var bad = await w.InstallExtensionAsync(() => w.Extensions.InstallFolderAsync(w.CurrentProfile!, Path.GetTempPath() + "no-such-folder-" + Guid.NewGuid().ToString("N")));
             Check("a folder that is not an extension is refused with a reason", bad.Length > 0, bad);
+
+            await RunStoreExtensionStepsAsync(site);
         }
         finally { try { Directory.Delete(dir, true); } catch { /* in use */ } }
     }

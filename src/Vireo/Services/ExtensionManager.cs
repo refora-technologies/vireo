@@ -25,6 +25,9 @@ public sealed class ExtensionManager
     private readonly string _root;
     private readonly string _index;
     private Dictionary<string, string> _folders = [];
+    /// <summary>Extensions added from a store, by id: which store (for their updates).</summary>
+    private Dictionary<string, ExtensionStore> _stores = [];
+    private readonly string _storeIndex;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public ExtensionManager(string profileFolder)
@@ -32,6 +35,9 @@ public sealed class ExtensionManager
         // Next to the profile, not inside it: the engine refuses an extension that lives in its own data folder.
         _root = Path.GetFullPath(profileFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + "-extensions"; // absolute: the engine does not accept a relative path
         _index = Path.Combine(_root, "index.json");
+        _storeIndex = Path.Combine(_root, "stores.json");
+        try { if (File.Exists(_storeIndex)) _stores = JsonSerializer.Deserialize<Dictionary<string, ExtensionStore>>(File.ReadAllText(_storeIndex)) ?? []; }
+        catch { _stores = []; }
         try { if (File.Exists(_index)) _folders = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(_index)) ?? []; }
         catch { _folders = []; }
     }
@@ -130,6 +136,50 @@ public sealed class ExtensionManager
         catch { try { Directory.Delete(temp, true); } catch { /* gone */ } throw; }
     }
 
+    // ---- From a store ----
+
+    /// <summary>
+    /// A store's extension file, checked and unpacked into a folder of its own, ready to show what it asks for and then to
+    /// be added: its signature must hold and its id must be the one the store page showed (anything else is refused). The
+    /// publisher's key is written into its manifest, so it keeps its real id.
+    /// </summary>
+    public static (string Folder, string ManifestJson, CrxPackage Package) PrepareFromStore(byte[] crx, string expectedId)
+    {
+        var package = Crx3.Verify(crx);
+        if (package.Id != expectedId) throw new InvalidDataException("The file the store sent is a different extension from the one on this page.");
+        var temp = Path.Combine(Path.GetTempPath(), "vireo-ext-" + Guid.NewGuid().ToString("N")[..10]);
+        Directory.CreateDirectory(temp);
+        try
+        {
+            using (var zip = new ZipArchive(new MemoryStream(package.Zip), ZipArchiveMode.Read)) zip.ExtractToDirectory(temp);
+            var root = FindRoot(temp) ?? throw new InvalidDataException("The extension has no manifest.json.");
+            var manifestPath = Path.Combine(root, "manifest.json");
+            var keyed = StoreExtensions.WithKey(File.ReadAllText(manifestPath), package.PublicKey);
+            File.WriteAllText(manifestPath, keyed);
+            return (temp, keyed, package);
+        }
+        catch { try { Directory.Delete(temp, true); } catch { /* gone */ } throw; }
+    }
+
+    /// <summary>Adds a prepared store extension and notes its store (so it is kept up to date from there).</summary>
+    public async Task<ExtensionInfo> InstallFromStoreAsync(CoreWebView2Profile profile, string folder, ExtensionStore store)
+    {
+        try
+        {
+            var info = await InstallFolderAsync(profile, folder);
+            _stores[info.Id] = store;
+            SaveIndex();
+            return info;
+        }
+        finally { try { Directory.Delete(folder, true); } catch { /* the engine may still be reading */ } }
+    }
+
+    /// <summary>The store an installed extension came from (null: added from a folder or a file).</summary>
+    public ExtensionStore? StoreOf(string id) => _stores.TryGetValue(id, out var s) ? s : null;
+
+    /// <summary>Every extension added from a store, with its store.</summary>
+    public IReadOnlyDictionary<string, ExtensionStore> FromStores => _stores;
+
     /// <summary>Copies an unpacked extension into the profile and gives it to the engine.</summary>
     public async Task<ExtensionInfo> InstallFolderAsync(CoreWebView2Profile profile, string source)
     {
@@ -195,6 +245,7 @@ public sealed class ExtensionManager
         try
         {
             if (_folders.Remove(id, out var folder)) try { Directory.Delete(folder, true); } catch { /* in use */ }
+            _stores.Remove(id);
             SaveIndex();
         }
         finally { _gate.Release(); }
@@ -206,6 +257,7 @@ public sealed class ExtensionManager
         {
             Directory.CreateDirectory(_root);
             File.WriteAllText(_index, JsonSerializer.Serialize(_folders));
+            File.WriteAllText(_storeIndex, JsonSerializer.Serialize(_stores));
         }
         catch { /* the engine still has them; only the names would be lost */ }
     }

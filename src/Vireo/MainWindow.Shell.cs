@@ -298,6 +298,8 @@ public partial class MainWindow
             bookmarked = b.Bookmarked,
             reader = b.Reader,
             install = b.Install,
+            installLabel = b.InstallLabel,
+            installCmd = b.InstallCmd,
             web = b.Web,
             shieldOff = b.ShieldOff,
             blocked = b.Blocked,
@@ -415,6 +417,7 @@ public partial class MainWindow
             case "reader": OnReader(this, none); break;
             case "shield": OnShield(this, none); break;
             case "install-app": OnMenuInstallApp(this, none); break;
+            case "store-add": OnStoreAdd(); break;
             case "capture": OnCaptureButton(this, none); break;
             case "sound": OnSoundButton(this, none); break;
             case "media": OnMedia(this, none); break;
@@ -489,4 +492,6 @@ internal sealed class ToolbarState
     public string AppTitle = "";
     public string? AppIcon;
     public string? ReloadTip, BookmarkTip, ShieldTip, MediaTip, DownloadsTip, InstallTip, SoundTip, CaptureTip, ProfileTip;
+    /// <summary>The chip in the address box: "Install app" (a site), or "Add to Vireo" (an extension's page in a store).</summary>
+    public string InstallLabel = "Install app", InstallCmd = "install-app";
 }

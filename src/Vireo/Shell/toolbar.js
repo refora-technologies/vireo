@@ -47,7 +47,10 @@ export function show(s) {
   $('#bookmark').textContent = s.bookmarked ? '' : '';
   $('#bookmark').hidden = !!s.app;
   $('#reader').hidden = !s.reader;
-  $('#install-offer').hidden = !s.install;
+  const offer = $('#install-offer');
+  offer.hidden = !s.install;
+  offer.dataset.cmd = s.installCmd || 'install-app';
+  offer.lastElementChild.textContent = s.installLabel || 'Install app';
   const shield = $('#shield');
   shield.hidden = !s.web;
   $('#omni-icon').hidden = !!s.web || !s.icon;

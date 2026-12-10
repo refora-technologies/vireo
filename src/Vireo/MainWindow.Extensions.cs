@@ -60,7 +60,7 @@ public partial class MainWindow
             catch (Exception e) { App.Log("extensions panel", e); }
         }
 
-        yield return ui.Text("Add an extension from a folder or a downloaded .zip or .crx file. Store pages cannot install into Vireo directly: download the extension's file first.", 12, color: "Text3", lineHeight: 17).Margin(20, 0, 20, 0);
+        yield return ui.Text("Open an extension's page in the Chrome Web Store or Edge Add-ons and press Add to Vireo in the address box. Or add one from a folder, or a .zip or .crx file.", 12, color: "Text3", lineHeight: 17).Margin(20, 0, 20, 0);
         yield return ui.Across(
             ui.Button("Load unpacked", () => Install(InstallExtensionFolderAsync), "primary").Margin(0, 0, 8, 6),
             ui.Button("Install from a file", () => Install(InstallExtensionFileAsync)).Margin(0, 0, 8, 6)).With("wrap", true).Margin(20, 10, 20, 10);
@@ -88,6 +88,11 @@ public partial class MainWindow
                         ui.Text(name, 13.5, 600, trim: true),
                         ext.Manifest.Version.Length > 0 ? ui.Number(ext.Manifest.Version, 11).Margin(0, 1, 0, 0) : null,
                         ext.Manifest.Description.Length > 0 ? ui.Text(ext.Manifest.Description, 12, color: "Text2", lineHeight: 17).With("maxh", 52).Margin(0, 5, 0, 0) : null,
+                        Extensions.StoreOf(id) is { } from ? ui.Text(from == Services.ExtensionStore.Edge ? "From Edge Add-ons, kept up to date" : "From the Chrome Web Store, kept up to date", 11.5, color: "Text3").Margin(0, 5, 0, 0) : null,
+                        _storeUpdateWaiting.TryGetValue(id, out var waiting) && Extensions.StoreOf(id) is { } fromStore
+                            ? ui.Across(ui.Text($"Version {waiting} asks for more than you agreed to", 12, color: "Text2"),
+                                ui.Button("Review", () => _ = AddFromStoreAsync(fromStore, id)).Margin(8, 0, 0, 0)).Margin(0, 6, 0, 0)
+                            : null,
                         actions),
                     ui.Switch(ext.Enabled, on => Act(async () =>
                     {

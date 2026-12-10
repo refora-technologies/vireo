@@ -212,6 +212,7 @@ public partial class MainWindow : Vireo.Host.Surface
         StartHome();
         if (IsFirstWindow) { Watchdog = new UiWatchdog(Dispatcher); Closed += (_, _) => Watchdog?.Dispose(); }
         _ = RefreshExtensionsAsync();
+        if (!selfTest) ScheduleStoreUpdates(); // extensions from the stores, kept up to date once a day
         _settings.Changed += () => Dispatcher.BeginInvoke(ApplyEngineSettings);
         ApplyStartFullscreen();
         _ready.TrySetResult();

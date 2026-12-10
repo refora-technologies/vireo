@@ -365,6 +365,18 @@ public partial class MainWindow
     private void UpdateInstallOffer()
     {
         var tab = Active;
+        // An extension's page in the Chrome Web Store or Edge Add-ons: "Add to Vireo" (MainWindow.Extensions.cs).
+        if (StoreOffer() is { } store)
+        {
+            if (_bar.Install && _bar.InstallCmd == "store-add") return;
+            _bar.Install = true;
+            _bar.InstallCmd = "store-add";
+            _bar.InstallLabel = "Add to Vireo";
+            _bar.InstallTip = $"Add this extension to Vireo: it is checked, and you see what it can do before it is added";
+            QueueToolbar();
+            return;
+        }
+        if (_bar.InstallCmd == "store-add") { _bar.Install = false; _bar.InstallCmd = "install-app"; _bar.InstallLabel = "Install app"; QueueToolbar(); }
         // Not for a site Apps already has: the apps listed there (Gmail, YouTube, Drive...) and the sites you installed.
         var show = tab is { Installable: true } && !_private && !IsApp && Uri.TryCreate(tab.Url, UriKind.Absolute, out var u)
             && Controls.PrismWidget.CatalogAppForHost(u.Host) is null

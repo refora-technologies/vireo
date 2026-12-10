@@ -241,17 +241,28 @@ on('suggest', d => {
   const r = omni.getBoundingClientRect();
   // Edge to edge with the address box above it, 6 px under it.
   Object.assign(list.style, { left: `${r.left}px`, top: `${r.bottom + 6}px`, width: `${Math.max(300, r.width)}px`, boxSizing: 'border-box' });
-  list.replaceChildren(...d.items.map((s, i) => el('div', { class: 'row' + (i === d.sel ? ' sel' : ''), role: 'option', 'data-i': i },
-    el('span', { class: 'smark' + (s.accent ? ' accent' : '') },
-      s.img ? el('img', { src: s.img, alt: '', width: s.imgSize || 16, height: s.imgSize || 16 }) : el('span', { class: 'glyph', text: s.glyph || '' })),
-    el('span', { class: 'stext' },
-      el('span', { class: 'stitle', text: s.title || '' }),
-      el('span', { class: 'sdetail', text: s.detail || '' })))));
+  const typedText = d.typed || '';
+  const parts = [];
+  d.items.forEach((s, i) => {
+    if (s.sep) parts.push(el('div', { class: 'sep' }));
+    if (s.cap) parts.push(el('div', { class: 'cap', text: s.cap }));
+    parts.push(suggestRow(s, i, i === d.sel, typedText));
+  });
+  list.replaceChildren(...parts);
   for (const row of list.querySelectorAll('.row')) {
     const i = Number(row.dataset.i);
     row.addEventListener('pointerdown', ev => ev.preventDefault()); // the address box keeps the keyboard
     row.addEventListener('pointerenter', () => { light(i); send('omni', { a: 'hover', index: i }); });
-    row.addEventListener('click', ev => send('omni', { a: 'pick', index: i, ...mods(ev) }));
+    row.addEventListener('click', ev => {
+      if (ev.target.closest('.forget')) { send('omni', { a: 'forget', index: i }); return; }
+      send('omni', { a: 'pick', index: i, ...mods(ev) });
+    });
+  }
+  // The box's left mark says what Enter will do: the engine's mark (a search), the site's icon, = for a sum, a file.
+  const mark = $('#omni-mark');
+  if (d.mark) {
+    mark.replaceChildren(d.mark.img ? el('img', { src: d.mark.img, alt: '', width: 16, height: 16 }) : el('span', { class: 'glyph', text: d.mark.glyph || '' }));
+    omni.classList.add('marked');
   }
   list.hidden = false;
   omni.setAttribute('aria-expanded', 'true');
@@ -264,6 +275,50 @@ on('suggest', d => {
   soon();
 });
 
+/** A word of the title shown bold where it starts with a word that was typed ("sho" in "Shoes and boots"). */
+function boldWords(title, typedText) {
+  const words = typedText.toLowerCase().split(/\s+/).filter(Boolean);
+  const out = [];
+  for (const part of title.split(/(\s+)/)) {
+    const w = words.find(w => part.toLowerCase().startsWith(w));
+    if (w && part.trim()) out.push(el('b', { text: part.slice(0, w.length) }), document.createTextNode(part.slice(w.length)));
+    else out.push(document.createTextNode(part));
+  }
+  return out;
+}
+
+/** One row: a page (48: title, then its site and address), a search (36: what was typed, then what the engine adds), a sum, or Go. */
+function suggestRow(s, i, lit, typedText) {
+  const glyph = g => el('span', { class: 'glyph', text: g });
+  const row = el('div', { class: `row ${s.kind}${lit ? ' sel' : ''}`, role: 'option', 'data-i': i });
+  const key = el('span', { class: 'key', text: s.kind === 'sum' ? 'Enter copies' : 'Enter' });
+  if (s.kind === 'search') {
+    const q = s.title || '';
+    const t1 = el('span', { class: 't1' });
+    if (typedText && q.toLowerCase().startsWith(typedText.toLowerCase()) && q.length > typedText.length)
+      t1.append(el('span', { class: 'q', text: q.slice(0, typedText.length) }), el('b', { text: q.slice(typedText.length) }));
+    else t1.textContent = q;
+    row.append(el('span', { class: 'mk' }, glyph('\uE721')), el('span', { class: 'tx' }, t1), key);
+  } else if (s.kind === 'sum') {
+    row.append(el('span', { class: 'mk' }, glyph('\uE8EF')), el('span', { class: 'tx' }, el('span', { class: 't1', text: s.title || '' }), el('span', { class: 't2', text: s.detail || '' })), key);
+  } else if (s.kind === 'go') {
+    row.append(el('span', { class: 'mk' }, glyph(s.glyph || '\uE72A')),
+      el('span', { class: 'tx' }, el('span', { class: 't1' }, document.createTextNode(s.title || ''), el('span', { class: 'd', text: '  ' + (s.detail || '') }))), key);
+  } else {
+    const tag = s.tag === 'tab' ? el('span', { class: 'tag' }, glyph('\uE8A7'), el('span', { text: 'Switch to tab' }))
+      : s.tag === 'app' ? el('span', { class: 'tag' }, glyph('\uECA5'), el('span', { text: 'App' }))
+      : s.tag === 'star' ? el('span', { class: 'star', title: 'Bookmarked' }, glyph('\uE734')) : null;
+    row.append(
+      el('span', { class: 'mk' }, s.img ? el('img', { src: s.img, alt: '', width: 16, height: 16 }) : glyph('\uE774')),
+      el('span', { class: 'tx' },
+        el('span', { class: 't1' }, ...boldWords(s.title || '', typedText)),
+        el('span', { class: 't2' }, el('span', { class: 'h', text: s.host || '' }), document.createTextNode(s.path || ''))),
+      el('span', { class: 'end' }, key, ...(tag ? [tag] : [])),
+      ...(s.forget ? [el('button', { class: 'forget glyph', 'aria-label': 'Forget this page', tabindex: '-1', text: '\uE711' })] : []));
+  }
+  return row;
+}
+
 function light(i) {
   for (const row of $$('#suggest .row')) row.classList.toggle('sel', Number(row.dataset.i) === i);
 }
@@ -272,6 +327,7 @@ on('suggest-sel', d => light(d.sel));
 function closeSuggest() {
   const list = $('#suggest');
   if (list) list.hidden = true;
+  omni.classList.remove('marked');
   omni.setAttribute('aria-expanded', 'false');
   soon();
 }

@@ -113,6 +113,7 @@ public partial class MainWindow : Vireo.Host.Surface
         Address.ContextMenuRequested += ShowAddressMenu;
         Address.SuggestionClicked += OnSuggestionPicked;
         Address.SuggestionHovered += OnSuggestionHovered;
+        Address.SuggestionForgotten += OnSuggestionForgotten;
     }
 
     /// <summary>

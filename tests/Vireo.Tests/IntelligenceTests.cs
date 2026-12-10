@@ -156,7 +156,8 @@ public class IntelligenceTests
     [InlineData("yo", "YouTube", true, true)]   // an installed app two
     [InlineData("tube", "YouTube", false, false)]
     [InlineData("goo", "Gmail", false, false)]
-    [InlineData("Lens", "Google Lens", false, true)]
+    [InlineData("Lens", "Google Lens", false, false)] // a later word does not count ("link" is not Family Link)
+    [InlineData("Goo", "Google Lens", false, true)]
     public void Apps_match_the_start_of_their_name(string typed, string name, bool installed, bool matches)
     {
         Assert.Equal(matches, AppSense.NameMatches(typed, name, installed));

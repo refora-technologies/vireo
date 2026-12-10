@@ -202,7 +202,7 @@ public static class AppSense
     {
         typed = typed.Trim();
         if (typed.Length < (installed ? 2 : 3) || typed.Contains(' ')) return false;
-        return name.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase)
-            || name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1).Any(w => w.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase) && typed.Length >= 4);
+        // The name's start only: "link" does not bring up Family Link (it pushed a page you meant out of the list).
+        return name.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase);
     }
 }

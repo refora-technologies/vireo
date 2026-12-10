@@ -15,6 +15,7 @@ public partial class MainWindow
 {
     private BrowserTab? _spare;
     private BrowserTab? _spareComing; // a closed start page loading afresh: the spare once it has drawn
+    private int _spareComingRun;       // which keeping is current: an older one's wait never acts on the page again
     private string _spareKey = "";
     private bool _spareMaking;
     private DispatcherTimer? _spareTimer;
@@ -80,11 +81,12 @@ public partial class MainWindow
             TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Low);
             // Ready once it has loaded afresh (taken half-loaded, it would show late).
             _spareComing = tab;
+            var run = ++_spareComingRun;
             var key = tab.MadeWith;
             void Loaded(object? s, CoreWebView2NavigationCompletedEventArgs e)
             {
                 core.NavigationCompleted -= Loaded;
-                if (_spareComing != tab) return;
+                if (_spareComing != tab || run != _spareComingRun) return;
                 _spareComing = null;
                 if (_spare is null && e.IsSuccess && IsLoaded && !IsClosed) { _spare = tab; _spareKey = key; }
                 else DisposeView(tab);
@@ -94,7 +96,7 @@ public partial class MainWindow
             // Never left waiting: a load that does not finish in a few seconds lets it go (a fresh spare is made instead).
             _ = Task.Delay(5000).ContinueWith(_ => Dispatcher.BeginInvoke(() =>
             {
-                if (_spareComing != tab) return;
+                if (_spareComing != tab || run != _spareComingRun) return;
                 core.NavigationCompleted -= Loaded;
                 _spareComing = null;
                 DisposeView(tab);
@@ -113,6 +115,7 @@ public partial class MainWindow
         if (spare is null && _spareComing is { } coming && coming.View?.CoreWebView2 is not null && coming.MadeWith == SpareKey())
         {
             _spareComing = null;
+            _spareComingRun++; // its wait for the load lets go of it: it is a tab now
             _spareKey = coming.MadeWith;
             spare = coming;
         }
@@ -124,7 +127,7 @@ public partial class MainWindow
 
     private void DropSpare()
     {
-        if (_spareComing is { } coming) { _spareComing = null; DisposeView(coming); }
+        if (_spareComing is { } coming) { _spareComing = null; _spareComingRun++; DisposeView(coming); }
         if (_spare is not { } spare) return;
         _spare = null;
         DisposeView(spare);

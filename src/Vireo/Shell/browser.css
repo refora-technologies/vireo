@@ -110,11 +110,19 @@
 
 #omnibox {
   flex: 1; min-width: 120px; height: 36px; margin: 0 6px; display: flex; align-items: center; border-radius: 10px;
-  background: var(--OmniFillColor); border: 2px solid transparent; position: relative;
+  background: var(--OmniFillColor); border: 1px solid transparent; position: relative;
   transition: border-color var(--quick) var(--out), background-color var(--quick) var(--out);
 }
 #omnibox:hover { background: color-mix(in srgb, var(--OmniFillColor), var(--TextColor) 4%); }
-#omnibox.focused { border-color: var(--TextColor); background: var(--OmniFillColor); }
+/* Typing: one step lighter with a fine edge, as every field (no bright ring). */
+#omnibox.focused { border-color: var(--Line2Color); background: var(--Surface4Color); }
+:root.light #omnibox.focused { background: var(--Surface1Color); }
+/* While the list is open the left mark says what Enter will do (the shield and the page's icon step aside). */
+.omni-mark { display: none; width: 28px; height: 28px; margin-left: 3px; flex: none; place-items: center; color: var(--Text2Color); }
+.omni-mark .glyph { font: 16px/1 var(--icons); }
+.omni-mark img { width: 16px; height: 16px; border-radius: 3px; }
+#omnibox.marked .omni-mark { display: grid; }
+#omnibox.marked #shield, #omnibox.marked #omni-icon { display: none; }
 .omni-icon { width: 36px; flex: none; text-align: center; font: 18px/1 var(--icons); color: var(--Text3Color); }
 .shield { height: 28px; min-width: 28px; margin-left: 2px; padding: 0 6px; display: flex; align-items: center; border-radius: 8px; color: var(--Text2Color); flex: none; }
 .shield:hover { background: var(--HoverColor); }
@@ -378,21 +386,47 @@
 .menu .secondary:active { background: var(--PressColor); }
 .pill { height: 26px; padding: 0 12px; border-radius: 13px; background: var(--AccentColor); color: var(--AccentInkColor); font: 600 12px var(--ui); flex: none; }
 
-/* The address box's suggestions: as the old list (Surface2 card, radius 10, 5 px inside; rows 6,5,8,5 with a 28 px mark). */
+/* The address box's suggestions (mockup 2, 2026-12): a card edge to edge with the box, 6 px under it. Pages 48 tall (title,
+   then the site in Text2 and its address in Text3), searches 36; every mark 16 px in a 20 px slot. The row Enter takes is
+   lit from the start with a quiet "Enter"; the engine is named once, over its searches. Teal stays off the list. */
 #suggest {
-  padding: 5px; background: var(--Surface2Color); border: 1px solid var(--Line2Color); border-radius: 10px;
-  box-shadow: 5.7px 5.7px 28px rgba(0, 0, 0, .5); transform-origin: 0 0;
+  padding: 6px; background: var(--Surface2Color); border: 1px solid var(--Line2Color); border-radius: 12px;
+  box-shadow: 6px 6px 28px rgba(0, 0, 0, .45); transform-origin: 0 0;
 }
-#suggest .row { display: flex; align-items: center; padding: 5px 8px 5px 6px; border-radius: 6px; cursor: pointer; transition: background-color 180ms var(--out); }
+:root.light #suggest { background: var(--Surface1Color); box-shadow: 6px 6px 28px rgba(0, 0, 0, .18); }
+#suggest .cap { height: 28px; display: flex; align-items: flex-end; padding: 0 10px 6px; font: 500 11.5px/16px var(--ui); color: var(--Text3Color); }
+#suggest .sep { height: 1px; background: var(--LineColor); margin: 6px 10px; }
+#suggest .row { display: flex; align-items: center; gap: 12px; padding: 0 8px 0 10px; border-radius: 8px; cursor: pointer; color: var(--TextColor);
+  transition: background-color 180ms var(--out); }
+#suggest .row.page { height: 48px; }
+#suggest .row.search, #suggest .row.go { height: 36px; }
+#suggest .row.sum { height: 52px; }
 #suggest .row.sel { background: var(--Surface3Color); }
-#suggest .smark { width: 28px; height: 28px; margin-right: 10px; flex: none; display: flex; align-items: center; justify-content: center; }
-#suggest .smark .glyph { font: 13px/1 var(--icons); color: var(--Text3Color); }
-#suggest .smark.accent .glyph { color: var(--AccentTextColor); }
-#suggest .stext { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-#suggest .stitle, #suggest .sdetail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#suggest .stitle { font: 400 13px var(--ui); color: var(--TextColor); }
-#suggest .sdetail { font: 400 11.5px var(--ui); color: var(--Text3Color); }
-#suggest .saction { flex: none; margin-left: auto; padding: 2px 8px; border-radius: 6px; background: var(--Surface3Color); color: var(--Text2Color); font-size: 11.5px; }
+:root.light #suggest .row.sel { background: var(--Surface2Color); }
+#suggest .mk { width: 20px; flex: none; display: grid; place-items: center; color: var(--Text3Color); }
+#suggest .mk .glyph { font: 16px/1 var(--icons); }
+#suggest .mk img { width: 16px; height: 16px; border-radius: 3px; }
+#suggest .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#suggest .t1 { font: 400 13.5px/18px var(--ui); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+#suggest .t1 b { font-weight: 600; }
+#suggest .t2 { font: 400 12px/16px var(--ui); color: var(--Text3Color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#suggest .t2 .h { color: var(--Text2Color); }
+#suggest .row.search .t1 .q { color: var(--Text2Color); }
+#suggest .row.go .t1 .d { color: var(--Text3Color); }
+#suggest .row.sum .t1 { font: 600 18px/24px var(--ui); }
+#suggest .end { flex: none; display: flex; align-items: center; }
+#suggest .key { flex: none; font: 400 11.5px var(--mono); color: var(--Text3Color); display: none; }
+#suggest .row.sel .key { display: block; }
+#suggest .row.sel .end .tag, #suggest .row.sel .end .star { display: none; }
+#suggest .tag { height: 24px; padding: 0 8px; border-radius: 6px; display: flex; align-items: center; gap: 5px; font: 500 11.5px var(--ui); color: var(--Text2Color); background: var(--Surface3Color); }
+#suggest .tag .glyph { font: 14px/1 var(--icons); }
+:root.light #suggest .tag { background: var(--Surface2Color); }
+#suggest .star { color: var(--Text3Color); }
+#suggest .star .glyph { font: 16px/1 var(--icons); }
+#suggest .forget { flex: none; width: 24px; height: 24px; margin-left: -4px; border-radius: 6px; display: none; place-items: center; font: 12px/1 var(--icons); color: var(--Text3Color); }
+#suggest .forget:hover { background: var(--HoverColor); color: var(--TextColor); }
+#suggest .row.page:hover .forget { display: grid; }
+#suggest .row.page:hover .key { display: none; }
 
 
 /* ---- The notice: one line, 48 px, bottom left of the page, in the window's opposite colour (Text on Bg ink) ---- */

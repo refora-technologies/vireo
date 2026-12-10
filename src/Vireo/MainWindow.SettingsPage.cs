@@ -387,20 +387,21 @@ public partial class MainWindow
     {
         UiNode Clear(string label, string what) => ui.Button(label, async () =>
         {
-            // The two that cannot be undone and take more than a list asks first: every saved password, or every sign-in.
-            var ask = what switch
+            // Each asks first, saying what goes (a click alone never deletes anything).
+            var (title, text, yes) = what switch
             {
+                "history" => ("Clear all history?", "Every page this profile visited is forgotten, and what Vireo learned from it. Bookmarks stay. This cannot be undone.", "Clear history"),
+                "cache" => ("Clear the cache?", "Pictures and files that sites keep to load faster are removed. You stay signed in; pages may load a little slower the first time.", "Clear cache"),
                 "passwords" => ("Delete every saved password?", "Vireo forgets all the passwords it saved, for every site. This cannot be undone.", "Delete passwords"),
-                "cookies" => ("Clear cookies and site data?", "You will be signed out of every site, and what sites stored on this computer goes. This cannot be undone.", "Clear and sign out"),
-                _ => default((string, string, string)?),
+                _ => ("Clear cookies and site data?", "You will be signed out of every site, and what sites stored on this computer goes. This cannot be undone.", "Clear and sign out"),
             };
-            if (ask is var (title, text, yes) && !Controls.AskDialog.Ask(DialogOwner, title, text, yes)) return;
+            if (!Controls.AskDialog.Ask(DialogOwner, title, text, yes)) return;
             if (!_clearing.Add(what)) return;
             RedrawSettings("clear");
             try { await ClearBrowsingDataAsync(what); }
             finally { _clearing.Remove(what); RedrawSettings("clear"); }
             ShowToast("Cleared", label, null);
-        }, disabled: _clearing.Contains(what)).With("h", 28).Padding(12, 0, 12, 0).Margin(0, 0, 6, 6);
+        }, disabled: _clearing.Contains(what)).Margin(0, 0, 6, 6);
         return ui.Across(Clear("History", "history"), Clear("Cookies and site data", "cookies"), Clear("Cache", "cache"), Clear("Passwords", "passwords"))
             .With("wrap", true).Margin(0, 4, 0, 0);
     }

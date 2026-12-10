@@ -22,6 +22,10 @@ internal sealed partial class SelfTest
         w.TypeLettersInAddress(typed);
         await WaitFor(() => w.AddressText.Length > typed.Length, 4000);
         Check("typing the start of a site finishes its name", w.AddressText == authority && w.AddressSelection == (typed.Length, authority.Length - typed.Length), $"'{w.AddressText}' sel {w.AddressSelection}");
+        await WaitFor(() => w.SuggestionCount >= 2 && !w.Suggestions[0].IsSearch, 3000);
+        Check("the finished site leads the list, what was typed as a search right under it",
+            w.SuggestionCount >= 2 && !w.Suggestions[0].IsSearch && w.Suggestions[0].Url.Contains(authority) && w.Suggestions[1] is { IsSearch: true } s1 && s1.Title == typed,
+            string.Join(" | ", w.Suggestions.Select(s => (s.IsSearch ? "search " : "") + s.Title)));
         await Shot("intel-inline-complete");
         w.TypeInAddress(typed); // put in by Vireo (or deleted): nothing is finished
         await Task.Delay(500);
@@ -41,6 +45,7 @@ internal sealed partial class SelfTest
 
         // A sum is answered first, and picking it copies the answer.
         await w.ActivateAsync(other);
+        await Task.Delay(400); // the start page has put the keyboard in the box
         w.TypeInAddress("12*4+2");
         await WaitFor(() => w.SuggestionCount > 0 && w.Suggestions[0].Answer is not null, 3000);
         Check("a sum is answered first", w.Suggestions.FirstOrDefault()?.Answer == "50", w.Suggestions.FirstOrDefault()?.Title);

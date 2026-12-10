@@ -200,39 +200,25 @@ public partial class MainWindow
         _suggestCts = new CancellationTokenSource();
         var ct = _suggestCts.Token;
 
-        // "w fjord": a keyword search comes first, saying which engine it goes to. What was typed comes as a search of its
-        // own (unless it is plainly an address), so there is always something to pick at once.
-        var keyword = SearchEngines.KeywordOf(text, _settings) is { } kw ? new Suggestion(SearchEngines.Resolve(text, _settings)!, kw.Query, false, IsSearch: true, Engine: kw.Engine.Name) : null;
-        var asSearch = UrlInput.Resolve(text, _settings.SearchTemplate);
-        var typed = asSearch is not null && asSearch.StartsWith(_settings.SearchTemplate[.._settings.SearchTemplate.IndexOf("{0}", StringComparison.Ordinal)], StringComparison.OrdinalIgnoreCase)
-            ? new Suggestion(asSearch, text, false, IsSearch: true) : null;
-        // A sum's answer comes first ("12*4" → "= 48"); an app whose name was typed comes after your best page.
-        var sum = SumSuggestion(text);
-        var app = AppSuggestion(text);
-        List<Suggestion> With(List<Suggestion> mine)
-        {
-            var l = MarkOpenTabs(mine);
-            if (app is not null) l.Insert(Math.Min(l.Count, 1), app);
-            if (keyword is not null) l.Insert(0, keyword);
-            if (typed is not null) l.Insert(Math.Min(l.Count, 3), typed); // after the best of your own pages
-            if (sum is not null) l.Insert(0, sum);
-            return l;
-        }
-        _suggestions = With([]);
-        RenderSuggestions();
+        // The list is drawn at once from what is known (what was typed, a sum, a keyword search), again when your own pages
+        // are found, and again when the engine's ideas come. Each time it is arranged by the same rules (ArrangeSuggestions).
+        List<Suggestion> mine = [];
+        List<string> ideas = [];
+        void Draw() { ArrangeSuggestions(text, mine, ideas); RenderSuggestions(); }
+        Draw();
         // Your own pages: searched off the window's thread (history can hold 20,000 pages), shown as soon as they are found.
-        var localTask = Task.Run(() => _library.Search(text, 5).ToList(), ct);
+        var localTask = Task.Run(() => _library.Search(text, 6).ToList(), ct);
         _ = Task.Run(async () =>
         {
             try
             {
-                var mine = await localTask;
+                var found = await localTask;
                 await Dispatcher.InvokeAsync(() =>
                 {
                     if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || QueryText() != text) return;
-                    _suggestions = With(mine);
-                    RenderSuggestions();
-                    if (sum is null) TryInlineComplete(text, mine);
+                    mine = found;
+                    if (SumSuggestion(text) is null) TryInlineComplete(text, mine); // first: the list leads with the site it finishes
+                    Draw();
                 });
             }
             catch { /* typed on: a newer search took over */ }
@@ -247,22 +233,12 @@ public partial class MainWindow
                     await Task.Delay(90, ct);
                     var engineQueries = await (SuggestSource?.Invoke(text, ct) ?? FetchEngineSuggestionsAsync(text, ct));
                     if (ct.IsCancellationRequested || engineQueries.Count == 0) return;
-                    var mine = await localTask;
-
+                    try { await localTask; } catch { return; }
                     await Dispatcher.InvokeAsync(() =>
                     {
                         if (ct.IsCancellationRequested || (!Address.IsKeyboardFocused && !SelfTesting) || QueryText() != text) return;
-                        var combined = With(mine); // on the window's thread: it looks at the open tabs
-                        foreach (var q in engineQueries)
-                        {
-                            if (!combined.Any(s => s.Title.Equals(q, StringComparison.OrdinalIgnoreCase)))
-                            {
-                                combined.Add(new Suggestion(string.Format(_settings.SearchTemplate, Uri.EscapeDataString(q)), q, false, IsSearch: true));
-                            }
-                            if (combined.Count >= 8) break;
-                        }
-                        _suggestions = combined;
-                        RenderSuggestions();
+                        ideas = engineQueries;
+                        Draw();
                     });
                 }
                 catch { }
@@ -271,36 +247,155 @@ public partial class MainWindow
     }
 
     private bool _suggestShown;
+    /// <summary>The row Enter takes when none was chosen with the arrows or the pointer: lit from the start.</summary>
+    private int _suggestEnter = -1;
+    /// <summary>Per row: the caption over it (the engine's name, over its searches) and whether a fine line comes before it.</summary>
+    private string?[] _suggestCaps = [];
+    private bool[] _suggestSeps = [];
+    /// <summary>What the box's left mark shows while the list is open: what Enter will do.</summary>
+    private object? _suggestMark;
+
+    /// <summary>
+    /// The list's order (the address box mockup, 2026-12):
+    /// a sum's answer first; a keyword search ("w fjord") first under its engine's name; the site Vireo finished in the box
+    /// first, with what was typed as a search right under it; words that read as a search first, with the engine's ideas;
+    /// an address or a file typed in full first as "Go". What was typed, as a search, is always in the top two. One row per
+    /// page (its best reason on its right: open tab, then bookmark); apps only when their name starts with what was typed;
+    /// eight rows at most.
+    /// </summary>
+    private void ArrangeSuggestions(string text, List<Suggestion> mine, List<string> ideas)
+    {
+        var rows = new List<Suggestion>();
+        var caps = new List<string?>();
+        var seps = new List<bool>();
+        string? cap = null;
+        var sep = false;
+        void Cap(string name) => cap = name;
+        void Sep() { if (rows.Count > 0) sep = true; }
+        void Add(Suggestion s)
+        {
+            if (rows.Count >= 8 || rows.Any(r => r.IsSearch == s.IsSearch && r.Answer is null && r.Url == s.Url)) return;
+            rows.Add(s); caps.Add(cap); seps.Add(sep && cap is null);
+            cap = null; sep = false;
+        }
+        var engine = GetEngineName();
+        Suggestion SearchFor(string q) => new(string.Format(_settings.SearchTemplate, Uri.EscapeDataString(q)), q, false, IsSearch: true);
+        var pages = MarkOpenTabs([.. mine.Where(s => !s.IsSearch)]);
+        var app = AppSuggestion(text);
+        // The engine's ideas, as searches (an idea that is a web address is the engine's guess at a site: your own pages say that better).
+        var ideaRows = ideas.Where(q => !q.Equals(text, StringComparison.OrdinalIgnoreCase) && !q.Contains("://") && !q.StartsWith("www.", StringComparison.OrdinalIgnoreCase))
+            .Select(SearchFor).ToList();
+        void Pages(int most, Suggestion? skip = null)
+        {
+            foreach (var p in pages.Where(p => skip is null || TabSense.PageKey(p.Url) != TabSense.PageKey(skip.Url)).Take(most)) Add(p);
+            if (app is not null && !pages.Any(p => TabSense.PageKey(p.Url) == TabSense.PageKey(app.Url))) Add(app);
+        }
+        var enter = 0;
+        object mark;
+
+        var resolved = UrlInput.Resolve(text, _settings.SearchTemplate);
+        var searchStart = _settings.SearchTemplate[.._settings.SearchTemplate.IndexOf("{0}", StringComparison.Ordinal)];
+        var isSearch = resolved is null || resolved.StartsWith(searchStart, StringComparison.OrdinalIgnoreCase);
+        var finished = _inlineTyped is { } typedPart && typedPart.Trim() == text && Address.Text.Length > typedPart.Length
+            && Address.Text.StartsWith(typedPart, StringComparison.Ordinal) ? Address.Text.Trim() : null;
+
+        if (SumSuggestion(text) is { } sum)
+        {
+            Add(sum);
+            Cap(engine); Add(SearchFor(text));
+            mark = new { glyph = "\uE8EF" };
+        }
+        else if (SearchEngines.KeywordOf(text, _settings) is { } kw)
+        {
+            var url = SearchEngines.Resolve(text, _settings)!;
+            Cap(kw.Engine.Name); Add(new Suggestion(url, kw.Query, false, IsSearch: true, Engine: kw.Engine.Name));
+            Sep(); Pages(3);
+            mark = MarkFor(url, "\uE721");
+        }
+        else if (finished is not null)
+        {
+            // The site Vireo finished in the box: its front page, named as people know it.
+            var host = finished.ToLowerInvariant();
+            var root = pages.FirstOrDefault(p => Uri.TryCreate(p.Url, UriKind.Absolute, out var u) && u.Authority.Equals(host, StringComparison.OrdinalIgnoreCase) && u.AbsolutePath.Length <= 1 && u.Query.Length == 0);
+            var front = root ?? new Suggestion(UrlInput.Resolve(finished, _settings.SearchTemplate) ?? "https://" + host + "/",
+                pages.FirstOrDefault(p => Uri.TryCreate(p.Url, UriKind.Absolute, out var u) && u.Authority.Equals(host, StringComparison.OrdinalIgnoreCase)) is { } any
+                    ? Habits.ShortName(any.Title, host) : host.Replace("www.", ""), false);
+            front = MarkOpenTabs([front])[0];
+            Add(front);
+            Cap(engine); Add(SearchFor(text));
+            Sep(); Pages(3, front);
+            Sep(); foreach (var i in ideaRows.Take(2)) Add(i);
+            mark = MarkFor(front.Url, "\uE774");
+        }
+        else if (isSearch)
+        {
+            Cap(engine); Add(SearchFor(text));
+            foreach (var i in ideaRows.Take(3)) Add(i);
+            Sep(); Pages(3);
+            mark = MarkFor(_settings.SearchTemplate, "\uE721");
+        }
+        else
+        {
+            // An address or a file typed in full: Enter goes there.
+            var file = resolved!.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
+            Add(new Suggestion(resolved, file ? "Open file" : text, false, Go: true));
+            Pages(3);
+            Cap(engine); Add(SearchFor(text));
+            mark = new { glyph = file ? "\uE8A5" : "\uE72A" };
+        }
+        _suggestions = rows;
+        _suggestCaps = [.. caps];
+        _suggestSeps = [.. seps];
+        _suggestEnter = rows.Count > 0 ? enter : -1;
+        _suggestMark = mark;
+    }
+
+    /// <summary>The box's left mark: the site's (or the engine's) icon when Vireo has it, else a glyph.</summary>
+    private static object MarkFor(string url, string glyph) =>
+        SiteIcons.For(url.Replace("{0}", "")) is { } icon ? new { img = IconUrl(icon), glyph } : new { img = (string?)null, glyph };
 
     /// <summary>The list under the address box, drawn by the interface (Shell/toolbar.js) from what is sent here.</summary>
     private void RenderSuggestions()
     {
         if (_suggestions.Count == 0) { HideSuggestions(); return; }
         _suggestIndex = -1;
-        Shell.Post("suggest", new { items = _suggestions.Select(SuggestionItem).ToArray(), sel = _suggestIndex, reduced = Motion.Reduced });
+        var typed = QueryText();
+        Shell.Post("suggest", new
+        {
+            items = _suggestions.Select((s, i) => SuggestionItem(s, i)).ToArray(),
+            sel = _suggestEnter, typed, mark = _suggestMark, reduced = Motion.Reduced,
+        });
         _suggestShown = true;
     }
 
-    private object SuggestionItem(Suggestion s)
+    private object SuggestionItem(Suggestion s, int i)
     {
-        var isSearch = s.IsSearch;
-        var address = Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Authority + (u.PathAndQuery.Length > 1 ? u.PathAndQuery : "") : s.Url;
-        var detail = isSearch ? $"Search with {s.Engine ?? GetEngineName()}"
-            : s.Answer is not null ? "Calculator · Enter copies the answer"
-            : s.AppId is not null ? $"Open in app window · {(u?.Host ?? s.Url).Replace("www.", "")}"
-            : s.OpenTab ? $"Switch to tab · {address}"
-            : address;
-        var glyph = isSearch ? "" : s.Answer is not null ? "" : s.AppId is not null ? "" : s.OpenTab ? "" : s.IsBookmark ? "" : "";
-        // A page Vireo has an icon for shows that icon (an app its own); searches, sums and the rest show a glyph.
-        string? img = null;
-        var imgSize = 16;
-        if (s.AppId is { } appId && Controls.PrismWidget.CatalogIcon(appId) is { } appIcon)
+        var cap = i < _suggestCaps.Length ? _suggestCaps[i] : null;
+        var sep = i < _suggestSeps.Length && _suggestSeps[i];
+        if (s.Answer is not null)
+            return new { kind = "sum", title = s.Title, detail = System.Text.RegularExpressions.Regex.Replace(QueryText(), @"\s*([*x×/+^÷-])\s*", m => " " + (m.Groups[1].Value is "*" or "x" ? "×" : m.Groups[1].Value) + " ").Trim(), cap, sep };
+        if (s.IsSearch)
+            return new { kind = "search", title = s.Title, cap, sep };
+        if (s.Go)
         {
-            img = IconUrl(new System.Windows.Media.Imaging.BitmapImage(new Uri(appIcon)));
-            imgSize = 18;
+            var file = s.Url.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
+            var path = file && Uri.TryCreate(s.Url, UriKind.Absolute, out var fu) ? fu.LocalPath : null;
+            return new { kind = "go", title = s.Title, detail = path ?? "Go to this address", glyph = file ? "\uE8A5" : "\uE72A", cap, sep };
         }
-        else if (s.AppId is null && s.Answer is null && !isSearch && SiteIcons.For(s.Url) is { } site) img = IconUrl(site);
-        return new { title = s.Title, detail, glyph, accent = s.IsBookmark, img, imgSize };
+        // A page: its title, then its site (Text2) and the rest of its address (Text3); its best reason on its right.
+        var host = ""; var rest = s.Url;
+        if (Uri.TryCreate(s.Url, UriKind.Absolute, out var u))
+        {
+            host = (u.IsDefaultPort ? u.Host : u.Authority);
+            if (host.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) host = host[4..];
+            rest = (u.PathAndQuery == "/" ? "" : u.PathAndQuery).TrimEnd('/');
+        }
+        var tag = s.AppId is not null ? "app" : s.OpenTab ? "tab" : s.IsBookmark ? "star" : null;
+        string? img = null;
+        if (s.AppId is { } appId && Controls.PrismWidget.CatalogIcon(appId) is { } appIcon)
+            img = IconUrl(new System.Windows.Media.Imaging.BitmapImage(new Uri(appIcon)));
+        else if (s.AppId is null && SiteIcons.For(s.Url) is { } site) img = IconUrl(site);
+        return new { kind = "page", title = s.Title.Length > 0 ? s.Title : host, host, path = rest, tag, img, forget = tag is null, cap, sep };
     }
 
     private void Highlight(int index)
@@ -321,6 +416,14 @@ public partial class MainWindow
         _suggesting = true;
     }
 
+    /// <summary>The small x on a page from history: forget it (as Shift+Delete does on the lit row).</summary>
+    private void OnSuggestionForgotten(int index)
+    {
+        if (index < 0 || index >= _suggestions.Count || _suggestions[index] is not { IsSearch: false, AppId: null, Answer: null, Go: false } s) return;
+        _library.RemoveHistory(s.Url);
+        UpdateSuggestions();
+    }
+
     /// <summary>Closes the list and stops any request for ideas that is still on its way.</summary>
     private void CloseSuggestions()
     {
@@ -339,10 +442,12 @@ public partial class MainWindow
     private bool SuggestionKey(Key key)
     {
         if (!_suggestShown || _suggestions.Count == 0) return false;
+        // The arrows start from the lit row (Enter's), so the first Down goes to the row under it.
+        var at = _suggestIndex >= 0 ? _suggestIndex : _suggestEnter;
         switch (key)
         {
-            case Key.Down: Highlight((_suggestIndex + 1) % _suggestions.Count); return true;
-            case Key.Up: Highlight(_suggestIndex <= 0 ? _suggestions.Count - 1 : _suggestIndex - 1); return true;
+            case Key.Down: Highlight((at + 1) % _suggestions.Count); return true;
+            case Key.Up: Highlight(at <= 0 ? _suggestions.Count - 1 : at - 1); return true;
             case Key.Enter when _suggestIndex >= 0:
                 PickSuggestion(_suggestions[_suggestIndex]);
                 return true;
@@ -350,9 +455,9 @@ public partial class MainWindow
                 // A sum: Enter copies its answer (as the row says), rather than searching for the sum.
                 PickSuggestion(_suggestions[0]);
                 return true;
-            case Key.Delete when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && _suggestIndex >= 0 && _suggestions[_suggestIndex] is { IsSearch: false, AppId: null, Answer: null }:
+            case Key.Delete when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && at >= 0 && _suggestions[at] is { IsSearch: false, AppId: null, Answer: null, Go: false }:
                 // Shift+Delete: forget this page, as other browsers do.
-                _library.RemoveHistory(_suggestions[_suggestIndex].Url);
+                _library.RemoveHistory(_suggestions[at].Url);
                 UpdateSuggestions();
                 return true;
             case Key.Escape: CloseSuggestions(); return false;

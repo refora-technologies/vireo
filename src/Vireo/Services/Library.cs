@@ -27,7 +27,7 @@ public sealed record HistoryEntry(string Url, string Title, DateTime LastVisit, 
 /// its own window. <see cref="Answer"/>: a sum's answer (picking it copies the answer).
 /// </summary>
 public sealed record Suggestion(string Url, string Title, bool IsBookmark, bool IsSearch = false, string? Engine = null,
-    bool OpenTab = false, string? AppId = null, string? Answer = null);
+    bool OpenTab = false, string? AppId = null, string? Answer = null, bool Go = false);
 
 /// <summary>
 /// Bookmarks (in folders) and history, kept in small files in the profile folder. Everything stays on this device: there

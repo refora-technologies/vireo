@@ -33,8 +33,12 @@ internal sealed partial class SelfTest
         // Suggestions while typing
         w.TypeInAddress("sho");
         await Task.Delay(500);
-        Check("typing offers matching pages", w.SuggestionCount >= 1 && w.FirstSuggestionUrl.StartsWith(site.Base), $"{w.SuggestionCount} suggestions, first {w.FirstSuggestionUrl}");
-        Check("a bookmarked page is marked as one", w.FirstSuggestionIsBookmark);
+        var shown = string.Join(" | ", w.Suggestions.Select(s => (s.IsSearch ? "search " : "") + s.Title));
+        Check("what was typed comes first, as a search (nothing was finished in the box)", w.Suggestions.FirstOrDefault() is { IsSearch: true, Title: "sho" }, shown);
+        var shop = w.Suggestions.FirstOrDefault(s => !s.IsSearch && s.Url.StartsWith(site.Base));
+        Check("typing offers matching pages", shop is not null, shown);
+        Check("a bookmarked page is marked as one", shop?.IsBookmark == true, shown);
+        Check("each page once", w.Suggestions.Where(s => !s.IsSearch).Select(s => Services.TabSense.PageKey(s.Url)).Distinct().Count() == w.Suggestions.Count(s => !s.IsSearch), shown);
         await Shot("19-suggestions");
         w.ClearAddressFocus();
         await Task.Delay(400);

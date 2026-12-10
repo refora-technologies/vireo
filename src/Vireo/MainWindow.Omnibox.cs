@@ -100,6 +100,8 @@ internal sealed class OmniboxModel(MainWindow window)
     public event Action<int, ModifierKeys>? SuggestionClicked;
     /// <summary>The pointer came onto a suggestion (-1: off the list).</summary>
     public event Action<int>? SuggestionHovered;
+    /// <summary>The x on a page from history was pressed: forget it.</summary>
+    public event Action<int>? SuggestionForgotten;
 
     /// <summary>What the box in the interface did.</summary>
     public void FromShell(string action, JsonElement m)
@@ -154,6 +156,9 @@ internal sealed class OmniboxModel(MainWindow window)
                 SuggestionClicked?.Invoke(index, mods);
                 break;
             }
+            case "forget":
+                if (m.TryGetProperty("index", out var fi) && fi.TryGetInt32(out var fv)) SuggestionForgotten?.Invoke(fv);
+                break;
             case "hover":
                 SuggestionHovered?.Invoke(m.TryGetProperty("index", out var hi) && hi.TryGetInt32(out var hv) ? hv : -1);
                 break;

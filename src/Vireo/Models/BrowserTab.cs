@@ -46,6 +46,10 @@ public sealed class BrowserTab : INotifyPropertyChanged
     public bool RestorePending { get; set; }
     /// <summary>When the tab was last shown (the memory saver frees the longest-unseen tabs first).</summary>
     public DateTime LastShown { get; set; } = DateTime.UtcNow;
+    /// <summary>How many times the tab was brought on screen: how often you come back to it (Services/TabSleepPolicy).</summary>
+    public int ShownCount { get; set; }
+    /// <summary>Freed because Windows ran low on memory (said in Settings and the menu); cleared when it is shown again.</summary>
+    public bool FreedForMemory { get; set; }
 
     /// <summary>The plain-http address we swapped for https, in case the secure one cannot be reached.</summary>
     public string? UpgradedFrom { get; set; }

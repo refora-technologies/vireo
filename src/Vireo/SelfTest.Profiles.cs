@@ -37,9 +37,41 @@ internal sealed partial class SelfTest
             await Shot("45b-profile-menu");
             w.HideMenu();
 
-            // Adding a profile says what it keeps apart and what is shared, before it is made.
+            // Profiles (mockup 1-3): each profile is a card with Edit, not a form; Edit opens "Edit <name>", nothing changes
+            // until Save; adding is the same editor, empty, at the end of the list.
+            const string panelText = "document.querySelector('.sp-card')?.innerText || ''";
+            const string panelInputs = "document.querySelectorAll('.sp-card input').length";
+            w.ShowProfiles();
+            await Task.Delay(800);
+            var cards = await w.ShellQueryAsync<string>(panelText);
+            Check("Profiles shows each profile as a card with Edit, and no form until Edit is pressed",
+                cards.Contains("This window") && cards.Contains("Work") && cards.Contains("Add a profile") && cards.Contains("Edit")
+                && await w.ShellQueryAsync<int>(panelInputs) == 0, cards.Replace('\n', '|'));
+            await Shot("45-profiles");
+            w.EditProfileForTest("");
+            await Task.Delay(600);
+            var editing = await w.ShellQueryAsync<string>(panelText);
+            Check("Edit opens the card into an editor that says what it edits", editing.Contains($"Edit {first.Name}") && editing.Contains("Save")
+                && editing.Contains("Desktop shortcut") && await w.ShellQueryAsync<int>(panelInputs) == 1, editing.Replace('\n', '|'));
+            await Shot("45f-profile-edit");
+            w.TypeProfileNameForTest("Not kept");
+            w.EditProfileForTest(null); // Cancel
+            await Task.Delay(300);
+            Check("Cancel leaves the profile as it was", Profiles.Find("").Name == first.Name, Profiles.Find("").Name);
+            w.EditProfileForTest(work.Id);
+            w.TypeProfileNameForTest("Work 2");
+            w.SaveProfileForTest();
+            await Task.Delay(300);
+            Check("Save keeps the new name, and the card comes back", Profiles.Find(work.Id).Name == "Work 2" && w.ProfileEditing is null, $"{Profiles.Find(work.Id).Name} {w.ProfileEditing}");
+            Profiles.Update(Profiles.Find(work.Id) with { Name = "Work" });
+            w.CloseDrawer();
+            await Task.Delay(400);
             w.ShowAddProfile();
             await Task.Delay(800);
+            var adding = await w.ShellQueryAsync<string>(panelText);
+            var nameHint = await w.ShellQueryAsync<string>("document.querySelector('.sp-card input')?.placeholder || ''");
+            Check("Add a profile opens the same editor, empty, at the end of the list", w.ProfileEditing == "new" && adding.Contains("New profile")
+                && adding.Contains("Add and open") && nameHint == "For example, Shopping", $"{w.ProfileEditing} '{nameHint}'");
             await Shot("45c-profile-add");
             w.CloseDrawer();
 
@@ -72,10 +104,6 @@ internal sealed partial class SelfTest
                 text.Contains($"{first.Name}'s settings") && text.Contains("Links from other programs"), text.Length > 120 ? text[..120] : text);
             await Shot("45h-settings-profiles");
             await w.CloseSettingsAsync();
-            w.ShowProfiles();
-            await Task.Delay(800);
-            await Shot("45-profiles");
-            w.CloseDrawer();
 
             var processes = Process.GetProcessesByName("Vireo").Length;
             win = MainWindow.OpenProfile(work.Id);

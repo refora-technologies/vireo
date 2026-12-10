@@ -28,9 +28,14 @@ public sealed class Settings
     /// <summary>Phone: videos and music keep playing when their tab is left, the tab screen is open or Vireo is in the
     /// background (with a notification to pause or stop). Off: they pause as soon as you leave them.</summary>
     public bool BackgroundPlay { get; set; } = true;
-    /// <summary>Zero means automatic: faster on computers with little memory.</summary>
+    /// <summary>Before 1.4's smarter sleeping (fixed times; zero meant automatic). Kept so older settings still read.</summary>
     public int SleepAfterSeconds { get; set; }
     public int FreeAfterMinutes { get; set; }
+    /// <summary>Tab sleeping (Services/TabSleepPolicy): "auto" pauses tabs by how much they are used and frees them only when
+    /// Windows runs low; "more" saves more memory; "off" frees tabs only when Windows is nearly out.</summary>
+    public string TabSleep { get; set; } = "auto";
+    /// <summary>Sites never put to sleep, whatever happens (host names without "www."): mail, chat, music.</summary>
+    public List<string> KeepAwakeSites { get; set; } = [];
 
     // Blocking and privacy
     /// <summary>Translate page has been explained once (it sends the address to Google Translate).</summary>
@@ -279,6 +284,14 @@ public sealed class Settings
             if (s.ShredMotion == "bubble") s.ShredMotion = "splash";
             s.Version = 6;
         }
+        if (s.Version < 7)
+        {
+            // Tab sleeping became one choice: whoever had switched sleeping off keeps it off.
+            if (!s.SleepHiddenTabs) s.TabSleep = "off";
+            s.Version = 7;
+        }
+        if (s.TabSleep is not ("auto" or "more" or "off")) s.TabSleep = "auto";
+        s.KeepAwakeSites ??= [];
         if (!s.SearchTemplate.Contains("{0}")) s.SearchTemplate = UrlInput.DefaultSearch;
         s.CustomEngines.RemoveAll(e => e is null || !e.Template.Contains("{0}") || !e.Template.StartsWith("http", StringComparison.OrdinalIgnoreCase));
         s.Sites = s.Sites.Where(kv => kv.Value is not null && kv.Key.Length is > 0 and < 254).ToDictionary(kv => kv.Key, kv => kv.Value);
@@ -340,6 +353,7 @@ public sealed class Settings
         nameof(WelcomeSeen), nameof(PaletteHintShown), nameof(ShowScrollbars), nameof(HideTopBar), nameof(HideTopBarInApps),
         nameof(SmoothScroll), nameof(DownloadManager), nameof(WatchClipboard), nameof(MemoryBudgetMB), nameof(SleepHiddenTabs),
         nameof(SleepAfterSeconds), nameof(FreeAfterMinutes), nameof(ShredMotion), nameof(LinkProfile), nameof(AppsProfile),
+        nameof(TabSleep), nameof(KeepAwakeSites),
     ];
 
     /// <summary>Takes the app-wide settings (see <see cref="AppWide"/>) from <paramref name="s"/>.</summary>
@@ -354,6 +368,7 @@ public sealed class Settings
         DownloadManager = s.DownloadManager; WatchClipboard = s.WatchClipboard; MemoryBudgetMB = s.MemoryBudgetMB;
         SleepHiddenTabs = s.SleepHiddenTabs; SleepAfterSeconds = s.SleepAfterSeconds; FreeAfterMinutes = s.FreeAfterMinutes;
         ShredMotion = s.ShredMotion; LinkProfile = s.LinkProfile; AppsProfile = s.AppsProfile;
+        TabSleep = s.TabSleep; KeepAwakeSites = [.. s.KeepAwakeSites];
     }
 
     /// <summary>Whether any app-wide setting differs from <paramref name="s"/>'s.</summary>
@@ -367,6 +382,7 @@ public sealed class Settings
         || DownloadManager != s.DownloadManager || WatchClipboard != s.WatchClipboard || MemoryBudgetMB != s.MemoryBudgetMB
         || SleepHiddenTabs != s.SleepHiddenTabs || SleepAfterSeconds != s.SleepAfterSeconds || FreeAfterMinutes != s.FreeAfterMinutes
         || ShredMotion != s.ShredMotion || LinkProfile != s.LinkProfile || AppsProfile != s.AppsProfile
+        || TabSleep != s.TabSleep || !KeepAwakeSites.SequenceEqual(s.KeepAwakeSites)
         || ShortcutKeys.Count != s.ShortcutKeys.Count || ShortcutKeys.Any(kv => !s.ShortcutKeys.TryGetValue(kv.Key, out var v) || !v.SequenceEqual(kv.Value));
 
     /// <summary>Waits for settings still being written (before reading them, and when Vireo closes).</summary>

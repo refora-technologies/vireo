@@ -171,6 +171,7 @@ public class ProfileTests : IDisposable
         _ when t == typeof(int) => (int)now! + 7,
         _ when t == typeof(string) => (string?)now + "-other",
         _ when t == typeof(Dictionary<string, string[]>) => new Dictionary<string, string[]> { ["newtab"] = ["Ctrl+Shift+Y"] },
+        _ when t == typeof(List<string>) => new List<string> { "mail.example.com" },
         _ => throw new InvalidOperationException($"No different value for {t.Name}"),
     };
 }

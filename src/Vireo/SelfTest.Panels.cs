@@ -68,8 +68,9 @@ internal sealed partial class SelfTest
         await HoverEveryButtonAsync("Extensions panel (HTML)");
         w.ShowProfiles();
         await Task.Delay(700);
-        Check("Profiles shows this window's profile, its colours and the form for a new one",
-            await Q<bool>("document.querySelectorAll('.sp-card .k-swatches').length === 2 && document.querySelectorAll('.sp-card .k-input').length === 2 && !!document.querySelector('.sp-card .k-badge')"));
+        // Mockup 1: a card for this window's profile with Edit, and Add a profile; no form until one is pressed.
+        Check("Profiles shows this window's profile as a card with Edit, and Add a profile",
+            await Q<bool>("!!document.querySelector('.sp-card .k-badge') && document.querySelectorAll('.sp-card .k-input, .sp-card .k-swatches').length === 0 && [...document.querySelectorAll('.sp-card .pbtn')].some(b => b.textContent === 'Edit') && [...document.querySelectorAll('.sp-card .pbtn')].some(b => b.textContent === 'Add a profile')"));
         await Shot("panel-profiles");
         w.ShowImport();
         await Task.Delay(700);

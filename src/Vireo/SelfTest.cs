@@ -28,6 +28,8 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
     private void Check(string name, bool ok, string? detail = "")
     {
         detail ??= "";
+        // Its keys were not pressed (another program holds them, or Vireo was not in front): not a result either way.
+        if (_keysWithheld is { } why) { _keysWithheld = null; Console.WriteLine($"SKIP  {name}  ({why})"); return; }
         _results.Add(new { name, ok, detail });
         if (!ok) _failed = true;
         Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {name}  {detail}");
@@ -57,10 +59,15 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         catch (Exception e) { Console.WriteLine($"SKIP  screenshot {name} (the screen could not be read: {e.Message})"); } // a locked screen or a security prompt on top
     }
 
+    internal static (long Available, long Total) PlentyOfMemory() => (8L << 30, 16L << 30);
+
     private static string Mb(long bytes) => $"{bytes / 1048576.0:0} MB";
 
     public async Task RunAsync()
     {
+        // Tab sleeping reads Windows' free memory: a test sees "plenty" unless a step says otherwise (SelfTest.Sleep.cs), so
+        // how busy this computer is never decides what the checks see.
+        MainWindow.MemoryForTest = PlentyOfMemory;
         // Never the person's own profiles: a test that would open them stops here, before anything is written.
         var real = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vireo");
         if (string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Profiles.Root)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(real)), StringComparison.OrdinalIgnoreCase)
@@ -217,6 +224,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("newtab", RunNewTabTimingAsync);
         await Step("windows", RunWindowStepsAsync);
         await Step("profiles", RunProfileStepsAsync);
+        await Step("sleep", RunSleepStepsAsync);
         await Step("closeclick", RunCloseClickStepsAsync);
         await Step("media", RunMediaStepsAsync);
         await Step("youtube", RunYouTubeStepsAsync);

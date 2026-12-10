@@ -7,19 +7,14 @@ public partial class MainWindow
 {
     private SuspensionSettings? _suspensionOverride;
 
-    /// <summary>How long a hidden tab waits before it sleeps and before it is freed. Zero in settings means automatic.</summary>
-    public SuspensionSettings Suspension
+    /// <summary>
+    /// Fixed sleeping times for a test (pause after, free after): while set, the sweep uses them instead of Settings' Tab
+    /// sleeping (MainWindow.Sleep.cs). Null: Tab sleeping as chosen.
+    /// </summary>
+    public SuspensionSettings? Suspension
     {
-        get => _suspensionOverride ?? FromSettings();
+        get => _suspensionOverride;
         set => _suspensionOverride = value;
-    }
-
-    private SuspensionSettings FromSettings()
-    {
-        var auto = SuspensionPolicy.ForMemory(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
-        var sleep = _settings.SleepAfterSeconds > 0 ? TimeSpan.FromSeconds(_settings.SleepAfterSeconds) : auto.SuspendAfter;
-        var free = _settings.FreeAfterMinutes > 0 ? TimeSpan.FromMinutes(_settings.FreeAfterMinutes) : auto.DiscardAfter;
-        return new SuspensionSettings(sleep, free, _settings.SleepHiddenTabs);
     }
 
     /// <summary>Where "start with Windows" is written: Windows' Run key, or a key of their own for tests.</summary>

@@ -372,6 +372,10 @@
 .menu .tabsrow { display: flex; align-items: center; margin: 1px 6px 1px 0; }
 .menu .tabsrow .item.grow { flex: 1; min-width: 0; }
 .menu .tabsrow .label { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.menu .tabsrow .label > span, .menu .tabsrow .label small { display: block; white-space: normal; }
+.menu .tabsrow .sleep-now { flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--Text2Color); font: 15px/1 var(--icons); cursor: pointer; }
+.menu .tabsrow .sleep-now:hover { background: var(--HoverColor); color: var(--TextColor); }
+.menu .tabsrow .label small { margin-top: 2px; }
 /* More rows below (a menu taller than the window): a fade over the last rows with a small arrow; a click scrolls on. */
 .menu .more-cue { position: sticky; bottom: -5px; height: 44px; margin: -44px -5px -5px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px;
   background: linear-gradient(to bottom, transparent, var(--Surface1Color) 55%); color: var(--Text2Color); font-size: 12px; cursor: pointer;

@@ -61,8 +61,8 @@ function item(m, it, depth) {
     case 'tabs': {
       // The tabs: how many sleep and the memory they use, the grid of all of them, and Sleep other tabs.
       const row = hovers(tipped(el('div', { class: 'item grow', role: 'menuitem', tabindex: '-1', 'data-id': it.id, onclick: () => pick(m, it.id) },
-        glyph(it), el('span', { class: 'label', text: it.label || '' })), it.hint), depth);
-      return el('div', { class: 'tabsrow' }, row, it.button ? tipped(el('button', { class: 'secondary', text: it.button, onclick: ev => { ev.stopPropagation(); pick(m, `${it.id}:button`, true); } }), 'Puts the tabs you are not looking at to sleep') : null);
+        glyph(it), el('span', { class: 'label' }, el('span', { text: it.label || '' }), it.value ? el('small', { text: it.value }) : null)), it.hint), depth);
+      return el('div', { class: 'tabsrow' }, row, it.button ? tipped(el('button', { class: 'sleep-now', text: '\uE708', 'aria-label': it.button, onclick: ev => { ev.stopPropagation(); pick(m, `${it.id}:button`, true); } }), `${it.button}: puts the tabs you are not looking at to sleep`) : null);
     }
   }
   const row = el('div', {

@@ -34,9 +34,55 @@ internal sealed partial class SelfTest
     private static extern IntPtr GetForegroundWindow();
 
     private int _keysSent, _keysAsked;
+    /// <summary>Why the last keys were not pressed (the next check is skipped, not failed); null when they were.</summary>
+    private string? _keysWithheld;
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+    /// <summary>
+    /// Another program on this computer holds these keys for the whole system (Windows says so when asked to hold them):
+    /// pressing them would start that program, so the test leaves them alone.
+    /// </summary>
+    private static bool HeldElsewhere(Key[] keys)
+    {
+        uint mods = 0;
+        var main = Key.None;
+        foreach (var k in keys)
+            switch (k)
+            {
+                case Key.LeftCtrl or Key.RightCtrl: mods |= 2; break;
+                case Key.LeftShift or Key.RightShift: mods |= 4; break;
+                case Key.LeftAlt or Key.RightAlt: mods |= 1; break;
+                case Key.LWin or Key.RWin: mods |= 8; break;
+                default: main = k; break;
+            }
+        if (main == Key.None || mods == 0) return false;
+        const int Id = 0x5E17;
+        if (RegisterHotKey(IntPtr.Zero, Id, mods | 0x4000, (uint)KeyInterop.VirtualKeyFromKey(main))) { UnregisterHotKey(IntPtr.Zero, Id); return false; }
+        return Marshal.GetLastWin32Error() == 1409; // ERROR_HOTKEY_ALREADY_REGISTERED
+    }
+
+    /// <summary>
+    /// Sends keys, only ever to the test's own Vireo: nothing is sent while another program's window is in front (it would
+    /// type into it), nor keys another program holds for the whole system (they would start it). A lone modifier tap (how
+    /// the test asks Windows to bring Vireo forward) is the one thing sent regardless.
+    /// </summary>
     private void Press(params Key[] keys)
     {
+        var lone = keys.Length == 1 && keys[0] is Key.LeftAlt or Key.RightAlt;
+        if (!lone)
+        {
+            GetWindowThreadProcessId(GetForegroundWindow(), out var pid);
+            if (pid != (uint)Environment.ProcessId) { _keysWithheld = "another program's window was in front: no keys sent"; return; }
+            if (HeldElsewhere(keys)) { _keysWithheld = $"{string.Join("+", keys.Select(k => k.ToString().Replace("Left", "")))} is held by another program on this computer: not pressed"; return; }
+        }
         var list = new List<KeyInput>();
         foreach (var k in keys) list.Add(new KeyInput { Type = 1, Vk = (ushort)KeyInterop.VirtualKeyFromKey(k) });
         foreach (var k in keys.Reverse()) list.Add(new KeyInput { Type = 1, Vk = (ushort)KeyInterop.VirtualKeyFromKey(k), Flags = 2 });

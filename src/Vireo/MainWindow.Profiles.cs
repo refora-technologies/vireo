@@ -146,107 +146,11 @@ public partial class MainWindow
         ShowShellMenu("profiles", 0, 4, items, (id, _) => OnProfileMenu(id), alignRight: true, width: 320, at: "#profile");
     }
 
-    // ---- Adding a profile (mockup 3): what it keeps apart and what all profiles share, said before it is made ----
-
-    private string _addName = "";
-    private string? _addColor;
-    private string _addStart = "empty";
-
+    /// <summary>Adding a profile: the Profiles panel with the empty editor open at the end of its list (the one way to add one).</summary>
     internal void ShowAddProfile()
     {
-        _addName = "";
-        _addColor = null;
-        _addStart = "empty";
-        OpenPanel("New profile", AddProfileBody);
-    }
-
-    private IEnumerable<UiNode?> AddProfileBody(Ui ui)
-    {
-        var all = Profiles.All();
-        var color = _addColor ?? Profiles.Colors.FirstOrDefault(c => all.All(p => !string.Equals(p.Color, c, StringComparison.OrdinalIgnoreCase))) ?? Profiles.Colors[all.Count % Profiles.Colors.Length];
-        var name = _addName.Trim();
-        var shown = name.Length > 0 ? name : "New profile";
-        var me = CurrentProfileInfo;
-        void Again() => RefreshPanel("New profile");
-        // The name arrives as the field loses the keyboard, often on the way to a click on Create: drawn again a moment
-        // later, so that click still lands on the button it was aimed at.
-        async void AgainSoon() { await Task.Delay(300); if (IsDrawerShowing("New profile")) Again(); }
-        UiNode Line(int glyph, string text) => ui.Across(ui.Icon(glyph, 13, "Text3").Margin(0, 2, 8, 0), ui.Text(text, 12.5)).Margin(0, 3, 0, 3);
-
-        void Create()
-        {
-            var text = _addName.Trim();
-            if (text.Length == 0) return;
-            var made = Profiles.Add(text, color);
-            if (_addStart == "bookmarks") CopyBookmarksTo(made.Id);
-            var start = _addStart;
-            CloseDrawer();
-            ShowProfileEverywhere();
-            var win = OpenProfile(made.Id);
-            win.ShowToast($"This is {made.Name}", $"Your {me.Name} windows are untouched.");
-            if (start == "import") _ = win.Ready.ContinueWith(_ => win.Dispatcher.BeginInvoke(win.ShowImport), TaskScheduler.Default);
-        }
-
-        yield return ui.Scroll(
-            ui.Muted("A separate browser for one part of your life, in its own windows."),
-            ui.Card(ui.Stack(
-                ui.Columns("auto minmax(0, 1fr)",
-                    ui.Badge(name.Length > 0 ? name[..1].ToUpperInvariant() : "?", color, 40).Margin(0, 0, 12, 0),
-                    ui.Input(_addName, text => { _addName = text; AgainSoon(); }, max: 30, placeholder: "Name, for example Work", label: "Profile name", enter: _ => Create()))
-                    .With("align", "stretch"),
-                ui.Swatches(Profiles.Colors, color, c => { _addColor = c; Again(); }).Margin(0, 12, 0, 0)).Margin(14, 12, 14, 12),
-                ui.Row("On the taskbar", "Its windows get a button of their own, with this mark.", ui.Image(ProfileMark(color, shown), 32))),
-            ui.Heading($"{shown} keeps its own"),
-            ui.Card(ui.Stack(
-                Line(0xE8FB, "Sign-ins and passwords"),
-                Line(0xE8FB, "History and open tabs"),
-                Line(0xE8FB, "Bookmarks and start page"),
-                Line(0xE8FB, "Downloads and their folder"),
-                Line(0xE8FB, "Extensions and installed apps")).Margin(14, 10, 14, 10)),
-            ui.Heading("Shared by all profiles"),
-            ui.Card(ui.Stack(
-                Line(0xE8AB, "Look: light, dark, black"),
-                Line(0xE8AB, "Keyboard shortcuts"),
-                Line(0xE8AB, "Start with Windows"),
-                Line(0xE8AB, "Vireo's updates")).Margin(14, 10, 14, 10)),
-            ui.Heading("Start with"),
-            ui.Card(ui.Choice<string>([("Nothing: start empty", "empty"), ($"A copy of {me.Name}'s bookmarks", "bookmarks"), ("Everything from another browser…", "import")],
-                _addStart, v => { _addStart = v; Again(); }).Margin(6))
-        ).Padding(20, 0, 20, 16);
-        // The buttons stay on screen under the list (they were cut off at the bottom of a short window).
-        yield return ui.Across(
-            ui.Button("Cancel", CloseDrawer).Margin(0, 0, 8, 0),
-            ui.Button(name.Length > 0 ? $"Create {name}" : "Create", Create, "primary")).Padding(20, 12, 20, 20).With("class", "k-foot");
-    }
-
-    /// <summary>The new profile starts with this profile's bookmarks and folders (a copy: each keeps its own from then on).</summary>
-    private void CopyBookmarksTo(string profileId)
-    {
-        try
-        {
-            _library.Flush();
-            var from = Path.Combine(Profile.Folder, "library");
-            var to = Path.Combine(Core.ProfileContext.FolderFor(profileId), "library");
-            Directory.CreateDirectory(to);
-            foreach (var file in new[] { "bookmarks.json", "bookmark-folders.json" })
-                if (File.Exists(Path.Combine(from, file))) File.Copy(Path.Combine(from, file), Path.Combine(to, file), overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log("Copying bookmarks to a new profile", e); }
-    }
-
-    /// <summary>The profile's taskbar mark (the bird with its dot) as a picture for the interface.</summary>
-    private static string ProfileMark(string color, string name)
-    {
-        try
-        {
-            var bird = Host.Taskbar.Largest(App.IconPath);
-            var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
-            png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(WebApps.Scaled(Host.Taskbar.Badged(bird, color, name), 64)));
-            using var ms = new MemoryStream();
-            png.Save(ms);
-            return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
-        }
-        catch (Exception e) when (e is IOException or NotSupportedException or ArgumentException or UriFormatException) { return ""; }
+        ShowProfiles();
+        StartEditing(NewProfile);
     }
 
     /// <summary>What a profile holds, read from its own files: bookmarks, pages in its history, its installed apps.</summary>
@@ -382,64 +286,130 @@ public partial class MainWindow
     internal void ShowProfiles()
     {
         _confirmRemoveProfile = null;
-        _newProfileName = "";
-        _newProfileColor = null;
+        _profileEdit = null;
         OpenPanel("Profiles", ProfilesPanelBody);
     }
 
+    /// <summary>The editor's mark for a profile not made yet (a real profile's id is "" or letters and digits).</summary>
+    private const string NewProfile = "\u0001new";
+
     private string? _confirmRemoveProfile;
-    private string _newProfileName = "";
-    private string? _newProfileColor;
+    private string? _profileEdit;  // the profile being edited (NewProfile: one being added); nothing changes until Save
+    private string _editName = "";
+    private string _editColor = "";
+
+    private void StartEditing(string id)
+    {
+        var all = Profiles.All();
+        _confirmRemoveProfile = null;
+        _profileEdit = id;
+        if (all.FirstOrDefault(p => p.Id == id) is { } p) { _editName = p.Name; _editColor = p.Color; }
+        else
+        {
+            _editName = "";
+            _editColor = Profiles.Colors.FirstOrDefault(c => all.All(q => !string.Equals(q.Color, c, StringComparison.OrdinalIgnoreCase)))
+                ?? Profiles.Colors[all.Count % Profiles.Colors.Length];
+        }
+        RefreshPanel("Profiles");
+    }
+
+    /// <summary>The profile being edited in the Profiles panel, or added (for the self-test); null when every one is a card.</summary>
+    internal string? ProfileEditing => _profileEdit == NewProfile ? "new" : _profileEdit;
+    internal void EditProfileForTest(string? id) { if (id is null) { _profileEdit = null; RefreshPanel("Profiles"); } else StartEditing(id == "new" ? NewProfile : id); }
+    internal void TypeProfileNameForTest(string name) => _editName = name;
+    internal void SaveProfileForTest() => SaveProfileEdit();
+
+    private void SaveProfileEdit()
+    {
+        var name = _editName.Trim();
+        if (name.Length == 0 || _profileEdit is not { } id) return;
+        _profileEdit = null;
+        if (id == NewProfile)
+        {
+            var made = Profiles.Add(name, _editColor);
+            ShowProfileEverywhere();
+            RefreshPanel("Profiles");
+            OpenProfile(made.Id).ShowToast($"This is {made.Name}", $"Your {CurrentProfileInfo.Name} windows are untouched.");
+            return;
+        }
+        if (Profiles.All().FirstOrDefault(p => p.Id == id) is { } p) Profiles.Update(p with { Name = name, Color = _editColor });
+        ShowProfileEverywhere();
+        RefreshPanel("Profiles");
+    }
 
     /// <summary>
-    /// Profiles: this one (rename, colour, a desktop shortcut), the others (open, shortcut, remove with a second click to
-    /// confirm), and a new one. The old panel's measures: a page 20 px in with 24 below, cards of rows, 40 and 30 px badges.
+    /// Profiles (mockup 1-3): each profile is a card that says who it is and where it is open, with Edit; Edit opens the card
+    /// into an editor headed with what it edits (name, colour, desktop shortcut, Remove), and nothing changes until Save.
+    /// "Add a profile" at the end opens the same editor, empty. Removing still asks first and keeps the profile for 7 days.
     /// </summary>
     private IEnumerable<UiNode?> ProfilesPanelBody(Ui ui)
     {
         var all = Profiles.All();
         var me = all.First(p => p.Id == Profile.Id);
         void Again() { ShowProfileEverywhere(); RefreshPanel("Profiles"); }
-        UiNode Shortcut(Profile p, bool icon)
+        void Cancel() { _profileEdit = null; RefreshPanel("Profiles"); }
+        string Letter(Profile p) => p.Name.Length > 0 ? p.Name[..1].ToUpperInvariant() : "?";
+        string Tabs(int n) => n == 1 ? "1 tab" : $"{n} tabs";
+
+        UiNode Card(Profile p, bool mine)
         {
-            void Make()
-            {
-                var made = Profiles.CreateShortcut(p);
-                ShowToast(made is null ? "Shortcut" : "Shortcut on the desktop", made is null ? "Windows would not make one here." : $"Vireo - {p.Name}", null, isError: made is null);
-            }
-            return icon ? ui.IconButton(0xE8A7, Make, "Desktop shortcut", glyphSize: 13) : ui.Button("Create", Make);
+            var open = s_windows.Any(x => x.Profile.Id == p.Id) || s_apps.Any(x => x.Profile.Id == p.Id);
+            UiNode where = mine
+                ? ui.Runs(12, false, ("This window", "Accent"), ($" · {Tabs(_tabs.Count)}", "Text3"))
+                : ui.Muted(open ? "Open in another window" : "Not open");
+            return ui.Columns("auto minmax(0, 1fr) auto",
+                ui.Badge(Letter(p), p.Color, 36).Margin(0, 0, 12, 0),
+                ui.Stack(ui.Text(p.Name, 13.5, 600, trim: true), where).With("self", "center"),
+                ui.Across(
+                    ui.Button("Edit", () => StartEditing(p.Id), mine ? "secondary" : "ghost", hint: $"Edit {p.Name}"),
+                    mine ? null : ui.Button(open ? "Show" : "Open", () => OpenProfile(p.Id), hint: open ? $"Show {p.Name}'s window" : $"Open {p.Name} in its own window").Margin(6, 0, 0, 0))
+                    .With("self", "center")).Margin(14, 12, 12, 12);
         }
-        string Letter(Profile p) => p.Name.Length > 0 ? p.Name[..1] : "?";
+
+        UiNode Editor(Profile? p)
+        {
+            var adding = p is null;
+            var name = _editName.Trim();
+            var heading = adding ? null : ui.Columns("auto minmax(0, 1fr)",
+                ui.Badge(name.Length > 0 ? name[..1].ToUpperInvariant() : Letter(p!), _editColor, 40).Margin(0, 0, 12, 0),
+                ui.Text($"Edit {p!.Name}", 15, 600, trim: true).With("self", "center")).Margin(0, 0, 0, 14);
+            void Shortcut()
+            {
+                var made = Profiles.CreateShortcut(p!);
+                ShowToast(made is null ? "Shortcut" : "Shortcut on the desktop", made is null ? "Windows would not make one here." : $"Vireo - {p!.Name}", null, isError: made is null);
+            }
+            return ui.Stack(
+                heading,
+                ui.Text("Name", 12, color: "Text2").Margin(0, 0, 0, 6),
+                ui.Input(_editName, text => _editName = text, max: 30, placeholder: adding ? "For example, Shopping" : null,
+                    label: adding ? "New profile's name" : $"{p!.Name}'s name", enter: text => { _editName = text; SaveProfileEdit(); }),
+                ui.Text("Colour", 12, color: "Text2").Margin(0, 14, 0, 8),
+                ui.Swatches(Profiles.Colors, _editColor, c => { _editColor = c; RefreshPanel("Profiles"); }),
+                adding ? null : ui.Rule().Margin(0, 14, 0, 0),
+                adding ? null : ui.Columns("minmax(0, 1fr) auto",
+                    ui.Stack(ui.Text("Desktop shortcut", 13, 600), ui.Muted("Opens this profile straight away")).With("self", "center"),
+                    ui.Button("Create", Shortcut).With("self", "center")).Margin(0, 12, 0, 12),
+                adding ? null : ui.Rule(),
+                ui.Columns("minmax(0, 1fr) auto auto",
+                    !adding && p!.Id.Length > 0
+                        ? ui.Button("Remove profile", () => { _profileEdit = null; _confirmRemoveProfile = p.Id; RefreshPanel("Profiles"); }, "danger").With("self", "center")
+                        : ui.Stack(),
+                    ui.Button("Cancel", Cancel).Margin(0, 0, 8, 0),
+                    ui.Button(adding ? "Add and open" : "Save", SaveProfileEdit, "primary")).Margin(0, 14, 0, 0)).Margin(14, 14, 14, 14);
+        }
 
         var page = new List<UiNode?>
         {
-            ui.Muted("Each profile is a separate browser: its own sign-ins and cookies, history, bookmarks, settings and extensions. Nothing is shared between them, so work and personal never mix."),
+            ui.Muted("Each profile is a separate browser: its own sign-ins, history, bookmarks, settings and extensions."),
             ui.Heading("This window"),
-            ui.Card(
-                ui.Stack(
-                    ui.Columns("auto minmax(0, 1fr)",
-                        ui.Badge(Letter(me), me.Color, 40).Margin(0, 0, 12, 0),
-                        ui.Input(me.Name, text =>
-                        {
-                            if (text.Trim().Length == 0 || text.Trim() == me.Name) return;
-                            Profiles.Update(me with { Name = text });
-                            Again();
-                        }, max: 30, label: "Profile name")).With("align", "stretch").Margin(14, 12, 14, 6),
-                    ui.Swatches(Profiles.Colors, me.Color, c => { Profiles.Update(me with { Color = c }); Again(); }).Margin(14, 2, 14, 12)),
-                ui.Row("Desktop shortcut", "Opens this profile directly.", Shortcut(me, icon: false))),
+            ui.Card(_profileEdit == me.Id ? Editor(me) : Card(me, mine: true)),
         };
 
         var others = all.Where(p => p.Id != Profile.Id).ToList();
         if (others.Count > 0)
         {
             page.Add(ui.Heading("Other profiles"));
-            page.Add(ui.Card([.. others.Select(p => ui.Columns("auto minmax(0, 1fr) auto",
-                ui.Badge(Letter(p), p.Color, 30).Margin(0, 0, 12, 0),
-                ui.Stack(ui.Text(p.Name, 13.5, 500, trim: true), ui.Muted(OpenIn(p))).With("self", "center"),
-                ui.Across(
-                    ui.Button("Open", () => OpenProfile(p.Id)).Margin(0, 0, 4, 0),
-                    Shortcut(p, icon: true),
-                    p.Id.Length > 0 ? ui.Button("Remove", () => { _confirmRemoveProfile = p.Id; RefreshPanel("Profiles"); }, "ghost") : null)).Margin(14, 10, 10, 10))]));
+            foreach (var p in others) page.Add(ui.Card(_profileEdit == p.Id ? Editor(p) : Card(p, mine: false)).Margin(0, 0, 0, 8));
         }
 
         // Removing (mockup 7): what goes is counted from the profile itself, and it can be brought back for 7 days.
@@ -478,23 +448,13 @@ public partial class MainWindow
                 ui.Button("Bring back", () => { BringBackProfile(r.Profile.Id); Again(); })).Margin(14, 10, 10, 10))]));
         }
 
-        page.Add(ui.Heading("Add a profile"));
-        var color = _newProfileColor ?? Profiles.Colors[all.Count % Profiles.Colors.Length];
-        void Add()
+        // The one way to add a profile: the same editor, empty, at the end of the list.
+        if (_profileEdit == NewProfile)
         {
-            var text = _newProfileName.Trim();
-            if (text.Length == 0) return;
-            var p = Profiles.Add(text, color);
-            _newProfileName = "";
-            _newProfileColor = null;
-            OpenProfile(p.Id);
-            Again();
+            page.Add(ui.Heading("New profile"));
+            page.Add(ui.Card(Editor(null)));
         }
-        page.Add(ui.Card(ui.Stack(
-            ui.Text("Name", 12, color: "Text2").Margin(0, 0, 0, 6),
-            ui.Input(_newProfileName, text => { _newProfileName = text; }, max: 30, label: "New profile's name", enter: _ => Add()),
-            ui.Swatches(Profiles.Colors, color, c => _newProfileColor = c).Margin(0, 12, 0, 0),
-            ui.Button("Add and open", Add, "primary").With("self", "flex-start").Margin(0, 12, 0, 0)).Margin(14, 12, 14, 14)));
+        else page.Add(ui.Button("Add a profile", () => StartEditing(NewProfile), "wide").Margin(0, others.Count > 0 ? 4 : 12, 0, 0));
 
         yield return ui.Scroll([.. page]).Padding(20, 0, 20, 24);
     }

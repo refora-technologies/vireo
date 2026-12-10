@@ -134,6 +134,27 @@ public partial class MainWindow
         if (_settingsCore is not null && _tabs.Any(t => t.View?.CoreWebView2 == _settingsCore)) PostSettings();
     }
 
+    /// <summary>Tab sleeping (mockup 4): one choice, and under it what sleeping is doing now.</summary>
+    private UiNode SleepRow(Ui ui)
+    {
+        var s = _settings;
+        var (paused, freed, free) = SleepStatus();
+        UiNode Tag(string text) => ui.Frame(ui.Text(text, 12, color: "Text2").Margin(8, 3, 8, 3), radius: 6, fill: "Surface3").Margin(0, 0, 6, 0);
+        var sleepMode = TabSleepPolicy.ModeOf(s.TabSleep);
+        string ModeName(SleepMode m) => m switch { SleepMode.SaveMore => "Save more memory", SleepMode.Off => "Off", _ => "Automatic" };
+        return ui.Stack(
+                ui.Row("Tab sleeping", "Tabs you have not used for a while pause, sooner the less you use them. They close to free memory only when Windows runs low, the least used first. Tabs playing sound, using the camera or holding unsent text are never touched.",
+                    ui.MenuButton(ModeName(sleepMode), [
+                        ("Automatic (recommended)", () => { s.TabSleep = "auto"; _settings.Commit(); RedrawSettings("sleep"); }),
+                        ("Save more memory: pause after a minute, close sooner when memory is tight", () => { s.TabSleep = "more"; _settings.Commit(); RedrawSettings("sleep"); }),
+                        ("Off: tabs only sleep when Windows is nearly out of memory", () => { s.TabSleep = "off"; _settings.Commit(); RedrawSettings("sleep"); }),
+                    ], "ghost", hint: "Tab sleeping")),
+                ui.Across(
+                    Tag(paused == 1 ? "1 tab paused" : $"{paused} tabs paused"),
+                    freed > 0 ? Tag($"{freed} closed to free memory") : null,
+                    free > 0 ? Tag($"{Format.Bytes(free)} free") : null).Margin(16, 0, 14, 14));
+    }
+
     /// <summary>One part of the Settings page drawn again (the Shortcuts, the update card): the rest stays as it is.</summary>
     private void RedrawSettings(string slot)
     {
@@ -241,15 +262,11 @@ public partial class MainWindow
                 ui.Switch(s.GlobalShortcuts, on => { s.GlobalShortcuts = on; Save(); Controls.PrismWidget.RegisterHotkeys(); })));
 
         var memory = ui.Card(
-            ui.Row("Put hidden tabs to sleep", "A sleeping tab uses no processor time and wakes at once.", ui.Switch(s.SleepHiddenTabs, on => { s.SleepHiddenTabs = on; Save(); })),
+            ui.Slot("sleep", SleepRow),
+            ui.Row("Never sleep these sites", s.KeepAwakeSites.Count == 0 ? "Kept awake whatever happens (mail, chat, music)" : string.Join(", ", s.KeepAwakeSites),
+                ui.Button("Choose", ShowKeepAwake)),
             // As on the phone: off pauses videos and music when you leave their tab or minimize the window.
             ui.Row("Keep playing in the background", "Videos and music go on in tabs you leave and while the window is minimized. Off: they pause as soon as you leave them.", ui.Switch(s.BackgroundPlay, on => { s.BackgroundPlay = on; Save(); })),
-            ui.Row("Sleep after", "Automatic picks 30 seconds, or 10 on a low-memory computer.",
-                ui.Stepper(s.SleepAfterSeconds, 0, 600, 10, v => v == 0 ? "Automatic" : $"{v} seconds", v => { s.SleepAfterSeconds = v; Save(); })),
-            ui.Row("Free completely after", "Frees the page from memory. Its title and address are kept.",
-                ui.Stepper(s.FreeAfterMinutes, 0, 120, 1, v => v == 0 ? "Automatic" : $"{v} minutes", v => { s.FreeAfterMinutes = v; Save(); })),
-            ui.Row("Memory saver", "Above this much memory for pages, the tabs you have not looked at for longest are freed first. Never the tab on screen, one playing sound or a pinned one. The menu shows what the pages use now.",
-                ui.Stepper(s.MemoryBudgetMB, 0, 16384, 512, v => v == 0 ? "Off" : v < 1024 ? $"{v} MB" : $"{v / 1024.0:0.#} GB", v => { s.MemoryBudgetMB = v; Save(); })),
             // The same switch as in the widget's options (see SleepPutAwayTabs).
             ui.Row("Save memory in mini mode", "Background tabs sleep while you're in mini mode or in the tray. They reload when you open them.",
                 ui.Switch(s.SaveRamInMini, on => { s.SaveRamInMini = on; Save(); })));

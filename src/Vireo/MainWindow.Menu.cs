@@ -84,14 +84,22 @@ public partial class MainWindow
         Navigate(tab, $"https://translate.google.com/translate?sl=auto&tl={Uri.EscapeDataString(language)}&u={Uri.EscapeDataString(tab.Url)}");
     }
 
-    /// <summary>"5 tabs · 2 asleep · 1.2 GB": the tabs, how many sleep, and the memory the pages really use.</summary>
-    private string MemoryLine()
+    /// <summary>
+    /// The menu's tabs line (mockup 5): "14 tabs · 3 paused, 1 closed to free memory", and under it "Vireo uses 1.4 GB · Windows
+    /// has 5.1 GB free" (read straight from Windows).
+    /// </summary>
+    private (string Line, string? Under) MemoryLine()
     {
-        var asleep = _tabs.Count(t => t.Life is TabLife.Suspended or TabLife.Discarded);
-        var text = _tabs.Count == 1 ? "1 tab" : asleep > 0 ? $"{_tabs.Count} tabs · {asleep} asleep" : $"All {_tabs.Count} tabs";
-        // Read straight from Windows (every engine process of this profile).
-        try { if (MeasureMemory() is { Bytes: > 0 } used) text += " · " + Format.Bytes(used.Bytes); } catch { /* the engine is restarting */ }
-        return text;
+        var paused = _tabs.Count(t => t.Life == TabLife.Suspended);
+        var freed = _tabs.Count(t => t.Life == TabLife.Discarded && t.FreedForMemory);
+        var asleep = _tabs.Count(t => t.Life == TabLife.Discarded && !t.FreedForMemory); // waiting since Vireo opened: no memory
+        var said = SleepSummary(paused, freed);
+        if (asleep > 0) said = string.Join(", ", new[] { said, $"{asleep} waiting" }.Where(x => x.Length > 0));
+        var line = (_tabs.Count == 1 ? "1 tab" : $"{_tabs.Count} tabs") + (said.Length > 0 ? " · " + said : "");
+        var parts = new List<string>();
+        try { if (MeasureMemory() is { Bytes: > 0 } used) parts.Add($"Vireo uses {Format.Bytes(used.Bytes)}"); } catch { /* the engine is restarting */ }
+        if (WindowsMemory() is { Available: > 0 } w) parts.Add($"Windows has {Format.Bytes(w.Available)} free");
+        return (line, parts.Count > 0 ? string.Join(" · ", parts) : null);
     }
 
     /// <summary>
@@ -152,7 +160,8 @@ public partial class MainWindow
         if (!IsApp)
         {
             var awake = _tabs.Count(t => t != Active && t.Life == TabLife.Background);
-            items.Add(new MenuEntry("alltabs", MemoryLine(), Icon: "\uF00E", Hint: Shortcuts.Tip("All tabs", "alltabs"), Kind: "tabs",
+            var (line, under) = MemoryLine();
+            items.Add(new MenuEntry("alltabs", line, Icon: "\uF00E", Hint: Shortcuts.Tip("All tabs", "alltabs"), Kind: "tabs", Value: under,
                 Button: awake > 0 ? "Sleep other tabs" : null));
         }
         items.Add(new MenuEntry("settings", "Settings", Icon: "\uE713", Key: Shortcuts.Label("settings")));

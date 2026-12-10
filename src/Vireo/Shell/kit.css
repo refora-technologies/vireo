@@ -55,6 +55,9 @@
 .k-glyph { line-height: 1; }
 .pbtn.danger { padding: 5px 9px; border-radius: 8px; font: 500 12px var(--ui); color: var(--DangerColor); }
 .pbtn.danger:hover { background: var(--HoverColor); }
+.pbtn.wide { display: flex; width: 100%; height: 40px; border-radius: 10px; font: 600 13px var(--ui); color: var(--TextColor); background: var(--Surface2Color); }
+.pbtn.wide::before { content: '\E710'; font: 12px/1 var(--icons); }
+.pbtn.wide:hover { background: color-mix(in srgb, var(--TextColor) 9%, var(--Surface2Color)); }
 .k-choice { display: inline-flex; align-items: center; height: 32px; padding: 0 6px 0 10px; }
 .k-choice-label { font: 600 13px var(--ui); }
 .k-chev { margin-left: 4px; font-size: 16px; color: var(--Text2Color); }

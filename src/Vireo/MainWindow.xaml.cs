@@ -414,6 +414,8 @@ public partial class MainWindow : Vireo.Host.Surface
         Active = tab;
         tab.HiddenSince = null;
         tab.LastShown = DateTime.UtcNow;
+        tab.ShownCount++;
+        tab.FreedForMemory = false;
         tab.Life = TabLife.Active;
         QueueTabs(); // its header lit (the strip keeps it in view)
         if (FindOpen) CloseFind();
@@ -758,10 +760,12 @@ public partial class MainWindow : Vireo.Host.Surface
     public async Task SweepNowAsync()
     {
         using var _crumb = Breadcrumbs.Scope("putting tabs to sleep");
+        // Settings, Tab sleeping (MainWindow.Sleep.cs); a test that set fixed times uses those instead.
+        if (_suspensionOverride is null) { await SweepSmartAsync(); return; }
         foreach (var tab in _tabs.ToList())
         {
             if (tab == Active || tab.HiddenSince is not { } since) continue;
-            var action = SuspensionPolicy.Decide(tab.Life, DateTime.UtcNow - since, tab.Facts, Suspension);
+            var action = SuspensionPolicy.Decide(tab.Life, DateTime.UtcNow - since, tab.Facts, _suspensionOverride);
             if (action == TabAction.Suspend) await SuspendAsync(tab);
             else if (action == TabAction.Discard) Discard(tab);
             else continue;
@@ -769,7 +773,6 @@ public partial class MainWindow : Vireo.Host.Surface
             // and clicks and keys must get in between, not wait for the whole sweep.
             await Task.Delay(30);
         }
-        ApplyMemoryBudget();
     }
 
     public async Task SuspendAsync(BrowserTab tab)
@@ -1175,7 +1178,7 @@ public partial class MainWindow : Vireo.Host.Surface
     /// <summary>How many menu rows flowed in the last time the menu opened (0 with fewer animations; for the self-test).</summary>
     internal int MenuFlowed { get; private set; }
 
-    internal string MemoryText => MemoryLine();
+    internal string MemoryText => MemoryLine() is var (line, under) && under is not null ? $"{line} | {under}" : line;
     internal double TabStripWidth => Shell.Layout.Interactive.Length > 0 ? Shell.Layout.Interactive.Max(r => r.Right) / Scale : 0;
 
     private void OnMenuAllTabs(object sender, RoutedEventArgs e) { HideMenu(); ShowAllTabs(); }

@@ -382,24 +382,6 @@ public partial class MainWindow
 
     // ---- Memory saver (Prism's memory budget) ----
 
-    private DateTime _budgetCheckedAt;
-
-    /// <summary>
-    /// Above the memory budget, the tab you have not looked at for longest is freed (one per sweep, so it stays gentle). Never
-    /// the tab on screen, one playing sound (a call, music), one still loading, or a pinned one.
-    /// </summary>
-    private void ApplyMemoryBudget()
-    {
-        if (_private || _settings.MemoryBudgetMB <= 0 || !IsFirstWindow || DateTime.UtcNow - _budgetCheckedAt < TimeSpan.FromSeconds(10)) return;
-        _budgetCheckedAt = DateTime.UtcNow;
-        var (bytes, _) = MeasureMemory();
-        if (bytes <= (long)_settings.MemoryBudgetMB * 1024 * 1024) return;
-        var victim = s_windows.SelectMany(w => w._tabs.Select(t => (w, t)))
-            .Where(x => x.t != x.w.Active && x.t.Life is TabLife.Background or TabLife.Suspended && x.t.Facts is { IsPlayingAudio: false, IsLoading: false, IsPinned: false, HasAddress: true })
-            .OrderBy(x => x.t.LastShown).FirstOrDefault();
-        victim.w?.Discard(victim.t);
-    }
-
     // ---- Now playing (the widget's mini player) ----
 
     private static BrowserTab? s_pausedFromWidget;

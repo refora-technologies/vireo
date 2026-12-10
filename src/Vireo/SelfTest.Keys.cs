@@ -109,9 +109,10 @@ internal sealed partial class SelfTest
             await WaitFor(() => !w.PaletteShowing, 2500);
 
             await Ready();
+            var beforeJ = w.DrawerContent?.ToString() ?? "closed";
             Press(Key.LeftCtrl, Key.J);
             await WaitFor(() => w.DrawerContent is not null, 2500);
-            Check($"Ctrl+J opens Downloads (keyboard in the {where})", w.DrawerContent is not null);
+            Check($"Ctrl+J opens Downloads (keyboard in the {where})", w.DrawerContent is not null, $"before: {beforeJ}; after: {w.DrawerContent?.ToString() ?? "closed"}");
             Press(Key.LeftCtrl, Key.J);
             await WaitFor(() => w.DrawerContent is null, 2500);
             if (w.DrawerContent is not null) w.CloseDrawerForTest();

@@ -127,7 +127,7 @@ public partial class MainWindow
                 ui.Across(
                     ui.Check("Bookmarks", bookmarks, on => _importChoices[key] = (on, _importChoices.GetValueOrDefault(key, (Bookmarks: true, History: true)).History)).Margin(0, 0, 16, 6),
                     ui.Check("History", history, on => _importChoices[key] = (_importChoices.GetValueOrDefault(key, (Bookmarks: true, History: true)).Bookmarks, on)).Margin(0, 0, 16, 6)).With("wrap", true).Margin(0, 12, 0, 0),
-                ui.Button(busy ? "Importing\u2026" : "Import", async () =>
+                ui.Button(busy ? "Importing" : "Import", async () =>
                 {
                     if (!_importBusy.Add(key)) return;
                     RefreshPanel("Import");
@@ -144,7 +144,7 @@ public partial class MainWindow
         }
 
         page.Add(ui.Heading("From a file"));
-        page.Add(ui.Across(ui.Button("Bookmarks (.html)\u2026", () =>
+        page.Add(ui.Across(ui.Button("Bookmarks (.html)", () =>
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Bookmark files (*.html;*.htm)|*.html;*.htm" };
             if (dialog.ShowDialog(DialogOwner) != true) return;

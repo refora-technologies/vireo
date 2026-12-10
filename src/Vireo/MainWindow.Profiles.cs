@@ -439,7 +439,7 @@ public partial class MainWindow
                 ui.Across(
                     ui.Button("Open", () => OpenProfile(p.Id)).Margin(0, 0, 4, 0),
                     Shortcut(p, icon: true),
-                    p.Id.Length > 0 ? ui.Button("Remove…", () => { _confirmRemoveProfile = p.Id; RefreshPanel("Profiles"); }, "ghost") : null)).Margin(14, 10, 10, 10))]));
+                    p.Id.Length > 0 ? ui.Button("Remove", () => { _confirmRemoveProfile = p.Id; RefreshPanel("Profiles"); }, "ghost") : null)).Margin(14, 10, 10, 10))]));
         }
 
         // Removing (mockup 7): what goes is counted from the profile itself, and it can be brought back for 7 days.

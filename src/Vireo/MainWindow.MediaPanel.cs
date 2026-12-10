@@ -107,7 +107,7 @@ public partial class MainWindow
                     foreach (var m in MediaShown().Where(m => m.Status == MediaStatus.Ready))
                         if ((m.Choices.FirstOrDefault(c => !c.AudioOnly) ?? m.Choices.FirstOrDefault()) is { } best) StartMedia(m, best);
                 }).Padding(10, 4, 10, 4).With("fs", 11.5) : null,
-                ui.Button("Save all from page…", () => _ = ShowBatchGrabberAsync(), "ghost", hint: Shortcuts.Tip("Pictures, videos and files linked from this page", "grabber"))
+                ui.Button("Save all from page", () => _ = ShowBatchGrabberAsync(), "ghost", hint: Shortcuts.Tip("Pictures, videos and files linked from this page", "grabber"))
                     .Padding(8, 4, 8, 4).With("fs", 11.5).Margin(4, 0, 0, 0))).Margin(20, 0, 14, 8);
     }
 

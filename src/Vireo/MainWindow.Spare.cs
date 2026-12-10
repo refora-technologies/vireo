@@ -109,6 +109,13 @@ public partial class MainWindow
     private BrowserTab? TakeSpare()
     {
         var spare = _spare;
+        // A closed start page still loading afresh: still far quicker than making a page (seconds with heavy tabs open).
+        if (spare is null && _spareComing is { } coming && coming.View?.CoreWebView2 is not null && coming.MadeWith == SpareKey())
+        {
+            _spareComing = null;
+            _spareKey = coming.MadeWith;
+            spare = coming;
+        }
         if (spare is null) return null;
         _spare = null;
         if (spare.View?.CoreWebView2 is null || !spare.IsStartPage || _spareKey != SpareKey()) { DisposeView(spare); return null; }

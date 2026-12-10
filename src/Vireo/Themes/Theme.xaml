@@ -435,24 +435,25 @@
     <Style x:Key="PrimaryButton" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource AccentInk}"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="FontSize" Value="13"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Padding" Value="14,6"/>
+        <Setter Property="Padding" Value="14,0"/>
+        <Setter Property="MinHeight" Value="32"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Focusable" Value="False"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid>
-                        <Border x:Name="Bg" CornerRadius="9">
+                        <Border x:Name="Bg" CornerRadius="6">
                             <Border.Background><SolidColorBrush Color="{StaticResource AccentColor}"/></Border.Background>
                         </Border>
                         <!-- Liquid: the hover tone eases in over the fill (140 ms) and drains (220 ms). -->
-                        <Border x:Name="Fill" CornerRadius="9" Opacity="0">
+                        <Border x:Name="Fill" CornerRadius="6" Opacity="0">
                             <Border.Background><SolidColorBrush Color="{StaticResource AccentHoverColor}"/></Border.Background>
                         </Border>
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        <c:RippleLayer CornerRadius="9"/>
+                        <c:RippleLayer CornerRadius="6"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -471,26 +472,27 @@
         </Setter>
     </Style>
 
-    <!-- An outlined button for the other actions. -->
+    <!-- The other actions: a soft solid tone (no thin outline), 32 tall, 6 px corners, as in the interface. -->
     <Style x:Key="SecondaryButton" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource Text}"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontSize" Value="13"/>
         <Setter Property="FontWeight" Value="Medium"/>
-        <Setter Property="Padding" Value="12,5"/>
+        <Setter Property="Padding" Value="14,0"/>
+        <Setter Property="MinHeight" Value="32"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Focusable" Value="False"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bg" CornerRadius="9" Background="Transparent" BorderBrush="{StaticResource Line2}" BorderThickness="1">
+                    <Border x:Name="Bg" CornerRadius="6" Background="{StaticResource Hover}">
                         <Grid>
                             <!-- Liquid: the hover tone eases in (140 ms) and drains (220 ms); a press deepens it. -->
-                            <Border x:Name="Fill" CornerRadius="8" Opacity="0">
+                            <Border x:Name="Fill" CornerRadius="6" Opacity="0">
                                 <Border.Background><SolidColorBrush Color="{StaticResource HoverColor}"/></Border.Background>
                             </Border>
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            <c:RippleLayer CornerRadius="8"/>
+                            <c:RippleLayer CornerRadius="6"/>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>

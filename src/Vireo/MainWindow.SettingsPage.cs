@@ -262,15 +262,15 @@ public partial class MainWindow
         // Default browser: what Windows says now, and the button that asks it.
         var defaultRow = ui.Across(
             ui.Text(DefaultBrowser.IsDefault() ? "Vireo is your default browser" : "Not your default browser yet", 12, color: "Text3", wrap: false).Margin(0, 0, 10, 0),
-            ui.Button("Make default…", () =>
+            ui.Button("Make default", () =>
             {
                 try { DefaultBrowser.Register(Environment.ProcessPath!); } catch { /* the registry is locked down: Settings may still list it */ }
                 DefaultBrowser.OpenSettings();
             }, "primary").With("h", 30).With("fs", 12).Padding(14, 0, 14, 0)).With("align", "center");
         var yours = ui.Card(
             ui.Block("Default browser", "Web links and pages from other programs open in Vireo. Windows asks you to confirm.", defaultRow),
-            ui.Row("Bring your data here", "Bookmarks and history from Chrome, Edge, Firefox and others.", SmallButton(ui, "Import…", ShowImport)),
-            ui.Row("Extensions", "Add features from an unpacked extension folder or file.", SmallButton(ui, "Manage…", ShowExtensions)));
+            ui.Row("Bring your data here", "Bookmarks and history from Chrome, Edge, Firefox and others.", SmallButton(ui, "Import", ShowImport)),
+            ui.Row("Extensions", "Add features from an unpacked extension folder or file.", SmallButton(ui, "Manage", ShowExtensions)));
 
         var about = ui.Card(
             ui.Slot("updates", UpdatesCard),
@@ -295,7 +295,7 @@ public partial class MainWindow
         static string Speed(int kb) => kb == 0 ? "Unlimited" : kb < 1024 ? $"{kb} KB/s" : $"{kb / 1024.0:0.#} MB/s";
         UiNode Folder(string text, Action change) => ui.Across(
             ui.Text(text, 11.5, color: "Text3", mono: true, trim: true).With("maxw", 230).With("hover", text),
-            ui.Button("Change…", change).Margin(10, 0, 0, 0)).With("align", "center");
+            ui.Button("Change", change).Margin(10, 0, 0, 0)).With("align", "center");
         string PrivateText() => s.PrivateDownloadFolder switch
         {
             "" => "Ask on first download",
@@ -352,7 +352,7 @@ public partial class MainWindow
         linkChoices.AddRange(all.Select(p => ($"Always {p.Name}", p.Id.Length == 0 ? "-" : p.Id)));
         var rules = SiteRulesNow.All;
         var profilesCard = ui.Card(
-            ui.Row("Profiles", "Separate browsers for work and personal: their own sign-ins, history, bookmarks, downloads and apps.", ui.Button("Manage…", ShowProfiles)),
+            ui.Row("Profiles", "Separate browsers for work and personal: their own sign-ins, history, bookmarks, downloads and apps.", ui.Button("Manage", ShowProfiles)),
             several ? ui.Block("Links from other programs (all profiles)", "A link clicked in another program, for a site with no rule: ask which profile, use the one used last, or always one.",
                 ui.Choice<string>(linkChoices, s.LinkProfile, v => { s.LinkProfile = v; Save(); })) : null,
             several && rules.Count > 0 ? ui.Block("Sites kept in a profile (all profiles)", "Links to these sites always open in their profile, from anywhere.",
@@ -376,7 +376,7 @@ public partial class MainWindow
     }
 
     /// <summary>The old rows' small outlined button (30 tall, 14 px in, 12 px words).</summary>
-    private static UiNode SmallButton(Ui ui, string text, Action click) => ui.Button(text, click).With("h", 30).Padding(14, 0, 14, 0);
+    private static UiNode SmallButton(Ui ui, string text, Action click) => ui.Button(text, click);
 
     // ---- Clear browsing data now ----
 

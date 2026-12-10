@@ -87,7 +87,7 @@ public sealed class TrayDownloadsWindow : Window
 
     private static Button Footer(string glyph, string text, string fill, string ink)
     {
-        var b = DownloadList.FillButton(text, fill, ink, height: 40, radius: 12, size: 14);
+        var b = DownloadList.FillButton(text, fill, ink, height: 40, radius: 8, size: 14);
         if (b.Content is Grid face && face.Children[^1] is ContentPresenter label)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };

@@ -557,7 +557,7 @@
   font: 400 14px var(--ui); user-select: text; -webkit-user-select: text; }
 .dl-input::placeholder { color: var(--Text3Color); opacity: 1; }
 .dl-input.bad { color: var(--DangerColor); }
-.pbtn.primary.dl-go { margin: 0 4px; padding: 4px 12px; font-size: 12px; }
+.pbtn.primary.dl-go { margin: 0 4px; height: 30px; padding: 0 12px; font-size: 12.5px; }
 .dl-list { padding: 0 12px 20px; }
 .dl-group { padding: 16px 8px 4px; font: 600 12px/16px var(--ui); color: var(--Text2Color); }
 .dl-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px; border-radius: 8px; outline: none; cursor: default; }
@@ -576,7 +576,7 @@
 .icon.dl-ib { width: 32px; height: 32px; font-size: 16px; }
 .dl-row .hover { opacity: 0; transition: opacity var(--quick) var(--out); }
 .dl-row:hover .hover, .dl-row:focus-within .hover { opacity: 1; }
-.pbtn.dl-tb { height: 28px; padding: 0 10px; margin-right: 4px; font-size: 13px; }
+.pbtn.dl-tb { height: 30px; padding: 0 12px; margin-right: 4px; font-size: 13px; }
 .dl-bar { height: 2px; margin: 5px 0 6px; border-radius: 1px; background: var(--Line2Color); overflow: hidden; }
 .dl-bar[hidden] { display: none; }
 .dl-bar i { display: block; height: 100%; border-radius: 1px; background: var(--dl-line); transition: width .5s linear; }
@@ -601,7 +601,7 @@
 .dl-check-input { flex: 1; min-width: 0; margin: 0 4px 0 10px; padding: 0; border: 0; outline: none; background: transparent; color: var(--TextColor); caret-color: var(--AccentColor);
   font: 400 12px var(--mono); user-select: text; -webkit-user-select: text; }
 .dl-check-input::placeholder { font-family: var(--ui); color: var(--Text3Color); opacity: 1; }
-.pbtn.secondary.dl-check-go { margin: 3px; padding: 3px 10px; font-size: 12px; }
+.pbtn.secondary.dl-check-go { margin: 3px; height: 28px; padding: 0 12px; font-size: 12.5px; }
 .dl-said { margin: 6px 0 0 2px; font: 400 12px/16px var(--ui); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 /* The panel gets a layer of its own as it slides in: marked as possibly see-through, its text stays smoothed in grey (as the
    frame's, and as WPF drew it), not in colour. */

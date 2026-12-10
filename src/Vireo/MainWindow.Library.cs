@@ -70,7 +70,7 @@ public partial class MainWindow
         var title = history ? "History" : "Bookmarks";
         var search = ui.Search(history ? "Search history" : "Search bookmarks", _libraryQuery, q => { _libraryQuery = q; RedrawPanel(title, "list"); }, focus: true);
         // Clear, always at the top: how far back (the choice in its list is the confirmation; bookmarks stay).
-        var clear = history ? ui.MenuButton("Clear\u2026",
+        var clear = history ? ui.MenuButton("Clear",
         [
             ("Clear the last hour", () => _library.RemoveHistorySince(DateTime.Now.AddHours(-1))),
             ("Clear today", () => _library.RemoveHistorySince(DateTime.Today)),

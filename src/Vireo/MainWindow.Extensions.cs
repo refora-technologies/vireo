@@ -62,8 +62,8 @@ public partial class MainWindow
 
         yield return ui.Text("Add an extension from a folder or a downloaded .zip or .crx file. Store pages cannot install into Vireo directly: download the extension's file first.", 12, color: "Text3", lineHeight: 17).Margin(20, 0, 20, 0);
         yield return ui.Across(
-            ui.Button("Load unpacked…", () => Install(InstallExtensionFolderAsync), "primary").Margin(0, 0, 8, 6),
-            ui.Button("Install from a file…", () => Install(InstallExtensionFileAsync)).Margin(0, 0, 8, 6)).With("wrap", true).Margin(20, 10, 20, 10);
+            ui.Button("Load unpacked", () => Install(InstallExtensionFolderAsync), "primary").Margin(0, 0, 8, 6),
+            ui.Button("Install from a file", () => Install(InstallExtensionFileAsync)).Margin(0, 0, 8, 6)).With("wrap", true).Margin(20, 10, 20, 10);
         if (_extensionsSaid.Length > 0) yield return ui.Text(_extensionsSaid, 12, color: "Danger").Margin(20, 0, 20, 8);
 
         var rows = new List<UiNode>();

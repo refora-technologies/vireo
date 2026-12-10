@@ -548,7 +548,7 @@ public partial class MainWindow
         ui.Row("Hide cookie notices", "The \"we use cookies\" boxes.", ui.Switch(_settings.HideCookieNotices, on => { _settings.HideCookieNotices = on; _settings.Commit(); })),
         ui.Row("Hide nags", "\"Get our app\" bars and pop-overs.", ui.Switch(_settings.HideAnnoyances, on => { _settings.HideAnnoyances = on; _settings.Commit(); })),
         // The one place the rule count shows: where the lists are updated.
-        ui.Row("Filter lists", FilterStatus, ui.Button(_listsUpdating ? "Updating\u2026" : "Update now", async () =>
+        ui.Row("Filter lists", FilterStatus, ui.Button(_listsUpdating ? "Updating" : "Update now", async () =>
         {
             if (_listsUpdating) return;
             _listsUpdating = true;

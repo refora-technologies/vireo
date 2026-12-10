@@ -385,7 +385,7 @@ public sealed class DownloadList : Grid
     private static void AutomationHelp(UIElement e, string name) => System.Windows.Automation.AutomationProperties.SetName(e, name);
 
     /// <summary>A small filled button ("Try again", "Remove"): 28 high, the raised tone, 8 corners.</summary>
-    internal static Button FillButton(string text, string fill = "Surface3", string ink = "Text", double height = 28, double radius = 8, double size = 13)
+    internal static Button FillButton(string text, string fill = "Surface3", string ink = "Text", double height = 30, double radius = 6, double size = 13)
     {
         var bg = new Border { CornerRadius = new CornerRadius(radius), Background = UiKit.Brush(fill) };
         var over = new Border { CornerRadius = new CornerRadius(radius), Background = UiKit.Brush("Hover"), Opacity = 0 };

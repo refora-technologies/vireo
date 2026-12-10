@@ -9,19 +9,23 @@
 .switch.on { background: var(--TextColor); border-color: var(--TextColor); }
 .switch.on .knob { translate: 16px 0; background: var(--KnobOnColor); }
 
-/* Buttons: primary (accent, 12.5 semibold, 6/14, 9 px corners), secondary (outlined, 12 medium, 5/12), ghost (12 medium, 5/9).
-   The hover tone eases in over 140 ms and drains over 220 ms. */
-.pbtn { position: relative; flex: none; line-height: normal; cursor: pointer; white-space: nowrap;
+/* Buttons: 32 tall, 6 px corners, 14 px at the sides, the words centred (13 px). Primary: the accent fill, semibold.
+   Secondary: a soft solid tone of the text colour (it reads as a button on every surface, in every look; no thin outline).
+   Ghost: words only until pointed at. A button that opens a list ends in a small arrow (never "..."). The hover tone
+   eases in over 140 ms and drains over 220 ms. */
+.pbtn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 14px;
+  border: 0; border-radius: 6px; line-height: 1; cursor: pointer; white-space: nowrap;
   transition: background-color 220ms cubic-bezier(.215,.61,.355,1), color 220ms cubic-bezier(.215,.61,.355,1); }
 .pbtn:hover { transition-duration: 140ms; }
-.pbtn.primary { height: auto; padding: 6px 14px; border: 0; border-radius: 9px; font: 600 12.5px var(--ui); background: var(--AccentColor); color: var(--AccentInkColor); }
+.pbtn.primary { font: 600 13px var(--ui); background: var(--AccentColor); color: var(--AccentInkColor); }
 .pbtn.primary:hover { background: var(--AccentHoverColor); }
 .pbtn.primary:active { opacity: .8; }
-.pbtn.secondary { height: auto; padding: 5px 12px; border: 1px solid var(--Line2Color); border-radius: 9px; font: 500 12px var(--ui); color: var(--TextColor); background: transparent; }
-.pbtn.secondary:hover { background: var(--HoverColor); }
-.pbtn.secondary:active { background: var(--PressColor); }
-.pbtn.ghost { padding: 5px 9px; border-radius: 8px; font: 500 12px var(--ui); color: var(--Text2Color); }
+.pbtn.secondary { font: 500 13px var(--ui); color: var(--TextColor); background: color-mix(in srgb, var(--TextColor) 9%, transparent); }
+.pbtn.secondary:hover { background: color-mix(in srgb, var(--TextColor) 14%, transparent); }
+.pbtn.secondary:active { background: color-mix(in srgb, var(--TextColor) 19%, transparent); }
+.pbtn.ghost { padding: 0 10px; font: 500 13px var(--ui); color: var(--Text2Color); }
 .pbtn.ghost:hover { background: var(--HoverColor); color: var(--TextColor); }
+.pbtn[aria-haspopup="menu"]::after { content: '\E70D'; font: 11px/1 var(--icons); color: var(--Text2Color); margin-right: -2px; }
 .pbtn[disabled] { opacity: .45; pointer-events: none; }
 .pbtn.ghost[disabled] { opacity: .4; }
 

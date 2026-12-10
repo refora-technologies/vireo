@@ -20,7 +20,19 @@ public partial class MainWindow
 
     internal ExtensionManager Extensions => _extensions ??= new ExtensionManager(_dataFolder);
     internal IReadOnlyList<ExtensionInfo> InstalledExtensions => _extensionList;
-    internal CoreWebView2Profile? CurrentProfile => _tabs.Select(t => t.View?.CoreWebView2?.Profile).FirstOrDefault(p => p is not null);
+    /// <summary>The profile of the first tab whose engine is still there (one going away while its engine restarts is skipped).</summary>
+    internal CoreWebView2Profile? CurrentProfile
+    {
+        get
+        {
+            foreach (var t in _tabs)
+            {
+                try { if (t.View?.CoreWebView2?.Profile is { } p) return p; }
+                catch (InvalidOperationException) { /* its engine has gone (it is being made again) */ }
+            }
+            return null;
+        }
+    }
     private string? _extensionPopupId;
     private List<ExtensionInfo> _extensionButtons = [];
     internal int ExtensionStripCount => _extensionButtons.Count;

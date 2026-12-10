@@ -22,8 +22,9 @@ public partial class MainWindow
 
     /// <summary>The extension whose store page is shown, when it can be added here (not yet installed, a normal window).</summary>
     private (ExtensionStore Store, string Id)? StoreOffer() =>
-        !_private && !IsApp && !_storeAdding && ExtensionsAvailable && Active is { } tab && StoreExtensions.FromPage(tab.Url) is { } s
-        && !_extensionList.Any(e => e.Id == s.Id) ? s : null;
+        // The page first: the engine is asked about the profile only on a store page.
+        !_private && !IsApp && !_storeAdding && Active is { } tab && StoreExtensions.FromPage(tab.Url) is { } s
+        && ExtensionsAvailable && !_extensionList.Any(e => e.Id == s.Id) ? s : null;
 
     private void OnStoreAdd()
     {

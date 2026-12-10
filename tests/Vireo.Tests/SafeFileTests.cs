@@ -21,7 +21,8 @@ public class SafeFileTests : IDisposable
         var path = Path.Combine(_dir, "bookmarks.json");
         File.WriteAllText(path, "[1,2,3]");
         var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        _ = Task.Run(async () => { await Task.Delay(150); held.Dispose(); });
+        // Let go from a thread of its own: a pool task can start late on a busy computer (past the reader's 600 ms wait).
+        new Thread(() => { Thread.Sleep(150); held.Dispose(); }) { IsBackground = true }.Start();
 
         Assert.Equal("[1,2,3]", SafeFile.ReadText(path));
     }

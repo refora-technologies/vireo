@@ -492,6 +492,37 @@ internal static class Native
     [DllImport("user32.dll")]
     public static extern bool UnregisterHotKey(IntPtr hwnd, int id);
 
+    /// <summary>
+    /// What a dim over <paramref name="owner"/> covers, in pixels: the browser window (Vireo's dialogs are owned by a 1 px
+    /// stand-in at its centre, so its own owner is measured), or that window's screen's work area when it is maximized.
+    /// </summary>
+    public static (int X, int Y, int Width, int Height, int Dpi) CoverArea(Window owner)
+    {
+        var hwnd = new WindowInteropHelper(owner).Handle;
+        if (GetWindowRect(hwnd, out var r) && r.Right - r.Left <= 2 && r.Bottom - r.Top <= 2 && GetWindow(hwnd, 4 /* GW_OWNER */) is var real && real != IntPtr.Zero)
+            hwnd = real;
+        var screen = ScreenOf(hwnd);
+        var dpi = screen?.Dpi > 0 ? screen.Dpi : 96;
+        if (IsZoomed(hwnd) && screen is not null) return (screen.Work.X, screen.Work.Y, screen.Work.Width, screen.Work.Height, dpi);
+        GetWindowRect(hwnd, out r);
+        return (r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, dpi);
+    }
+
+    /// <summary>Puts a dialog's dim over its owner (see <see cref="CoverArea"/>): its size first, then exactly, in pixels, once it has a window.</summary>
+    public static void Cover(Window dialog, Window owner)
+    {
+        var a = CoverArea(owner);
+        var k = 96.0 / a.Dpi;
+        dialog.Left = a.X * k; dialog.Top = a.Y * k; dialog.Width = a.Width * k; dialog.Height = a.Height * k;
+        dialog.SourceInitialized += (_, _) =>
+            Host.Win32.SetWindowPos(new WindowInteropHelper(dialog).Handle, IntPtr.Zero, a.X, a.Y, a.Width, a.Height,
+                Host.Win32.SWP_NOACTIVATE | Host.Win32.SWP_NOZORDER | Host.Win32.SWP_NOOWNERZORDER);
+    }
+
+    /// <summary>A window's place and size in pixels (for the self-test).</summary>
+    internal static (int X, int Y, int Width, int Height) RectOf(IntPtr hwnd) =>
+        GetWindowRect(hwnd, out var r) ? (r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top) : (0, 0, 0, 0);
+
     public static (int X, int Y, int Width, int Height) WindowBounds(Window window)
     {
         var hwnd = new WindowInteropHelper(window).Handle;

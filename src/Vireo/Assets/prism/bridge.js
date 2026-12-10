@@ -45,6 +45,7 @@
     zenAvailable: () => Promise.resolve(false),
     openInZen: (url) => call('openPrimaryBrowser', url || ''),
     onProfileUpdated: on('profile'),
+    onHiding: on('hiding'),
     onOpenAppsChanged: on('openApps'),
     onLiveAccent: on('accent'),
     onPrefsUpdated: on('prefs'),

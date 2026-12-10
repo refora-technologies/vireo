@@ -63,6 +63,7 @@ function toast(msg) {
   toastT = setTimeout(() => t.classList.remove('on'), 2200);
 }
 function launch(a, extra = {}) {
+  if ($('#content').dataset.all) setTimeout(backToFavs, 400); // the app is opening: your favourites are what you come back to
   // "Open apps in Zen": a new tab in your Zen Browser instead of a Prism window
   if (ui().openInZen && zenOk && !extra.forceNew) return api.openInZen(extra.url || a.url);
   return api.launchApp({ id: a.id, name: a.name, url: a.url, accent: a.accent, ...extra });
@@ -160,12 +161,29 @@ function showAll() {
   box.dataset.searching = '1';
   box.dataset.all = '1';
   box.innerHTML = '';
+  // Opened from "+" on your favourites: a plain way back (Escape, launching an app or hiding Apps go back too).
+  if (!homeAll()) {
+    const back = document.createElement('button');
+    back.className = 'back-row';
+    back.innerHTML = '<span class="arrow" aria-hidden="true"></span><span>Favorites</span>';
+    back.addEventListener('click', () => backToFavs());
+    box.append(back);
+  }
   const grid = document.createElement('div');
   grid.className = 'grid';
   allApps().forEach((a, i) => grid.append(tile(a, i)));
   box.append(grid);
   filter(true);
   fitWindow();
+}
+
+/** Back from every app (opened from "+") to your favourites. */
+function backToFavs() {
+  if (homeAll()) return;
+  const box = $('#content');
+  if (!box.dataset.all && !box.dataset.searching) return;
+  $('#q').value = '';
+  render();
 }
 
 /* ---------- fit the window to its content: 4 icons across, no empty space ---------- */
@@ -183,7 +201,8 @@ function fitWindow() {
     const first = content.querySelector('.app:not(.gone)');
     const rowH = first ? first.offsetHeight + 4 : cell; // offsetHeight ignores the entrance animation's scale
     const searching = !!content.dataset.searching || homeAll();
-    let height = Math.round(top + Math.min(rows, searching ? 5 : 99) * rowH + 30);
+    const backRow = content.querySelector('.back-row');
+    let height = Math.round(top + Math.min(rows, searching ? 5 : 99) * rowH + 30 + (backRow ? backRow.offsetHeight + 4 : 0));
     const bar = $('#pbar');
     if (!bar.hidden) { const m = getComputedStyle(bar); height += bar.offsetHeight + parseFloat(m.marginTop) + parseFloat(m.marginBottom); }
     // Options open: tall enough for the whole panel (with a short grid its last rows fell below the window).
@@ -571,6 +590,7 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('blur', () => { $('#menu').hidden = true; });
 
 api.onProfileUpdated?.((p) => showProfile(p));
+api.onHiding?.(() => backToFavs()); // put away: it opens on your favourites next time
 api.onProfiles?.((data) => useProfiles(data));
 addEventListener('resize', () => { if (profiles) layoutBar(); });
 api.onOpenAppsChanged?.((ids) => {
@@ -583,7 +603,8 @@ api.onPrefsUpdated?.((p) => { if (p) { prefs = { ...prefs, ...p }; applyUi(); } 
 api.onUserApps?.((list) => { useUserApps(list); refreshInstalled().then(() => { if (!$('#content').dataset.searching) render(); }); });
 // "Order by use": the order is brought up to date when the widget comes back, never while you look at it.
 document.addEventListener('visibilitychange', async () => {
-  if (document.hidden || $('#content').dataset.searching) return;
+  if (document.hidden) { backToFavs(); return; } // Apps opens on your favourites next time
+  if ($('#content').dataset.searching) return;
   const fresh = (await api.getPrefs()) || {};
   const was = shownFavs().join();
   prefs = { ...prefs, orderByUse: fresh.orderByUse, appUse: fresh.appUse || {} };

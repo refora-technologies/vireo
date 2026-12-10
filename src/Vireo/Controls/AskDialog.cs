@@ -25,17 +25,8 @@ public sealed class AskDialog : Window
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         Background = new SolidColorBrush(Color.FromArgb(App.LightLook ? (byte)0x52 : (byte)0x7A, 0, 0, 0));
-        // Over the whole window it belongs to (the dim), with the card in its middle.
-        var b = Native.WindowBounds(owner);
-        var dpi = VisualTreeHelper.GetDpi(owner);
-        Left = b.X / dpi.DpiScaleX; Top = b.Y / dpi.DpiScaleY; Width = b.Width / dpi.DpiScaleX; Height = b.Height / dpi.DpiScaleY;
-        // Maximized, the window reaches past its screen's edges: the dim covers that screen's work area instead (the owner's
-        // own screen, in its pixels; never the primary screen's area, which is another screen when the owner is elsewhere).
-        if (owner.WindowState == WindowState.Maximized && Native.ScreenOf(new System.Windows.Interop.WindowInteropHelper(owner).Handle) is { } screen)
-        {
-            var w = screen.Work;
-            Left = w.X / dpi.DpiScaleX; Top = w.Y / dpi.DpiScaleY; Width = w.Width / dpi.DpiScaleX; Height = w.Height / dpi.DpiScaleY;
-        }
+        // Over the whole browser window (or its screen's work area when maximized), on whichever screen it is.
+        Native.Cover(this, owner);
 
         var stack = new StackPanel { Margin = new Thickness(24, 22, 24, 20) };
         stack.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
@@ -73,6 +64,14 @@ public sealed class AskDialog : Window
     }
 
     private void Finish(bool yes) { _yes = yes; Close(); }
+
+    /// <summary>For the self-test: the question shown without waiting for an answer (it is closed by the test).</summary>
+    internal static Window ShowForTest(Window owner, string title, string text, string yes)
+    {
+        var d = new AskDialog(owner, title, text, yes, "Cancel");
+        d.Show();
+        return d;
+    }
 
     /// <summary>Asks, over <paramref name="owner"/>; true for the main choice.</summary>
     public static bool Ask(Window owner, string title, string text, string yes, string no = "Cancel")

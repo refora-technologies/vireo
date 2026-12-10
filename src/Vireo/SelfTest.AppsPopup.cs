@@ -181,6 +181,53 @@ internal sealed partial class SelfTest
         await Task.Delay(700);
         var nowFavs = await AppsEval("[...document.querySelectorAll('#content .app:not(.more)')].map(e => e.dataset.id).join(',')");
         Check("a favourite added from the right-click menu shows under Favorites", nowFavs.Contains(pick), $"{pick} in {nowFavs}");
+
+        // "+" on your favourites shows every app, and there is a way back (it used to stay on every app for good).
+        // Favorites chosen as a person does, in the options (the grid is drawn again).
+        await AppsEval("(() => { const p = document.getElementById('prefs'); if (p.hidden) document.getElementById('btnPrefs').click(); })()");
+        await Task.Delay(400);
+        await AppsEval("document.querySelector('#segHome button[data-v=\"favs\"]').click()");
+        await Task.Delay(300);
+        await AppsEval("document.getElementById('btnPrefs').click()");
+        await Task.Delay(700);
+        nowFavs = await AppsEval("[...document.querySelectorAll('#content .app:not(.more)')].map(e => e.dataset.id).join(',')");
+        await AppsEval("document.querySelector('#content .app.more').click()");
+        await Task.Delay(600);
+        var afterPlus = await Count();
+        var backShown = await AppsEval("!!document.querySelector('#content .back-row')") == "true";
+        await AppsEval("document.querySelector('#content .back-row')?.click()");
+        await Task.Delay(600);
+        var afterBack = await AppsEval("[...document.querySelectorAll('#content .app:not(.more)')].map(e => e.dataset.id).join(',')");
+        Check("\"+\" shows every app, with a way back to Favorites", backShown && afterPlus > nowFavs.Split(',').Length, $"{afterPlus} apps, back row {backShown}");
+        Check("and Favorites comes back", afterBack == nowFavs, $"{afterBack} vs {nowFavs}");
+        await AppsEval("document.querySelector('#content .app.more').click()");
+        await Task.Delay(400);
+        PrismWidget.HideWidget();
+        await Task.Delay(400);
+        PrismWidget.ShowWidget();
+        await Task.Delay(600);
+        Check("hiding Apps on every app opens it on Favorites next time", await AppsEval("!document.querySelector('#content').dataset.all") == "true");
+
+        // Put at the bottom right of its screen, Apps grows upward for its options and comes back to the same place after.
+        if (PrismWidget.RectForTest is { } was && PrismWidget.WindowForTest is { } widgetWindow
+            && Native.ScreenOf(new System.Windows.Interop.WindowInteropHelper(widgetWindow).Handle) is { } screen)
+        {
+            PrismWidget.MoveForTest(screen.Work.Right - was.Width - 24, screen.Work.Bottom - was.Height - 24);
+            await Task.Delay(500);
+            var put = PrismWidget.RectForTest!.Value;
+            await AppsEval("(() => { const p = document.getElementById('prefs'); if (p.hidden) document.getElementById('btnPrefs').click(); })()");
+            await Task.Delay(900);
+            var open = PrismWidget.RectForTest!.Value;
+            await AppsEval("document.getElementById('btnPrefs').click()");
+            await Task.Delay(900);
+            var closed = PrismWidget.RectForTest!.Value;
+            Check("with its options open Apps grows upward from where it was put (its bottom stays)",
+                Math.Abs(open.Y + open.Height - (put.Y + put.Height)) <= 2 && open.Height >= put.Height, $"put {put}, options {open}");
+            Check("and closing them brings it back exactly where it was", Math.Abs(closed.X - put.X) <= 2 && Math.Abs(closed.Y - put.Y) <= 2 && Math.Abs(closed.Height - put.Height) <= 2,
+                $"put {put}, after {closed}");
+            PrismWidget.MoveForTest(was.X, was.Y);
+            await Task.Delay(300);
+        }
         PrismWidget.SetHome("all");
         await Task.Delay(500);
 

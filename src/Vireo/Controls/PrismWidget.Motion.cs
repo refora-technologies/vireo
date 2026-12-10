@@ -33,6 +33,7 @@ internal sealed partial class PrismWidget
     private void SoftHide()
     {
         if (!IsVisible || _hiding) return;
+        Post(new JsonObject { ["event"] = "hiding" }); // the page goes back to its home view (Favorites) for next time
         var token = ++_motion;
         if (Instant || !_pageReady.Task.IsCompleted)
         {

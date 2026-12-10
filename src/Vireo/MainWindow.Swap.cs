@@ -348,6 +348,14 @@ public partial class MainWindow
     private static void ShowTrayMenu()
     {
         if (s_tray is not { } tray) return;
+        tray.ShowMenu(TrayMenuItems());
+    }
+
+    /// <summary>For the self-test: the tray menu's words, in order (null: a line).</summary>
+    internal static List<string?> TrayMenuLabelsForTest() => [.. TrayMenuItems().Select(i => i?.Item1)];
+
+    private static List<(string, Action)?> TrayMenuItems()
+    {
         var now = NowPlaying();
         var labels = CloseRules.Menu(now?.Tab.DisplayTitle, now?.Playing == true, now?.Tab.IsMuted == true);
         var items = labels.Select(label => label switch
@@ -361,20 +369,13 @@ public partial class MainWindow
         }).ToList();
         // Each app window hidden in the tray can be opened from here too ("Open YouTube").
         items.InsertRange(0, s_hiddenApps.Select(w => ((string, Action)?)($"Open {w._app?.Name ?? w.Title}", w.ShowFromTray)));
-        // As GoogleAP's tray had: the Google apps widget and the everyday apps, one click away (not ones already listed above).
-        var quick = new List<(string Text, Action Do)?> { (Shortcuts.Tip("Apps", "apps"), PrismWidget.ShowWidget) };
-        foreach (var id in TrayQuickApps)
-            if (ResolveApp(id, Controls.PrismWidget.Shown.Id) is { } app && !s_hiddenApps.Any(w => w._app?.Id == id))
-                quick.Add(($"Open {app.Name}", () => _ = OpenAppAsync(app)));
-        quick.Add(null);
+        // Apps (the widget) and Downloads; never a fixed list of apps (what you use is in Apps, one click away).
+        var quick = new List<(string Text, Action Do)?> { (Shortcuts.Tip("Apps", "apps"), PrismWidget.ShowWidget), null };
         quick.Add(("Downloads", ShowTrayWindow));
         quick.Add(null);
         items.InsertRange(Math.Max(0, items.Count - 1), quick); // just above "Quit Vireo"
-        tray.ShowMenu(items);
+        return items;
     }
-
-    /// <summary>The apps GoogleAP's tray offered: YouTube, Gmail, Drive and Gemini.</summary>
-    private static readonly string[] TrayQuickApps = ["youtube", "gmail", "drive", "gemini"];
 
     /// <summary>Nothing is put away any more: the icon goes, unless Vireo is only in the notification area or is the download manager.</summary>
     private static void HideParkTray()

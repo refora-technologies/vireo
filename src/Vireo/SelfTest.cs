@@ -199,6 +199,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("downloads", RunDownloadStepsAsync);
         await Step("blocking", RunBlockingStepsAsync);
         await Step("privacy", RunPrivacyStepsAsync);
+        await Step("dialogs", RunDialogStepsAsync);
         await Step("library", RunLibraryStepsAsync);
         await Step("browsing", RunBrowsingStepsAsync);
         await Step("search", RunSearchStepsAsync);

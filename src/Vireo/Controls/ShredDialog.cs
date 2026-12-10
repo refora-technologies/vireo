@@ -29,16 +29,8 @@ public sealed class ShredDialog : Window
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         Background = new SolidColorBrush(Color.FromArgb(App.LightLook ? (byte)0x52 : (byte)0x7A, 0, 0, 0));
-        var b = Native.WindowBounds(owner);
-        var dpi = VisualTreeHelper.GetDpi(owner);
-        Left = b.X / dpi.DpiScaleX; Top = b.Y / dpi.DpiScaleY; Width = b.Width / dpi.DpiScaleX; Height = b.Height / dpi.DpiScaleY;
-        // Maximized, the window reaches past its screen's edges: the dim covers that screen's work area instead (the owner's
-        // own screen, in its pixels; never the primary screen's area, which is another screen when the owner is elsewhere).
-        if (owner.WindowState == WindowState.Maximized && Native.ScreenOf(new System.Windows.Interop.WindowInteropHelper(owner).Handle) is { } screen)
-        {
-            var w = screen.Work;
-            Left = w.X / dpi.DpiScaleX; Top = w.Y / dpi.DpiScaleY; Width = w.Width / dpi.DpiScaleX; Height = w.Height / dpi.DpiScaleY;
-        }
+        // Over the whole browser window (or its screen's work area when maximized), on whichever screen it is.
+        Native.Cover(this, owner);
 
         var stack = new StackPanel { Margin = new Thickness(24, 22, 24, 20) };
         var title = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
@@ -169,5 +161,13 @@ public sealed class ShredDialog : Window
         var d = new ShredDialog(owner, tabs, sites, site, siteTabs, settings, save);
         d.ShowDialog();
         return d._answer;
+    }
+
+    /// <summary>For the self-test: the dialog shown without waiting (it is closed by the test).</summary>
+    internal static Window ShowForTest(Window owner, Settings settings)
+    {
+        var d = new ShredDialog(owner, 3, 2, null, 0, settings, () => { });
+        d.Show();
+        return d;
     }
 }

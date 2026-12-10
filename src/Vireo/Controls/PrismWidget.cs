@@ -30,6 +30,10 @@ internal sealed partial class PrismWidget : Window
     private readonly WebView2 _view = new() { DefaultBackgroundColor = System.Drawing.Color.Transparent };
     private readonly DispatcherTimer _appsTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private JsonObject _prefs;
+    /// <summary>The corner of its screen Apps belongs to, and that corner's point (pixels): it grows and shrinks around it (Services/WidgetPlacement.cs).</summary>
+    private (int X, int Y)? _anchor;
+    private ScreenCorner _corner = ScreenCorner.TopRight;
+    private bool _placing; // Vireo moving it (not the person): its corner stays as it was
     private string _openApps = "";
     private bool _syncing;
     /// <summary>The widget's page has drawn its first frame (until then the window is kept out of sight, never a grey box).</summary>
@@ -183,10 +187,20 @@ internal sealed partial class PrismWidget : Window
         Loaded += async (_, _) => await StartAsync();
         LocationChanged += (_, _) =>
         {
-            // Where it was moved to, in screen pixels (Windows' units changed with each screen's scaling).
-            if (!Native.TryWindowRect(new WindowInteropHelper(this).Handle, out var r)) return;
+            // Where it was moved to, in screen pixels (Windows' units changed with each screen's scaling), and the corner of
+            // its screen it now belongs to.
+            if (_placing || !IsVisible) return;
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (!Native.TryWindowRect(hwnd, out var r)) return;
             _prefs.Remove("widgetPos");
             _prefs["widgetPx"] = new JsonArray(r.Left, r.Top);
+            if (Native.ScreenOf(hwnd) is { } screen)
+            {
+                var now = new PixelRect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+                _corner = WidgetPlacement.CornerOf(now, screen.Work);
+                _anchor = WidgetPlacement.AnchorOf(now, _corner);
+                _prefs["widgetAnchor"] = new JsonArray(_anchor.Value.X, _anchor.Value.Y, (int)_corner);
+            }
             SavePrefsSoon();
         };
         IsVisibleChanged += (_, _) =>
@@ -424,7 +438,17 @@ internal sealed partial class PrismWidget : Window
         var screens = Native.Screens();
         if (screens.Count == 0) return;
         PixelRect r;
-        if (_prefs["widgetPx"] is JsonArray { Count: 2 } p && p[0]?.GetValue<int>() is int x && p[1]?.GetValue<int>() is int y
+        if (_prefs["widgetAnchor"] is JsonArray { Count: 3 } a && a[0]?.GetValue<int>() is int ax && a[1]?.GetValue<int>() is int ay
+            && a[2]?.GetValue<int>() is int ac && ac is >= 0 and <= 3
+            && screens.FirstOrDefault(s => ax >= s.Work.X - 1 && ax <= s.Work.Right + 1 && ay >= s.Work.Y - 1 && ay <= s.Work.Bottom + 1) is { } home)
+        {
+            // Its corner, as it was put: its size now grows from there.
+            var scale = Math.Max(96, home.Dpi) / 96.0;
+            _anchor = (ax, ay);
+            _corner = (ScreenCorner)ac;
+            r = WidgetPlacement.Place(_anchor.Value, _corner, (int)Math.Round(Width * scale), (int)Math.Round(Height * scale), home.Work);
+        }
+        else if (_prefs["widgetPx"] is JsonArray { Count: 2 } p && p[0]?.GetValue<int>() is int x && p[1]?.GetValue<int>() is int y
             && screens.FirstOrDefault(s => x + 40 >= s.Work.X && x + 40 < s.Work.Right && y + 20 >= s.Work.Y && y + 20 < s.Work.Bottom) is { } was)
         {
             var scale = Math.Max(96, was.Dpi) / 96.0;
@@ -443,8 +467,60 @@ internal sealed partial class PrismWidget : Window
             int w = (int)Math.Round(Width * scale), h = (int)Math.Round(Height * scale), m = (int)Math.Round(16 * scale);
             r = new PixelRect(on.Work.Right - m - w, on.Work.Y + m, w, h);
         }
-        Native.PlaceWindow(hwnd, r.X, r.Y, r.Width, r.Height);
-        Native.PlaceWindow(hwnd, r.X, r.Y, r.Width, r.Height);
+        _placing = true;
+        try
+        {
+            Native.PlaceWindow(hwnd, r.X, r.Y, r.Width, r.Height);
+            Native.PlaceWindow(hwnd, r.X, r.Y, r.Width, r.Height);
+        }
+        finally { _placing = false; }
+        if (_anchor is null && Native.ScreenOf(hwnd) is { } placed)
+        {
+            _corner = WidgetPlacement.CornerOf(r, placed.Work);
+            _anchor = WidgetPlacement.AnchorOf(r, _corner);
+        }
+    }
+
+    /// <summary>
+    /// The new size the page asked for (its options, a longer list), around the corner Apps belongs to: put at the bottom
+    /// right it grows upward, and shrinking brings it back exactly where it was. Inside its own screen's work area.
+    /// </summary>
+    private void FitTo(double width, double height)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
+        var screen = hwnd == IntPtr.Zero ? null : Native.ScreenOf(hwnd);
+        var areaHeight = screen is null ? SystemParameters.WorkArea.Height : screen.Work.Height / dpi.DpiScaleY;
+        var w = Math.Clamp(width, 240, 720);
+        var h = Math.Clamp(height, 200, Math.Max(200, areaHeight - 32));
+        if (screen is null || !Native.TryWindowRect(hwnd, out var now)) { Width = w; Height = h; return; }
+        var current = new PixelRect(now.Left, now.Top, now.Right - now.Left, now.Bottom - now.Top);
+        if (_anchor is null)
+        {
+            _corner = WidgetPlacement.CornerOf(current, screen.Work);
+            _anchor = WidgetPlacement.AnchorOf(current, _corner);
+        }
+        var r = WidgetPlacement.Place(_anchor.Value, _corner, (int)Math.Round(w * dpi.DpiScaleX), (int)Math.Round(h * dpi.DpiScaleY), screen.Work);
+        _placing = true;
+        try
+        {
+            Width = w; Height = h;
+            Native.PlaceWindow(hwnd, r.X, r.Y, r.Width, r.Height);
+        }
+        finally { _placing = false; }
+    }
+
+    /// <summary>For the self-test: the widget's place in pixels.</summary>
+    internal static PixelRect? RectForTest => s_one is { } w && Native.TryWindowRect(new WindowInteropHelper(w).Handle, out var r)
+        ? new PixelRect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top) : null;
+
+    /// <summary>For the self-test: put where a person would drop it (its corner is worked out from there).</summary>
+    internal static void MoveForTest(int x, int y)
+    {
+        if (s_one is not { } w) return;
+        var hwnd = new WindowInteropHelper(w).Handle;
+        if (!Native.TryWindowRect(hwnd, out var r)) return;
+        Native.PlaceWindow(hwnd, x, y, r.Right - r.Left, r.Bottom - r.Top); // LocationChanged notes its corner, as after a drag
     }
 
     private CoreWebView2Environment? _engine;
@@ -590,16 +666,7 @@ internal sealed partial class PrismWidget : Window
             case "fitWidget":
                 if (args.Count >= 2 && args[0]?.GetValue<double>() is double w && args[1]?.GetValue<double>() is double h)
                 {
-                    // Its own screen's work area (in this window's units), not the primary screen's.
-                    var area = SystemParameters.WorkArea;
-                    if (Vireo.Native.ScreenOf(new System.Windows.Interop.WindowInteropHelper(this).Handle) is { } screen)
-                    {
-                        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-                        area = new Rect(screen.Work.X / dpi.DpiScaleX, screen.Work.Y / dpi.DpiScaleY, screen.Work.Width / dpi.DpiScaleX, screen.Work.Height / dpi.DpiScaleY);
-                    }
-                    Width = Math.Clamp(w, 240, 720);
-                    Height = Math.Clamp(h, 200, Math.Max(200, area.Height - 32));
-                    if (Top + Height > area.Bottom) Top = Math.Max(area.Top, area.Bottom - Height);
+                    FitTo(w, h);
                 }
                 return true;
             case "minimize":

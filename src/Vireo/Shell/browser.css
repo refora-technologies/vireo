@@ -28,16 +28,17 @@
 .caption.close:hover, .caption.close.hot { background: #C42B1C; color: #fff; }
 .caption.close:active, .caption.close.pressed { background: #B22A1D; color: #fff; }
 
-/* A tab (TabHeader): 38 px high, between 120 and 240 px wide, rounded at the top; the shown one joins the toolbar below. */
+/* A tab (TabHeader): 32 px high in the 40 px row (8 px of room above it: tabs never touch the window's top edge), between
+   120 and 240 px wide, rounded at the top; the shown one joins the toolbar below. */
 .tab {
-  position: relative; height: 38px; flex: 0 1 240px; min-width: 120px; max-width: 240px; display: flex; align-items: center;
+  position: relative; height: 32px; flex: 0 1 240px; min-width: 120px; max-width: 240px; display: flex; align-items: center;
   padding: 0 6px 0 10px; border-radius: 8px 8px 0 0; color: var(--Text2Color); font-size: 13px;
   transition: flex-basis var(--calm) var(--out), min-width var(--calm) var(--out), color var(--quick) var(--out), opacity var(--slow) var(--glide), transform var(--slow) var(--glide);
 }
 .tab.pinned { flex: 0 0 44px; min-width: 44px; padding: 0; justify-content: center; }
 .tab::before { /* the hover fill, inset from the tab's edge; drawn over the tab's insides, so clicks pass through it
   (it took the press on the close button of a tab not shown: the tab was shown instead of closed) */
-  content: ''; position: absolute; pointer-events: none; inset: 2px 2px 5px 2px; border-radius: 6px; background: transparent; transition: background-color var(--calm) var(--out);
+  content: ''; position: absolute; pointer-events: none; inset: 2px 2px 4px 2px; border-radius: 6px; background: transparent; transition: background-color var(--calm) var(--out);
 }
 .tab:hover::before { background: var(--HoverColor); transition-duration: var(--fast); }
 .tab.active { background: var(--TabLayerColor); color: var(--TextColor); z-index: 1; }
@@ -51,7 +52,7 @@
 }
 /* A thin line between two tabs that are not shown (none beside the shown one or under the pointer). */
 .tab + .tab:not(.active):not(:hover)::after {
-  content: ''; position: absolute; pointer-events: none; left: 0; top: 11px; height: 16px; width: 1px; background: var(--Line2Color);
+  content: ''; position: absolute; pointer-events: none; left: 0; top: 8px; height: 16px; width: 1px; background: var(--Line2Color);
 }
 .tab.active + .tab::after, .tab:hover + .tab::after { display: none; }
 .tab .fav { width: 16px; height: 16px; flex: none; display: grid; place-items: center; position: relative; }
@@ -82,6 +83,8 @@
 .tab.entering { opacity: 0; transform: translateY(8px); }
 .tab.dragging { z-index: 3; transition: none; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); background: var(--Surface2Color); }
 #newtab { flex: none; margin: 0 0 2px 4px; align-self: center; }
+/* "+" as tall as a tab and level with it (the tabs stand on the toolbar, 8 px below the window's top). */
+:root:not(.tabs-side):not(.tabs-bottom) #newtab.icon { width: 32px; height: 32px; align-self: flex-end; margin: 0 0 0 4px; font-size: 18px; }
 /* More tabs than room (tabs on top or below): as the old strip, each keeps 120 px at least and the row scrolls (the wheel
    moves it; the shown tab is kept in view); "+" stays at its end, and the row fades out 28 px where more tabs are hidden. */
 :root:not(.tabs-side) #tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior: contain;

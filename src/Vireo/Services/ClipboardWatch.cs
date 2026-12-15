@@ -84,10 +84,16 @@ public sealed class ClipboardWatch : IDisposable
     }
 
     /// <summary>The copied text as a link to a file, or null: one web address (http or https) to a file, or a file host's page.</summary>
+    /// <summary>Copied magnet links are offered too (torrents on).</summary>
+    public static bool Magnets { get; set; }
+
     public static Uri? FileLink(string text)
     {
         var t = text.Trim();
-        if (t.Length is < 10 or > 2048 || t.Contains('\n') || t.Contains(' ')) return null;
+        if (t.Length is < 10 or > 4096 || t.Contains('\n') || t.Contains(' ')) return null;
+        // A magnet link, when torrents are on (Settings > Downloads).
+        if (Magnets && t.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase) && t.Contains("xt=urn:btih:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(t, UriKind.Absolute, out var magnet)) return magnet;
+        if (t.Length > 2048) return null;
         if (!Uri.TryCreate(t, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length > 0) return null;
         return FileTypes.IsFileAddress(uri) || FileHosts.DirectAddress(uri) is not null ? uri : null;
     }

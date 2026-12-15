@@ -40,11 +40,7 @@ public partial class MainWindow
                 s.Commit(); // every profile's downloads follow it (SharedDownloads listens)
             }, settings.DownloadsWindowPlace);
             s_studio.PlaceChanged += place => s_studioPlace = place;
-            s_studio.SettingsRequested += () =>
-            {
-                if (s_background) OpenBrowserFromBackground(null);
-                if (LastActive is { } w) { w._settings.SettingsSection = "Downloads"; w.BringForward(); w.ShowSettings(); }
-            };
+            s_studio.SettingsRequested += OpenDownloadSettings;
             s_studio.Closed += (_, _) =>
             {
                 if (s_studioPlace is { } place && SettingsNow is { } s && s.DownloadsWindowPlace != place) { s.DownloadsWindowPlace = place; s.Commit(); }
@@ -54,12 +50,74 @@ public partial class MainWindow
             };
             if (SelfTesting) { s_studio.ShowActivated = false; s_studio.Left = -4000; s_studio.Top = 0; s_studio.WindowStartupLocation = WindowStartupLocation.Manual; }
         }
-        s_trayWindow?.Hide();
+        if (activate) s_trayWindow?.Hide();
         if (s_studio.WindowState == WindowState.Minimized) s_studio.WindowState = WindowState.Normal;
+        // Opened by itself (a big download started): shown without taking the keyboard from what the person is doing.
+        if (!activate && !s_studio.IsVisible) s_studio.ShowActivated = false;
         s_studio.Show();
+        if (!SelfTesting) s_studio.ShowActivated = true;
         if (activate && !SelfTesting) s_studio.Activate();
         _ = engine;
         return s_studio;
+    }
+
+    /// <summary>Settings > Downloads, in a browser window (one opens if Vireo is only by the clock).</summary>
+    internal static void OpenDownloadSettings()
+    {
+        s_trayWindow?.Hide();
+        if (s_background) OpenBrowserFromBackground(null);
+        if (LastActive is { } w) { w._settings.SettingsSection = "Downloads"; w.BringForward(); w.ShowSettings(); }
+    }
+
+    private static bool s_studioHooked;
+    /// <summary>The window's ties to Settings: torrents on or off, and what to say when one is offered while they are off.</summary>
+    private static void HookStudio()
+    {
+        if (s_studioHooked) return;
+        s_studioHooked = true;
+        DownloadsStudio.TorrentsOn = () => TorrentHost.Enabled;
+        DownloadActions.TorrentOpener = OpenTorrentFromOutside;
+        DownloadsStudio.TorrentsOff += SayTorrentsOff;
+    }
+
+    /// <summary>A torrent offered while torrents are off: where to turn them on (a note in the browser, or by the clock).</summary>
+    private static void SayTorrentsOff()
+    {
+        s_torrentsOffSaid++;
+        const string title = "Torrents are off", detail = "Turn them on in Settings > Downloads to open magnet links and .torrent files in Vireo.";
+        if (!s_background && LastActive is { } w && w.IsVisible) { w.ShowToast(title, detail, actions: [("Settings", OpenDownloadSettings)]); return; }
+        if (Core.ProfileContext.Default.Downloads is { } engine) EnsureTray(engine);
+        DlTray?.Balloon(title, detail + " Click to open Settings.", OpenDownloadSettings);
+    }
+
+    private static int s_torrentsOffSaid;
+    internal static int TorrentsOffSaidForTest => s_torrentsOffSaid;
+
+    // ---- Opening by itself as a download starts (Settings > Downloads: Never, For big files, Always) ----
+
+    private static readonly HashSet<string> s_newDownloads = [];
+    internal const long BigDownload = 500L * 1024 * 1024;
+
+    /// <summary>A download started (added, or its size became known): the window opens when Settings says so, once per download.</summary>
+    private static void MaybeOpenStudioFor(DownloadItem item, bool added)
+    {
+        if (item.Parent is not null) return;
+        lock (s_newDownloads)
+        {
+            if (added) s_newDownloads.Add(item.Id);
+            else if (!s_newDownloads.Contains(item.Id)) return;
+        }
+        var mode = SettingsNow?.DownloadsWindowOpen ?? "big";
+        if (mode == "never") { lock (s_newDownloads) s_newDownloads.Remove(item.Id); return; }
+        var big = item.Torrent is not null || item.Total >= BigDownload;
+        var known = item.Torrent is not null || item.Total > 0 || item.State is not (DownloadState.Queued or DownloadState.Downloading);
+        if (mode != "always" && !big)
+        {
+            if (known) lock (s_newDownloads) s_newDownloads.Remove(item.Id); // small: never opens for it
+            return;
+        }
+        lock (s_newDownloads) s_newDownloads.Remove(item.Id);
+        Application.Current?.Dispatcher.BeginInvoke(() => { if (s_studio is not { IsVisible: true }) ShowStudio(activate: false); });
     }
 
     /// <summary>
@@ -69,6 +127,8 @@ public partial class MainWindow
     internal static bool OpenTorrentFromOutside(string link)
     {
         if (!IsTorrentLink(link)) return false;
+        HookStudio();
+        if (!TorrentHost.Enabled) { SayTorrentsOff(); return true; }
         var studio = ShowStudio();
         studio.OpenTorrent(SharedDownloads(Core.ProfileContext.Default), link.Trim());
         return true;

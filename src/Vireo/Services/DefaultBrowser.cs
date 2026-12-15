@@ -12,6 +12,8 @@ public static class DefaultBrowser
 {
     public const string ProgIdPage = "VireoHTML";
     public const string ProgIdUrl = "VireoURL";
+    /// <summary>Torrents: magnet links and .torrent files, opened in Vireo Downloads (offered, never taken over).</summary>
+    public const string ProgIdTorrent = "VireoTorrent";
     public const string ClientName = "Vireo";
 
     /// <summary>Files Vireo shows itself (pages, PDFs in the engine's viewer, pictures): offered under "Open with".</summary>
@@ -38,6 +40,10 @@ public static class DefaultBrowser
         Set($@"{software}\Classes\{ProgIdUrl}", "URL Protocol", "");
         Set($@"{software}\Classes\{ProgIdUrl}\DefaultIcon", null, icon);
         Set($@"{software}\Classes\{ProgIdUrl}\shell\open\command", null, command);
+        Set($@"{software}\Classes\{ProgIdTorrent}", null, "Torrent");
+        Set($@"{software}\Classes\{ProgIdTorrent}", "URL Protocol", "");
+        Set($@"{software}\Classes\{ProgIdTorrent}\DefaultIcon", null, icon);
+        Set($@"{software}\Classes\{ProgIdTorrent}\shell\open\command", null, command);
 
         // The entry in the list of browsers
         var client = $@"{software}\Clients\StartMenuInternet\{ClientName}";
@@ -49,6 +55,9 @@ public static class DefaultBrowser
         Set($@"{client}\Capabilities", "ApplicationIcon", icon);
         Set($@"{client}\Capabilities\URLAssociations", "http", ProgIdUrl);
         Set($@"{client}\Capabilities\URLAssociations", "https", ProgIdUrl);
+        Set($@"{client}\Capabilities\URLAssociations", "magnet", ProgIdTorrent);
+        Set($@"{client}\Capabilities\FileAssociations", ".torrent", ProgIdTorrent);
+        Set($@"{software}\Classes\.torrent\OpenWithProgids", ProgIdTorrent, "");
         foreach (var ext in FileTypes)
         {
             Set($@"{client}\Capabilities\FileAssociations", ext, ProgIdPage);
@@ -62,7 +71,7 @@ public static class DefaultBrowser
     public static void Unregister(string software = "Software")
     {
         using var root = Registry.CurrentUser;
-        foreach (var path in new[] { $@"{software}\Classes\{ProgIdPage}", $@"{software}\Classes\{ProgIdUrl}", $@"{software}\Clients\StartMenuInternet\{ClientName}" })
+        foreach (var path in new[] { $@"{software}\Classes\{ProgIdPage}", $@"{software}\Classes\{ProgIdUrl}", $@"{software}\Classes\{ProgIdTorrent}", $@"{software}\Clients\StartMenuInternet\{ClientName}" })
             root.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
         using var apps = root.OpenSubKey($@"{software}\RegisteredApplications", writable: true);
         apps?.DeleteValue(ClientName, throwOnMissingValue: false);
@@ -71,6 +80,8 @@ public static class DefaultBrowser
             using var open = root.OpenSubKey($@"{software}\Classes\{ext}\OpenWithProgids", writable: true);
             open?.DeleteValue(ProgIdPage, throwOnMissingValue: false);
         }
+        using (var torrent = root.OpenSubKey($@"{software}\Classes\.torrent\OpenWithProgids", writable: true))
+            torrent?.DeleteValue(ProgIdTorrent, throwOnMissingValue: false);
     }
 
     /// <summary>Whether Vireo is registered (so Windows lists it).</summary>

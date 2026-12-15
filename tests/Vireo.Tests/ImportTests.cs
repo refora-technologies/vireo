@@ -137,11 +137,17 @@ public class DefaultBrowserTests
             Assert.Equal("VireoURL", user.OpenSubKey($@"{hive}\Clients\StartMenuInternet\Vireo\Capabilities\URLAssociations")!.GetValue("https"));
             Assert.Equal("VireoHTML", user.OpenSubKey($@"{hive}\Clients\StartMenuInternet\Vireo\Capabilities\FileAssociations")!.GetValue(".html"));
             Assert.Equal(@$"{hive}\Clients\StartMenuInternet\Vireo\Capabilities", user.OpenSubKey($@"{hive}\RegisteredApplications")!.GetValue("Vireo"));
+            // Torrents are offered too (magnet links and .torrent files), for the person to choose in Windows.
+            Assert.Equal("VireoTorrent", user.OpenSubKey($@"{hive}\Clients\StartMenuInternet\Vireo\Capabilities\URLAssociations")!.GetValue("magnet"));
+            Assert.Equal("VireoTorrent", user.OpenSubKey($@"{hive}\Clients\StartMenuInternet\Vireo\Capabilities\FileAssociations")!.GetValue(".torrent"));
+            Assert.Equal("\"C:\\Apps\\Vireo\\Vireo.exe\" \"%1\"", user.OpenSubKey($@"{hive}\Classes\VireoTorrent\shell\open\command")!.GetValue(null));
 
             DefaultBrowser.Register(@"C:\Apps\Vireo\Vireo.exe", hive); // twice is fine
             DefaultBrowser.Unregister(hive);
             Assert.False(DefaultBrowser.IsRegistered(hive));
             Assert.Null(user.OpenSubKey($@"{hive}\Classes\VireoURL"));
+            Assert.Null(user.OpenSubKey($@"{hive}\Classes\VireoTorrent"));
+            Assert.Null(user.OpenSubKey($@"{hive}\Classes\.torrent\OpenWithProgids")?.GetValue("VireoTorrent"));
         }
         finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(hive, false); }
     }

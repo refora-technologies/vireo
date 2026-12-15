@@ -96,15 +96,23 @@ public static class DownloadActions
     {
         try
         {
-            if (System.Windows.Clipboard.ContainsText() && Uri.TryCreate(System.Windows.Clipboard.GetText().Trim(), UriKind.Absolute, out var u) && u.Scheme is "http" or "https") return u.ToString();
+            if (!System.Windows.Clipboard.ContainsText()) return null;
+            var text = System.Windows.Clipboard.GetText().Trim();
+            if (TorrentOpener is not null && text.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase) && !text.Contains('\n')) return text;
+            if (Uri.TryCreate(text, UriKind.Absolute, out var u) && u.Scheme is "http" or "https") return u.ToString();
         }
         catch { /* the clipboard can be busy */ }
         return null;
     }
 
     /// <summary>Adds a pasted link (a file host's share page becomes its direct address). False if it is not a web address.</summary>
+    /// <summary>Opens a magnet link in the Downloads window's Add torrent sheet (set by the app; null in tests without it).</summary>
+    public static Func<string, bool>? TorrentOpener { get; set; }
+
     public static bool AddLink(DownloadEngine engine, string text)
     {
+        // A magnet link pasted where links go: its own sheet (files, folder, sharing).
+        if (text.Trim().StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase) && TorrentOpener is { } open) return open(text.Trim());
         if (!Uri.TryCreate(text.Trim(), UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) return false;
         engine.Add(new DownloadRequest(FileHosts.DirectAddress(u) ?? u.ToString()));
         return true;

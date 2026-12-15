@@ -77,9 +77,11 @@ public sealed class AddLinksSheet : DownloadSheet
     private readonly TextBox _box = new();
     private readonly StackPanel _found = new() { Margin = new Thickness(0, 10, 0, 0) };
     private List<string> _links = [];
+    private readonly bool _torrents;
 
-    public AddLinksSheet(Window owner, string text) : base(owner, "Add links", "Download")
+    public AddLinksSheet(Window owner, string text, bool torrents = true) : base(owner, "Add links", "Download")
     {
+        _torrents = torrents;
         Body.Children.Add(Hint("Paste one link or many, one on each line. Links to files and magnet links work."));
         _box.AcceptsReturn = true;
         _box.TextWrapping = TextWrapping.NoWrap;
@@ -121,7 +123,7 @@ public sealed class AddLinksSheet : DownloadSheet
             if (torrent)
             {
                 name = MagnetName(line) ?? Path.GetFileNameWithoutExtension(line);
-                what = "Torrent";
+                what = _torrents ? "Torrent" : "Torrents are off (Settings > Downloads)";
             }
             else if (web)
             {
@@ -129,11 +131,12 @@ public sealed class AddLinksSheet : DownloadSheet
                 what = DownloadView.HostOf(line);
             }
             else { name = line; what = "Not a link"; }
-            if (torrent || web) _links.Add(line);
-            var glyph = DownloadsStudio.Glyph(torrent ? DownloadsStudio.TorrentGlyph : web ? '' : '', 14, torrent || web ? "Text2" : "Danger");
+            var ok = web || (torrent && _torrents);
+            if (ok) _links.Add(line);
+            var glyph = DownloadsStudio.Glyph(torrent ? DownloadsStudio.TorrentGlyph : web ? '' : '', 14, ok ? "Text2" : "Danger");
             glyph.Width = 22;
             var words = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
-            words.Children.Add(new TextBlock { Text = name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = UiKit.Brush(torrent || web ? "Text" : "Text3") });
+            words.Children.Add(new TextBlock { Text = name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = UiKit.Brush(ok ? "Text" : "Text3") });
             words.Children.Add(new TextBlock { Text = what, FontSize = 11.5, Foreground = UiKit.Brush("Text3") });
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
             DockPanel.SetDock(glyph, Dock.Left);
@@ -242,8 +245,11 @@ public sealed class AddTorrentSheet : DownloadSheet
         Body.Children.Add(folderRow);
 
         // How long it shares once done.
-        Body.Children.Add(new TextBlock { Text = "When it is done, share it", FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 8) });
-        Body.Children.Add(UiKit.Segmented<ShareRule>([("Until it is even", ShareRule.UntilEven), ("For an hour", ShareRule.OneHour), ("Not at all", ShareRule.None)], _share, v => _share = v));
+        // The first choice is the ratio Settings gives (1.0, or 2.0 when chosen there).
+        var ratio = _share == ShareRule.UntilTwo ? ShareRule.UntilTwo : ShareRule.UntilEven;
+        Body.Children.Add(new TextBlock { Text = "After it finishes", FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 0) });
+        Body.Children.Add(new TextBlock { Text = "Torrents work because people share back", FontSize = 11.5, Foreground = UiKit.Brush("Text3"), Margin = new Thickness(0, 2, 0, 8) });
+        Body.Children.Add(UiKit.Segmented<ShareRule>([(ratio == ShareRule.UntilTwo ? "Share until 2.0" : "Share until 1.0", ratio), ("For 2 hours", ShareRule.TwoHours), ("Don't share", ShareRule.None)], _share, v => _share = v));
 
         if (System.IO.File.Exists(_source) || !_source.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase)) Loading("Reading the torrent");
         else Loading("Looking for the file list among the people who have it");

@@ -182,6 +182,21 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>Now playing in Apps: "island" or "open" (always open). One setting for Settings and Apps' options.</summary>
+    internal static string AppsNowPlaying
+    {
+        get => SettingsNow.AppsNowPlaying == "open" ? "open" : "island";
+        set
+        {
+            var v = value == "open" ? "open" : "island";
+            var s = SettingsNow;
+            if (s.AppsNowPlaying == v) return;
+            s.AppsNowPlaying = v;
+            s.Commit();
+            PrismWidget.NowPlayingLookChanged();
+        }
+    }
+
     /// <summary>The tray icon's click: what was on screen before Vireo went to the tray comes back.</summary>
     private static void RestoreFromTray()
     {

@@ -24,11 +24,13 @@ public sealed class TorrentTests : IDisposable
         TorrentHost.Network = false;
         TorrentHost.Port = FreePort();
         TorrentHost.Cache = Path.Combine(_root, "engine");
+        TorrentHost.MeteredForTest = false; // this computer's own connection never decides a test
     }
 
     public void Dispose()
     {
         TorrentHost.Cache = null;
+        TorrentHost.MeteredForTest = null;
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
@@ -180,6 +182,30 @@ public sealed class TorrentTests : IDisposable
     }
 
     [Fact]
+    public async Task On_a_metered_connection_a_finished_torrent_does_not_share()
+    {
+        var (torrent, data, _) = await MakeAsync("metered.bin", ("metered.bin", 200_000));
+        var seed = await SeedAsync(torrent, data, Path.Combine(_root, "seed-cache"));
+        TorrentHost.MeteredForTest = true;
+        try
+        {
+            using var engine = new DownloadEngine(Path.Combine(_root, "state"), new DownloadOptions { Folder = Path.Combine(_root, "dl") });
+            var item = engine.AddTorrent(torrent, share: ShareRule.UntilTwo)!;
+            Assert.Equal(2.0, item.Torrent!.Limit);
+            await Meet(item, seed.Port);
+            await WaitFor(() => item.State == DownloadState.Completed, 60, $"finished ({item.State} {item.Downloaded}/{item.Total} {item.Error})");
+            Assert.False(item.Torrent.Sharing);
+            Assert.Contains("metered", item.Note);
+        }
+        finally
+        {
+            TorrentHost.MeteredForTest = false;
+            await seed.Engine.StopAllAsync();
+            seed.Engine.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task A_torrent_comes_back_after_a_restart_with_its_choices()
     {
         var (torrent, _, _) = await MakeAsync("course", ("part 1.mp4", 80_000), ("part 2.mp4", 80_000));
@@ -187,7 +213,7 @@ public sealed class TorrentTests : IDisposable
         string id;
         using (var engine = new DownloadEngine(state, new DownloadOptions { Folder = Path.Combine(_root, "dl") }))
         {
-            var item = engine.AddTorrent(torrent, priorities: new Dictionary<string, TorrentPriority> { ["part 2.mp4"] = TorrentPriority.Skip }, share: ShareRule.OneHour)!;
+            var item = engine.AddTorrent(torrent, priorities: new Dictionary<string, TorrentPriority> { ["part 2.mp4"] = TorrentPriority.Skip }, share: ShareRule.TwoHours)!;
             id = item.Id;
             await WaitFor(() => item.Torrent?.Manager is not null, 20, "the torrent engine took it");
             engine.Pause(item);
@@ -199,7 +225,7 @@ public sealed class TorrentTests : IDisposable
             var item = again.Items.Single(i => i.Id == id);
             Assert.NotNull(item.Torrent);
             Assert.Equal(DownloadState.Paused, item.State);
-            Assert.Equal(ShareRule.OneHour, item.Torrent!.Share);
+            Assert.Equal(ShareRule.TwoHours, item.Torrent!.Share);
             Assert.Equal(TorrentPriority.Skip, item.Torrent.Priorities["part 2.mp4"]);
             Assert.True(File.Exists(item.Torrent.Source));
             again.Resume(item);

@@ -168,6 +168,7 @@ internal sealed partial class PrismWidget : Window
         SourceInitialized += (_, _) =>
         {
             Native.StyleWindow(this);
+            { var me = new WindowInteropHelper(this).Handle; if (GetWindowLongPtr(me, GWLP_HWNDPARENT) == 0) SetWindowLongPtr(me, GWLP_HWNDPARENT, HiddenOwner()); }
             PlaceOnScreen(); // in screen pixels, once it has a window (before it is seen)
             // Acrylic, as Prism had: the desktop shows softly through the widget.
             if (Native.UseMica(this, Native.Backdrop.Acrylic)) Background = System.Windows.Media.Brushes.Transparent;
@@ -206,7 +207,7 @@ internal sealed partial class PrismWidget : Window
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible && Vireo.MainWindow.SelfTesting) Native.KeepOnTestScreen(this); // a test run stays on its own screen
-            if (IsVisible) { _appsTimer.Start(); PushOpenApps(); PushNowPlaying(); } else _appsTimer.Stop();
+            if (IsVisible) { _appsTimer.Start(); PushOpenApps(); PushNowPlaying(); } else { _appsTimer.Stop(); StopMeter(); }
             // Remembered: the widget comes back at the next start only if it was showing (never noted while Vireo closes).
             if (!_closing && !Vireo.MainWindow.EndingSession && !Vireo.MainWindow.Leaving && _prefs["wasVisible"]?.GetValue<bool>() != IsVisible)
             {
@@ -242,7 +243,7 @@ internal sealed partial class PrismWidget : Window
         if (s_one is not { } w) return;
         var me = new WindowInteropHelper(w).Handle;
         if (me == 0) return;
-        nint owner = 0;
+        nint owner = HiddenOwner();
         if (browser is not null && KeepBoth && !Vireo.MainWindow.Parked && browser.IsVisible && w.IsVisible)
             owner = browser.Handle;
         if (GetWindowLongPtr(me, GWLP_HWNDPARENT) != owner) SetWindowLongPtr(me, GWLP_HWNDPARENT, owner);
@@ -253,7 +254,21 @@ internal sealed partial class PrismWidget : Window
     {
         if (s_one is not { } w) return;
         var me = new WindowInteropHelper(w).Handle;
-        if (me != 0 && GetWindowLongPtr(me, GWLP_HWNDPARENT) == browser.Handle) SetWindowLongPtr(me, GWLP_HWNDPARENT, 0);
+        if (me != 0 && GetWindowLongPtr(me, GWLP_HWNDPARENT) == browser.Handle) SetWindowLongPtr(me, GWLP_HWNDPARENT, HiddenOwner());
+    }
+
+    private static System.Windows.Interop.HwndSource? s_hiddenOwner;
+    /// <summary>
+    /// A window that is never shown, owning Apps whenever no browser does: an owned window gets no taskbar button, so Apps
+    /// never shows on the taskbar as a running app (an owner of 0 would put it there).
+    /// </summary>
+    private static nint HiddenOwner()
+    {
+        s_hiddenOwner ??= new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("Vireo apps")
+        {
+            Width = 0, Height = 0, WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = 0x80, // a hidden tool pop-up
+        });
+        return s_hiddenOwner.Handle;
     }
 
     /// <summary>Pinned: the widget stays open beside the browser (both at once). Off: browser mode is the browser alone.</summary>
@@ -420,10 +435,72 @@ internal sealed partial class PrismWidget : Window
             }
         }
         finally { _askingNowPlaying = false; }
+        FollowSound(data);
         var key = data?.ToJsonString() ?? "";
         if (key == _nowPlaying) return;
         _nowPlaying = key;
         Post(new JsonObject { ["event"] = "nowPlaying", ["data"] = data });
+    }
+
+    // ---- The Island's bars: Vireo's own sound (Services/SoundMeter.cs) ----
+
+    private SoundMeter? _meter;
+    private uint _meterFor;
+    private long _levelsPosted;
+
+    /// <summary>Levels posted to the page since Vireo started (for the self-test).</summary>
+    internal static long LevelsPosted => s_one?._levelsPosted ?? 0;
+
+    /// <summary>The newest levels (for the self-test: which band is loudest).</summary>
+    internal static float[]? LastLevels { get; private set; }
+
+    /// <summary>Why the meter could not listen, if it could not (for the self-test).</summary>
+    internal static string? MeterProblem => SoundMeter.Supported ? SoundMeter.LastError : "this Windows has no process loopback";
+
+    /// <summary>
+    /// The meter listens only while the Island's pill can show its bars: Apps on screen, the Island chosen, and something
+    /// playing out loud. It listens to the page engine that plays it. A meter that could not start is not tried again until
+    /// what plays (or the engine) changes, or Apps is shown again.
+    /// </summary>
+    private void FollowSound(JsonObject? data)
+    {
+        uint pid = 0;
+        if (data?["playing"]?.GetValue<bool>() == true && data["muted"]?.GetValue<bool>() != true && IsVisible && !_hiding
+            && Vireo.MainWindow.AppsNowPlaying == "island" && SoundMeter.Supported && Vireo.MainWindow.NowPlaying() is { } now)
+            try { pid = now.Tab.View?.CoreWebView2?.BrowserProcessId ?? 0; } catch { /* the page went away */ }
+        if (pid == 0) { StopMeter(); return; }
+        if (_meterFor == pid && _meter is not null) return;
+        StopMeter();
+        _meterFor = pid;
+        _meter = new SoundMeter(pid, levels =>
+        {
+            var arr = new JsonArray();
+            foreach (var l in levels) arr.Add(Math.Round(l, 1));
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_meter is null) return;
+                _levelsPosted++;
+                LastLevels = levels;
+                Post(new JsonObject { ["event"] = "levels", ["data"] = arr });
+            });
+        });
+    }
+
+    private void StopMeter()
+    {
+        var m = _meter;
+        _meter = null;
+        _meterFor = 0;
+        if (m is not null) _ = Task.Run(m.Dispose); // never waits on the window's thread
+    }
+
+    /// <summary>"Now playing in Apps" changed (in Settings or the options): the page follows at once, and the meter.</summary>
+    internal static void NowPlayingLookChanged()
+    {
+        if (s_one is not { } w) return;
+        w.Post(new JsonObject { ["event"] = "prefs", ["data"] = new JsonObject { ["nowPlayingLook"] = Vireo.MainWindow.AppsNowPlaying } });
+        w._nowPlaying = ""; // asked again, so the meter starts or stops
+        w.PushNowPlaying();
     }
 
     /// <summary>
@@ -597,6 +674,7 @@ internal sealed partial class PrismWidget : Window
                 _prefs["launchOnStartup"] = AutoStartOn(); // Vireo's own "Start with Windows", the one switch for both
                 _prefs["closeToTray"] = Vireo.MainWindow.CloseToTray; // Vireo's own "When you close Vireo", the one switch for both
                 _prefs["saveRamInMini"] = Vireo.MainWindow.SaveRamInMini; // Vireo's own "Save memory in mini mode"
+                _prefs["nowPlayingLook"] = Vireo.MainWindow.AppsNowPlaying; // Vireo's own "Now playing in Apps"
                 _prefs.Remove("swapOnClose"); // the old "Swap with browser" is gone
                 {
                     // Vireo's own "Order by use", and how much each app is really used (never saved in the widget's file).
@@ -622,12 +700,17 @@ internal sealed partial class PrismWidget : Window
             case "mediaMute": Vireo.MainWindow.ToggleNowPlayingMute(); _ = Task.Delay(150).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
             case "mediaPrev": Vireo.MainWindow.PressNowPlaying("previoustrack"); _ = Task.Delay(700).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
             case "mediaNext": Vireo.MainWindow.PressNowPlaying("nexttrack"); _ = Task.Delay(700).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying)); return true;
+            case "mediaSeek":
+                if (args.Count > 0 && args[0] is JsonValue fv && fv.TryGetValue<double>(out var fraction)) Vireo.MainWindow.SeekNowPlaying(fraction);
+                _ = Task.Delay(300).ContinueWith(_ => Dispatcher.BeginInvoke(PushNowPlaying));
+                return true;
             case "savePrefs":
                 if (args.Count > 0 && args[0] is JsonObject patch)
                     foreach (var (k, v) in patch.ToList())
                     {
                         if (k == "closeToTray") { Vireo.MainWindow.CloseToTray = v?.GetValue<bool>() != false; continue; } // kept in Vireo's settings
                         if (k == "saveRamInMini") { Vireo.MainWindow.SaveRamInMini = v?.GetValue<bool>() == true; continue; }
+                        if (k == "nowPlayingLook") { Vireo.MainWindow.AppsNowPlaying = v?.GetValue<string>() ?? "island"; continue; }
                         if (k == "orderByUse") { Vireo.MainWindow.OrderByUse = v?.GetValue<bool>() == true; continue; }
                         if (k == "appUse") continue; // worked out by Vireo, never stored
                         _prefs[k] = v?.DeepClone();
@@ -914,10 +997,9 @@ internal sealed partial class PrismWidget : Window
                 for (var i = 0; i < 15; i++) { if (File.Exists(PinnedShortcut)) return true; Thread.Sleep(200); }
                 return false;
             });
-            if (pinned) return true;
-            // Windows did not take it: Apps shows its own button on the taskbar, for a right-click and "Pin to taskbar".
-            ShowInTaskbar = true;
-            return false;
+            // Windows did not take it. Apps stays off the taskbar all the same (it is a pop-up, not a running app): the person
+            // pins it from Start instead (the toast says how).
+            return pinned;
         }
         catch (Exception e) { App.Log("Pinning Apps", e); return false; }
     }

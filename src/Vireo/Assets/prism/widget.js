@@ -188,7 +188,7 @@ function backToFavs() {
 
 /* ---------- fit the window to its content: 4 icons across, no empty space ---------- */
 const COLS = 4;
-let fitT;
+let fitT, lastHeight = 0;
 function fitWindow() {
   clearTimeout(fitT);
   fitT = setTimeout(() => {
@@ -205,9 +205,11 @@ function fitWindow() {
     let height = Math.round(top + Math.min(rows, searching ? 5 : 99) * rowH + 30 + (backRow ? backRow.offsetHeight + 4 : 0));
     const bar = $('#pbar');
     if (!bar.hidden) { const m = getComputedStyle(bar); height += bar.offsetHeight + parseFloat(m.marginTop) + parseFloat(m.marginBottom); }
-    // Options open: tall enough for the whole panel (with a short grid its last rows fell below the window).
+    // Vireo's Now playing Island opens over the apps: room for the open card under its pill (nowplaying.js).
+    height = Math.max(height, window.vireoNeedHeight?.() || 0);
+    // Options are a page inside the window: it keeps the height it had (its list scrolls); only the width follows the icon size.
     const prefs = $('#prefs');
-    if (!prefs.hidden && !prefs.classList.contains('closing')) height = Math.max(height, prefs.offsetTop + prefs.offsetHeight + 12);
+    if (!prefs.hidden && lastHeight) height = lastHeight; else lastHeight = height;
     api.fitWidget(width, height);
   }, 30);
 }
@@ -302,7 +304,7 @@ function useProfiles(data) {
   document.body.classList.toggle('multi', !!profiles);
   $('#pbar').hidden = !profiles;
   if (!profiles) { toggleSheet(false); if (before !== undefined) showProfile(profile); fitWindow(); return; }
-  // The shown profile's colour: the header's ring, the glow, the switches.
+  // The shown profile's colour: the glow and the switches.
   document.body.style.setProperty('--accent', shownProfile().color);
   document.body.style.setProperty('--accent-ink', '#0A0D0C');
   headerForProfile();
@@ -483,8 +485,8 @@ function togglePrefs(force) {
   const p = $('#prefs');
   const open = force ?? p.hidden;
   if (open) {
-    p.classList.remove('closing'); p.hidden = false; $('#btnPrefs').classList.add('on');
-    requestAnimationFrame(() => { placeThumb($('#segSize')); placeThumb($('#segHome')); });
+    p.classList.remove('closing'); p.hidden = false; p.scrollTop = 0; $('#btnPrefs').classList.add('on');
+    requestAnimationFrame(() => { placeThumb($('#segSize')); placeThumb($('#segHome')); $('#btnPrefsBack').focus({ preventScroll: true }); });
     fitWindow();
     return;
   }
@@ -499,6 +501,7 @@ function closeMenus() { $('#menu').hidden = true; togglePrefs(false); }
 $('#btnMin').addEventListener('click', () => api.minimize());
 $('#btnClose').addEventListener('click', () => api.close());
 $('#btnPrefs').addEventListener('click', (e) => { e.stopPropagation(); $('#menu').hidden = true; togglePrefs(); });
+$('#btnPrefsBack').addEventListener('click', (e) => { e.stopPropagation(); togglePrefs(false); });
 document.addEventListener('mousedown', (e) => {
   if (!e.target.closest('#prefs') && !e.target.closest('#btnPrefs')) togglePrefs(false);
   if (!e.target.closest('#menu')) $('#menu').hidden = true;
@@ -530,8 +533,8 @@ $('#btnAddSiteGo').addEventListener('click', addSite);
 $('#addSiteUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') addSite(); if (e.key === 'Escape') { $('#addSiteRow').hidden = true; } e.stopPropagation(); });
 $('#btnPin').addEventListener('click', async () => {
   togglePrefs(false);
-  // Pinned at once; if Windows would not take it, Apps' own button is on the taskbar for a right-click.
-  toast(await api.pinToTaskbar?.() ? 'Vireo Apps is pinned to the taskbar' : 'Right-click Vireo Apps on the taskbar, then Pin to taskbar');
+  // Pinned at once; if Windows would not take it, from Start (Apps never shows as a running app on the taskbar).
+  toast(await api.pinToTaskbar?.() ? 'Vireo Apps is pinned to the taskbar' : 'Windows did not pin it: find Vireo Apps in Start, right-click it, then Pin to taskbar');
 });
 $('#swNames').addEventListener('click', () => setUi('names', ui().names === false));
 $('#swGlow').addEventListener('click', () => setUi('glow', ui().glow === false));
@@ -585,6 +588,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#psheet').hidden) { toggleSheet(false); return; }
   if (e.key === 'Escape') closeMenus();
   if (e.target === $('#q') || e.target.tagName === 'INPUT' || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!$('#prefs').hidden) return; // typing on the Options page does not jump to the search behind it
   if (e.key.length === 1 && /\S/.test(e.key)) $('#q').focus();
 });
 window.addEventListener('blur', () => { $('#menu').hidden = true; });

@@ -151,8 +151,8 @@ public partial class MainWindow
                 (s.KeepVisitsDays is 30 or 365 ? s.KeepVisitsDays : 90) switch { 365 => "Visits kept a year", var d => $"Visits kept {d} days" }],
                 "Suggestions, what Vireo learned, earlier sessions", null),
             ["Search"] = ([engine, On(s.SearchSuggestions, "Ideas as you type", "No ideas as you type")], "The search for what you type in the address bar", null),
-            ["Downloads"] = ([folder, s.DownloadConnections == 0 ? "Connections: automatic" : $"{s.DownloadConnections} connections", s.DownloadManager ? "Download manager" : null],
-                "Where they go, speed, buttons on videos", null),
+            ["Downloads"] = ([folder, s.DownloadConnections == 0 ? "Connections: automatic" : $"{s.DownloadConnections} connections", s.Torrents ? "Torrents on" : "Torrents off"],
+                "Where they go, speed, the Downloads window, torrents", null),
             ["Tabs and memory"] = ([s.TabSide switch { TabSide.Bottom => "Tabs at the bottom", TabSide.Left => "Tabs on the left", TabSide.Right => "Tabs on the right", _ => "Tabs on top" },
                 !s.RestoreTabs ? "Starts fresh" : s.OpenWith == "new" ? "Opens on a new tab" : "Opens where you left off",
                 TabSleepPolicy.ModeOf(s.TabSleep) switch { SleepMode.SaveMore => "Sleeping: save more", SleepMode.Off => "Sleeping off", _ => "Sleeping: automatic" }],
@@ -291,7 +291,10 @@ public partial class MainWindow
             ui.Row("Remember where you were in pages", "Tabs come back scrolled where you left them, and a video you reopen carries on from where you stopped. Kept on this computer only, never for private windows.",
                 ui.Switch(s.RememberPlaces, on => { s.RememberPlaces = on; Save(); if (!on) Places?.Clear(); })),
             ui.Row("Order by use", "Apps' tiles and the start page's sites by how often and how lately you use them, worked out on this computer. Off: your own order.",
-                ui.Switch(s.OrderByUse, on => { s.OrderByUse = on; Save(); _homeTopKey = ""; })));
+                ui.Switch(s.OrderByUse, on => { s.OrderByUse = on; Save(); _homeTopKey = ""; })),
+            // The same choice as in Apps' options (see AppsNowPlaying).
+            ui.Row("Now playing in Apps", "Island: a small pill above your apps while something plays, with bars that follow its sound; rest the pointer on it and it opens into the player. Always open: the player always sits above your apps.",
+                ui.Choice<string>([("Island", "island"), ("Always open", "open")], AppsNowPlaying, v => AppsNowPlaying = v)));
 
         // Starting and closing: what stays running, and how much memory it keeps (one place for all of it).
         var startup = ui.Card(
@@ -406,14 +409,36 @@ public partial class MainWindow
             ui.Row("Sort downloads into folders", "Video, Music, Pictures, Documents, Programs and Compressed, inside the download folder. A folder you pick yourself is left as it is.",
                 ui.Switch(s.SortByType, on => { s.SortByType = on; Save(); })));
 
-        // The Downloads window and torrents (his picks, 2026-12-14: Studio, torrents on, share until even / an hour / not).
-        var studio = ui.Card(
-            ui.Row("Downloads window", "Every download with its details, connections and torrents, in a window of its own. Also from the Downloads icon by the clock and Ctrl+Shift+J.",
-                ui.Button("Open", () => ShowStudio())),
-            ui.Row("When a torrent is done, share it", "Others downloaded from you while it came in; sharing back for a while keeps torrents working for everyone.",
-                ui.Choice<string>([("Until it is even", "even"), ("For an hour", "hour"), ("Not at all", "none")], s.TorrentShare, v => { s.TorrentShare = v; Save(); })),
-            ui.Row("Torrent port", "Where other people reach you. Automatic picks a free one each time; set one if your router lets it through.",
+        // The Downloads window and torrents, as decided on the prototype (2026-12-14): when the window opens by itself, torrents
+        // on or off, how long a finished torrent shares, its upload limit, no sharing on metered connections, the port, and
+        // magnet links from other apps.
+        var studioRows = new List<UiNode>
+        {
+            ui.Row("Open the Downloads window when a download starts", "Big files: 500 MB and up, and every torrent.",
+                ui.Choice<string>([("Never", "never"), ("For big files", "big"), ("Always", "always")], s.DownloadsWindowOpen, v => { s.DownloadsWindowOpen = v; Save(); })),
+            ui.Row("Torrents", s.Torrents ? "On: magnet links and .torrent files open in Vireo Downloads." : "Off: magnet links and .torrent files are left to other apps.",
+                ui.Switch(s.Torrents, on => { s.Torrents = on; Save(); RefreshSettings(); })),
+        };
+        if (s.Torrents)
+        {
+            studioRows.Add(ui.Row("After a torrent finishes, share", "Until you have shared as much as you took is fair, and keeps torrents fast for everyone.",
+                ui.Choice<string>([("Until 1.0", "even"), ("Until 2.0", "two"), ("For 2 hours", "hours"), ("Don't share", "none")], s.TorrentShare == "hour" ? "hours" : s.TorrentShare, v => { s.TorrentShare = v; Save(); })));
+            studioRows.Add(ui.Row("Upload speed limit", "What torrents send to others, so the rest of your connection stays free.",
+                ui.Choice<int>([("None", 0), ("1 MB/s", 1024), ("256 KB/s", 256)], s.TorrentUploadKBps, v => { s.TorrentUploadKBps = v; Save(); })));
+            studioRows.Add(ui.Row("Don't share on metered connections", "Phone hotspots and capped Wi-Fi.",
+                ui.Switch(s.TorrentNotOnMetered, on => { s.TorrentNotOnMetered = on; Save(); })));
+            studioRows.Add(ui.Row("Torrent port", "Where other people reach you. Automatic picks a free one each time; set one if your router lets it through.",
                 ui.Stepper(s.TorrentPort, 0, 65535, 1, v => v == 0 ? "Automatic" : v.ToString(System.Globalization.CultureInfo.InvariantCulture), v => { s.TorrentPort = v; Save(); })));
+            studioRows.Add(ui.Row("Magnet links from other apps", "Windows lets you choose which app opens them; Vireo cannot choose itself. Pick Vireo for magnet links there.",
+                ui.Button("Choose in Windows", () =>
+                {
+                    try { DefaultBrowser.Register(Environment.ProcessPath!); } catch { /* the registry is locked down: Settings may still list it */ }
+                    DefaultBrowser.OpenSettings();
+                })));
+        }
+        studioRows.Add(ui.Block("The Downloads window", "Also from the Downloads icon by the clock, the Downloads panel, or Ctrl+Shift+J.",
+            ui.Button("Open the Downloads window", () => ShowStudio())));
+        var studio = ui.Card([.. studioRows]);
 
         // Profiles: whose settings these are, where links from other programs open, and the sites kept in a profile.
         var all = Profiles.All();
@@ -443,7 +468,7 @@ public partial class MainWindow
             ("Privacy and blocking", "", [BlockingCard(ui), privacy]),
             ("History and suggestions", "\uE81C", HistorySettingsCards(ui)),
             ("Search", "", [search]),
-            ("Downloads", "", [downloads, manager]),
+            ("Downloads", "", [downloads, studio, manager]),
             ("Tabs and memory", "", [tabs, startup, memory]),
             ("Browser", "", [yours]),
             ("Profiles", "", [profilesCard]),

@@ -31,20 +31,30 @@ internal sealed partial class SelfTest
             PrismWidget.ShowWidget();
             await WaitFor(() => PrismWidget.IsShowing && PrismWidget.PageReadyForTest, 20000);
             Check("Apps opens (Alt+G)", PrismWidget.IsShowing && PrismWidget.PageReadyForTest);
+            Check("Apps is not on the taskbar as a running app", PrismWidget.WindowForTest is { } appsWindow && !OnTaskbar(appsWindow));
             await Task.Delay(900);
             await AppsShot("95-apps");
             var header = await AppsEval("(() => { const n = document.getElementById('pName'), m = document.getElementById('pMail'); return [n, m].filter(e => e && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent).join(' | '); })()");
             Check("the header's words fit (nothing cut short)", header == "\"\"", header);
 
-            // Its options: every row inside the panel, no word spilling out or cut short.
+            // No ring around the profile picture (his pick).
+            var ring = (await AppsEval("getComputedStyle(document.querySelector('.avatar'), '::before').content")).Trim('"');
+            Check("no ring around the profile picture", ring is "none" or "normal", ring);
+            // Its options: a page that slides in inside the window (his pick A); the window keeps its size; Back closes it.
+            var sizeBefore = PrismWidget.WindowForTest is { } wb ? (wb.ActualWidth, wb.ActualHeight) : (0, 0);
             await AppsEval("document.getElementById('btnPrefs').click()");
             await Task.Delay(900);
+            var page = (await AppsEval("(() => { const p = document.getElementById('prefs'), r = p.getBoundingClientRect(); return [p.hidden ? 'hidden' : 'shown', Math.round(r.left), Math.round(r.top), Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom), document.querySelector('.op-t')?.textContent].join(' | '); })()")).Trim('"');
+            var sizeOpen = PrismWidget.WindowForTest is { } wo ? (wo.ActualWidth, wo.ActualHeight) : (0, 0);
+            Check("Options open as a page filling the window, with Back and its title", page == "shown | 0 | 0 | 0 | 0 | Options", page);
+            Check("the window keeps its size while Options show", Math.Abs(sizeOpen.Item1 - sizeBefore.Item1) < 2 && Math.Abs(sizeOpen.Item2 - sizeBefore.Item2) < 2, $"{sizeBefore} -> {sizeOpen}");
             await AppsShot("96-apps-options");
             var spill = await AppsEval("""
                 (() => {
                   const p = document.getElementById('prefs'); if (!p || p.hidden) return 'no panel';
                   const box = p.getBoundingClientRect(), bad = [];
                   p.querySelectorAll('span, button, b, div').forEach(e => {
+                    if (e.closest('.op-head')) return; // the page's own header runs edge to edge
                     const r = e.getBoundingClientRect();
                     if (!r.width) return;
                     const label = (e.id || e.className || e.tagName) + ' "' + (e.textContent || '').trim().slice(0, 24) + '"';
@@ -54,9 +64,10 @@ internal sealed partial class SelfTest
                   return bad.join(' | ');
                 })()
                 """);
-            Check("the options fit inside their panel", spill == "\"\"", spill);
-            await AppsEval("document.getElementById('btnPrefs').click()");
+            Check("the options fit inside their page", spill == "\"\"", spill);
+            await AppsEval("document.getElementById('btnPrefsBack').click()");
             await Task.Delay(500);
+            Check("Back closes Options", (await AppsEval("document.getElementById('prefs').hidden ? 'closed' : 'open'")).Trim('"') == "closed");
 
             await RunAppsNowPlayingAsync(browser);
             await RunAppsPopupUseAsync(browser);

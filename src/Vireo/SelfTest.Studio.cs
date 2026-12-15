@@ -3,6 +3,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Windows;
+using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using MonoTorrent;
 using MonoTorrent.Client;
@@ -22,6 +23,7 @@ internal sealed partial class SelfTest
     {
         var engine = w.Downloads;
         foreach (var old in engine.Items.ToList()) engine.Remove(old);
+        TorrentHost.MeteredForTest = false; // this computer's own connection never decides a test
 
         async Task StudioShot(string name, Window window)
         {
@@ -156,6 +158,82 @@ internal sealed partial class SelfTest
         }
         await seeder.StopAllAsync();
 
+        // ---- On the taskbar: the window is an app of its own ----
+        Check("the Downloads window has its own taskbar button", OnTaskbar(studio));
+
+        // ---- Dropped on the window: links go through Add links, a .torrent file opens its sheet ----
+        const string orbit = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Orbit+OS";
+        studio.AcceptDrop(new DataObject(DataFormats.UnicodeText, $"{baseUrl}/fractal.jpg\n{orbit}"));
+        await Task.Delay(400);
+        var dropped = Application.Current.Windows.OfType<AddLinksSheet>().FirstOrDefault();
+        Check("links dropped on the window open Add links with them", dropped is { LinksForTest: 2 }, $"{dropped?.LinksForTest}");
+        dropped?.Close();
+        studio.AcceptDrop(new DataObject(DataFormats.FileDrop, new[] { torrentFile }));
+        await Task.Delay(400);
+        var droppedTorrent = Application.Current.Windows.OfType<AddTorrentSheet>().FirstOrDefault();
+        Check("a .torrent file dropped on the window opens its sheet", droppedTorrent is not null);
+        droppedTorrent?.Close();
+        await Task.Delay(200);
+
+        // ---- Torrents off (Settings > Downloads): magnet links are left alone, and Vireo says where to turn them on ----
+        w.Settings.Torrents = false;
+        w.Settings.Commit();
+        await Task.Delay(300);
+        var said = MainWindow.TorrentsOffSaidForTest;
+        MainWindow.OpenTorrentFromOutside(orbit);
+        await Task.Delay(500);
+        Check("with torrents off, a magnet link opens no sheet, and Vireo says where to turn them on",
+            MainWindow.TorrentsOffSaidForTest == said + 1 && !Application.Current.Windows.OfType<AddTorrentSheet>().Any(), $"said {MainWindow.TorrentsOffSaidForTest - said}");
+        var offSheet = studio.OpenAddLinks(orbit);
+        await Task.Delay(300);
+        Check("and Add links does not take torrents", offSheet.LinksForTest == 0, $"{offSheet.LinksForTest}");
+        offSheet.Close();
+        w.Settings.Torrents = true;
+        w.Settings.Commit();
+        await Task.Delay(300);
+
+        // ---- The Downloads icon's menu, as in the prototype ----
+        var menu = MainWindow.DownloadsMenuForTest;
+        Check("the Downloads icon's menu: the browser, the window, Add links, Download settings, Quit",
+            menu.Contains("Open the browser") && menu.Any(m => m.StartsWith("Downloads window", StringComparison.Ordinal)) && menu.Contains("Add links...") && menu.Contains("Download settings") && menu.Contains("Quit Vireo"),
+            string.Join(" | ", menu));
+
+        // ---- Settings > Downloads: the rows decided on the prototype ----
+        w.Settings.SettingsSection = "Downloads";
+        await w.ShowSettingsAsync();
+        await WaitFor(() => w.SettingsShowing, 6000);
+        await Task.Delay(800);
+        await w.SettingsEvalAsync("(() => { const h = [...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === 'Open the Downloads window when a download starts'); if (h) h.scrollIntoView({ block: 'start' }); scrollBy(0, -80); })()");
+        await Task.Delay(500);
+        var page = (await w.SettingsEvalAsync("document.body.innerText")).Trim('"');
+        // A choice shows only its current option; its short list holds the rest (opened, read, closed again, nothing picked).
+        page += (await w.SettingsEvalAsync("(() => { let t = ''; for (const b of document.querySelectorAll('.k-choice')) { b.click(); " +
+            "t += [...document.querySelectorAll('.k-list .item .label')].map(l => l.textContent).join('|') + '|'; " +
+            "document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); } return t; })()")).Trim('"');
+        string[] rows = ["Open the Downloads window when a download starts", "For big files", "Torrents", "After a torrent finishes, share", "Until 2.0", "For 2 hours",
+            "Upload speed limit", "256 KB/s", "on metered connections", "Torrent port", "Magnet links from other apps", "Open the Downloads window"];
+        var missing = rows.Where(r => !page.Contains(r, StringComparison.Ordinal)).ToList();
+        Check("Settings > Downloads has the decided rows (window, torrents, sharing, upload limit, metered, port, magnet links)", missing.Count == 0, "missing: " + string.Join(", ", missing));
+        await Shot("studio-settings");
+        await w.CloseSettingsAsync();
+
+        // ---- Opening by itself as a download starts (Never / For big files / Always) ----
+        studio.Close();
+        await WaitFor(() => MainWindow.StudioForTest is null, 3000);
+        w.Settings.DownloadsWindowOpen = "big";
+        w.Settings.Commit();
+        engine.Add(new DownloadRequest($"{baseUrl}/fractal.jpg", "small-one.jpg"));
+        await Task.Delay(2500);
+        Check("with For big files, a small download does not open the window", MainWindow.StudioForTest is null);
+        w.Settings.DownloadsWindowOpen = "always";
+        w.Settings.Commit();
+        engine.Add(new DownloadRequest($"{baseUrl}/aurora.jpg", "opens-the-window.jpg"));
+        await WaitFor(() => MainWindow.StudioForTest is { IsVisible: true }, 5000);
+        Check("with Always, a download that starts opens the window", MainWindow.StudioForTest is { IsVisible: true });
+        w.Settings.DownloadsWindowOpen = "big";
+        w.Settings.Commit();
+        studio = MainWindow.StudioForTest ?? MainWindow.ShowStudio(activate: false);
+
         // ---- The flyout's way to the window, and the browser panel's ----
         studio.Close();
         await WaitFor(() => MainWindow.StudioForTest is null, 3000);
@@ -165,6 +243,7 @@ internal sealed partial class SelfTest
         {
             var words = Words(fly);
             Check("the flyout offers the Downloads window and the browser", words.Contains("Downloads window") && words.Contains("Browser") && !words.Contains("Open Vireo"), string.Join(" | ", words.Take(30)));
+            Check("the flyout is not on the taskbar", !OnTaskbar(fly));
             await StudioShot("studio-flyout", fly);
         }
         MainWindow.HideTrayWindowForTest();
@@ -179,6 +258,21 @@ internal sealed partial class SelfTest
         Check("the Downloads panel's button opens the window", button && MainWindow.StudioForTest is { IsVisible: true }, $"button {button}");
         MainWindow.StudioForTest?.Close();
         foreach (var old in engine.Items.ToList()) engine.Remove(old);
+        TorrentHost.MeteredForTest = null;
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+    /// <summary>Whether Windows gives the window a taskbar button: shown, and an app window or one with no owner (not a tool window).</summary>
+    internal static bool OnTaskbar(Window window)
+    {
+        var h = new WindowInteropHelper(window).Handle;
+        if (h == IntPtr.Zero || !window.IsVisible) return false;
+        var ex = GetWindowLong(h, -20);
+        if ((ex & 0x40000) != 0) return true; // WS_EX_APPWINDOW
+        if ((ex & 0x80) != 0) return false;   // WS_EX_TOOLWINDOW
+        return GetWindow(h, 4) == IntPtr.Zero; // GW_OWNER: none
     }
 
     private static int FreePort()

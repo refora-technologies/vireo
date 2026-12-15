@@ -450,6 +450,21 @@ public partial class MainWindow
         try { RunQuietly(core, $"(()=>{{const v=window[Symbol.for('vireo.media')];if(v)v.press('{action}')}})()"); } catch { /* the page went away */ }
     }
 
+    /// <summary>
+    /// Moves what plays to <paramref name="fraction"/> of its length (the seek line in Apps). The same media the card shows:
+    /// the one playing, else the one furthest along; never a live call stream or a short clip.
+    /// </summary>
+    internal static void SeekNowPlaying(double fraction)
+    {
+        if (!double.IsFinite(fraction) || NowPlaying() is not { } now || now.Tab.View?.CoreWebView2 is not { } core) return;
+        var f = Math.Clamp(fraction, 0, 1).ToString("0.00000", System.Globalization.CultureInfo.InvariantCulture);
+        var script = "(()=>{const live=x=>typeof MediaStream!=='undefined'&&x.srcObject instanceof MediaStream;" +
+            "const all=[...document.querySelectorAll('video,audio')].filter(x=>!live(x)&&isFinite(x.duration)&&x.duration>=15);" +
+            "const m=all.find(x=>!x.paused&&x.currentTime>0)||all.filter(x=>x.currentTime>0).sort((a,b)=>b.currentTime-a.currentTime)[0];" +
+            $"if(m)m.currentTime=m.duration*{f}}})()";
+        try { RunQuietly(core, script); } catch { /* the page went away */ }
+    }
+
     internal static void ToggleNowPlaying()
     {
         if (NowPlaying() is not { } now) return;

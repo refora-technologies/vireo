@@ -75,8 +75,17 @@ public sealed class Settings
     public string DownloadFolder { get; set; } = "";
     /// <summary>The Downloads window's place: "x,y,w,h,max" (empty: centred on the screen).</summary>
     public string DownloadsWindowPlace { get; set; } = "";
-    /// <summary>How long a finished torrent shares: "even" (until it has given back as much as it took), "hour", "none".</summary>
+    /// <summary>When the Downloads window opens by itself as a download starts: "never", "big" (500 MB and up, every torrent), "always".</summary>
+    public string DownloadsWindowOpen { get; set; } = "big";
+    /// <summary>Magnet links and .torrent files open in Vireo Downloads (off: they are left to other apps).</summary>
+    public bool Torrents { get; set; } = true;
+    /// <summary>How long a finished torrent shares: "even" (until it has given back as much as it took, 1.0), "two" (2.0),
+    /// "hours" (two hours), "none". ("hour" from before is read as "hours".)</summary>
     public string TorrentShare { get; set; } = "even";
+    /// <summary>The most torrents upload, in kilobytes per second; 0 means no limit.</summary>
+    public int TorrentUploadKBps { get; set; } = 1024;
+    /// <summary>No sharing while Windows says the connection is metered (phone hotspots, capped Wi-Fi).</summary>
+    public bool TorrentNotOnMetered { get; set; } = true;
     /// <summary>The port torrents listen on; 0 lets Windows pick one.</summary>
     public int TorrentPort { get; set; }
     /// <summary>Where a private window's downloads go: "" until asked (at the first private download), "same" for
@@ -92,6 +101,9 @@ public sealed class Settings
     public string PlayingWhenClosing { get; set; } = "ask";
     /// <summary>Closing the Apps popup: "free" (its memory goes back) or "ready" (it stays ready and opens at once).</summary>
     public string AppsCloseAction { get; set; } = "free";
+    /// <summary>Now playing in Apps: "island" (a small glass pill that opens into the player when the pointer rests on it) or
+    /// "open" (no pill: the full player always sits above the apps).</summary>
+    public string AppsNowPlaying { get; set; } = "island";
     /// <summary>At sign-in (Start with Windows) the Apps popup is made ready in the background, so it opens at once.</summary>
     public bool KeepAppsReadyAtSignIn { get; set; }
     /// <summary>Alt+G (Apps) and Alt+M (mini mode) anywhere in Windows.</summary>
@@ -375,7 +387,7 @@ public sealed class Settings
         nameof(WelcomeSeen), nameof(PaletteHintShown), nameof(ShowScrollbars), nameof(HideTopBar), nameof(HideTopBarInApps),
         nameof(SmoothScroll), nameof(DownloadManager), nameof(WatchClipboard), nameof(MemoryBudgetMB), nameof(SleepHiddenTabs),
         nameof(SleepAfterSeconds), nameof(FreeAfterMinutes), nameof(ShredMotion), nameof(LinkProfile), nameof(AppsProfile),
-        nameof(TabSleep), nameof(KeepAwakeSites),
+        nameof(TabSleep), nameof(KeepAwakeSites), nameof(AppsNowPlaying),
     ];
 
     /// <summary>Takes the app-wide settings (see <see cref="AppWide"/>) from <paramref name="s"/>.</summary>
@@ -390,7 +402,7 @@ public sealed class Settings
         DownloadManager = s.DownloadManager; WatchClipboard = s.WatchClipboard; MemoryBudgetMB = s.MemoryBudgetMB;
         SleepHiddenTabs = s.SleepHiddenTabs; SleepAfterSeconds = s.SleepAfterSeconds; FreeAfterMinutes = s.FreeAfterMinutes;
         ShredMotion = s.ShredMotion; LinkProfile = s.LinkProfile; AppsProfile = s.AppsProfile;
-        TabSleep = s.TabSleep; KeepAwakeSites = [.. s.KeepAwakeSites];
+        TabSleep = s.TabSleep; KeepAwakeSites = [.. s.KeepAwakeSites]; AppsNowPlaying = s.AppsNowPlaying;
     }
 
     /// <summary>Whether any app-wide setting differs from <paramref name="s"/>'s.</summary>
@@ -404,7 +416,7 @@ public sealed class Settings
         || DownloadManager != s.DownloadManager || WatchClipboard != s.WatchClipboard || MemoryBudgetMB != s.MemoryBudgetMB
         || SleepHiddenTabs != s.SleepHiddenTabs || SleepAfterSeconds != s.SleepAfterSeconds || FreeAfterMinutes != s.FreeAfterMinutes
         || ShredMotion != s.ShredMotion || LinkProfile != s.LinkProfile || AppsProfile != s.AppsProfile
-        || TabSleep != s.TabSleep || !KeepAwakeSites.SequenceEqual(s.KeepAwakeSites)
+        || TabSleep != s.TabSleep || !KeepAwakeSites.SequenceEqual(s.KeepAwakeSites) || AppsNowPlaying != s.AppsNowPlaying
         || ShortcutKeys.Count != s.ShortcutKeys.Count || ShortcutKeys.Any(kv => !s.ShortcutKeys.TryGetValue(kv.Key, out var v) || !v.SequenceEqual(kv.Value));
 
     /// <summary>Waits for settings still being written (before reading them, and when Vireo closes).</summary>

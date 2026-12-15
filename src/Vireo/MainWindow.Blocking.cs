@@ -273,7 +273,8 @@ public partial class MainWindow
         // cannot open the sheet by itself).
         core.LaunchingExternalUriScheme += (_, e) =>
         {
-            if (!e.Uri.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase)) return;
+            // With torrents off, the link goes where Windows sends magnet links (another app), as in any browser.
+            if (!e.Uri.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase) || !Vireo.Downloads.TorrentHost.Enabled) return;
             e.Cancel = true;
             if (e.IsUserInitiated && !_private) Dispatcher.BeginInvoke(() => OpenTorrentFromOutside(e.Uri));
         };

@@ -6,6 +6,7 @@
   <link rel="icon" href="data:,"><!-- no favicon.ico request (it is not there) -->
   <title>Vireo apps</title>
   <link rel="stylesheet" href="widget.css">
+  <link rel="stylesheet" href="nowplaying.css">
 </head>
 <body>
   <div class="glow"><i id="g1"></i><i></i><i></i></div>
@@ -37,7 +38,8 @@
   <nav class="pbar" id="pbar" aria-label="Profiles" hidden></nav>
   <div class="psheet" id="psheet" role="dialog" aria-label="Profiles" hidden></div>
 
-  <div class="prefs" id="prefs" hidden>
+  <div class="prefs" id="prefs" role="dialog" aria-label="Options" hidden>
+    <div class="op-head"><button class="c" id="btnPrefsBack" title="Back (Esc)" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><span class="op-t">Options</span></div>
     <div class="acct">
       <div class="acct-t">Google account</div>
       <div class="acct-row"><span class="acct-s" id="acctState">Not signed in</span><button class="pill" id="acctBtn">Sign in</button></div>
@@ -71,6 +73,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="bridge.js"></script>
+  <script src="nowplaying.js"></script>
   <script src="ripple.js" data-ripple=".app, .c, .pill, .menu button, .seg button, .sw, .avatar, .out" data-droplet=".sw"></script>
   <script type="module" src="widget.js"></script>
 </body>

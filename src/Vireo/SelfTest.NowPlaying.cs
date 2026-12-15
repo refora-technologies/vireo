@@ -28,8 +28,12 @@ internal sealed partial class SelfTest
         "(async()=>{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();g.gain.value=.02;o.connect(g);g.connect(c.destination);" +
         "o.start();c.resume().catch(()=>{});return 'game'})()";
 
-    /// <summary>The Apps popup's Now playing card shows what the page plays: its picture with the site's icon, the title and
-    /// artist, previous dimmed where the page has none, next pressed on the page itself, pause and play.</summary>
+    /// <summary>
+    /// Now playing in Apps (his pick F): the Island's pill with the title and bars that follow Vireo's own sound; resting on it
+    /// opens the glass player in place; the page's title and picture, previous dimmed where the page has none, next pressed on
+    /// the page itself, seeking, mute, pause and play; clicking it shows the tab; the Always open version; the setting in
+    /// Settings and in Apps' options.
+    /// </summary>
     private async Task RunAppsNowPlayingAsync(MainWindow browser)
     {
         // Playing before it, in tabs further left: a call's sound (a live stream, as calls play the other people) and a game's
@@ -43,8 +47,10 @@ internal sealed partial class SelfTest
         var gameSaid = await GestureEval(game, GameSound);
         var tab = await browser.OpenTabAsync(baseUrl + "/pages/file.html");
         await WaitFor(() => !tab.IsLoading && tab.Title.Length > 0);
+        var lookBefore = MainWindow.AppsNowPlaying;
         try
         {
+            MainWindow.AppsNowPlaying = "island";
             Check("a call's and a game's sound play in tabs before it", await WaitFor(() => call.IsPlayingAudio && game.IsPlayingAudio, 8000),
                 $"call {call.IsPlayingAudio} ({callSaid}, {await GestureEval(call, "document.querySelector('audio')?.paused+' '+document.querySelector('audio')?.currentTime")}), game {game.IsPlayingAudio} ({gameSaid})");
             var started = await GestureEval(tab, NowPlayingPage, awaitPromise: true);
@@ -53,11 +59,11 @@ internal sealed partial class SelfTest
             await WaitFor(() => PrismWidget.IsShowing && PrismWidget.PageReadyForTest, 20000);
             const string Card = """
                 (() => {
-                  const np = document.querySelector('.isl .np'), isl = document.querySelector('.isl'); if (!np || np.hidden || !isl || isl.hidden) return 'hidden';
-                  const q = (s) => np.querySelector(s);
-                  return [q('.np-n').textContent, q('.np-a').textContent, q('.np-site').textContent, q('.np-art').classList.contains('plain') ? 'plain' : q('.np-pic').naturalWidth > 0 ? 'picture' : 'picture not loaded',
-                    q('.np-prev').disabled ? 'prev off' : 'prev on', q('.np-next').disabled ? 'next off' : 'next on', q('.np-pp').title,
-                    q('.np-bar').hidden ? 'no line' : 'line', q('.np-eq').hidden ? 'still' : 'bars'].join(' | ');
+                  const b = document.getElementById('npx'); if (!b || b.hidden) return 'hidden';
+                  const q = (s) => b.querySelector(s);
+                  return [q('.npx-ttl').textContent, q('.npx-pic').getAttribute('src') ? (q('.npx-pic').naturalWidth > 0 ? 'picture' : 'picture not loaded') : 'plain',
+                    q('.p').disabled ? 'prev off' : 'prev on', q('.n').disabled ? 'next off' : 'next on', q('.pp').title,
+                    b.classList.contains('nodur') ? 'no line' : 'line', b.classList.contains('muted') ? 'muted' : 'sound', q('.npx-times').textContent].join(' | ');
                 })()
                 """;
             // Waits (asking without holding the window, which answers) until the card says what is wanted.
@@ -68,48 +74,102 @@ internal sealed partial class SelfTest
                 return said;
             }
             var shown = await CardUntil(s => s.Contains("Test song"), 8000);
-            Check("Now playing shows the page's own title, artist and picture", shown.Contains("Test song for the card | Test artist") && shown.Contains("| picture |"), $"{shown} ({started})");
+            Check("Now playing shows the page's own title and picture", shown.Contains("Test song for the card |") && shown.Contains("| picture |"), $"{shown} ({started})");
             Check("with previous dimmed (the page has none) and next on", shown.Contains("prev off") && shown.Contains("next on"), shown);
-            Check("with where it is and the moving bars while it plays", shown.Contains("| line |") && shown.Contains("bars") && shown.Contains("Pause"), shown);
-            // The Island: a pill with the title; resting the pointer on it opens the card in place (not passing over); leaving
-            // or Escape closes it.
-            var pill = (await AppsEval("(() => { const i = document.querySelector('.isl'); return i ? [i.querySelector('.pt').textContent, i.classList.contains('on') ? 'open' : 'closed', getComputedStyle(i.querySelector('.np')).display].join(' | ') : 'none'; })()")).Trim('"');
-            Check("the Island rests as a pill with the title and artist", pill.StartsWith("Test song for the card \u00b7 Test artist") && pill.Contains("closed") && !pill.EndsWith("none"), pill);
-            await AppsEval("(() => { const i = document.querySelector('.isl'); i.dispatchEvent(new PointerEvent('pointerenter')); i.dispatchEvent(new PointerEvent('pointerleave')); return ''; })()");
-            await Task.Delay(400);
-            Check("passing over it does not open it", (await AppsEval("document.querySelector('.isl').classList.contains('on') ? 'open' : 'closed'")).Trim('"') == "closed");
-            await AppsEval("(() => { document.querySelector('.isl').dispatchEvent(new PointerEvent('pointerenter')); return ''; })()");
-            await Task.Delay(450);
-            var open = (await AppsEval("(() => { const i = document.querySelector('.isl'), n = i.querySelector('.np'), r = n.getBoundingClientRect(); return (i.classList.contains('on') ? 'open' : 'closed') + ' ' + Math.round(r.height) + ' ' + getComputedStyle(n).opacity; })()")).Trim('"');
-            Check("resting on it opens the card in place", open.StartsWith("open 148") && open.EndsWith(" 1"), open);
-            await AppsShot("98-apps-island-open");
-            await AppsEval("(() => { document.querySelector('.isl').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return ''; })()");
-            await Task.Delay(100);
-            Check("Escape closes it", (await AppsEval("document.querySelector('.isl').classList.contains('on') ? 'open' : 'closed'")).Trim('"') == "closed");
-            await Task.Delay(1200);
-            await AppsShot("98-apps-now-playing");
+            Check("with the seek line and the times while it plays", shown.Contains("| line |") && shown.Contains("Pause") && shown.Contains("-0:"), shown);
 
-            await AppsEval("document.querySelector('.np-next').click()");
+            // The Island: a glass pill with the title; resting the pointer on it opens the player in place (not passing over);
+            // leaving or Escape closes it.
+            var pill = (await AppsEval("(() => { const b = document.getElementById('npx'), p = b.querySelector('.npx-pill'); return [p.querySelector('.pt').textContent, b.classList.contains('on') ? 'open' : 'closed', Math.round(p.getBoundingClientRect().height), getComputedStyle(b.querySelector('.npx-card')).opacity].join(' | '); })()")).Trim('"');
+            Check("the Island rests as a pill with the title", pill.StartsWith("Test song for the card | closed | 38 | 0"), pill);
+            // The bars: Vireo's own sound, measured (the page plays a 440 Hz tone: the band holding 440 Hz is the loudest).
+            if (Services.SoundMeter.Supported)
+            {
+                var before = PrismWidget.LevelsPosted;
+                var heard = await WaitFor(() => PrismWidget.LevelsPosted > before + 20 && PrismWidget.LastLevels is { } l && l.Max() > -90, 6000);
+                var levels = PrismWidget.LastLevels ?? [];
+                var tone = Enumerable.Range(0, Services.SoundBands.Count).First(b => Services.SoundBands.Edge(b + 1) > 440);
+                var loudest = levels.Length == 0 ? -1 : Array.IndexOf(levels, levels.Max());
+                Check("the Island's bars follow Vireo's own sound (the tone's band is the loudest)", heard && Math.Abs(loudest - tone) <= 1,
+                    $"{PrismWidget.LevelsPosted - before} levels, loudest band {loudest} (the tone's {tone}), {PrismWidget.MeterProblem ?? "listening"}");
+            }
+            else Check("this Windows has no process loopback: the bars rest calmly", PrismWidget.MeterProblem is not null, PrismWidget.MeterProblem ?? "");
+            await AppsShot("98-apps-island");
+
+            await AppsEval("(() => { const b = document.getElementById('npx'); b.dispatchEvent(new PointerEvent('pointerenter')); b.dispatchEvent(new PointerEvent('pointerleave')); return ''; })()");
+            await Task.Delay(400);
+            Check("passing over it does not open it", (await AppsEval("document.getElementById('npx').classList.contains('on') ? 'open' : 'closed'")).Trim('"') == "closed");
+            await AppsEval("(() => { document.getElementById('npx').dispatchEvent(new PointerEvent('pointerenter')); return ''; })()");
+            await Task.Delay(800);
+            var open = (await AppsEval("(() => { const b = document.getElementById('npx'), c = b.querySelector('.npx-card'), r = c.getBoundingClientRect(); return (b.classList.contains('on') ? 'open' : 'closed') + ' ' + Math.round(r.height) + ' ' + getComputedStyle(c).opacity + ' ' + (innerHeight >= Math.round(r.bottom) ? 'fits' : 'cut off'); })()")).Trim('"');
+            Check("resting on it opens the glass player in place, inside the window", open == "open 238 1 fits", open);
+            await AppsShot("98-apps-island-open");
+
+            // Seeking: pressing halfway along the line moves the page there (a 30 s song: to about 15 s).
+            await AppsEval("(() => { const bar = document.querySelector('.npx-bar'), r = bar.getBoundingClientRect(), o = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, pointerId: 1, bubbles: true }; bar.dispatchEvent(new PointerEvent('pointerdown', o)); bar.dispatchEvent(new PointerEvent('pointerup', o)); return ''; })()");
+            var at = 0.0;
+            for (var t = 0; t < 3000 && !(at > 13 && at < 18); t += 200)
+            {
+                await Task.Delay(200);
+                var said = System.Text.RegularExpressions.Regex.Match(await GestureEval(tab, "String(window.__a.currentTime)"), "\"value\":\"([0-9.]+)\"").Groups[1].Value;
+                double.TryParse(said, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out at);
+            }
+            Check("pressing halfway along the seek line moves the song there", at is > 13 and < 18, $"{at:0.0} s");
+
+            await AppsEval("(() => { document.getElementById('npx').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return ''; })()");
+            await Task.Delay(100);
+            Check("Escape closes it", (await AppsEval("document.getElementById('npx').classList.contains('on') ? 'open' : 'closed'")).Trim('"') == "closed");
+
+            await AppsEval("document.querySelector('.npx-glass.n').click()");
             var pressed = "";
             for (var t = 0; t < 4000 && !pressed.Contains("\"value\":1"); t += 200) { await Task.Delay(200); pressed = await GestureEval(tab, "window.__next"); }
             Check("next is pressed on the page itself", pressed.Contains("\"value\":1"), pressed);
 
+            // Right-click mutes the tab; the glass button where the original had its heart gives the sound back.
+            await AppsEval("document.querySelector('.npx-card').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))");
+            shown = await CardUntil(s => s.Contains("| muted |"), 4000);
+            Check("right-click mutes it, and it says so", shown.Contains("| muted |") && tab.IsMuted, shown);
+            await AppsEval("document.querySelector('.npx-mute').click()");
+            shown = await CardUntil(s => s.Contains("| sound |"), 4000);
+            Check("its sound button turns the sound back on", shown.Contains("| sound |") && !tab.IsMuted, shown);
+
             // Clicking the card brings what plays in front: here its browser tab, chosen again after another one was.
-            var chip = await AppsEval("document.querySelector('.np-where span').textContent");
-            Check("the card says where it plays", chip.Contains("This tab"), chip);
             await browser.ActivateAsync(call);
             await WaitFor(() => browser.Active == call, 3000);
-            await AppsEval("document.querySelector('.np-meta').click()");
+            await AppsEval("document.querySelector('.npx-ttl').click()");
             Check("clicking the card shows its tab in the browser", await WaitFor(() => browser.Active == tab, 4000), browser.Active?.Title ?? "none");
             PrismWidget.ShowWidget();
             await WaitFor(() => PrismWidget.IsShowing, 4000);
 
-            await AppsEval("document.querySelector('.np-pp').click()");
+            // Always open: no pill, the player above the apps, the apps below it (nothing covered).
+            MainWindow.AppsNowPlaying = "open";
+            await Task.Delay(900);
+            var fixedLook = (await AppsEval("(() => { const b = document.getElementById('npx'), c = b.querySelector('.npx-card').getBoundingClientRect(), g = document.getElementById('wrap').getBoundingClientRect(); return [b.classList.contains('open-look') ? 'always open' : 'island', getComputedStyle(b.querySelector('.npx-pill')).display, Math.round(c.height), getComputedStyle(b.querySelector('.npx-card')).opacity, g.top >= c.bottom ? 'apps below' : 'apps covered'].join(' | '); })()")).Trim('"');
+            Check("Always open: the player above the apps, no pill, nothing covered", fixedLook == "always open | none | 238 | 1 | apps below", fixedLook);
+            await AppsShot("98c-apps-now-playing-open");
+            // The same choice in Apps' options, showing the one in use.
+            var option = (await AppsEval("(() => { const s = document.getElementById('segNp'); return s ? [...s.querySelectorAll('button')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')).join(' | ') : 'none'; })()")).Trim('"');
+            Check("Apps' options offer Island and Always open (the one in use marked)", option == "Island | Always open*", option);
+            await AppsEval("document.querySelector('#segNp button[data-v=\"island\"]').click()");
+            Check("choosing Island there is Vireo's setting", await WaitFor(() => MainWindow.AppsNowPlaying == "island", 3000), MainWindow.AppsNowPlaying);
+
+            await AppsEval("document.querySelector('.npx-glass.pp').click()");
             shown = await CardUntil(s => s.Contains("| Play |"), 6000);
-            var source = await AppsEval("document.querySelector('.np-src').textContent");
-            Check("pause from the card: it says Paused, the bars stop", shown.Contains("| Play |") && shown.Contains("still") && source.Contains("Paused"), $"{shown} / {source}");
+            Check("pause from the player: its button says Play", shown.Contains("| Play |") && !tab.IsPlayingAudio, shown);
             await Task.Delay(600);
             await AppsShot("98b-apps-now-playing-paused");
+
+            // Settings, Look: the same choice.
+            browser.Settings.SettingsSection = "Look";
+            await browser.ShowSettingsAsync();
+            await WaitFor(() => browser.SettingsShowing, 6000);
+            await Task.Delay(800);
+            var page = (await browser.SettingsEvalAsync("document.body.innerText")).Trim('"');
+            page += (await browser.SettingsEvalAsync("(() => { let t = ''; for (const b of document.querySelectorAll('.k-choice')) { b.click(); " +
+                "t += [...document.querySelectorAll('.k-list .item .label')].map(l => l.textContent).join('|') + '|'; " +
+                "document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); } return t; })()")).Trim('"');
+            Check("Settings, Look has Now playing in Apps: Island or Always open", page.Contains("Now playing in Apps") && page.Contains("Always open"), "");
+            await browser.CloseSettingsAsync();
 
             await browser.CloseTabAsync(tab);
             shown = await CardUntil(s => s.Contains("hidden"), 8000);
@@ -117,6 +177,7 @@ internal sealed partial class SelfTest
         }
         finally
         {
+            MainWindow.AppsNowPlaying = lookBefore;
             foreach (var t in new[] { tab, call, game }) if (browser.AllTabs.Contains(t)) await browser.CloseTabAsync(t);
         }
     }

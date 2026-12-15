@@ -138,6 +138,10 @@ public partial class MainWindow
         // Settings changed in any window apply to downloads at once (and stop applying once this engine is gone).
         settings.Changed += () => { if (profile.Downloads == engine) ApplyOptions(engine.Options, settings); };
         profile.Downloads = engine;
+        HookStudio();
+        // The Downloads window may open by itself as a download starts (Settings > Downloads).
+        engine.ItemAdded += item => MaybeOpenStudioFor(item, added: true);
+        engine.ItemChanged += item => MaybeOpenStudioFor(item, added: false);
         if (profile.IsDefault) Schedule.Use(engine, settings); // a "start at" time chosen earlier is kept
         else Schedule.Include(profile.Id, engine); // a scheduled start starts this profile's paused downloads too
         return engine;
@@ -158,9 +162,21 @@ public partial class MainWindow
         o.SpeedLimitKBps = s.SpeedLimitKBps;
         o.Folder = s.DownloadFolder;
         o.SortByType = s.SortByType;
-        o.TorrentShare = s.TorrentShare switch { "hour" => ShareRule.OneHour, "none" => ShareRule.None, _ => ShareRule.UntilEven };
+        o.TorrentShare = ShareFrom(s.TorrentShare);
         TorrentHost.Port = Math.Clamp(s.TorrentPort, 0, 65535);
+        TorrentHost.Enabled = s.Torrents;
+        ClipboardWatch.Magnets = s.Torrents;
+        TorrentHost.UploadKBps = Math.Max(0, s.TorrentUploadKBps);
+        TorrentHost.NotOnMetered = s.TorrentNotOnMetered;
     }
+
+    internal static ShareRule ShareFrom(string value) => value switch
+    {
+        "two" => ShareRule.UntilTwo,
+        "hours" or "hour" => ShareRule.TwoHours,
+        "none" => ShareRule.None,
+        _ => ShareRule.UntilEven,
+    };
 
     /// <summary>The last window has closed and the downloads go on: only the downloader stays, in the notification area.</summary>
     private static void EnterBackground(DownloadEngine engine, bool announce = true)
@@ -245,6 +261,13 @@ public partial class MainWindow
     private static void OfferCopiedLink(Uri link)
     {
         if (s_tray is null || Core.ProfileContext.Default.Downloads is not { } engine) return;
+        if (link.Scheme == "magnet")
+        {
+            var magnet = link.OriginalString;
+            if (!s_offered.Add(magnet)) return;
+            DlTray!.Balloon("Download this torrent?", $"{AddLinksSheet.MagnetName(magnet) ?? "A magnet link"}. Click to choose its files in Vireo Downloads.", () => OpenTorrentFromOutside(magnet));
+            return;
+        }
         var url = FileHosts.DirectAddress(link) ?? link.ToString();
         if (!s_offered.Add(url)) return;
         if (engine.Items.Any(i => i.Url == url && i.State == DownloadState.Downloading)) return;
@@ -367,18 +390,36 @@ public partial class MainWindow
     }
 
     /// <summary>The Downloads icon's menu: the window, pause or carry on with everything, the browser, quit.</summary>
+    /// <summary>For tests: the Downloads icon's menu, as it would show now (without showing it).</summary>
+    internal static IReadOnlyList<string> DownloadsMenuForTest =>
+        Core.ProfileContext.Default.Downloads is { } e ? DownloadsMenu(e).Where(i => i is not null).Select(i => i!.Value.Text).ToList() : [];
+
     private static void ShowDownloadsTrayMenu()
     {
         if (s_dlTray is not { } tray || Core.ProfileContext.Default.Downloads is not { } engine) return;
+        tray.ShowMenu(DownloadsMenu(engine), firstIsDefault: false);
+    }
+
+    private static List<(string Text, Action Do)?> DownloadsMenu(DownloadEngine engine)
+    {
         var running = engine.Items.Where(i => i.Parent is null && i.State is DownloadState.Downloading or DownloadState.Queued).ToList();
         var waiting = engine.Items.Where(i => i.Parent is null && i.State == DownloadState.Paused).ToList();
-        var items = new List<(string Text, Action Do)?> { ("Downloads", ShowTrayWindow), ("Downloads window", () => ShowStudio()) };
-        if (running.Count > 0) items.Add(("Pause all", () => { foreach (var i in running) engine.Pause(i); UpdateTray(engine); }));
-        else if (waiting.Count > 0) items.Add(("Carry on with all", () => { foreach (var i in waiting) engine.Resume(i); UpdateTray(engine); }));
-        items.Add(null);
-        items.Add(("Open browser", OpenBrowserFromTray));
+        // As in the prototype: the browser, the window, adding links; pause or resume everything, or start the paused ones
+        // tonight; Settings; quit.
+        var items = new List<(string Text, Action Do)?>
+        {
+            ("Open the browser", OpenBrowserFromTray),
+            ("Downloads window\tCtrl+Shift+J", () => ShowStudio()),
+            ("Add links...", () => ShowStudio().OpenAddLinks(DownloadActions.LinkOnClipboard() ?? "")),
+            null,
+        };
+        if (running.Count > 0) items.Add(($"Pause all ({running.Count})", () => { foreach (var i in running) engine.Pause(i); UpdateTray(engine); }));
+        else if (waiting.Count > 0) items.Add(("Resume all", () => { foreach (var i in waiting) engine.Resume(i); UpdateTray(engine); }));
+        if (waiting.Count > 0 && Schedule.At is null) items.Add(("Start paused downloads tonight", () => Schedule.Set(Schedule.Next(1))));
+        if (items[^1] is not null) items.Add(null);
+        items.Add(("Download settings", OpenDownloadSettings));
         items.Add(("Quit Vireo", QuitAll));
-        tray.ShowMenu(items, firstIsDefault: true);
+        return items;
     }
 
     /// <summary>
@@ -423,12 +464,8 @@ public partial class MainWindow
             };
             s_trayWindow.AppsRequested += () => { s_trayWindow?.Hide(); Controls.PrismWidget.ShowWidget(); };
             s_trayWindow.WindowRequested += () => ShowStudio();
-            s_trayWindow.SettingsRequested += () =>
-            {
-                s_trayWindow?.Hide();
-                if (s_background) OpenBrowserFromBackground(null);
-                if (LastActive is { } w) { w._settings.SettingsSection = "Downloads"; w.BringForward(); w.ShowSettings(); }
-            };
+            s_trayWindow.SettingsRequested += OpenDownloadSettings;
+            s_trayWindow.Dropped += data => ShowStudio().AcceptDrop(data);
             s_trayWindow.StartsWithWindows = () => AutoStart.IsOn("", AutoStartKey);
             s_trayWindow.SetStartsWithWindows = on => SetStartWithWindows(on);
         }

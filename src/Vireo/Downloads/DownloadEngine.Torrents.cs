@@ -9,7 +9,8 @@ namespace Vireo.Downloads;
 public enum TorrentPriority { Skip, Normal, High }
 
 /// <summary>How long a finished torrent keeps sharing: until it has given back as much as it took, for an hour, or not at all.</summary>
-public enum ShareRule { UntilEven, OneHour, None }
+/// <summary>How long a finished torrent shares. (The numbers are kept in saved downloads: new rules go at the end.)</summary>
+public enum ShareRule { UntilEven, TwoHours, None, UntilTwo }
 
 /// <summary>One file of a torrent, as the lists show it.</summary>
 public sealed record TorrentFileView(string Path, long Size, TorrentPriority Priority, double Fraction);
@@ -44,7 +45,7 @@ public sealed class TorrentInfo
     public double Ratio => Size > 0 ? (double)Uploaded / Size : 0;
 
     /// <summary>The ratio sharing stops at (0 when sharing is not stopped by a ratio).</summary>
-    public double Limit => Share == ShareRule.UntilEven ? 1.0 : 0;
+    public double Limit => Share switch { ShareRule.UntilEven => 1.0, ShareRule.UntilTwo => 2.0, _ => 0 };
 
     /// <summary>Each piece: 2 have it, 0 still needed (empty until the file list is known).</summary>
     public byte[] Pieces()
@@ -323,12 +324,16 @@ public sealed partial class DownloadEngine
                 var done = m.Files.Where(f => !t.Priorities.TryGetValue(f.Path, out var p) || p != TorrentPriority.Skip).All(f => f.BitField.Length > 0 && f.BitField.AllTrue);
                 if (done && m.State is TorrentState.Seeding or TorrentState.Downloading)
                 {
-                    lock (item.Lock) { item.State = DownloadState.Completed; item.CompletedAt = DateTime.Now; item.Note = null; }
+                    // Everything about the finished torrent is in place BEFORE it reads as finished: whoever sees "Completed"
+                    // (a list, a test) also sees whether it shares, its size and its note.
                     item.Speed = 0;
                     Interlocked.Exchange(ref item.StreamBytes, item.Total);
                     t.Size = torrent.Files.Sum(f => f.Length);
+                    string? note = null;
                     if (t.Share == ShareRule.None) _ = m.StopAsync();
-                    else { t.Sharing = true; t.SharingSince = DateTime.Now; }
+                    else if (TorrentHost.NotOnMetered && TorrentHost.Metered()) { _ = m.StopAsync(); note = "Not shared: the connection is metered"; }
+                    else { t.SharingSince = DateTime.Now; t.Sharing = true; }
+                    lock (item.Lock) { item.Note = note; item.CompletedAt = DateTime.Now; item.State = DownloadState.Completed; }
                     Changed(item, save: true);
                     return;
                 }
@@ -341,11 +346,13 @@ public sealed partial class DownloadEngine
             // Sharing ends by its rule: given back as much as taken, or an hour.
             var over = t.Share switch
             {
-                ShareRule.UntilEven => t.Ratio >= 1.0,
-                ShareRule.OneHour => t.SharingSince is { } s && DateTime.Now - s >= TimeSpan.FromHours(1),
+                ShareRule.UntilEven or ShareRule.UntilTwo => t.Ratio >= t.Limit,
+                ShareRule.TwoHours => t.SharingSince is { } s && DateTime.Now - s >= TimeSpan.FromHours(2),
                 _ => true,
             };
-            if (over) StopSharing(item);
+            // Not on a metered connection (phone hotspots, capped Wi-Fi) when that is chosen: it stops, and says why.
+            if (!over && TorrentHost.NotOnMetered && TorrentHost.Metered()) { StopSharing(item); item.Note = "Stopped sharing: the connection is metered"; Changed(item, save: true); }
+            else if (over) StopSharing(item);
             else Changed(item, save: false);
         }
     }
@@ -383,6 +390,46 @@ internal static class TorrentHost
     internal static int Port { get; set; }
     /// <summary>For tests: where the engine keeps its working files (otherwise beside the first profile's downloads).</summary>
     internal static string? Cache { get; set; }
+    /// <summary>Magnet links and .torrent files open in Vireo (Settings > Downloads > Torrents).</summary>
+    internal static bool Enabled { get; set; } = true;
+    /// <summary>No sharing while the connection is metered.</summary>
+    internal static bool NotOnMetered { get; set; } = true;
+    /// <summary>For tests: the connection as metered or not (null: as Windows says).</summary>
+    internal static bool? MeteredForTest { get; set; }
+    private static (DateTime At, bool Metered) s_metered;
+
+    /// <summary>Whether Windows calls the connection metered (asked at most every 30 seconds).</summary>
+    internal static bool Metered()
+    {
+        if (MeteredForTest is { } forced) return forced;
+        if ((DateTime.UtcNow - s_metered.At).TotalSeconds < 30) return s_metered.Metered;
+        var metered = false;
+        try
+        {
+            var cost = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetConnectionCost();
+            metered = cost is not null && (cost.NetworkCostType is Windows.Networking.Connectivity.NetworkCostType.Fixed or Windows.Networking.Connectivity.NetworkCostType.Variable || cost.Roaming || cost.OverDataLimit);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { /* no answer: not metered */ }
+        s_metered = (DateTime.UtcNow, metered);
+        return metered;
+    }
+
+    private static int s_uploadKBps;
+    /// <summary>The most all torrents upload together, in kilobytes per second (0: no limit). Applies at once.</summary>
+    internal static int UploadKBps
+    {
+        get => s_uploadKBps;
+        set
+        {
+            if (s_uploadKBps == value) return;
+            s_uploadKBps = value;
+            ClientEngine? engine;
+            lock (s_gate) engine = s_engine;
+            if (engine is null) return;
+            try { _ = engine.UpdateSettingsAsync(new EngineSettingsBuilder(engine.Settings) { MaximumUploadRate = value * 1024 }.ToSettings()); }
+            catch (Exception e) when (e is not OutOfMemoryException) { App.Log("Torrent upload limit", e); }
+        }
+    }
 
     internal static ClientEngine Engine(DownloadEngine user)
     {
@@ -402,6 +449,7 @@ internal static class TorrentHost
                 AutoSaveLoadMagnetLinkMetadata = true,
                 // Pieces go straight to the disk: "Saved" means the file is whole on the disk, ready to open (no memory cache).
                 DiskCacheBytes = 0,
+                MaximumUploadRate = s_uploadKBps * 1024,
                 AllowLocalPeerDiscovery = Network,
                 ListenEndPoints = new Dictionary<string, IPEndPoint> { ["ipv4"] = listen },
             };

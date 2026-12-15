@@ -122,6 +122,49 @@ public sealed class DownloadsStudio : Window
         SizeChanged += (_, _) => KeepPlace();
         PreviewKeyDown += OnKey;
         _timer.Tick += (_, _) => Tick();
+        // Links, magnet links and .torrent files dropped on the window are added (as Add links would).
+        AllowDrop = true;
+        DragOver += (_, e) => { e.Effects = LinksIn(e.Data).Count > 0 ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+        Drop += (_, e) => { e.Handled = true; AcceptDrop(e.Data); };
+    }
+
+    /// <summary>Magnet links and .torrent files open in Vireo (Settings > Downloads > Torrents); when off, the host says so.</summary>
+    public static Func<bool> TorrentsOn { get; set; } = () => true;
+    /// <summary>A torrent was offered while torrents are off: the host tells the person where to turn them on.</summary>
+    public static event Action? TorrentsOff;
+    internal static void SayTorrentsOff() => TorrentsOff?.Invoke();
+
+    /// <summary>The links and .torrent files in something dragged here (files, a link dragged from a page, or text).</summary>
+    internal static List<string> LinksIn(IDataObject data)
+    {
+        var found = new List<string>();
+        try
+        {
+            if (data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.FileDrop) is string[] files)
+                found.AddRange(files.Where(f => f.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase)));
+            else if ((data.GetData("UniformResourceLocatorW") ?? data.GetData(DataFormats.UnicodeText) ?? data.GetData(DataFormats.Text)) is { } text)
+            {
+                var words = text is MemoryStream ms ? System.Text.Encoding.Unicode.GetString(ms.ToArray()).TrimEnd('\0') : text.ToString() ?? "";
+                foreach (var line in words.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    if (line.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase) || (Uri.TryCreate(line, UriKind.Absolute, out var u) && u.Scheme is "http" or "https")) found.Add(line);
+            }
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException) { /* nothing readable */ }
+        return found;
+    }
+
+    /// <summary>Adds what was dropped: one torrent opens its sheet; anything else goes through Add links (shown, to confirm).</summary>
+    internal void AcceptDrop(IDataObject data)
+    {
+        var links = LinksIn(data);
+        if (links.Count == 0) return;
+        if (links.Count == 1 && IsTorrent(links[0]))
+        {
+            if (!TorrentsOn()) { SayTorrentsOff(); return; }
+            if (_sources().FirstOrDefault().Engine is { } engine) OpenTorrent(engine, links[0]);
+            return;
+        }
+        OpenAddLinks(string.Join("\n", links));
     }
 
     /// <summary>The window's own icon (the Downloads mark on Vireo's badge), beside Vireo.exe.</summary>
@@ -611,8 +654,8 @@ public sealed class DownloadsStudio : Window
         var items = new List<DownloadMenuItem>
         {
             new("links", "Links...", "", "Ctrl+V"),
-            new("torrent", "A torrent file...", ""),
         };
+        if (TorrentsOn()) items.Add(new("torrent", "A torrent file...", "\uE8E5"));
         var menu = DownloadList.Menu(items, id =>
         {
             if (id == "links") OpenAddLinks(DownloadActions.LinkOnClipboard() ?? "");
@@ -626,7 +669,7 @@ public sealed class DownloadsStudio : Window
     /// <summary>Add links: one or many, one per line. Links to files start at once; each torrent opens its own sheet.</summary>
     internal AddLinksSheet OpenAddLinks(string text)
     {
-        var sheet = new AddLinksSheet(this, text);
+        var sheet = new AddLinksSheet(this, text, TorrentsOn());
         sheet.Added += links =>
         {
             var engine = _sources().FirstOrDefault().Engine;

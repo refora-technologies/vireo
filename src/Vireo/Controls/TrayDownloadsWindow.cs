@@ -28,6 +28,9 @@ public sealed class TrayDownloadsWindow : Window
     private List<(string Name, string Color, DownloadEngine Engine)> _profiles = [];
     private readonly DownloadList _list;
 
+    /// <summary>Links or .torrent files were dropped on the flyout.</summary>
+    public event Action<IDataObject>? Dropped;
+
     public TrayDownloadsWindow(DownloadEngine engine)
     {
         _profiles = [("", "", engine)];
@@ -82,6 +85,10 @@ public sealed class TrayDownloadsWindow : Window
         root.Children.Add(foot);
         Content = root;
 
+        // Links and .torrent files dropped here go to the Downloads window (Add links, or the torrent's sheet).
+        AllowDrop = true;
+        DragOver += (_, e) => { e.Effects = DownloadsStudio.LinksIn(e.Data).Count > 0 ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+        Drop += (_, e) => { e.Handled = true; Hide(); Dropped?.Invoke(e.Data); };
         Deactivated += (_, _) => { if (!_menuOpen) Hide(); };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Hide(); };
         SourceInitialized += (_, _) => Native.StyleWindow(this); // dark frame and rounded corners, like the browser

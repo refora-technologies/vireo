@@ -332,7 +332,7 @@ public partial class MainWindow
             s_trayWindow.QuitRequested += () =>
             {
                 if (s_background) QuitFromBackground();
-                else { s_quitting = true; s_trayWindow?.Hide(); foreach (var w in EveryWindow) w.Close(); }
+                else { s_quitting = true; s_trayWindow?.Hide(); SaveAllSessions(); foreach (var w in EveryWindow) w.Close(); }
             };
             s_trayWindow.AppsRequested += () => { s_trayWindow?.Hide(); Controls.PrismWidget.ShowWidget(); };
             s_trayWindow.SettingsRequested += () =>

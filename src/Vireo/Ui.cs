@@ -293,6 +293,10 @@ internal sealed class Ui
         Node("menubtn").With("text", text).With("style", style).With("hint", hint).With("options", items.Select(i => i.Label).ToArray())
             .With("id", Bind(v => { if (v.TryGetInt32(out var i) && i >= 0 && i < items.Count) items[i].Do(); }));
 
+    /// <summary>An icon button (as <see cref="IconButton"/>) that opens a short list of things to do, under it.</summary>
+    public UiNode IconMenu(int glyph, IReadOnlyList<(string Label, Action Do)> items, string hint, double size = 32, double glyphSize = 16) =>
+        MenuButton("", items, hint: hint).With("glyph", ((char)glyph).ToString()).With("size", size).With("gsize", glyphSize);
+
     /// <summary>
     /// A page in a list (history, bookmarks): the site's picture on a 28 px tile, the title (14) and a line under it (12,
     /// Text2), a time (12 mono) and a remove button that shows on hover; a click opens it, a right-click offers

@@ -38,17 +38,27 @@ public static class SafeFile
     /// Reads and turns the text into a value. On any failure the file is kept aside (<see cref="KeepDamaged"/>) and
     /// <paramref name="fallback"/> is returned; a missing file is simply the fallback.
     /// </summary>
-    public static T Read<T>(string path, Func<string, T?> parse, Func<T> fallback)
+    public static T Read<T>(string path, Func<string, T?> parse, Func<T> fallback, Vault? vault = null)
     {
         try
         {
-            return ReadText(path) is { } text ? parse(text) ?? fallback() : fallback();
+            return (vault is null ? ReadText(path) : vault.ReadText(path)) is { } text ? parse(text) ?? fallback() : fallback();
         }
         catch
         {
             KeepDamaged(path);
             return fallback();
         }
+    }
+
+    /// <summary>
+    /// Writes a file safely: a new file first, flushed to the disk itself, then put in place; locked by the profile's
+    /// <paramref name="vault"/> when there is one.
+    /// </summary>
+    public static void Write(string path, string text, Vault? vault)
+    {
+        if (vault is not null) vault.WriteText(path, text);
+        else Vault.WriteBytes(path, System.Text.Encoding.UTF8.GetBytes(text));
     }
 
     /// <summary>Keeps a copy of a file that could not be read, beside it with the time in its name. Returns the copy's path, or null.</summary>

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using Vireo.Host;
+using Vireo.Services;
 
 namespace Vireo;
 
@@ -16,6 +17,23 @@ public partial class MainWindow
         _library.ClearHistory();
         foreach (var w in s_windows) w._recentlyClosed.Clear();
     }
+
+    /// <summary>For the self-test: presses a button of the last notice (Undo, Restore...), shown or waiting its turn.</summary>
+    internal bool PressToastActionForTest(int i)
+    {
+        if (LastToastActionsForTest is not { } a || i < 0 || i >= a.Length) return false;
+        a[i].Do();
+        return true;
+    }
+
+    /// <summary>For the self-test: the profile's folder (where session.json and the kept sessions are).</summary>
+    internal string DataFolderForTest => _dataFolder;
+
+    /// <summary>For the self-test: this profile's habits (to give the start page something to suggest).</summary>
+    internal Habits HabitsForTest => HabitsNow;
+
+    /// <summary>For the self-test: Recently closed emptied (a test window's close leaves an entry).</summary>
+    internal void ClearRecentlyClosedForTest() => _recentlyClosed.Clear();
 
     /// <summary>Runs a script in the interface and reads its answer (JSON) as <typeparamref name="T"/>.</summary>
     internal async Task<T?> ShellQueryAsync<T>(string script)

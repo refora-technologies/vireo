@@ -125,17 +125,44 @@ internal sealed class ProfileContext
     public int EnginePid { get; set; }
     public Task EngineGone { get; set; } = Task.CompletedTask;
 
+    private Vault? _vault;
+    private bool _vaultTried;
+    /// <summary>
+    /// The lock for the profile's private files (history, habits, the session, places). Null only when Windows' data
+    /// protection is not working at all: then the files stay plain rather than the browser not starting.
+    /// </summary>
+    public Vault? Vault
+    {
+        get
+        {
+            if (_vaultTried) return _vault;
+            _vaultTried = true;
+            try { _vault = Vault.Open(Folder); }
+            catch { /* left plain; the browser still starts */ }
+            return _vault;
+        }
+    }
+
     private PlaceMemory? _places;
     /// <summary>Where you were in pages (scroll, video time).</summary>
-    public PlaceMemory Places => _places ??= new PlaceMemory(Path.Combine(Folder, "places.json"));
+    public PlaceMemory Places => _places ??= new PlaceMemory(Path.Combine(Folder, "places.json"), Vault);
     public bool HasPlaces => _places is not null;
 
     private Habits? _habits;
-    public Habits Habits => _habits ??= Habits.Load(Folder);
+    public Habits Habits => _habits ??= Habits.Load(Folder, Vault);
     public void ForgetHabitsObject() => _habits = null;
 
     private UseMemory? _learned;
     public UseMemory Learned => _learned ??= new UseMemory(Path.Combine(Folder, "learned.json"));
+
+    /// <summary>Recently closed tabs and windows of all the profile's windows, newest first (saved with the session).</summary>
+    public List<Services.ClosedEntry> Closed { get; } = [];
+
+    /// <summary>
+    /// Quitting closes the windows one by one; the session saved as the first of them closed (with every window in it) is
+    /// the one that counts, not one written later by a window left over.
+    /// </summary>
+    public bool SessionKeptForQuit { get; set; }
 
     /// <summary>The session read at start (once), and whether it was read.</summary>
     public SessionState? StartSession { get; set; }

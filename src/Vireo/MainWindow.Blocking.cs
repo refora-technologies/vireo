@@ -395,9 +395,12 @@ public partial class MainWindow
                 return;
             }
             if (OnSettingsMessage(tab, core, frame, e.Source, root, type)) return;
-            if (HandleHomeMessage(tab, core, root, type)) return;
+            // The start page's messages: only from the start page itself (its own document, in the top frame, as the message
+            // says, not as the tab's address says), and only in a tab Vireo opened (not one a website opened).
+            var fromStart = frame is null && IsOwnStartPage(tab, e.Source);
+            if (fromStart && HandleHomeMessage(tab, core, root, type)) return;
             if (OnYouTubeAdMessage(tab, core, type, root)) return;
-            if (type == "search" && Uri.TryCreate(core.Source, UriKind.Absolute, out var from) && from.Host == StartHost)
+            if (type == "search" && fromStart)
             {
                 NavigateActive(root.GetProperty("q").GetString() ?? "");
                 return;

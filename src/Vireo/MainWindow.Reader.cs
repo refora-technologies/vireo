@@ -83,6 +83,8 @@ public partial class MainWindow
             var json = JsonSerializer.Deserialize<string?>(raw); // the page's string, given back as a JSON string
             if (string.IsNullOrEmpty(json)) { ShowToast("No article here", "This page has no text to show in the reader."); return; }
             tab.ReaderArticle = json;
+            tab.OwnNavigationAt = Environment.TickCount64;
+            tab.OwnPageTarget = ReaderUrl;
             core.Navigate(ReaderUrl);
         }
         catch { ShowToast("The reader could not open", "The page did not let Vireo read it."); }

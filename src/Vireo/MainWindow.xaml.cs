@@ -194,10 +194,13 @@ public partial class MainWindow : Vireo.Host.Surface
             s_startLinkUsed = true;
             // The first pages wait (briefly) for the ad and tracker lists, so none of them loads before blocking is complete.
             await FiltersReady(TimeSpan.FromSeconds(3));
-            if (!selfTest) { crashed = CheckCrashMarker(); }
-            var last = selfTest ? null : LastSession();
+            var realStart = !selfTest || SessionTest; // the crash test starts as Vireo does
+            if (realStart) { crashed = CheckCrashMarker(); }
+            var last = realStart ? LastSession() : null;
             restoredSession = last;
-            var restored = !selfTest && !_private && _settings.RestoreTabs && last is not null && await RestoreSessionAsync(last);
+            // "Start fresh" (now, or when the session was saved): the tabs come back only by asking, after a crash.
+            var resume = realStart && !_private && last is not null && _settings.RestoreTabs && !last.Fresh;
+            var restored = resume && await RestoreSessionAsync(last);
             if (first is not null) await OpenTabAsync(UrlInput.Resolve(first, _settings.SearchTemplate));
             // "When Vireo opens: a new tab (tabs kept)": your tabs wait asleep, with a new one in front (as on the phone).
             else if (!restored || (_settings.OpenWith == "new" && Active is not { IsStartPage: true })) await OpenTabAsync(null);
@@ -206,6 +209,7 @@ public partial class MainWindow : Vireo.Host.Surface
             // (it comes back with the session until it is closed).
             if (WelcomeDue) await OpenWelcomeAsync(inFront: first is null && !QuietStart);
             if (crashed && restored) ShowToast("Vireo closed unexpectedly", "Your tabs are back.");
+            else if (crashed && !resume && realStart && !_private && last is not null) OfferCrashedSession(last);
         }
         if (IsFirstWindow) { StartSession(); StartUpdates(); ForgetOldSync(); }
         if (IsFirstWindow && !selfTest) AfterRestore(restoredSession);
@@ -417,6 +421,7 @@ public partial class MainWindow : Vireo.Host.Surface
         tab.ShownCount++;
         tab.FreedForMemory = false;
         tab.Life = TabLife.Active;
+        if (!tab.IsStartPage && tab.Url.Length > 0) LearnHabit(tab, tab.Url, tab.Title); // coming back to a site is using it
         QueueTabs(); // its header lit (the strip keeps it in view)
         if (FindOpen) CloseFind();
         // What was typed belonged to the tab left (or closed): the address box shows this tab's own address, even while it
@@ -566,6 +571,7 @@ public partial class MainWindow : Vireo.Host.Surface
     private void DisposeView(BrowserTab tab)
     {
         if (tab.View is not { } view) return;
+        tab.Trail.Detach(); // its Back and Forward stay for when it wakes
         tab.View = null;
         tab.YouTubeAdsText = null; // a new engine for this tab starts without the script
         tab.YouTubeAdsScript = null;
@@ -608,7 +614,14 @@ public partial class MainWindow : Vireo.Host.Surface
                 throw;
             }
         }
-        var core = view.CoreWebView2;
+        // The window (or the tab) was closed while its page was being made: the view is gone, and there is nothing to set up.
+        if (view.CoreWebView2 is not { } core || tab.View != view)
+        {
+            _frame.Detach(view);
+            if (tab.View == view) tab.View = null;
+            try { view.Dispose(); } catch { /* already gone */ }
+            return;
+        }
         tab.MadeWith = SpareKey(); // what it was made with (a start page closed unused can be the next new tab's)
         FollowPageBackground(tab, view, core);
         WireKeys(view); // Vireo's shortcuts while the page has the keyboard
@@ -631,6 +644,7 @@ public partial class MainWindow : Vireo.Host.Surface
         AttachSmoothScroll(core);
         AttachFeatures(core);
         AttachSound(tab, core);
+        core.NavigationStarting += (_, e) => { GuardOwnPages(tab, core, e); NoteHow(tab, e); };
         core.NavigationStarting += (_, e) => O().OnPrivacyNavigation(tab, core, e);
         core.NavigationCompleted += (_, e) => O().OnPrivacyNavigated(tab, core, e);
         core.NavigationStarting += (_, _) => { if (tab.Installable) { tab.Installable = false; if (tab == O().Active) O().UpdateInstallOffer(); } };
@@ -649,11 +663,11 @@ public partial class MainWindow : Vireo.Host.Surface
         core.WindowCloseRequested += (_, _) => Dispatcher.InvokeAsync(() => O().CloseTabAsync(tab));
         // A page closing itself (window.close(): a sign-in pop-up when it is done, a call's own window when you stop
         // presenting) closes its tab, above, and only its tab.
-        core.DocumentTitleChanged += (_, _) => { tab.Title = core.DocumentTitle; if (tab == Active) UpdateAppChrome(); if (!_private && !tab.IsStartPage) _library.UpdateTitle(core.Source, core.DocumentTitle); };
+        core.DocumentTitleChanged += (_, _) => { tab.Title = core.DocumentTitle; tab.Trail.Titled(core.Source, core.DocumentTitle); if (tab == Active) UpdateAppChrome(); if (!_private && !tab.IsStartPage) _library.UpdateTitle(core.Source, core.DocumentTitle); };
         core.SourceChanged += (_, _) => { tab.SoundKind = null; O().OnSource(tab, core.Source); };
         core.NavigationStarting += (_, _) => { tab.IsLoading = true; tab.InCall = false; if (tab == O().Active) O().RefreshToolbar(); };
         core.NavigationCompleted += (_, e) => { tab.IsLoading = false; UpdateHistory(tab, core); if (e.IsSuccess) { O().RecordVisit(tab, core); O().MaybeShowPaletteHint(); } if (tab == O().Active) O().RefreshToolbar(); };
-        core.HistoryChanged += (_, _) => { UpdateHistory(tab, core); if (tab == O().Active) O().RefreshToolbar(); };
+        core.HistoryChanged += (_, _) => { UpdateHistory(tab, core); if (tab == O().Active) O().RefreshToolbar(); _ = O().ReadTrailAsync(tab, core); };
         core.IsDocumentPlayingAudioChanged += (_, _) => tab.IsPlayingAudio = core.IsDocumentPlayingAudio;
         core.FaviconChanged += async (_, _) =>
         {
@@ -687,6 +701,8 @@ public partial class MainWindow : Vireo.Host.Surface
             return;
         }
         var target = string.IsNullOrEmpty(url) ? StartPageUrl : url;
+        tab.OwnNavigationAt = Environment.TickCount64;
+        tab.OwnPageTarget = target;
         try { core.Navigate(target); }
         catch (ArgumentException)
         {
@@ -721,10 +737,88 @@ public partial class MainWindow : Vireo.Host.Surface
     /// <summary>A short name for a site while its page has no title yet: "youtube.com" for www.youtube.com.</summary>
     internal static string SiteName(Uri u) => u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host;
 
+    /// <summary>
+    /// Vireo's own pages (the start page, Settings, the reader) open only when Vireo opens them: a website cannot send a tab
+    /// to them (a link, a script, a redirect), so none of them ever shows its contents to a page that asked for it. Going
+    /// back to the start page a tab began on is still fine.
+    /// </summary>
+    private static void GuardOwnPages(BrowserTab tab, CoreWebView2 core, CoreWebView2NavigationStartingEventArgs e)
+    {
+        // Vireo's mark is for the next navigation only (the one it started): used up here, whatever it is.
+        var own = e.IsRedirected ? null : tab.OwnPageTarget;
+        if (!e.IsRedirected) tab.OwnPageTarget = null;
+        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var to) || !to.Host.Equals(StartHost, StringComparison.OrdinalIgnoreCase)) return;
+        // Vireo never reaches its own pages through a redirect: a server sending a tab there is refused, wherever it began.
+        if (e.IsRedirected) { e.Cancel = true; return; }
+        string here;
+        try { here = core.Source; } catch { return; }
+        var fromWeb = Uri.TryCreate(here, UriKind.Absolute, out var from) && from.Scheme is "http" or "https" or "file"
+            && !from.Host.Equals(StartHost, StringComparison.OrdinalIgnoreCase);
+        if (!fromWeb) return;
+        // Vireo sent it to exactly this address (the address bar, the reader): allowed, once. Any other address of
+        // Vireo's pages, or the same one asked for again by the page, is the page's own doing.
+        if (own is not null && string.Equals(StripHash(own), StripHash(e.Uri), StringComparison.Ordinal)) return;
+        try { if (e.NavigationKind == CoreWebView2NavigationKind.BackOrForward) return; } catch { /* an older engine: refused */ }
+        e.Cancel = true;
+
+        static string StripHash(string u) { var i = u.IndexOf('#'); return i < 0 ? u : u[..i]; }
+    }
+
+    /// <summary>How a page was reached (for the history's timeline). Redirects keep what started them.</summary>
+    private static void NoteHow(BrowserTab tab, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (e.IsRedirected) return;
+        CoreWebView2NavigationKind kind;
+        try { kind = e.NavigationKind; } catch { kind = CoreWebView2NavigationKind.NewDocument; }
+        tab.How = kind switch
+        {
+            CoreWebView2NavigationKind.BackOrForward => "back",
+            CoreWebView2NavigationKind.Reload => "reload",
+            _ => Environment.TickCount64 - tab.OwnNavigationAt < 3000 ? "you" : "link",
+        };
+    }
+
     private static void UpdateHistory(BrowserTab tab, CoreWebView2 core)
     {
-        tab.CanGoBack = core.CanGoBack;
-        tab.CanGoForward = core.CanGoForward;
+        // The engine's own history, and beyond it the pages Vireo kept (from before a restart or the tab's sleep).
+        tab.CanGoBack = core.CanGoBack || tab.Trail.CanBackBeyond;
+        tab.CanGoForward = core.CanGoForward || tab.Trail.CanForwardBeyond;
+    }
+
+    /// <summary>The engine's history changed: Vireo's copy of it is brought up to date (it is what a restart brings back).</summary>
+    internal async Task ReadTrailAsync(BrowserTab tab, CoreWebView2 core)
+    {
+        try
+        {
+            var json = await core.CallDevToolsProtocolMethodAsync("Page.getNavigationHistory", "{}");
+            if (tab.View?.CoreWebView2 != core) return; // the tab went to sleep or closed meanwhile
+            tab.Trail.FromEngineJson(json);
+            UpdateHistory(tab, core);
+            if (tab == Active) RefreshToolbar();
+        }
+        catch { /* the page is going away */ }
+    }
+
+    /// <summary>
+    /// Back or Forward past what the engine knows (pages from before a restart or the tab's sleep). Back moves the page in
+    /// place (the engine's list gains no step that would make its own Back go the wrong way); Forward opens the next page.
+    /// </summary>
+    private void StepBeyond(BrowserTab tab, bool back)
+    {
+        if (tab.View?.CoreWebView2 is not { } core) return;
+        var step = back ? tab.Trail.StepBack() : tab.Trail.StepForward();
+        if (step is null) return;
+        if (!back) { Navigate(tab, step.Url); return; }
+        var from = core.Source;
+        _ = Replace();
+        async Task Replace()
+        {
+            try { await core.ExecuteScriptAsync($"location.replace({System.Text.Json.JsonSerializer.Serialize(step.Url)})"); }
+            catch { /* no script here (a built-in page): the plain way below */ }
+            // A page where no script runs (a PDF, an error page) did not move: it goes the plain way.
+            await Task.Delay(700);
+            try { if (tab.View?.CoreWebView2 == core && core.Source == from && !tab.IsLoading) Navigate(tab, step.Url); } catch { /* gone */ }
+        }
     }
 
     private static void TrySetMemory(CoreWebView2 core, CoreWebView2MemoryUsageTargetLevel level)
@@ -1005,8 +1099,25 @@ public partial class MainWindow : Vireo.Host.Surface
     }
 
     // A tab whose page engine has just gone (freed, or the engine restarting) has nothing to go back or reload: no error.
-    private void OnBack(object sender, RoutedEventArgs e) { try { if (Active?.View?.CoreWebView2 is { CanGoBack: true } c) c.GoBack(); } catch (InvalidOperationException) { } }
-    private void OnForward(object sender, RoutedEventArgs e) { try { if (Active?.View?.CoreWebView2 is { CanGoForward: true } c) c.GoForward(); } catch (InvalidOperationException) { } }
+    private void OnBack(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (Active?.View?.CoreWebView2 is { CanGoBack: true } c) c.GoBack();
+            else if (Active is { } tab) StepBeyond(tab, back: true);
+        }
+        catch (InvalidOperationException) { }
+    }
+
+    private void OnForward(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (Active?.View?.CoreWebView2 is { CanGoForward: true } c) c.GoForward();
+            else if (Active is { } tab) StepBeyond(tab, back: false);
+        }
+        catch (InvalidOperationException) { }
+    }
 
     private void OnReload(object sender, RoutedEventArgs e)
     {

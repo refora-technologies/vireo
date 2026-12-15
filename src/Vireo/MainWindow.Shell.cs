@@ -444,6 +444,8 @@ public partial class MainWindow
             "back" or "forward" when core is not null => await HistoryNeighbourAsync(core, id == "back" ? -1 : 1),
             _ => null,
         };
+        // Past the engine's own history: the page Vireo kept (from before a restart or the tab's sleep).
+        if (string.IsNullOrEmpty(url) && id is "back" or "forward") url = (id == "back" ? from.Trail.Back(1) : from.Trail.Forward(1))?.FirstOrDefault()?.Url;
         if (!string.IsNullOrEmpty(url)) await OpenTabAsync(url, activate: false, from: from);
     }
 

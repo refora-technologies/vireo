@@ -122,7 +122,12 @@ function choice(n, act) {
 
 /** A button that opens a short list of things to do. */
 function menuButton(n, act) {
-  const b = el('button', { class: `pbtn ${n.style || 'secondary'}`, text: n.text || '', 'data-id': n.id, 'aria-haspopup': 'menu', 'data-tip': n.hint ? 'kit' : null, 'data-tip-text': n.hint || null });
+  // With a glyph: an icon button (as iconbtn) that opens the list.
+  const b = n.glyph
+    ? el('button', { class: 'icon', text: n.glyph, 'data-id': n.id, 'aria-haspopup': 'menu', 'aria-label': n.hint || '', 'data-tip': n.hint ? 'kit' : null, 'data-tip-text': n.hint || null })
+    : el('button', { class: `pbtn ${n.style || 'secondary'}`, text: n.text || '', 'data-id': n.id, 'aria-haspopup': 'menu', 'data-tip': n.hint ? 'kit' : null, 'data-tip-text': n.hint || null });
+  if (n.glyph && n.size) Object.assign(b.style, { width: px(n.size), height: px(n.size) });
+  if (n.glyph && n.gsize) b.style.fontSize = px(n.gsize);
   b.addEventListener('click', ev => { ev.stopPropagation(); showList(n.options || [], -1, b.getBoundingClientRect(), i => act(n.id, i)); });
   return b;
 }
@@ -193,6 +198,8 @@ function input(n, act) {
   const done = () => { if (i.value === sent) return; sent = i.value; act(n.id, i.value); };
   i.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); sent = null; done(); if (n.enter) act(n.enter, i.value); } });
   i.addEventListener('blur', done);
+  // Told to: it has the keyboard at once, its words selected to type over (naming something just made).
+  if (n.focus) requestAnimationFrame(() => { i.focus({ preventScroll: true }); i.select(); });
   return i;
 }
 

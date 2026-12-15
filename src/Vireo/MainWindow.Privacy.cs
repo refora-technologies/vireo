@@ -258,6 +258,9 @@ public partial class MainWindow
         };
         if (lowEnd) { args.Add("--enable-low-end-device-mode"); args.Add("--process-per-site"); }
         if (settings.BlockWebRtcLeak) args.Add("--force-webrtc-ip-handling-policy=default_public_interface_only");
+        // The self-test's made-up sites (dwell-a.example and so on) are served by its local test server: Vireo treats local
+        // addresses differently (habits are never learned from them), so some steps need real-looking names.
+        if (Environment.GetCommandLineArgs().Contains("--selftest")) args.Add("--host-resolver-rules=\"MAP *.example 127.0.0.1\"");
         return string.Join(' ', args);
     }
 
@@ -274,6 +277,7 @@ public partial class MainWindow
                 case "history":
                     _library.ClearHistory();
                     ForgetHabits(); // habits are learned from history: they go with it
+                    ForgetClosedSince(null); // and what was closed, and the earlier sessions
                     BlockDays.Clear();
                     if (profile is not null) await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.BrowsingHistory | CoreWebView2BrowsingDataKinds.DownloadHistory);
                     break;

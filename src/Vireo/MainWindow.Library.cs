@@ -31,7 +31,13 @@ public partial class MainWindow
 
     private void StartLibrary(string folder)
     {
-        _library = _private ? new Library(null) : (Profile.Library ??= new Library(Path.Combine(folder, "library")));
+        _library = _private ? new Library(null) : (Profile.Library ??= new Library(Path.Combine(folder, "library"), Profile.Vault));
+        if (!_private)
+        {
+            var lib = _library;
+            lib.KeepVisits = TimeSpan.FromDays(_settings.KeepVisitsDays is 30 or 365 ? _settings.KeepVisitsDays : 90);
+            _ = Task.Run(lib.TrimVisits); // visits older than that go (a quick look, most times)
+        }
         void Changed() => Dispatcher.BeginInvoke(() => { UpdateBookmarkButton(); UpdateBookmarksBar(); });
         _library.Changed += Changed;
         Closed += (_, _) => { _library.Changed -= Changed; if (_private) _library.Dispose(); };
@@ -50,6 +56,10 @@ public partial class MainWindow
     private void ShowLibrary(bool history)
     {
         _libraryQuery = "";
+        _historyDays = 7;
+        _historyPick = null;
+        _historyPicked.Clear();
+        _historyRenaming = null;
         var title = history ? "History" : "Bookmarks";
         OpenPanel(title, ui => LibraryPanelBody(ui, history));
         if (_libraryWatching) return;
@@ -72,11 +82,11 @@ public partial class MainWindow
         // Clear, always at the top: how far back (the choice in its list is the confirmation; bookmarks stay).
         var clear = history ? ui.MenuButton("Clear",
         [
-            ("Clear the last hour", () => _library.RemoveHistorySince(DateTime.Now.AddHours(-1))),
-            ("Clear today", () => _library.RemoveHistorySince(DateTime.Today)),
-            ("Clear the last 7 days", () => _library.RemoveHistorySince(DateTime.Now.AddDays(-7))),
-            ("Clear the last 4 weeks", () => _library.RemoveHistorySince(DateTime.Now.AddDays(-28))),
-            ("Clear all history", () => { _library.ClearHistory(); BlockDays.Clear(); }),
+            ("Clear the last hour", () => ClearHistorySince(DateTime.Now.AddHours(-1))),
+            ("Clear today", () => ClearHistorySince(DateTime.Today)),
+            ("Clear the last 7 days", () => ClearHistorySince(DateTime.Now.AddDays(-7))),
+            ("Clear the last 4 weeks", () => ClearHistorySince(DateTime.Now.AddDays(-28))),
+            ("Clear all history", () => { _library.ClearHistory(); BlockDays.Clear(); ForgetClosedSince(null); }),
         ], hint: "Clear history from a time you choose").With("h", 40).Margin(8, 0, 0, 0) : null;
         yield return ui.Columns(history ? "minmax(0, 1fr) auto" : "minmax(0, 1fr)", search, clear).Margin(12, 0, 12, 8);
         yield return ui.Slot("list", u => LibraryList(u, history));
@@ -96,6 +106,7 @@ public partial class MainWindow
     {
         var lib = _library;
         var query = _libraryQuery.Trim();
+        if (history && query.Length == 0) return HistoryHome(ui);
         var visits = new Dictionary<string, int>();
         if (history) foreach (var h in lib.History) visits[h.Url] = h.Visits;
         var rows = new List<(string Url, string Title, DateTime? When)>();
@@ -160,13 +171,21 @@ public partial class MainWindow
         QueueToolbar();
     }
 
+    /// <summary>History from a time on goes, with what was closed and the earlier sessions kept since then.</summary>
+    private void ClearHistorySince(DateTime since)
+    {
+        _library.RemoveHistorySince(since);
+        ForgetClosedSince(since);
+    }
+
     /// <summary>Remembers a page once it has loaded.</summary>
     private void RecordVisit(BrowserTab tab, CoreWebView2 core)
     {
         if (_private || tab.IsStartPage || IsSettingsUrl(core.Source) || IsReaderUrl(core.Source) || !core.Source.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
         using var _crumb = Breadcrumbs.Scope("history");
         _library.Visit(core.Source, core.DocumentTitle);
-        LearnHabit(core.Source, core.DocumentTitle);
+        _library.LogVisit(core.Source, core.DocumentTitle, tab.How, tab.Id.ToString("N")[..8]);
+        LearnHabit(tab, core.Source, core.DocumentTitle);
         MaybeOfferApp(tab, core.Source);
     }
 

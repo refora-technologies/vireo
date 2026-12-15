@@ -22,6 +22,12 @@ public sealed record LibraryRemoval(List<BookmarkFolder> Folders, List<(int At, 
 public sealed record HistoryEntry(string Url, string Title, DateTime LastVisit, int Visits);
 
 /// <summary>
+/// One visit, for the history's timeline (History grouped into sittings): when (local time), how it was reached ("you":
+/// opened by you, from the address bar, a bookmark or a suggestion; "link"; "back"; "reload"), and in which tab.
+/// </summary>
+public sealed record VisitEntry(string Url, string Title, DateTime At, string How, string Tab);
+
+/// <summary>
 /// A suggestion for the address bar. <see cref="Engine"/> names the engine of a keyword search ("w fjord").
 /// <see cref="OpenTab"/>: the page is open in a tab already (picking it goes there). <see cref="AppId"/>: an app to open in
 /// its own window. <see cref="Answer"/>: a sum's answer (picking it copies the answer).
@@ -38,6 +44,7 @@ public sealed class Library : IDisposable
     internal const int HistoryLimit = 20000;
     private readonly object _lock = new();
     private readonly string? _folder;
+    private readonly Vault? _vault;
     private readonly Timer _saver;
     private bool _dirty;
     private List<Bookmark> _bookmarks = [];
@@ -47,14 +54,19 @@ public sealed class Library : IDisposable
     public event Action? Changed;
 
     /// <summary>With no folder nothing is written to disk (a private window).</summary>
-    public Library(string? folder)
+    /// <param name="vault">The profile's lock: the history is written locked (it says where you have been). Bookmarks stay
+    /// plain, as people copy and keep them.</param>
+    public Library(string? folder, Vault? vault = null)
     {
         _folder = folder;
+        _vault = vault;
         _saver = new Timer(_ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
         if (folder is null) return;
         _bookmarks = Read("bookmarks.json", LibraryJson.Default.ListBookmark);
         _folders = Read("bookmark-folders.json", LibraryJson.Default.ListBookmarkFolder);
-        _history = Read("history.json", LibraryJson.Default.ListHistoryEntry);
+        _history = Read("history.json", LibraryJson.Default.ListHistoryEntry, vault);
+        // An older plain history is written locked from now on.
+        if (vault is not null && _history.Count > 0 && !Vault.IsLockedFile(System.IO.Path.Combine(folder, "history.json"))) { _dirty = true; _saver.Change(1000, Timeout.Infinite); }
         // A bookmark whose folder went missing (a damaged file) shows at the top level rather than nowhere.
         var ids = _folders.Select(f => f.Id).ToHashSet();
         _folders = [.. _folders.Select(f => f.Parent.Length > 0 && !ids.Contains(f.Parent) ? f with { Parent = "" } : f)];
@@ -334,7 +346,7 @@ public sealed class Library : IDisposable
         lock (_lock)
         {
             var i = _history.FindIndex(h => Key(h.Url) == key);
-            if (i >= 0) _history[i] = _history[i] with { Title = string.IsNullOrWhiteSpace(title) ? _history[i].Title : title, LastVisit = at ?? DateTime.Now, Visits = _history[i].Visits + 1 };
+            if (i >= 0) _history[i] = _history[i] with { Title = string.IsNullOrWhiteSpace(title) ? _history[i].Title : title, LastVisit = at is { } when && when < _history[i].LastVisit ? _history[i].LastVisit : at ?? DateTime.Now, Visits = _history[i].Visits + 1 };
             else _history.Add(new HistoryEntry(url, string.IsNullOrWhiteSpace(title) ? url : title, at ?? DateTime.Now, 1));
             if (_history.Count > HistoryLimit) { var oldest = 0; for (var j = 1; j < _history.Count; j++) if (_history[j].LastVisit < _history[oldest].LastVisit) oldest = j; _history.RemoveAt(oldest); } // one visit adds at most one entry: drop the oldest, no sorting on every page
         }
@@ -359,6 +371,7 @@ public sealed class Library : IDisposable
     {
         var key = Key(url);
         lock (_lock) _history.RemoveAll(h => Key(h.Url) == key);
+        RewriteVisits(v => Key(v.Url) != key);
         Touched();
     }
 
@@ -367,6 +380,7 @@ public sealed class Library : IDisposable
     {
         int n;
         lock (_lock) n = _history.RemoveAll(h => h.LastVisit >= since);
+        RewriteVisits(v => v.At < since);
         if (n > 0) Touched();
         return n;
     }
@@ -380,14 +394,141 @@ public sealed class Library : IDisposable
         bool Of(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Host.Equals(host, StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith("." + host, StringComparison.OrdinalIgnoreCase));
         int n;
         lock (_lock) n = _history.RemoveAll(h => Of(h.Url));
+        RewriteVisits(v => !Of(v.Url));
         if (n > 0) Touched();
         return n;
+    }
+
+    /// <summary>
+    /// Forgets some visits of the timeline (a sitting: <paramref name="which"/> picks them). A page with no visit left in the
+    /// timeline leaves the list of pages too. Returns the visits that went (to put back with <see cref="PutBackVisits"/>).
+    /// </summary>
+    public List<VisitEntry> RemoveVisits(Func<VisitEntry, bool> which)
+    {
+        if (VisitsPath is null) return [];
+        List<VisitEntry> gone, left;
+        lock (_visitLock)
+        {
+            var all = ReadVisits().ToList();
+            gone = all.Where(which).ToList();
+            left = all.Where(v => !which(v)).ToList();
+        }
+        if (gone.Count == 0) return gone;
+        RewriteVisits(v => !which(v));
+        var still = left.Select(v => Key(v.Url)).ToHashSet();
+        var keys = gone.Select(v => Key(v.Url)).Where(k => !still.Contains(k)).ToHashSet();
+        lock (_lock) _history.RemoveAll(h => keys.Contains(Key(h.Url)));
+        Touched();
+        return gone;
+    }
+
+    /// <summary>Undoes <see cref="RemoveVisits"/>: the visits come back to the timeline, and their pages to the list.</summary>
+    public void PutBackVisits(IEnumerable<VisitEntry> visits)
+    {
+        foreach (var v in visits.OrderBy(v => v.At))
+        {
+            Visit(v.Url, v.Title, v.At);
+            LogVisit(v.Url, v.Title, v.How, v.Tab, v.At);
+        }
     }
 
     public void ClearHistory()
     {
         lock (_lock) _history.Clear();
+        RewriteVisits(_ => false);
         Touched();
+    }
+
+    // ---- The timeline: every visit, kept 90 days ----
+
+    /// <summary>How long single visits are kept by default (the list of pages above keeps each page for longer).</summary>
+    public static readonly TimeSpan VisitsKept = TimeSpan.FromDays(90);
+    /// <summary>How long single visits are kept here (Settings, "Keep visits for": 30 days, 90 days or a year).</summary>
+    public TimeSpan KeepVisits { get; set; } = VisitsKept;
+    private readonly object _visitLock = new();
+    private string? VisitsPath => _folder is null ? null : System.IO.Path.Combine(_folder, "visits.log");
+
+    /// <summary>
+    /// Adds a visit to the timeline: one line at the end of visits.log, each line locked on its own by the profile's vault
+    /// (adding never rewrites the file). Written off the caller's thread.
+    /// </summary>
+    public void LogVisit(string url, string title, string how, string tab, DateTime? at = null)
+    {
+        if (VisitsPath is not { } path || !url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
+        var entry = new VisitEntry(url, title.Length > 300 ? title[..300] : title, at ?? DateTime.Now, how, tab);
+        _ = Task.Run(() =>
+        {
+            lock (_visitLock)
+            {
+                try
+                {
+                    Directory.CreateDirectory(_folder!);
+                    File.AppendAllText(path, Line(entry) + "\n");
+                }
+                catch { /* the timeline is a convenience: the page list above still has it */ }
+            }
+        });
+    }
+
+    /// <summary>The visits from <paramref name="since"/> on, oldest first (a line that cannot be read is left out).</summary>
+    public List<VisitEntry> Visits(DateTime since)
+    {
+        lock (_visitLock) return [.. ReadVisits().Where(v => v.At >= since).OrderBy(v => v.At)];
+    }
+
+    /// <summary>Keeps only the visits <paramref name="keep"/> says, and those of the last 90 days (the file written again, whole).</summary>
+    private void RewriteVisits(Func<VisitEntry, bool> keep)
+    {
+        if (VisitsPath is not { } path) return;
+        lock (_visitLock)
+        {
+            try
+            {
+                if (!File.Exists(path)) return;
+                var cut = DateTime.Now - KeepVisits;
+                var kept = ReadVisits().Where(v => v.At >= cut && keep(v)).ToList();
+                if (kept.Count == 0) { File.Delete(path); return; }
+                Vault.WriteBytes(path, System.Text.Encoding.UTF8.GetBytes(string.Concat(kept.Select(v => Line(v) + "\n"))));
+            }
+            catch { /* next time */ }
+        }
+    }
+
+    /// <summary>Once in a while (at start): visits older than <see cref="KeepVisits"/> go.</summary>
+    public void TrimVisits() => TrimVisits(force: false);
+
+    /// <summary>The same, now (<paramref name="force"/>: "Keep visits for" was made shorter).</summary>
+    public void TrimVisits(bool force)
+    {
+        if (VisitsPath is not { } path) return;
+        try { if (!File.Exists(path) || !force && File.GetCreationTime(path) > DateTime.Now.AddDays(-30) && new FileInfo(path).Length < 8_000_000) return; } catch { return; }
+        RewriteVisits(_ => true);
+        try { File.SetCreationTime(path, DateTime.Now); } catch { /* next start tries again */ }
+    }
+
+    private string Line(VisitEntry v)
+    {
+        var json = JsonSerializer.Serialize(v, LibraryJson.Default.VisitEntry);
+        return _vault is null ? json : Convert.ToBase64String(_vault.Lock(json));
+    }
+
+    private IEnumerable<VisitEntry> ReadVisits()
+    {
+        if (VisitsPath is not { } path || !File.Exists(path)) yield break;
+        string[] lines;
+        try { lines = File.ReadAllLines(path); } catch { yield break; }
+        foreach (var line in lines)
+        {
+            if (line.Length == 0) continue;
+            VisitEntry? v = null;
+            try
+            {
+                var json = line[0] == '{' ? line : _vault?.Unlock(Convert.FromBase64String(line));
+                if (json is not null) v = JsonSerializer.Deserialize(json, LibraryJson.Default.VisitEntry);
+            }
+            catch { /* a damaged line (a power cut mid-write): the others still count */ }
+            if (v is not null) yield return v;
+        }
     }
 
     /// <summary>The start of a range people pick when clearing ("last hour", "today", ...); null is everything.</summary>
@@ -477,11 +618,11 @@ public sealed class Library : IDisposable
         Changed?.Invoke();
     }
 
-    private List<T> Read<T>(string name, System.Text.Json.Serialization.Metadata.JsonTypeInfo<List<T>> info)
+    private List<T> Read<T>(string name, System.Text.Json.Serialization.Metadata.JsonTypeInfo<List<T>> info, Vault? vault = null)
     {
         // A damaged file starts empty rather than stopping the browser, but is kept aside first (SafeFile): the empty list
         // saved at the next change must not be the end of the bookmarks.
-        return SafeFile.Read(System.IO.Path.Combine(_folder!, name), t => JsonSerializer.Deserialize(t, info), () => []);
+        return SafeFile.Read(System.IO.Path.Combine(_folder!, name), t => JsonSerializer.Deserialize(t, info), () => [], vault);
     }
 
     public void Flush()
@@ -505,17 +646,12 @@ public sealed class Library : IDisposable
             Directory.CreateDirectory(_folder);
             Write("bookmarks.json", b);
             Write("bookmark-folders.json", f);
-            Write("history.json", h);
+            Write("history.json", h, _vault);
         }
         catch { /* try again on the next change */ _dirty = true; }
     }
 
-    private void Write(string name, string text)
-    {
-        var path = System.IO.Path.Combine(_folder!, name);
-        File.WriteAllText(path + ".tmp", text);
-        File.Move(path + ".tmp", path, overwrite: true);
-    }
+    private void Write(string name, string text, Vault? vault = null) => SafeFile.Write(System.IO.Path.Combine(_folder!, name), text, vault);
 
     public void Dispose()
     {
@@ -528,4 +664,5 @@ public sealed class Library : IDisposable
 [System.Text.Json.Serialization.JsonSerializable(typeof(List<Bookmark>))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(List<BookmarkFolder>))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(List<HistoryEntry>))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(VisitEntry))]
 internal sealed partial class LibraryJson : System.Text.Json.Serialization.JsonSerializerContext;

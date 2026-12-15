@@ -8,7 +8,7 @@ internal sealed partial class SelfTest
     /// <summary>A small shop page that tries to load an ad, a tracker and its own script.</summary>
     private sealed class AdSite : IDisposable
     {
-        private readonly HttpListener _listener = new();
+        private HttpListener _listener = new();
         public Dictionary<string, int> Hits { get; } = [];
         public string Base { get; } = "";
 
@@ -17,7 +17,7 @@ internal sealed partial class SelfTest
             for (var port = 50000 + Random.Shared.Next(10000); ; port++)
             {
                 try { _listener.Prefixes.Add($"http://127.0.0.1:{port}/"); _listener.Start(); Base = $"http://127.0.0.1:{port}"; break; }
-                catch (HttpListenerException) { _listener.Prefixes.Clear(); }
+                catch (HttpListenerException) { _listener = new(); } // (a failed Start disposes the listener)
             }
             _ = Task.Run(async () =>
             {

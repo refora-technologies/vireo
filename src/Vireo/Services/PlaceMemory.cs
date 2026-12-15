@@ -17,19 +17,21 @@ public sealed class PlaceMemory
     public const int MaxPlaces = 400;
     private readonly Dictionary<string, Place> _places = new(StringComparer.Ordinal);
     private readonly string? _path;
+    private readonly Vault? _vault;
     private bool _dirty;
     private readonly object _lock = new();
 
-    public PlaceMemory(string? path)
+    /// <param name="vault">The profile's lock: places are written locked (they say what you watch and read).</param>
+    public PlaceMemory(string? path, Vault? vault = null)
     {
         _path = path;
-        try
-        {
-            if (path is not null && File.Exists(path) && JsonSerializer.Deserialize<List<Place>>(File.ReadAllText(path)) is { } list)
-                foreach (var p in list.Where(p => p is not null && SessionStore.Restorable(p.Url)).OrderBy(p => p.At).TakeLast(MaxPlaces))
-                    _places[Key(p.Url)] = p with { Title = p.Title ?? "" };
-        }
-        catch { /* a damaged file: start again */ }
+        _vault = vault;
+        if (path is null) return;
+        var list = SafeFile.Read(path, t => JsonSerializer.Deserialize<List<Place>>(t), () => [], vault);
+        foreach (var p in list.Where(p => p is not null && SessionStore.Restorable(p.Url)).OrderBy(p => p.At).TakeLast(MaxPlaces))
+            _places[Key(p.Url)] = p with { Title = p.Title ?? "" };
+        // An older plain file is written locked from now on.
+        if (vault is not null && _places.Count > 0 && !Vault.IsLockedFile(path)) _dirty = true;
     }
 
     /// <summary>One video is one place whatever else is in its address (YouTube: its id); other pages by address without the part after #.</summary>
@@ -95,12 +97,7 @@ public sealed class PlaceMemory
             _dirty = false;
             json = JsonSerializer.Serialize(_places.Values.OrderBy(p => p.At).ToList());
         }
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(_path + ".tmp", json);
-            File.Move(_path + ".tmp", _path, overwrite: true);
-        }
+        try { SafeFile.Write(_path, json, _vault); }
         catch { lock (_lock) _dirty = true; }
     }
 }

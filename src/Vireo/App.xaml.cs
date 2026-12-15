@@ -419,13 +419,21 @@ public partial class App : Application
         e.Handled = true;
     }
 
+    private static readonly System.Text.RegularExpressions.Regex Address = new(@"\b(?:https?|file|wss?|ftp)://[^\s'""<>()\[\]]+", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The log may be read by someone helping with a problem: it never says which pages were open. Any web or file address in
+    /// what is written (an error's message can carry one) becomes "&lt;address&gt;".
+    /// </summary>
+    internal static string NoAddresses(string text) => Address.Replace(text, "<address>");
+
     internal static void Log(string where, Exception? error)
     {
         Interlocked.Increment(ref Errors);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(CrashLogPath)!);
-            File.AppendAllText(CrashLogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {where}: {error?.GetType().Name}: {error?.Message}\n{error}\n\n");
+            File.AppendAllText(CrashLogPath, NoAddresses($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {where}: {error?.GetType().Name}: {error?.Message}\n{error}\n\n"));
         }
         catch { /* nowhere to write; nothing more to do */ }
     }

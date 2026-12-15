@@ -230,7 +230,7 @@ public partial class MainWindow
             ui.Row("When Vireo opens", "Your other tabs wait, using no memory",
                 ui.Choice<string>([("Where you left off", "last"), ("New tab", "new"), ("Start fresh", "fresh")],
                     !s.RestoreTabs ? "fresh" : s.OpenWith == "new" ? "new" : "last",
-                    v => { s.RestoreTabs = v != "fresh"; s.OpenWith = v == "new" ? "new" : "last"; Save(); if (v == "fresh") SessionStore.Delete(SessionPath); })),
+                    v => { s.RestoreTabs = v != "fresh"; s.OpenWith = v == "new" ? "new" : "last"; Save(); if (v == "fresh") SessionStore.DeleteCurrent(SessionPath); })),
             ui.Row("Fold the side list to icons", "Only when tabs are on the left or right.", ui.Switch(s.VerticalCollapsed, on =>
             {
                 if (s.VerticalCollapsed != on) OnCollapseTabs(this, new System.Windows.RoutedEventArgs());
@@ -382,6 +382,7 @@ public partial class MainWindow
         [
             ("Look", "", whose is null ? [looks] : [whose, looks]), // Vireo's own icons (the eye)
             ("Privacy and blocking", "", [BlockingCard(ui), privacy]),
+            ("History and suggestions", "\uE81C", HistorySettingsCards(ui)),
             ("Search", "", [search]),
             ("Downloads", "", [downloads, manager]),
             ("Tabs and memory", "", [tabs, startup, memory]),

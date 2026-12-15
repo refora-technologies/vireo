@@ -229,8 +229,15 @@ public partial class MainWindow
     /// A one-line notice at the bottom left of the page. <paramref name="click"/> is what clicking it does; <paramref name="actions"/>
     /// are buttons on it ("Open", "Show in folder").
     /// </summary>
+    /// <summary>For the self-test: the last notice asked for (shown, or waiting for Vireo to come in front), and its buttons.</summary>
+    internal (string Title, string Detail, string[] Actions)? LastToastForTest { get; private set; }
+    /// <summary>For the self-test: the buttons of the last notice asked for (shown, or waiting its turn).</summary>
+    internal (string Label, Action Do)[]? LastToastActionsForTest { get; private set; }
+
     internal void ShowToast(string title, string detail, Action? click = null, bool isError = false, (string Label, Action Do)[]? actions = null)
     {
+        LastToastForTest = (title, detail, actions?.Select(a => a.Label).ToArray() ?? []);
+        LastToastActionsForTest = actions;
         if (!_toastHooks)
         {
             _toastHooks = true;

@@ -14,24 +14,80 @@ namespace Vireo;
 /// </summary>
 public partial class MainWindow
 {
-    /// <summary>A closed tab, newest first, as the menu lists it (Ctrl+Shift+T brings the newest back).</summary>
-    internal sealed record ClosedTab(string Url, string Title);
-
-    private readonly List<ClosedTab> _recentlyClosed = [];
+    /// <summary>
+    /// Closed tabs and windows, newest first, as the menu lists them (Ctrl+Shift+T brings the newest back). One list for all
+    /// of a profile's windows (a tab closed in any of them can come back in any), saved with the session; a private window
+    /// keeps its own, never saved.
+    /// </summary>
+    private List<ClosedEntry> _recentlyClosed => _private ? _privateClosed : Profile.Closed;
+    private readonly List<ClosedEntry> _privateClosed = [];
 
     private void RememberClosed(BrowserTab tab)
     {
-        _recentlyClosed.RemoveAll(c => c.Url == tab.Url);
-        _recentlyClosed.Insert(0, new ClosedTab(tab.Url, tab.DisplayTitle));
-        if (_recentlyClosed.Count > 25) _recentlyClosed.RemoveAt(_recentlyClosed.Count - 1);
+        _recentlyClosed.RemoveAll(c => c.Window is null && c.Url == tab.Url);
+        _recentlyClosed.Insert(0, new ClosedEntry(tab.Url, tab.DisplayTitle, At: DateTime.UtcNow));
+        TrimClosed(_recentlyClosed);
     }
 
-    internal IReadOnlyList<ClosedTab> RecentlyClosed => _recentlyClosed;
+    /// <summary>A window closed while others stay open: kept whole (2 or more tabs), or as its one tab.</summary>
+    private void RememberClosedWindow()
+    {
+        if (_private || IsApp || _visitEnded) return;
+        var tabs = _tabs.Where(t => !t.IsStartPage && SessionStore.Restorable(t.Url)).ToList();
+        if (tabs.Count == 0) return;
+        if (tabs.Count == 1) { RememberClosed(tabs[0]); return; }
+        var state = CurrentSession();
+        var front = state.Tabs[Math.Clamp(state.Active, 0, state.Tabs.Count - 1)];
+        _recentlyClosed.Insert(0, new ClosedEntry(front.Url, front.Title, new SessionWindow(state.Tabs, state.Active, state.Place, state.Look), DateTime.UtcNow));
+        TrimClosed(_recentlyClosed);
+    }
 
-    private async Task ReopenAsync(ClosedTab closed)
+    private static void TrimClosed(List<ClosedEntry> list)
+    {
+        while (list.Count(c => c.Window is not null) > SessionStore.MaxClosedWindows) list.RemoveAt(list.FindLastIndex(c => c.Window is not null));
+        if (list.Count > SessionStore.MaxClosed) list.RemoveRange(SessionStore.MaxClosed, list.Count - SessionStore.MaxClosed);
+    }
+
+    internal IReadOnlyList<ClosedEntry> RecentlyClosed => _recentlyClosed;
+
+    /// <summary>A closed tab opens here; a closed window opens as a window again, where it was, with its tabs asleep.</summary>
+    private async Task ReopenAsync(ClosedEntry closed)
     {
         _recentlyClosed.Remove(closed);
+        if (closed.Window is { } w)
+        {
+            OpenWindow(x => x.RestoreSessionAsync(new SessionState(w.Tabs, w.Active, Look: w.Look)), place: w.Place);
+            return;
+        }
         await OpenTabAsync(closed.Url);
+    }
+
+    /// <summary>How a closed entry reads in a list: a window by its tab count, a tab by its title, a file by its name.</summary>
+    internal static string ClosedLabel(ClosedEntry c) =>
+        c.Window is { } w ? $"Window: {w.Tabs.Count} tabs" : ReadableTitle(c.Url, c.Title);
+
+    /// <summary>
+    /// A title worth showing: the page's own, or for a file or picture opened straight (no title, or the raw address as one)
+    /// its file name, unescaped ("holiday photo.jpg", not "holiday%20photo.jpg?w=1200").
+    /// </summary>
+    internal static string ReadableTitle(string url, string title)
+    {
+        var parsed = Uri.TryCreate(url, UriKind.Absolute, out var u);
+        // The engine names a page without a title by its address, shown unescaped and without the scheme
+        // ("127.0.0.1:8080/files/Quarterly report.pdf"): that is no title either.
+        var bare = parsed ? (u!.Authority + Uri.UnescapeDataString(u.AbsolutePath)).TrimEnd('/') : "";
+        var bareTitle = title.Trim().TrimEnd('/');
+        var isAddress = parsed && (bareTitle.Equals(bare, StringComparison.OrdinalIgnoreCase) || bareTitle.Equals(Uri.UnescapeDataString(url).TrimEnd('/'), StringComparison.OrdinalIgnoreCase)
+            || bareTitle.Equals(bare.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? bare[4..] : bare, StringComparison.OrdinalIgnoreCase));
+        if (title.Length > 0 && !isAddress && !Habits.LooksLikeAddress(title) && !string.Equals(title, url, StringComparison.OrdinalIgnoreCase)) return title;
+        if (parsed)
+        {
+            var name = Uri.UnescapeDataString(u.AbsolutePath.TrimEnd('/'));
+            name = name[(name.LastIndexOf('/') + 1)..];
+            if (name.Contains('.') && name.Length is > 2 and <= 80) return name;
+            return u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host;
+        }
+        return title.Length > 0 ? title : url;
     }
 
     private void CloseMenu() => HideMenu();
@@ -56,11 +112,19 @@ public partial class MainWindow
         if (_recentlyClosed.Count == 0) list.Add(new MenuEntry("none", "No tabs closed yet", Disabled: true));
         var i = 0;
         foreach (var closed in _recentlyClosed.Take(10))
-            list.Add(new MenuEntry($"closed:{i++}", closed.Title.Length > 0 ? closed.Title : UrlInput.Display(closed.Url), Hint: UrlInput.Display(closed.Url), Img: IconUrl(SiteIcons.For(closed.Url))));
+            list.Add(new MenuEntry($"closed:{i++}", ClosedLabel(closed),
+                Hint: closed.Window is { } w ? string.Join(", ", w.Tabs.Select(t => Habits.HostOf(t.Url)).Where(h => h.Length > 0).Distinct().Take(3)) : UrlInput.Display(closed.Url),
+                Img: closed.Window is null && FileKind(closed.Url) is not null ? null : IconUrl(SiteIcons.For(closed.Url)),
+                Icon: closed.Window is null && FileKind(closed.Url) is not null ? "\uE8A5" : null));
         if (_recentlyClosed.Count > 1)
         {
             list.Add(MenuEntry.Line);
             list.Add(new MenuEntry("closed:all", $"Open all {Math.Min(10, _recentlyClosed.Count)}"));
+        }
+        if (!_private)
+        {
+            list.Add(MenuEntry.Line);
+            list.Add(new MenuEntry("closed:history", "Show all history", Key: Shortcuts.Label("history")));
         }
         return list;
     }
@@ -187,6 +251,7 @@ public partial class MainWindow
         {
             var which = item[7..];
             if (which == "all") _ = ReopenAllAsync();
+            else if (which == "history") { if (!IsDrawerShowing("History")) ShowHistory(); }
             else if (int.TryParse(which, out var i) && i < _recentlyClosed.Count) _ = ReopenAsync(_recentlyClosed[i]);
             return;
         }

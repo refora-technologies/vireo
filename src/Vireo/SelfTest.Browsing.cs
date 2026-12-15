@@ -12,7 +12,7 @@ internal sealed partial class SelfTest
     /// <summary>A tiny web server for pages the test writes itself.</summary>
     private sealed class PageSite : IDisposable
     {
-        private readonly HttpListener _listener = new();
+        private HttpListener _listener = new();
         private readonly Dictionary<string, (string Type, byte[] Body)> _pages = [];
         public string Base { get; } = "";
         /// <summary>The same site under another name: to the browser it is a different site.</summary>
@@ -25,7 +25,7 @@ internal sealed partial class SelfTest
             for (var port = 40000 + Random.Shared.Next(9000); ; port++)
             {
                 try { _listener.Prefixes.Add($"http://127.0.0.1:{port}/"); _listener.Prefixes.Add($"http://localhost:{port}/"); _listener.Start(); Base = $"http://127.0.0.1:{port}"; Local = $"http://localhost:{port}"; break; }
-                catch (HttpListenerException) { _listener.Prefixes.Clear(); }
+                catch (HttpListenerException) { _listener = new(); } // (a failed Start disposes the listener)
             }
             _ = Task.Run(async () =>
             {

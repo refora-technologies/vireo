@@ -54,7 +54,10 @@ public partial class MainWindow
     {
         if (Profile.StartSessionRead) return Profile.StartSession;
         Profile.StartSessionRead = true;
-        Profile.StartSession = SessionStore.Load(Path.Combine(Profile.Folder, "session.json"));
+        var path = Path.Combine(Profile.Folder, "session.json");
+        Profile.StartSession = SessionStore.Load(path, Profile.Vault);
+        // Kept among the earlier sessions before anything is saved over it.
+        if (!InSelfTest || SessionTest) SessionStore.KeepAtStart(path, Profile.StartSession, Profile.Vault);
         return Profile.StartSession;
     }
 
@@ -292,7 +295,8 @@ public partial class MainWindow
     {
         var here = _settings.RememberPlaces && SameAddress(t.MemUrl, t.Url);
         // When it was last looked at (changes only on switching tabs, so the session is not written again for it).
-        return new SessionTab(t.Url, t.Title, t.IsPinned, here ? t.ScrollY : 0, here ? t.VideoTime : 0, here && t.VideoPlaying, t.LastShown);
+        return new SessionTab(t.Url, t.Title, t.IsPinned, here ? t.ScrollY : 0, here ? t.VideoTime : 0, here && t.VideoPlaying, t.LastShown,
+            Muted: t.IsMuted && !t.MutedBySite, Back: t.Trail.Back(), Forward: t.Trail.Forward());
     }
 
     private static void PrepareMemory(BrowserTab tab, SessionTab t)
@@ -303,6 +307,8 @@ public partial class MainWindow
         tab.VideoTime = t.Video;
         tab.VideoPlaying = t.Playing;
         tab.RestorePending = t.Scroll > 0 || t.Video > 0;
+        tab.IsMuted = t.Muted;
+        tab.Trail.Restore(t.Url, t.Title, t.Back, t.Forward);
     }
 
     // ---- Crashes and Windows restarts ----
@@ -344,7 +350,7 @@ public partial class MainWindow
         {
             foreach (var p in Core.ProfileContext.Loaded)
             {
-                FirstWindowOf(p)?.SaveSession(inBackground: false);
+                FirstWindowOf(p)?.SaveSession(inBackground: false, closing: true);
                 if (p.HasPlaces) p.Places.SaveIfChanged();
             }
             foreach (var app in s_apps.ToList()) app.Remember(stillOpen: true);

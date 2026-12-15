@@ -44,6 +44,14 @@ public sealed class BrowserTab : INotifyPropertyChanged
     public bool VideoPlaying { get; set; }
     /// <summary>The page should be put back where it was (scroll, video time) once it has loaded: set by a restore, or when a freed tab wakes.</summary>
     public bool RestorePending { get; set; }
+    /// <summary>Back and Forward kept by Vireo, so they survive the tab's sleep and a restart (Services/NavTrail).</summary>
+    public NavTrail Trail { get; } = new();
+    /// <summary>When Vireo itself last sent the tab somewhere (Environment.TickCount64), for how a page was reached.</summary>
+    public long OwnNavigationAt { get; set; }
+    /// <summary>The one address of Vireo's own pages Vireo is opening in this tab now (used once): only that one may open.</summary>
+    public string? OwnPageTarget { get; set; }
+    /// <summary>How the page being opened was reached, for the history's timeline: "you", "link", "back" or "reload".</summary>
+    public string How { get; set; } = "you";
     /// <summary>When the tab was last shown (the memory saver frees the longest-unseen tabs first).</summary>
     public DateTime LastShown { get; set; } = DateTime.UtcNow;
     /// <summary>How many times the tab was brought on screen: how often you come back to it (Services/TabSleepPolicy).</summary>

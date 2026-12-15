@@ -22,11 +22,13 @@ public partial class MainWindow
     private void StartSession()
     {
         if (_private) return;
-        _sessionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        // Every change is on disk within about 2 seconds (only a change is written; the window's own moves save at once).
+        _sessionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        var tick = 0;
         _sessionTimer.Tick += (_, _) =>
         {
             SaveSession(inBackground: true); // the timer's saves write off the window's thread
-            if (Places is { } places) _ = Task.Run(places.SaveIfChanged);
+            if (++tick % 2 == 0 && Places is { } places) _ = Task.Run(places.SaveIfChanged);
         };
         _sessionTimer.Start();
         Closed += (_, _) => _sessionTimer?.Stop();
@@ -43,46 +45,67 @@ public partial class MainWindow
             try { File.Delete(Path.Combine(_dataFolder, name)); } catch { /* next start */ }
     }
 
-    /// <summary>Writes the open tabs to disk, but only when they changed.</summary>
-    internal void SaveSession(bool inBackground = false)
+    /// <summary>The profile's other browser windows (not apps, not private ones), in the order they opened.</summary>
+    private IEnumerable<MainWindow> OtherWindowsOfProfile => s_windows.Where(w => w != this && w.Profile == Profile);
+
+    /// <summary>
+    /// Writes the open tabs to disk, but only when they changed. <paramref name="closing"/>: the last of the profile's
+    /// windows is closing, or Windows is ending (with "Start fresh", the tabs kept against a crash go now).
+    /// </summary>
+    internal void SaveSession(bool inBackground = false, bool closing = false)
     {
         using var _crumb = Breadcrumbs.Scope("saving the session");
-        if (_private || SelfTesting || _noSessionSave || !IsFirstWindow) return;
-        var others = s_windows.Skip(1).Select(w => w.CurrentSession()).Where(s => s.Tabs.Count > 0).Select(s => new SessionWindow(s.Tabs, s.Active, s.Place, s.Look)).ToList();
+        if (_private || (SelfTesting && !SessionTest) || _noSessionSave || !IsFirstWindow) return;
+        // Quitting closes the windows one by one: the save made as the first closed, with all of them, is the one kept.
+        var quitting = s_quitting || s_leaving || EndingSession;
+        // (Kept until a window opens again: a window that finishes closing after the quit flag is down must not save over it.)
+        if (Profile.SessionKeptForQuit) return;
+        // "Forget everything when closing": nothing of the visit is left on disk when it ends.
+        if (_settings.ClearDataOnExit && (closing || quitting)) { Profile.SessionKeptForQuit = quitting; SessionStore.Delete(SessionPath); return; }
+        var others = OtherWindowsOfProfile.Select(w => w.CurrentSession()).Where(s => s.Tabs.Count > 0)
+            .Select(s => new SessionWindow(s.Tabs, s.Active, s.Place, s.Look)).Take(SessionStore.MaxWindows - 1).ToList();
         var state = CurrentSession() with
         {
             More = others.Count > 0 ? others : null,
             Mini = InMiniMode,
             Tray = InTray && !s_leaving, // Quit Vireo from the tray: the next start is not in the tray
-            Closed = _recentlyClosed.Count > 0 ? _recentlyClosed.Take(SessionStore.MaxClosed).Select(c => new ClosedEntry(c.Url, c.Title)).ToList() : null,
+            Closed = _recentlyClosed.Count > 0 ? [.. _recentlyClosed.Take(SessionStore.MaxClosed)] : null,
         };
-        // "Start fresh", or the last tab closed (the visit ended): no tabs come back, but the window's place and the rest do.
-        if (!_settings.RestoreTabs || _visitEnded) state = state with { Tabs = [], Active = 0, More = null, Mini = false };
+        // The last tab closed (the visit ended): no tabs come back, but the window's place and the rest do.
+        if (_visitEnded) state = state with { Tabs = [], Active = 0, More = null, Mini = false };
+        // "Start fresh": the tabs are kept only against a crash (then offered back), and go when Vireo closes properly.
+        else if (!_settings.RestoreTabs)
+            state = closing || quitting ? state with { Tabs = [], Active = 0, More = null, Mini = false, Fresh = true } : state with { Fresh = true };
+        if (quitting) Profile.SessionKeptForQuit = true;
         // The browser opened again while Vireo keeps running (closed to the clock, with Apps, a call or downloads) brings back
         // these tabs, not the ones Vireo started with.
         Profile.StartSession = state;
         Profile.StartSessionRead = true;
         var json = SessionStore.ToJson(state);
-        if (json == _lastSession) return;
-        _lastSession = json;
         var path = SessionPath;
+        // Unchanged since the last save, and still on disk (a file removed meanwhile is written again).
+        if (json == _lastSession && File.Exists(path)) return;
+        _lastSession = json;
+        var vault = Profile.Vault;
         var version = Interlocked.Increment(ref s_sessionVersion);
-        if (!inBackground) { lock (s_sessionWrite) SessionStore.Save(path, state); return; }
+        if (!inBackground) { lock (s_sessionWrite) SessionStore.Save(path, state, vault); return; }
         // An older save that comes late never overwrites a newer one (the one made when the window closes, above all).
-        _ = Task.Run(() => { lock (s_sessionWrite) if (version == Interlocked.Read(ref s_sessionVersion)) SessionStore.Save(path, state); });
+        _ = Task.Run(() => { lock (s_sessionWrite) if (version == Interlocked.Read(ref s_sessionVersion)) SessionStore.Save(path, state, vault); });
     }
 
     private static readonly object s_sessionWrite = new();
+    /// <summary>The crash test (VIREO_SELFTEST_RESTORE=1): a self-test that saves its session and starts the way Vireo does.</summary>
+    internal static readonly bool SessionTest = Environment.GetEnvironmentVariable("VIREO_SELFTEST_RESTORE") == "1";
     private static long s_sessionVersion;
 
     /// <summary>Brings back the tabs of the last visit: the one you were on loads now, the rest wait until you click them (no memory used).</summary>
     internal async Task<bool> RestoreSessionAsync(SessionState? state = null)
     {
-        state ??= SessionStore.Load(SessionPath);
+        state ??= SessionStore.Load(SessionPath, Profile.Vault);
         if (state is null) return false;
-        // Recently closed tabs survive a restart (Ctrl+Shift+T still works).
+        // Recently closed tabs and windows survive a restart (Ctrl+Shift+T still works).
         if (IsFirstWindow && _recentlyClosed.Count == 0 && state.Closed is { } closed)
-            _recentlyClosed.AddRange(closed.Select(c => new ClosedTab(c.Url, c.Title)));
+            _recentlyClosed.AddRange(closed);
         if (state.Tabs.Count == 0) return false;
         // The other windows of the last visit come back as windows of their own, where they were.
         foreach (var more in state.More ?? [])
@@ -99,6 +122,33 @@ public partial class MainWindow
         }
         RestoreLook(state.Look);
         return true;
+    }
+
+    /// <summary>
+    /// History cleared (all of it, or from <paramref name="since"/>, local time): what was closed then, and the earlier
+    /// sessions kept from then, go with it. Open tabs stay (they are not history).
+    /// </summary>
+    internal void ForgetClosedSince(DateTime? since)
+    {
+        if (_private) return;
+        var from = since?.ToUniversalTime();
+        if (from is null) _recentlyClosed.Clear();
+        else _recentlyClosed.RemoveAll(c => c.At is { } at && at >= from);
+        SessionStore.ForgetBackupsSince(SessionPath, from);
+        FirstWindowOf(Profile)?.SaveSession();
+    }
+
+    /// <summary>
+    /// Vireo did not close properly last time and "Start fresh" is set: the tabs are not brought back by themselves, but
+    /// offered ("Restore 12 tabs").
+    /// </summary>
+    private void OfferCrashedSession(SessionState last)
+    {
+        var count = last.TabCount;
+        if (count == 0) return;
+        var windows = last.WindowCount;
+        ShowToast("Vireo closed unexpectedly", count == 1 ? "1 tab was open." : windows > 1 ? $"{count} tabs were open in {windows} windows." : $"{count} tabs were open.", null,
+            actions: [(count == 1 ? "Restore it" : $"Restore {count} tabs", () => _ = RestoreSessionAsync(last with { Closed = null }))]);
     }
 
     // ---- Links from other programs ----

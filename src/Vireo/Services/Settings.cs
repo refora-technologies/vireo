@@ -167,6 +167,12 @@ public sealed class Settings
     public string SearchTemplate { get; set; } = UrlInput.DefaultSearch;
     /// <summary>Ask the search engine for ideas while typing. This sends what you type in the address bar to that engine.</summary>
     public bool SearchSuggestions { get; set; } = true;
+    /// <summary>"Suggested for now" on the start page (learned on this computer only; off: nothing is shown or learned).</summary>
+    public bool SuggestSites { get; set; } = true;
+    /// <summary>"Learn from what I open": off pauses learning (what is known stays and can still be suggested).</summary>
+    public bool LearnHabits { get; set; } = true;
+    /// <summary>How long the History timeline keeps single visits, in days (30, 90 or 365).</summary>
+    public int KeepVisitsDays { get; set; } = 90;
     /// <summary>Engines the person added (searched by keyword, or picked as the default).</summary>
     public List<SearchEngine> CustomEngines { get; set; } = [];
 

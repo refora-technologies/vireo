@@ -161,7 +161,7 @@ public partial class MainWindow
         if (loaded?.Library is { } lib) { bookmarks = lib.Bookmarks.Count; history = lib.HistoryCount; }
         else
         {
-            using var read = new Library(Path.Combine(Core.ProfileContext.FolderFor(id), "library"));
+            using var read = new Library(Path.Combine(Core.ProfileContext.FolderFor(id), "library"), Core.ProfileContext.Get(id).Vault);
             bookmarks = read.Bookmarks.Count;
             history = read.HistoryCount;
         }

@@ -11,7 +11,7 @@ internal sealed partial class SelfTest
     /// <summary>A local site with a signed-in session: the file is only served to requests that carry the cookie and the page's address.</summary>
     private sealed partial class Site : IDisposable
     {
-        private readonly HttpListener _listener = new();
+        private HttpListener _listener = new();
         private int _concurrent;
         public byte[] Data { get; } = new byte[24 * 1024 * 1024];
         public string Base { get; }
@@ -32,7 +32,7 @@ internal sealed partial class SelfTest
                     Base = $"http://127.0.0.1:{port}";
                     break;
                 }
-                catch (HttpListenerException) { _listener.Prefixes.Clear(); }
+                catch (HttpListenerException) { _listener = new(); } // (a failed Start disposes the listener)
             }
             _ = Task.Run(async () =>
             {

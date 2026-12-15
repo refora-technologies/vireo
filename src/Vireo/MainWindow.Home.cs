@@ -70,16 +70,48 @@ public partial class MainWindow
         if (_speeds.Count > SpeedSamples) _speeds.RemoveAt(0);
     }
 
+    /// <summary>
+    /// A message really from the start page: sent by Vireo's own start page document (<paramref name="source"/> is the
+    /// sender's address, which a page cannot fake), in a tab Vireo opened. A website that opens the start page's address in a
+    /// window of its own gets a page that is told nothing and can ask nothing.
+    /// </summary>
+    private bool IsOwnStartPage(BrowserTab tab, string source) =>
+        Uri.TryCreate(source, UriKind.Absolute, out var from) && from.Scheme == "https" && from.Host == StartHost
+        && from.AbsolutePath == "/newtab.html" && !tab.OpenedByPage;
+
+    /// <summary>The start page's own messages (the caller has checked they come from it: <see cref="IsOwnStartPage"/>).</summary>
     internal bool HandleHomeMessage(BrowserTab tab, CoreWebView2 core, JsonElement root, string type)
     {
-        if (!Uri.TryCreate(core.Source, UriKind.Absolute, out var from) || from.Host != StartHost) return false;
         switch (type)
         {
+            case "suggest-snooze" or "suggest-never" or "suggest-forget":
+                // "Suggested for now": not today, never this site, or forget what was learned of it.
+                var host = root.TryGetProperty("host", out var hh) ? hh.GetString() ?? "" : "";
+                if (_private || host.Length == 0 || host.Length > 253) return true;
+                var habits = HabitsNow;
+                var before = habits.Copy(host);
+                var name = before?.Title is { Length: > 0 } t ? t : Habits.HostOf("https://" + host + "/") is { Length: > 0 } h ? h : host;
+                if (type == "suggest-snooze") habits.Snooze(host, DateTime.Now);
+                else if (type == "suggest-never") habits.NeverSuggest(host);
+                else habits.Forget(host);
+                habits.Save();
+                ForgetShownSuggestions();
+                SendHome(core);
+                if (type != "suggest-forget")
+                    ShowToast(type == "suggest-snooze" ? $"{name} hidden until tomorrow" : $"{name} won't be suggested",
+                        type == "suggest-snooze" ? "It can come back in the morning." : "What Vireo learned about it is forgotten.", null,
+                        actions: [("Undo", () => { habits.PutBack(host, before); habits.Save(); SuggestionsChanged(); })]);
+                return true;
+            case "suggest-settings":
+                if (!_private) { _settings.SettingsSection = "History and suggestions"; _settings.Commit(); }
+                ShowSettings();
+                return true;
             case "whatsnew-seen":
                 _settings.WhatsNewSeen = Updater.Label(Updater.Current);
                 _settings.Commit();
                 return true;
             case "home-hello":
+                ForgetShownSuggestions(); // a start page just opened: its own row
                 SendHome(core);
                 return true;
             case "site-add" or "site-edit":
@@ -148,7 +180,8 @@ public partial class MainWindow
     private void SendHome(CoreWebView2? only = null)
     {
         if (_private && only is null) return;
-        var targets = only is not null ? [only] : _tabs.Where(t => t == Active && t.IsStartPage).Select(t => t.View?.CoreWebView2).OfType<CoreWebView2>().ToList();
+        // Only a start page Vireo opened: one a website opened (window.open of the start page's address) is told nothing.
+        var targets = only is not null ? [only] : _tabs.Where(t => t == Active && t.IsStartPage && !t.OpenedByPage).Select(t => t.View?.CoreWebView2).OfType<CoreWebView2>().ToList();
         if (targets.Count == 0) return;
         using var _crumb = Breadcrumbs.Scope("start page");
 
@@ -174,8 +207,8 @@ public partial class MainWindow
         var contKey = string.Join("|", cont.Select(c => c.kind + c.url + c.id + c.left + c.progress + (c.icon is null ? "" : "*")));
         var sendCont = only is not null || contKey != _homeContinueKey;
         _homeContinueKey = contKey;
-        // "Suggested for now": GoogleAP's habits (by hour, day and what usually comes next), sent only when they change.
-        var suggest = HabitSuggestions();
+        // "Suggested for now": your habits (by hour, day and what usually comes next), sent only when they change.
+        var suggest = HabitSuggestions(targets.Count == 1 ? _tabs.FirstOrDefault(t => t.View?.CoreWebView2 == targets[0]) : null);
         var suggestKey = System.Text.Json.JsonSerializer.Serialize(suggest);
         var sendSuggest = only is not null || suggestKey != _homeSuggestKey;
         _homeSuggestKey = suggestKey;
@@ -223,8 +256,8 @@ public partial class MainWindow
         foreach (var c in _recentlyClosed)
         {
             if (items.Count >= 4) break;
-            if (!Web(c.Url) || Open(c.Url)) continue;
-            items.Add(new("closed", c.Title.Length > 0 && !Habits.LooksLikeAddress(c.Title) ? c.Title : Host(c.Url), Host(c.Url), c.Url, null, SiteIcons.DataUri(c.Url), 0, "Closed tab"));
+            if (c.Window is not null || !Web(c.Url) || Open(c.Url)) continue;
+            items.Add(new("closed", ReadableTitle(c.Url, c.Title), Host(c.Url), c.Url, null, SiteIcons.DataUri(c.Url), 0, "Closed tab"));
         }
         if (items.Count < 4)
             foreach (var a in Profile.Apps.All().Where(a => a.Installed && AppWindowFor(a.Id, a.Profile) is null))

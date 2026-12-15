@@ -81,12 +81,18 @@ public partial class MainWindow
         }
         if (IsApp) { JoinApps(); return; }
         s_windows.Add(this);
+        Profile.SessionKeptForQuit = false; // a window opened again after a quit that left Vireo running
         LastActive ??= this;
         NoteOpenProfiles();
         Closed += (_, _) =>
         {
             var wasFirst = FirstWindowOf(Profile) == this;
-            if (wasFirst) SaveSession(); // a profile's session is saved by its first window, with every window of it in it
+            var othersStay = OtherWindowsOfProfile.Any();
+            var quitting = s_quitting || s_leaving || EndingSession;
+            // Closed on its own while others stay: it goes to Recently closed (whole), so Ctrl+Shift+T brings it back.
+            if (othersStay && !quitting) RememberClosedWindow();
+            // A profile's session is saved by its first window, with every window of it in it.
+            if (wasFirst) SaveSession(closing: !othersStay);
             s_windows.Remove(this);
             if (LastActive == this) LastActive = s_windows.LastOrDefault();
             // The profile's next window takes over saving its session.

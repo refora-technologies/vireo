@@ -405,11 +405,15 @@ public partial class MainWindow
         s_quitFromMini = InMiniMode;
         try
         {
+            // Every window of every profile is saved now, before any closes (the order they close in does not matter).
+            SaveAllSessions();
             foreach (var w in EveryWindow)
             {
                 // A put-away window is closed hidden (its session is saved as it closes); it is shown only if downloads would ask.
                 if (!w.IsVisible && w.NeedsToAskBeforeClosing) { w.ComeBack(); w.Show(); }
-                w.Close();
+                // Closed now, not posted: each must close while Vireo knows it is quitting (a window closed later would count
+                // as closed by hand: put in Recently closed, and the last one would save the session with itself alone).
+                w.CloseNow();
             }
         }
         finally { s_leaving = false; }

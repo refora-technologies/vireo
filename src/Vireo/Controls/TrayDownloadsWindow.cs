@@ -14,6 +14,8 @@ namespace Vireo.Controls;
 public sealed class TrayDownloadsWindow : Window
 {
     public event Action? OpenBrowserRequested;
+    /// <summary>The Downloads window (Studio).</summary>
+    public event Action? WindowRequested;
     public event Action? QuitRequested;
     /// <summary>The Apps popup (the person's apps, with their profile).</summary>
     public event Action? AppsRequested;
@@ -65,16 +67,16 @@ public sealed class TrayDownloadsWindow : Window
         Grid.SetRow(_list, 1);
         root.Children.Add(_list);
 
-        // The way to the rest of Vireo: the Apps popup and the browser, labelled.
+        // The way on (the approved flyout): the Downloads window, and the browser. Apps has its own icon by the clock.
         var foot = new UniformGrid { Columns = 2, Margin = new Thickness(12, 8, 12, 12) };
-        var apps = Footer("\uECA5", "Apps", "Surface3", "Text");
-        apps.ToolTip = "Your apps, with their profile";
-        apps.Margin = new Thickness(0, 0, 4, 0);
-        apps.Click += (_, _) => AppsRequested?.Invoke();
-        var open = Footer("\uE8A7", "Open Vireo", "Text", "Bg");
+        var window = Footer("\uE8A7", "Downloads window", "Surface3", "Text");
+        window.ToolTip = "Every download, with its details (Ctrl+Shift+J in the browser)";
+        window.Margin = new Thickness(0, 0, 4, 0);
+        window.Click += (_, _) => WindowRequested?.Invoke();
+        var open = Footer("\uE774", "Browser", "Text", "Bg");
         open.Margin = new Thickness(4, 0, 0, 0);
         open.Click += (_, _) => OpenBrowserRequested?.Invoke();
-        foot.Children.Add(apps);
+        foot.Children.Add(window);
         foot.Children.Add(open);
         Grid.SetRow(foot, 2);
         root.Children.Add(foot);

@@ -35,6 +35,8 @@ public sealed class DownloadOptions
     public int AutoStartConnections { get; set; } = 3;
     /// <summary>How long an automatic download watches its speed before deciding to add connections.</summary>
     public TimeSpan AutoGrowEvery { get; set; } = TimeSpan.FromSeconds(1.5);
+    /// <summary>How long a finished torrent keeps sharing.</summary>
+    public ShareRule TorrentShare { get; set; } = ShareRule.UntilEven;
 }
 
 public sealed class DownloadHttpException(HttpStatusCode status, string? host = null, string? reason = null) : Exception($"Server answered {(int)status}")
@@ -83,6 +85,9 @@ public sealed partial class DownloadEngine : IDisposable
 
     /// <summary>A private window's downloads: nothing about them is written anywhere but the saved file itself.</summary>
     public bool IsPrivate => _stateFolder is null;
+
+    /// <summary>Where this engine keeps working files (a private window's go to a temporary folder).</summary>
+    internal string StateFolderOrTemp => _stateFolder ?? Path.Combine(Path.GetTempPath(), "vireo-private-torrents");
     private readonly List<DownloadItem> _items = [];
     private readonly object _gate = new();
     private readonly RateLimiter _limiter = new();
@@ -269,6 +274,7 @@ public sealed partial class DownloadEngine : IDisposable
     public void Pause(DownloadItem item)
     {
         item.StoppedByClose = false;
+        if (PauseTorrent(item)) return;
         lock (item.Lock)
         {
             item.RetryAttempts = 0;
@@ -283,6 +289,7 @@ public sealed partial class DownloadEngine : IDisposable
     public void Resume(DownloadItem item)
     {
         item.StoppedByClose = false;
+        if (ResumeTorrent(item)) return;
         lock (item.Lock)
         {
             if (item.State is not (DownloadState.Paused or DownloadState.Failed)) return;
@@ -299,6 +306,7 @@ public sealed partial class DownloadEngine : IDisposable
     public void Cancel(DownloadItem item)
     {
         item.StoppedByClose = false;
+        if (CancelTorrent(item)) return;
         NoLongerWaiting(item);
         bool running;
         lock (item.Lock)
@@ -316,6 +324,14 @@ public sealed partial class DownloadEngine : IDisposable
     /// <summary>Takes a download off the list. With <paramref name="deleteFile"/> the finished file goes too.</summary>
     public void Remove(DownloadItem item, bool deleteFile = false)
     {
+        if (item.Torrent is not null)
+        {
+            RemoveTorrent(item, deleteFile);
+            lock (_gate) _items.Remove(item);
+            if (_stateFolder is not null) try { File.Delete(StatePath(item)); } catch { /* already gone */ }
+            ItemRemoved?.Invoke(item);
+            return;
+        }
         if (item.State == DownloadState.Downloading) Cancel(item);
         NoLongerWaiting(item);
         lock (_gate) _items.Remove(item);
@@ -347,12 +363,12 @@ public sealed partial class DownloadEngine : IDisposable
         List<DownloadItem> toStart = [];
         lock (_gate)
         {
-            var running = _items.Count(i => i.State == DownloadState.Downloading);
+            var running = _items.Count(i => i.State == DownloadState.Downloading && i.Torrent is null); // torrents run beside the rest
             // Oldest first.
             foreach (var item in Enumerable.Reverse(_items))
             {
                 if (running >= Math.Max(1, Options.MaxActive)) break;
-                if (item.State != DownloadState.Queued) continue;
+                if (item.State != DownloadState.Queued || item.Torrent is not null) continue;
                 item.State = DownloadState.Downloading;
                 item.Stop = StopReason.None;
                 item.Cts = new CancellationTokenSource();
@@ -1028,7 +1044,9 @@ public sealed partial class DownloadEngine : IDisposable
         bool waiting;
         lock (_netGate) waiting = _waitingForNetwork.Count > 0;
         if ((waiting || Volatile.Read(ref _offlineWaiters) > 0) && IsOnline()) NetworkAvailable();
-        foreach (var item in Items.Where(i => i.State == DownloadState.Downloading))
+        foreach (var item in Items.Where(i => i.Torrent is { Manager: not null }))
+            try { SampleTorrent(item); } catch (Exception e) when (e is not OutOfMemoryException) { /* the next sample tries again */ }
+        foreach (var item in Items.Where(i => i.State == DownloadState.Downloading && i.Torrent is null))
         {
             var now = DateTime.UtcNow;
             var bytes = Interlocked.Exchange(ref item.WindowBytes, 0);
@@ -1050,7 +1068,9 @@ public sealed partial class DownloadEngine : IDisposable
         string? ETag, string? LastModified, string? ContentType, long Total, bool CanResume, int Connections, DownloadState State, string? Error,
         DateTime CreatedAt, DateTime? CompletedAt, List<SegmentRecord> Segments,
         PairSpec? Pair = null, StreamSpec? Stream = null, int StreamStage = 0, int Done0 = 0, long Bytes0 = 0, int Done1 = 0, long Bytes1 = 0, bool Fragmented0 = false, bool Fragmented1 = false, string? Ext0 = null, string? Ext1 = null,
-        List<SegmentRecord>? Segments0 = null, List<SegmentRecord>? Segments1 = null, bool Sort = false);
+        List<SegmentRecord>? Segments0 = null, List<SegmentRecord>? Segments1 = null, bool Sort = false,
+        string? TorrentSource = null, string? TorrentHash = null, Dictionary<string, TorrentPriority>? TorrentFiles = null, long TorrentUploaded = 0, ShareRule TorrentShare = ShareRule.UntilEven,
+        bool TorrentFolder = false, long TorrentSize = 0);
 
     /// <summary>Download records read and written with code made when Vireo is built (fast to open, no reflection).</summary>
     [JsonSourceGenerationOptions(UseStringEnumConverter = true)]
@@ -1085,7 +1105,9 @@ public sealed partial class DownloadEngine : IDisposable
                     item.Pair, item.Stream, item.StreamStage, item.Done0, item.Bytes0, item.Done1, item.Bytes1, item.Fragmented0, item.Fragmented1, item.Ext0, item.Ext1,
                     item.Children.Count > 0 ? item.Children[0].Segments.Select(s => new SegmentRecord(s.Start, s.End, s.Done)).ToList() : null,
                     item.Children.Count > 1 ? item.Children[1].Segments.Select(s => new SegmentRecord(s.Start, s.End, s.Done)).ToList() : null,
-                    item.SortPending);
+                    item.SortPending,
+                    item.Torrent?.Source, item.Torrent?.InfoHash, item.Torrent is { } tt ? new Dictionary<string, TorrentPriority>(tt.Priorities) : null,
+                    item.Torrent?.Uploaded ?? 0, item.Torrent?.Share ?? ShareRule.UntilEven, item.Torrent?.IsFolder ?? false, item.Torrent?.Size ?? 0);
             // What the record says is done must really be on the disk: bytes written but still held by the system would be
             // lost if the app is stopped (seen on a phone: Android killed Vireo, and the part file came back with holes that
             // the record claimed were done). The progress above was read first, so everything it counts is flushed here.
@@ -1119,6 +1141,14 @@ public sealed partial class DownloadEngine : IDisposable
                 item.Fragmented0 = r.Fragmented0; item.Fragmented1 = r.Fragmented1; item.Ext0 = r.Ext0; item.Ext1 = r.Ext1;
                 item.StreamBytes = r.Bytes0 + r.Bytes1;
                 item.SortPending = r.Sort;
+                if (r.TorrentHash is { Length: > 0 } hash)
+                {
+                    var t = new TorrentInfo { Source = r.TorrentSource ?? r.Url, InfoHash = hash, Uploaded = r.TorrentUploaded, Share = r.TorrentShare, IsFolder = r.TorrentFolder, Size = r.TorrentSize };
+                    if (r.TorrentFiles is not null) foreach (var (file, p) in r.TorrentFiles) t.Priorities[file] = p;
+                    item.Torrent = t;
+                    // What arrived is counted again when it starts; until then the record's figure stands.
+                    item.StreamBytes = r.State == DownloadState.Completed ? r.Total : 0;
+                }
                 foreach (var s in r.Segments) item.Segments.Add(new Segment { Start = s.Start, End = s.End, Done = s.Done });
                 if (r.Pair is { } pair)
                 {
@@ -1133,7 +1163,7 @@ public sealed partial class DownloadEngine : IDisposable
                 // Whatever was running when the browser closed is simply paused.
                 item.State = r.State is DownloadState.Downloading or DownloadState.Queued ? DownloadState.Paused : r.State;
                 item.StoppedByClose = r.State is DownloadState.Downloading or DownloadState.Queued;
-                if (item.State == DownloadState.Completed && !File.Exists(item.FinalPath)) { item.State = DownloadState.Failed; item.Error = MissingFile; }
+                if (item.State == DownloadState.Completed && !File.Exists(item.FinalPath) && !Directory.Exists(item.FinalPath)) { item.State = DownloadState.Failed; item.Error = MissingFile; }
                 _items.Add(item);
             }
             catch { /* a damaged record is skipped */ }
@@ -1146,7 +1176,8 @@ public sealed partial class DownloadEngine : IDisposable
         if (_disposed) return;
         _disposed = true;
         _ticker.Dispose();
-        var running = Items.Where(i => i.State == DownloadState.Downloading).ToList();
+        DisposeTorrents();
+        var running = Items.Where(i => i.State == DownloadState.Downloading && i.Torrent is null).ToList();
         foreach (var item in running)
         {
             item.Stop = StopReason.Shutdown;

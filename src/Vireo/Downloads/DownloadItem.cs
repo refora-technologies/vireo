@@ -71,6 +71,8 @@ public sealed class DownloadItem
     public List<Segment> Segments { get; } = [];
 
     // ---- Streams (HLS and friends): a download made of many pieces ----
+    /// <summary>A torrent's side (peers, sharing, files); null for a download from a web address.</summary>
+    public TorrentInfo? Torrent { get; set; }
     public StreamSpec? Stream { get; set; }
     /// <summary>Two files fetched side by side and joined at the end (YouTube's video and audio).</summary>
     public PairSpec? Pair { get; set; }

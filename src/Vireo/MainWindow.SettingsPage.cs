@@ -406,6 +406,15 @@ public partial class MainWindow
             ui.Row("Sort downloads into folders", "Video, Music, Pictures, Documents, Programs and Compressed, inside the download folder. A folder you pick yourself is left as it is.",
                 ui.Switch(s.SortByType, on => { s.SortByType = on; Save(); })));
 
+        // The Downloads window and torrents (his picks, 2026-12-14: Studio, torrents on, share until even / an hour / not).
+        var studio = ui.Card(
+            ui.Row("Downloads window", "Every download with its details, connections and torrents, in a window of its own. Also from the Downloads icon by the clock and Ctrl+Shift+J.",
+                ui.Button("Open", () => ShowStudio())),
+            ui.Row("When a torrent is done, share it", "Others downloaded from you while it came in; sharing back for a while keeps torrents working for everyone.",
+                ui.Choice<string>([("Until it is even", "even"), ("For an hour", "hour"), ("Not at all", "none")], s.TorrentShare, v => { s.TorrentShare = v; Save(); })),
+            ui.Row("Torrent port", "Where other people reach you. Automatic picks a free one each time; set one if your router lets it through.",
+                ui.Stepper(s.TorrentPort, 0, 65535, 1, v => v == 0 ? "Automatic" : v.ToString(System.Globalization.CultureInfo.InvariantCulture), v => { s.TorrentPort = v; Save(); })));
+
         // Profiles: whose settings these are, where links from other programs open, and the sites kept in a profile.
         var all = Profiles.All();
         var several = all.Count > 1;

@@ -206,7 +206,9 @@ function build() {
   const list = el('div', { class: 'k-scroll dl-list', 'data-list': '', role: 'list', 'aria-label': 'Downloads' });
   // The list's menu sits in the panel's head, beside Close (panel.js moves it there).
   const more = iconButton(G.more, 'More for downloads', ev => { const b = ev.currentTarget.getBoundingClientRect(); send('dl', { a: 'more', x: b.right, y: b.bottom + 4 }); });
-  const head = el('div', { 'data-head-actions': '' }, more);
+  // The way to the Downloads window (every download with its details), beside the list's menu.
+  const window_ = iconButton('\uE8A7', 'Open the Downloads window (Ctrl+Shift+J)', () => send('dl', { a: 'window' }));
+  const head = el('div', { 'data-head-actions': '' }, window_, more);
   const root = el('div', { class: 'dl' }, head, now.el, field.el, list);
   view = { root, now, field, list, rows: new Map(), note: null, shownOnce: false };
   return root;

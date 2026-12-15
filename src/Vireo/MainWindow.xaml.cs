@@ -1240,6 +1240,7 @@ public partial class MainWindow : Vireo.Host.Surface
             case "address": Address.Focus(); return true;
             case "palette": TogglePalette(); return true;
             case "downloads": ToggleDrawer("Downloads", ShowDownloads); return true;
+            case "downloadswindow": ShowStudio(); return true;
             case "history": ToggleDrawer("History", ShowHistory); return true;
             case "bookmarks": ToggleDrawer("Bookmarks", ShowBookmarks); return true;
             case "bookmarksbar": ToggleBookmarksBar(); return true;

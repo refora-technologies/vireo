@@ -240,6 +240,8 @@ public partial class App : Application
             {
                 var (profile, link) = ProfileOf(request);
                 if (link == DownloadsRequest) { Vireo.MainWindow.ShowDownloadsFromOutside(); return; }
+                // A magnet link or a .torrent file opened with Vireo: the Add torrent sheet in the Downloads window.
+                if (Vireo.MainWindow.OpenTorrentFromOutside(link)) return;
                 // "Vireo.exe --widget" (Apps pinned on the taskbar, Alt+G from a shortcut): Apps comes up, with or without the browser.
                 if (link == WidgetRequest) { Vireo.Controls.PrismWidget.ShowWidget(); return; }
                 // The taskbar's "New window" and "New private window": in the profile named, else the one used last.
@@ -270,8 +272,16 @@ public partial class App : Application
         // Right-click on the taskbar: "Open as <profile>", once Vireo is up.
         Dispatcher.BeginInvoke(Vireo.MainWindow.ShowJumpList, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         Dispatcher.BeginInvoke(Vireo.MainWindow.ShowMarkOnShortcuts, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        // Torrents find people through the internet, except in a self-test (only peers on this computer).
+        Vireo.Downloads.TorrentHost.Network = !e.Args.Contains("--selftest");
         // "Vireo.exe --downloads": only the downloader, in the notification area; no browser window and no page engine.
         if (e.Args.Contains("--downloads") && !e.Args.Contains("--selftest")) Vireo.MainWindow.StartDownloaderOnly(quiet: e.Args.Contains("--quiet"));
+        // Started for a magnet link or a .torrent file: only the downloader, with the Add torrent sheet.
+        else if (!e.Args.Contains("--selftest") && e.Args.FirstOrDefault(a => !a.StartsWith("--") && !IsOptionValue(a)) is { } torrentLink && Vireo.MainWindow.IsTorrentLink(torrentLink))
+        {
+            Vireo.MainWindow.StartDownloaderOnly(quiet: true);
+            Vireo.MainWindow.OpenTorrentFromOutside(torrentLink);
+        }
         // At sign-in (Start Vireo with Windows): only the small icon by the clock, no browser and no page engine; the browser
         // and Apps open from it when wanted. "Keep Apps ready at sign-in" starts the page engine too, so Apps opens at once.
         else if (e.Args.Contains("--startup") && !e.Args.Contains("--selftest"))

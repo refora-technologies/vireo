@@ -57,6 +57,7 @@ public static class DownloadMenus
             case "copy": DownloadActions.CopyLink(item); break;
             case "checksum": checksum(); break;
             case "again":
+                if (item.Torrent is not null) { DownloadActions.Again(engine, item); if (item.State != DownloadState.Completed) engine.Remove(item); break; }
                 if (item.State != DownloadState.Completed) engine.Remove(item);
                 DownloadActions.Again(engine, item);
                 break;

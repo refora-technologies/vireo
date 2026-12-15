@@ -53,6 +53,7 @@ public static class Shortcuts
         new("palette", "Search tabs, bookmarks and commands", "Address and search", ["Ctrl+K"]),
 
         new("downloads", "Downloads", "Panels", ["Ctrl+J"]),
+        new("downloadswindow", "Downloads window", "Panels", ["Ctrl+Shift+J"]),
         new("history", "History", "Panels", ["Ctrl+H"]),
         new("bookmarks", "Bookmarks", "Panels", ["Ctrl+Shift+O"]),
         new("bookmarksbar", "Show the bookmarks bar", "Panels", ["Ctrl+Shift+B"]),

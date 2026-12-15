@@ -13,6 +13,7 @@ public static class DownloadActions
         try
         {
             if (File.Exists(item.FinalPath)) Process.Start(new ProcessStartInfo(item.FinalPath) { UseShellExecute = true });
+            else if (Directory.Exists(item.FinalPath)) Process.Start(new ProcessStartInfo("explorer.exe", $"\"{item.FinalPath}\"") { UseShellExecute = true }); // a torrent's folder
             else if (Directory.Exists(item.Folder)) Process.Start(new ProcessStartInfo("explorer.exe", item.Folder) { UseShellExecute = true });
         }
         catch { /* no program for this type */ }
@@ -20,7 +21,7 @@ public static class DownloadActions
 
     public static void ShowInFolder(DownloadItem item)
     {
-        if (File.Exists(item.FinalPath)) Format.ShowInFolder(item.FinalPath);
+        if (File.Exists(item.FinalPath) || Directory.Exists(item.FinalPath)) Format.ShowInFolder(item.FinalPath);
         else if (Directory.Exists(item.Folder)) try { Process.Start(new ProcessStartInfo("explorer.exe", item.Folder) { UseShellExecute = true }); } catch { }
     }
 
@@ -31,12 +32,15 @@ public static class DownloadActions
 
     /// <summary>The same address again, as a new download (with what the page sent the first time).</summary>
     public static DownloadItem Again(DownloadEngine engine, DownloadItem item) =>
-        engine.Add(new DownloadRequest(item.Url, item.FileName, item.Referer, item.UserAgent, item.Cookie, Stream: item.Stream, Pair: item.Pair));
+        item.Torrent is { } t
+            ? engine.AddTorrent(File.Exists(t.Source) ? t.Source : item.Url, item.Folder, t.Priorities, t.Share) ?? item
+            : engine.Add(new DownloadRequest(item.Url, item.FileName, item.Referer, item.UserAgent, item.Cookie, Stream: item.Stream, Pair: item.Pair));
 
     /// <summary>Tries a failed or cancelled download again: from where it stopped when it can, else from the start.</summary>
     public static void Retry(DownloadEngine engine, DownloadItem item)
     {
         if (item.State is DownloadState.Failed or DownloadState.Paused) engine.Resume(item);
+        else if (item.State == DownloadState.Cancelled && item.Torrent is not null) { Again(engine, item); engine.Remove(item); } // its kept .torrent is read before it goes
         else if (item.State == DownloadState.Cancelled) { engine.Remove(item); Again(engine, item); }
     }
 
@@ -59,7 +63,7 @@ public static class DownloadActions
         if (owner is not null && !Controls.AskDialog.Ask(owner, "Delete the file?", $"\"{item.FileName}\" goes to the Recycle Bin and leaves the list.", "Delete")) return;
         try
         {
-            if (File.Exists(item.FinalPath) && !ToRecycleBin(item.FinalPath)) return; // in use: it stays, and so does the row
+            if ((File.Exists(item.FinalPath) || Directory.Exists(item.FinalPath)) && !ToRecycleBin(item.FinalPath)) return; // in use: it stays, and so does the row
         }
         catch { return; }
         engine.Remove(item);
@@ -68,7 +72,7 @@ public static class DownloadActions
     private static bool ToRecycleBin(string path)
     {
         var op = new SHFILEOPSTRUCT { wFunc = 3 /* FO_DELETE */, pFrom = path + "\0\0", fFlags = 0x40 | 0x10 | 0x400 | 0x4 /* undo, no confirm, no error UI, silent */ };
-        return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted && !File.Exists(path);
+        return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted && !File.Exists(path) && !Directory.Exists(path);
     }
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]

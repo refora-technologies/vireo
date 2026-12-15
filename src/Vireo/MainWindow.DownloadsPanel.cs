@@ -135,7 +135,8 @@ public partial class MainWindow
         var item = engine.Items.FirstOrDefault(i => DlKey(i) == Str(m, "key"));
         switch (Str(m, "a"))
         {
-            case "add": DownloadActions.AddLink(engine, Str(m, "url")); break;
+            case "add": if (!OpenTorrentFromOutside(Str(m, "url"))) DownloadActions.AddLink(engine, Str(m, "url")); break;
+            case "window": ShowStudio(); break;
             case "more": ShowDownloadsMenu(Num(m, "x"), Num(m, "y")); break;
             case "context" when item is not null: ShowDownloadMenu(item, Num(m, "x"), Num(m, "y"), Flag(m, "right")); break;
             case "resumeAll": DownloadActions.ResumeAll([engine]); break;

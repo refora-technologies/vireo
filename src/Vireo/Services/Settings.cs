@@ -73,6 +73,12 @@ public sealed class Settings
     /// <summary>Kilobytes per second shared by all downloads; 0 means no limit.</summary>
     public int SpeedLimitKBps { get; set; }
     public string DownloadFolder { get; set; } = "";
+    /// <summary>The Downloads window's place: "x,y,w,h,max" (empty: centred on the screen).</summary>
+    public string DownloadsWindowPlace { get; set; } = "";
+    /// <summary>How long a finished torrent shares: "even" (until it has given back as much as it took), "hour", "none".</summary>
+    public string TorrentShare { get; set; } = "even";
+    /// <summary>The port torrents listen on; 0 lets Windows pick one.</summary>
+    public int TorrentPort { get; set; }
     /// <summary>Where a private window's downloads go: "" until asked (at the first private download), "same" for
     /// <see cref="DownloadFolder"/>, or a folder of its own. Only the place is kept, never what was saved there.</summary>
     public string PrivateDownloadFolder { get; set; } = "";

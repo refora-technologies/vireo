@@ -34,7 +34,9 @@ internal static class TrayMarks
     }
 
     /// <summary>Apps: four rounded tiles, the top right one in teal.</summary>
-    internal static IntPtr Apps(int px) => Make(px, (dc, s) =>
+    internal static IntPtr Apps(int px) => Make(px, DrawApps);
+
+    private static void DrawApps(DrawingContext dc, double s)
     {
         var (ink, accent) = Colours();
         var gap = s * 0.12;
@@ -46,13 +48,15 @@ internal static class TrayMarks
         dc.DrawRoundedRectangle(new SolidColorBrush(accent), null, new Rect(o + tile + gap, o, tile, tile), r, r);
         dc.DrawRoundedRectangle(inkBrush, null, new Rect(o, o + tile + gap, tile, tile), r, r);
         dc.DrawRoundedRectangle(inkBrush, null, new Rect(o + tile + gap, o + tile + gap, tile, tile), r, r);
-    });
+    }
 
     /// <summary>
     /// Downloads: an arrow over a line. With <paramref name="progress"/> (0 to 1) a ring fills around it; with
     /// <paramref name="count"/> above 1 (and room for it) a small teal badge says how many.
     /// </summary>
-    internal static IntPtr Downloads(int px, double? progress, int count) => Make(px, (dc, s) =>
+    internal static IntPtr Downloads(int px, double? progress, int count) => Make(px, (dc, s) => DrawDownloads(dc, s, progress, count));
+
+    private static void DrawDownloads(DrawingContext dc, double s, double? progress, int count)
     {
         var (ink, accent) = Colours();
         var inkBrush = new SolidColorBrush(ink);
@@ -103,7 +107,25 @@ internal static class TrayMarks
                 new SolidColorBrush(Color.FromRgb(0x04, 0x24, 0x1D)), 1.0);
             dc.DrawText(text, new Point(rect.X + (b - text.Width) / 2, rect.Y + (b - text.Height) / 2));
         }
-    });
+    }
+
+    /// <summary>
+    /// A mark as a picture for a window's own icon (the Downloads window's taskbar button): drawn at a few sizes, in the
+    /// taskbar's colours, nothing behind it.
+    /// </summary>
+    internal static BitmapSource Picture(bool downloads, int px = 64)
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            if (downloads) DrawDownloads(dc, px, null, 0);
+            else DrawApps(dc, px);
+        }
+        var bitmap = new RenderTargetBitmap(px, px, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
 
     // ---- Drawing into an icon handle (no extra libraries) ----
 

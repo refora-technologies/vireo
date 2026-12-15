@@ -126,7 +126,7 @@ public partial class MainWindow
             }
             catch (IOException) { /* that profile's list stays for when it opens */ }
         }
-        if (!quiet) ShowTrayWindow();
+        if (!quiet) ShowStudio(); // the Start menu's Vireo Downloads: its window
     }
 
     /// <summary>A profile's download engine: its own list and folder, shared by its windows and the downloader (made once).</summary>
@@ -158,6 +158,8 @@ public partial class MainWindow
         o.SpeedLimitKBps = s.SpeedLimitKBps;
         o.Folder = s.DownloadFolder;
         o.SortByType = s.SortByType;
+        o.TorrentShare = s.TorrentShare switch { "hour" => ShareRule.OneHour, "none" => ShareRule.None, _ => ShareRule.UntilEven };
+        TorrentHost.Port = Math.Clamp(s.TorrentPort, 0, 65535);
     }
 
     /// <summary>The last window has closed and the downloads go on: only the downloader stays, in the notification area.</summary>
@@ -277,6 +279,9 @@ public partial class MainWindow
             return;
         }
         if (paused > 0) { tray.Tip = $"Vireo: {paused} paused"; s_idleSince = null; if (tray != s_tray) UpdateTrayTip(); return; }
+        // A finished torrent still sharing is work too: Vireo stays until its sharing ends (by its rule, or Stop sharing).
+        var sharing = items.Count(i => i.Torrent is { Sharing: true });
+        if (sharing > 0) { tray.Tip = sharing == 1 ? "Vireo: sharing a torrent" : $"Vireo: sharing {sharing} torrents"; s_idleSince = null; return; }
         if (StaysInTray || !s_background)
         {
             // A download manager waits for the next download; with the browser open its windows say what finished. With
@@ -296,7 +301,7 @@ public partial class MainWindow
             return;
         }
         // Nothing left to do for a while, and nobody looking: Vireo ends, giving everything back.
-        if (DateTime.Now - s_idleSince > ExitWhenDoneAfter && s_trayWindow is not { IsVisible: true }) QuitFromBackground();
+        if (DateTime.Now - s_idleSince > ExitWhenDoneAfter && s_trayWindow is not { IsVisible: true } && s_studio is null) QuitFromBackground();
     }
 
     /// <summary>
@@ -367,7 +372,7 @@ public partial class MainWindow
         if (s_dlTray is not { } tray || Core.ProfileContext.Default.Downloads is not { } engine) return;
         var running = engine.Items.Where(i => i.Parent is null && i.State is DownloadState.Downloading or DownloadState.Queued).ToList();
         var waiting = engine.Items.Where(i => i.Parent is null && i.State == DownloadState.Paused).ToList();
-        var items = new List<(string Text, Action Do)?> { ("Downloads", ShowTrayWindow) };
+        var items = new List<(string Text, Action Do)?> { ("Downloads", ShowTrayWindow), ("Downloads window", () => ShowStudio()) };
         if (running.Count > 0) items.Add(("Pause all", () => { foreach (var i in running) engine.Pause(i); UpdateTray(engine); }));
         else if (waiting.Count > 0) items.Add(("Carry on with all", () => { foreach (var i in waiting) engine.Resume(i); UpdateTray(engine); }));
         items.Add(null);
@@ -417,6 +422,7 @@ public partial class MainWindow
                 else { s_quitting = true; s_trayWindow?.Hide(); SaveAllSessions(); foreach (var w in EveryWindow) w.Close(); }
             };
             s_trayWindow.AppsRequested += () => { s_trayWindow?.Hide(); Controls.PrismWidget.ShowWidget(); };
+            s_trayWindow.WindowRequested += () => ShowStudio();
             s_trayWindow.SettingsRequested += () =>
             {
                 s_trayWindow?.Hide();
@@ -559,8 +565,7 @@ public partial class MainWindow
     /// <summary>"Vireo.exe --downloads" while Vireo already runs: its downloads come forward.</summary>
     internal static void ShowDownloadsFromOutside()
     {
-        if (s_background) { if (s_trayWindow is not { IsVisible: true }) ShowTrayWindow(); return; }
-        if (LastActive is { } w) { w.BringForward(); w.ShowDownloads(); }
+        ShowStudio(); // the Start menu's Vireo Downloads, with or without the browser: the Downloads window
     }
 
     /// <summary>For tests: the page engine's processes for this profile.</summary>

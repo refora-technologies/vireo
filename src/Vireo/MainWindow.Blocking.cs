@@ -269,6 +269,14 @@ public partial class MainWindow
         core.ScriptDialogOpening += (_, e) => (tab.Owner ?? this).OnScriptDialog(tab, e);
         core.PermissionRequested += (_, e) => (tab.Owner ?? this).OnPermission(tab, core, e);
         core.NavigationStarting += (_, e) => (tab.Owner ?? this).OnPageRedirect(tab, core, e);
+        // A magnet link clicked on a page: Vireo's own Add torrent sheet, not another program (only for a person's click: a page
+        // cannot open the sheet by itself).
+        core.LaunchingExternalUriScheme += (_, e) =>
+        {
+            if (!e.Uri.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase)) return;
+            e.Cancel = true;
+            if (e.IsUserInitiated && !_private) Dispatcher.BeginInvoke(() => OpenTorrentFromOutside(e.Uri));
+        };
         core.WebMessageReceived += (_, e) => (tab.Owner ?? this).OnPageMessage(tab, core, e);
     }
 

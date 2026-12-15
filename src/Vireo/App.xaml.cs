@@ -312,6 +312,8 @@ public partial class App : Application
             Vireo.MainWindow.QuietStart = quiet;
             if (e.Args.Contains("--startup"))
                 try { Vireo.MainWindow.StartMinimizedNow = Settings.Load(AppFolder()).StartMinimized; } catch { /* the default */ }
+            // What was open when Vireo last ended, read before this window (which writes the list again) is made.
+            Vireo.MainWindow.ReadOpenProfilesAtStart();
             var browser = new Vireo.MainWindow();
             // A plain start (no profile named, no link): the profile used last, in front; the others open at the last quit come
             // back behind it (below).

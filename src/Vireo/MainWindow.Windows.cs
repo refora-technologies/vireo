@@ -83,7 +83,9 @@ public partial class MainWindow
         s_windows.Add(this);
         Profile.SessionKeptForQuit = false; // a window opened again after a quit that left Vireo running
         LastActive ??= this;
-        NoteOpenProfiles();
+        // Written once it is on screen, when its profile is settled (a window is made first, then given its profile): writing
+        // here, while it is being made, put the first profile on the list on every start.
+        Loaded += (_, _) => { if (s_windows.Contains(this) && !s_quitting && !s_leaving && !EndingSession) NoteOpenProfiles(); };
         Closed += (_, _) =>
         {
             var wasFirst = FirstWindowOf(Profile) == this;
@@ -98,8 +100,9 @@ public partial class MainWindow
             // The profile's next window takes over saving its session.
             if (wasFirst && FirstWindowOf(Profile) is { } next) next.StartSession();
             ReleaseProfileIfUnused(Profile);
-            // Quitting closes the windows one by one: what was open before that is what comes back next time.
-            if (s_windows.Count > 0 && !s_quitting && !s_leaving && !EndingSession) NoteOpenProfiles();
+            // Closed by you: the list follows (the last one leaves it empty: nothing else was open). Quitting, Windows ending or
+            // Setup closing Vireo close the windows one by one: what was open before that is what comes back next time.
+            if (!s_quitting && !s_leaving && !EndingSession) NoteOpenProfiles();
             if (s_windows.Count > 0) return;
             ReleaseSharedIfLast();
         };
@@ -109,34 +112,70 @@ public partial class MainWindow
 
     private static string OpenProfilesPath => Path.Combine(Core.ProfileContext.Default.Folder, "open-profiles.txt");
 
-    /// <summary>Which profiles have a browser window now (the last window to close leaves the list as it was).</summary>
+    /// <summary>Which profiles have a browser window now (written as they open and close; a crash leaves it as it was).</summary>
     private static void NoteOpenProfiles()
     {
-        var ids = s_windows.Select(w => w.Profile.Id).Distinct().ToList();
         try
         {
             Directory.CreateDirectory(Core.ProfileContext.Default.Folder);
-            File.WriteAllLines(OpenProfilesPath, ids.Select(id => id.Length == 0 ? "-" : id));
+            File.WriteAllLines(OpenProfilesPath, OpenProfileLines(s_windows.Select(w => w.Profile.Id)));
         }
         catch { /* only the start's own profile comes back next time */ }
     }
 
+    /// <summary>The list's lines: each profile with a window, once, in order ("-" is the first profile).</summary>
+    internal static List<string> OpenProfileLines(IEnumerable<string> ids) => ids.Distinct().Select(id => id.Length == 0 ? "-" : id).ToList();
+
+    private static string[]? s_openAtStart;
+
     /// <summary>
-    /// A plain start brings back the other profiles that had windows when Vireo was last closed, each with its last session,
-    /// behind the first window.
+    /// What was open when Vireo last ended, read before the first window is made (that window soon writes the list again).
     /// </summary>
-    internal static void ReopenOtherProfiles(string started) => ReopenOtherProfiles(started, OpenProfilesPath);
+    internal static void ReadOpenProfilesAtStart()
+    {
+        if (s_openAtStart is not null) return;
+        try { s_openAtStart = File.Exists(OpenProfilesPath) ? File.ReadAllLines(OpenProfilesPath) : []; } catch { s_openAtStart = []; }
+    }
+
+    /// <summary>
+    /// A plain start brings back the other profiles that had windows when Vireo last ended (closed, crashed, Windows or
+    /// Setup ending it), each with its last session, behind the first window. Profiles that were not open stay closed.
+    /// </summary>
+    internal static void ReopenOtherProfiles(string started)
+    {
+        ReadOpenProfilesAtStart();
+        ReopenOtherProfiles(started, s_openAtStart ?? []);
+    }
 
     /// <summary>The same, from a given list (the self-test plays a quit and a new start with it).</summary>
     internal static void ReopenOtherProfiles(string started, string listPath)
     {
-        // "Start fresh": nothing of the last visit comes back by itself, other profiles' windows included.
-        if (!SettingsNow.RestoreTabs) return;
         string[] lines;
         try { lines = File.Exists(listPath) ? File.ReadAllLines(listPath) : []; } catch { return; }
+        ReopenOtherProfiles(started, lines);
+    }
+
+    private static void ReopenOtherProfiles(string started, string[] lines)
+    {
+        // "Start fresh": nothing of the last visit comes back by itself, other profiles' windows included.
+        if (!SettingsNow.RestoreTabs) return;
         var open = s_windows.Select(w => w.Profile.Id).ToHashSet();
-        foreach (var id in ProfilesToReopen(lines, started, Profiles.All().Select(p => p.Id).ToHashSet(), open))
+        var back = ProfilesToReopen(lines, started, Profiles.All().Select(p => p.Id).ToHashSet(), open);
+        foreach (var id in back)
             new MainWindow { Profile = Core.ProfileContext.Get(id), ShowActivated = false }.Show();
+        // App windows that were open in a profile with no browser window come back too (a profile's first window brings
+        // back its own). Only those that were open: one you closed stays closed.
+        var withWindows = new HashSet<string>(open) { started };
+        withWindows.UnionWith(back);
+        foreach (var p in Profiles.All().Where(p => !withWindows.Contains(p.Id)))
+        {
+            try
+            {
+                foreach (var app in Core.ProfileContext.Get(p.Id).Apps.All().Where(a => a.WasOpen && AppWindowFor(a.Id, a.Profile) is null).ToList())
+                    _ = OpenAppAsync(app, learn: false, behind: true);
+            }
+            catch (Exception e) { App.Log("Reopening apps of a profile", e); }
+        }
     }
 
     /// <summary>

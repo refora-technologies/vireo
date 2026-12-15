@@ -178,6 +178,30 @@ function segmented(n, act) {
   return el('div', { class: 'k-track', role: 'radiogroup', 'data-id': n.id }, ...segs);
 }
 
+/** Choices with a line each saying what they are; the picked one ringed, with a filled dot. Arrow keys move the pick. */
+function picks(n, act) {
+  let at = n.value || 0;
+  const items = (n.options || []).map((o, i) => el('button', {
+    class: 'k-pick' + (i === at ? ' on' : ''), role: 'radio', 'aria-checked': String(i === at), tabindex: i === at ? '0' : '-1',
+    onclick: ev => { ev.stopPropagation(); choose(i); },
+  }, el('span', { class: 'k-pick-dot', 'aria-hidden': 'true' }), el('span', { class: 'k-pick-text' }, el('span', { class: 'k-pick-t', text: o.t || '' }), el('span', { class: 'k-pick-a', text: o.a || '' }))));
+  function choose(i) {
+    if (i === at) return;
+    items[at].classList.remove('on'); items[at].setAttribute('aria-checked', 'false'); items[at].tabIndex = -1;
+    at = i; items[i].classList.add('on'); items[i].setAttribute('aria-checked', 'true'); items[i].tabIndex = 0;
+    act(n.id, i);
+  }
+  const list = el('div', { class: 'k-picks', role: 'radiogroup', 'data-id': n.id }, ...items);
+  list.addEventListener('keydown', ev => {
+    const d = ev.key === 'ArrowDown' || ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowUp' || ev.key === 'ArrowLeft' ? -1 : 0;
+    if (!d) return;
+    ev.preventDefault();
+    const i = (at + d + items.length) % items.length;
+    choose(i); items[i].focus();
+  });
+  return list;
+}
+
 function stepper(n, act) {
   let v = n.value;
   const shown = el('span', { class: 'k-step-value', text: n.texts?.[v] ?? String(v) });
@@ -328,6 +352,7 @@ export function render(n, act) {
     case 'iconbtn': e = iconButton(n, act); break;
     case 'choice': e = choice(n, act); break;
     case 'segmented': e = segmented(n, act); break;
+    case 'picks': e = picks(n, act); break;
     case 'stepper': e = stepper(n, act); break;
     case 'input': e = input(n, act); break;
     case 'swatches': e = swatches(n, act); break;

@@ -292,11 +292,11 @@ public partial class MainWindow
                 ui.Switch(s.RememberPlaces, on => { s.RememberPlaces = on; Save(); if (!on) Places?.Clear(); })),
             ui.Row("Order by use", "Apps' tiles and the start page's sites by how often and how lately you use them, worked out on this computer. Off: your own order.",
                 ui.Switch(s.OrderByUse, on => { s.OrderByUse = on; Save(); _homeTopKey = ""; })),
-            // The same choice as in Apps' options (see AppsNowPlaying).
-            ui.Row("Now playing in Apps", "Island: a small pill above your apps while something plays, with bars that follow its sound; rest the pointer on it and it opens into the player. Always open: the player always sits above your apps.",
-                ui.Choice<string>([("Island", "island"), ("Always open", "open")], AppsNowPlaying, v => AppsNowPlaying = v)),
-            ui.Row("Now playing style", "How the player in Apps looks. The same choice is in Apps' options.",
-                ui.Choice<string>([.. NowPlayingStyles.All.Select(x => (x.Name, x.Key))], AppsNowPlayingStyle, v => AppsNowPlayingStyle = v)));
+            // The same choices as in Apps' options (see AppsNowPlaying and AppsNowPlayingStyle).
+            ui.Block("Now playing in Apps", "While something plays, Apps shows it above your apps, with bars that follow its sound (measured in the page that plays it; no microphone).",
+                ui.Picks<string>([.. NowPlayingStyles.Looks.Select(x => (x.Name, x.About, x.Key))], AppsNowPlaying, v => AppsNowPlaying = v)),
+            ui.Block("Player style", "How the player looks. Each style has play, previous, next and the seek line; the same choice is in Apps' options.",
+                ui.Picks<string>([.. NowPlayingStyles.All.Select(x => (x.Name, x.About, x.Key))], AppsNowPlayingStyle, v => AppsNowPlayingStyle = v)));
 
         // Starting and closing: what stays running, and how much memory it keeps (one place for all of it).
         var startup = ui.Card(

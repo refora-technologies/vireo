@@ -8,16 +8,23 @@ public static class NowPlayingStyles
 {
     public const string Default = "F";
 
-    /// <summary>Key, name shown in Settings and Apps, and whether its open card shows bars that follow the sound.</summary>
-    public static readonly (string Key, string Name, bool BarsWhenOpen)[] All =
+    /// <summary>Key, name shown in Settings and Apps, whether its open card shows bars that follow the sound, and what it is.</summary>
+    public static readonly (string Key, string Name, bool BarsWhenOpen, string About)[] All =
     [
-        ("F", "Glass", false),
-        ("A", "Black island", true),
-        ("C", "Cover", true),
-        ("D", "Tall photo", true),
-        ("E", "Blue glass", true),
-        ("I", "Light", false),
-        ("B", "Keys", false),
+        ("F", "Glass", false, "A photo card in milky glass over the picture's own colours, with round glass buttons."),
+        ("A", "Black island", true, "A small black island that opens into a dark card: the cover, a glow of its colour, bars."),
+        ("C", "Cover", true, "The picture fills the card, with a film grain, a round play button and a hairline seek line."),
+        ("D", "Tall photo", true, "A tall photo card with soft corners, a wave of bars and a frosted Pause button. The largest."),
+        ("E", "Blue glass", true, "Blue-grey glass over the blurred cover: the cover large on the left, the album under the artist."),
+        ("I", "Light", false, "A clean light panel: the cover, a bold title and three joined white buttons."),
+        ("B", "Keys", false, "Raised keys that press in, and the sound's wave as the seek line."),
+    ];
+
+    /// <summary>The two ways it shows, with what each is.</summary>
+    public static readonly (string Key, string Name, string About)[] Looks =
+    [
+        ("island", "Island", "A small pill above your apps while something plays; rest the pointer on it and it opens into the player."),
+        ("open", "Always open", "The player always sits above your apps, and the apps move down to make room."),
     ];
 
     /// <summary>A saved or sent value made safe: one of the seven keys, else the default.</summary>

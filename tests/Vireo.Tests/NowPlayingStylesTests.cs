@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using Vireo.Services;
 using Xunit;
 
@@ -55,9 +56,11 @@ public class NowPlayingStylesTests
     {
         var js = Read("nowplaying.js");
         var css = Read("nowplaying.css");
-        foreach (var (key, name, bars) in NowPlayingStyles.All)
+        foreach (var (key, name, bars, about) in NowPlayingStyles.All)
         {
-            Assert.Contains($"    {key}: {{ name: '{name}', html:", js);
+            // the same name and the same words about it as Settings
+            var quoted = about.Contains('\'') ? $"\"{about}\"" : $"'{about}'";
+            Assert.Contains($"    {key}: {{ name: '{name}', about: {quoted}, html:", js);
             if (key != "F") Assert.Contains($".npx.s-{key} ", css);
             // a style whose open card has bars carries a bars canvas in its card
             var html = Block(js, key);
@@ -69,11 +72,20 @@ public class NowPlayingStylesTests
     public void Every_player_has_play_previous_next_seek_and_the_sound_button()
     {
         var js = Read("nowplaying.js");
-        foreach (var (key, _, _) in NowPlayingStyles.All)
+        foreach (var (key, _, _, _) in NowPlayingStyles.All)
         {
             var html = Block(js, key);
             foreach (var part in new[] { "PP(", "PREV(", "NEXT(", "data-seek", "MUTE", "data-t" }) Assert.Contains(part, html);
         }
+    }
+
+    [Fact]
+    public void Both_ways_it_shows_say_the_same_in_Settings_and_Apps()
+    {
+        var js = Read("nowplaying.js");
+        Assert.Equal(["island", "open"], NowPlayingStyles.Looks.Select(l => l.Key));
+        foreach (var (key, _, about) in NowPlayingStyles.Looks) Assert.Contains($"{key}: '{about}'", js);
+        Assert.All(NowPlayingStyles.All, s => Assert.False(string.IsNullOrWhiteSpace(s.About)));
     }
 
     [Fact]
@@ -93,5 +105,59 @@ public class NowPlayingStylesTests
         Assert.Contains("getElementById('secNp')", js);
         Assert.Contains("nowPlayingStyle: style", js);
         Assert.Contains("role', 'radiogroup'", js);
+    }
+}
+
+/// <summary>The players fit the narrowest Apps window (small icons: about 288 px), and Black island's pill keeps its title.</summary>
+public class NowPlayingFitTests
+{
+    private static string Css => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "nowplaying.css"));
+
+    [Fact]
+    public void The_player_measures_its_own_width()
+    {
+        Assert.Contains(".npx { container-type: inline-size;", Css);
+        Assert.Contains("@container (max-width: 330px)", Css);
+    }
+
+    [Fact]
+    public void Every_player_has_a_narrow_layout()
+    {
+        var narrow = Css[Css.IndexOf("@container (max-width: 330px)", StringComparison.Ordinal)..];
+        foreach (var (key, _, _, _) in NowPlayingStyles.All) Assert.Contains($".npx.s-{key} ", narrow);
+    }
+
+    [Fact]
+    public void Black_islands_pill_shows_the_title()
+    {
+        Assert.DoesNotContain(".npx.s-A .npx-pill .pt { display: none", Css);
+        Assert.DoesNotContain(".npx.s-A { --pw: 132px; }", Css);
+    }
+
+    [Fact]
+    public void The_style_tiles_wrap_on_a_narrow_window()
+    {
+        var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "widget.css"));
+        Assert.Contains(".np-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));", css);
+    }
+}
+
+/// <summary>Settings' list of choices with a line each (Ui.Picks, drawn by Shell/kit.js).</summary>
+public class PicksControlTests
+{
+    [Fact]
+    public void Picks_carry_title_and_words_and_answer_the_picked_value()
+    {
+        var ui = new Ui();
+        string? picked = null;
+        var node = ui.Picks<string>([("Island", "A pill", "island"), ("Always open", "Always there", "open")], "open", v => picked = v);
+        var json = JsonSerializer.Serialize(node);
+        Assert.Contains("\"picks\"", json);
+        Assert.Contains("Always there", json);
+        Assert.Contains("\"value\":1", json);
+        var id = System.Text.RegularExpressions.Regex.Match(json, "\"id\":\"([^\"]+)\"").Groups[1].Value;
+        Assert.NotEqual("", id);
+        Assert.True(ui.Answer(id!, JsonDocument.Parse("0").RootElement));
+        Assert.Equal("island", picked);
     }
 }

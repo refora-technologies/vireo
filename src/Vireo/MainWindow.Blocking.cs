@@ -368,6 +368,8 @@ public partial class MainWindow
             if (type is "reader-hello" or "reader-close" && OnReaderMessage(tab, core, type)) return;
             if (type == "bg-link") { OnBackgroundClickMessage(root); return; }
             if (type == "mem") { if (frame is null) OnMemMessage(tab, root); return; }
+            // The playing page's sound levels for Apps' bars (Services/PageLevels.cs): only from the top frame of the tab asked.
+            if (type == "lv") { if (frame is null) Controls.PrismWidget.FromPage(tab, root); return; }
             if (type == "cap") { OnCaptureMessage(tab, frame, root); return; }
             if (type == "docpip" && frame is null)
             {

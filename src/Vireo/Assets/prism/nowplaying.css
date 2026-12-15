@@ -9,7 +9,7 @@
 @font-face { font-family: "Geist"; font-weight: 500; src: url("../fonts/Geist-Medium.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "Geist"; font-weight: 600; src: url("../fonts/Geist-SemiBold.woff2") format("woff2"); font-display: swap; }
 
-.npx { --hz: 170 182 206; --glow: 120 150 200; --ink: #1d2433; --vz1: #9fd8ff; --vz2: #ffe2b0; --pw: min(240px, 100%); --ph: 38px; --card-h: 238px;
+.npx { container-type: inline-size; --hz: 170 182 206; --glow: 120 150 200; --ink: #1d2433; --vz1: #9fd8ff; --vz2: #ffe2b0; --pw: min(240px, 100%); --ph: 38px; --card-h: 238px;
   --ease-out: cubic-bezier(.23, 1, .32, 1); --spring: var(--npx-spring, cubic-bezier(.23, 1, .32, 1)); --spring-ms: var(--npx-spring-ms, 450ms);
   position: relative; z-index: 6; height: var(--ph); margin: 2px 12px 10px; outline: none; flex: none;
   font-family: Geist, "Segoe UI Variable Text", "Segoe UI", sans-serif; animation: npxIn .32s var(--out, ease-out); }
@@ -179,9 +179,8 @@
      cover's colour at its top left and a soft coloured glow under it; the cover with the title (semibold) and the artist
      (grey) beside it, four bars in the song's colour top right; times either side of a thin dark track; white previous,
      pause, next in the middle, a grey circle behind a button on hover. */
-  .npx.s-A { --pw: 132px; }
-  .npx.s-A .npx-pill .pt { display: none; }
-  .npx.s-A .npx-pill { justify-content: space-between; padding: 0 14px 0 6px; }
+  /* (his ask: the Island's pill keeps the title, the cover and the bars either side of it) */
+  .npx.s-A .npx-pill { padding: 0 14px 0 6px; }
   .npx.s-A .npx-pill .pa { width: 26px; height: 26px; border-radius: 7px; filter: blur(.2px); }
   .npx.s-A .npx-halo { position: absolute; left: 24px; right: 24px; top: 40px; height: 140px; border-radius: 40px; background: rgb(var(--glow) / .5); filter: blur(28px);
     opacity: 0; transition: opacity 200ms ease; pointer-events: none; }
@@ -387,4 +386,31 @@
 @media (prefers-reduced-motion: reduce) {
   .npx .npx-halo { transition: none !important; }
   .npx.s-B .lyl, .npx.s-B .lyl div { transition: none; }
+}
+
+/* ======== narrow windows (small icons: the player is about 288 px wide) ======== */
+/* Each player keeps its own layout; what gets tight gives room: big covers turn into portrait strips, side text gets the
+   space, small gaps close. From 330 px down. */
+@container (max-width: 330px) {
+  .npx.s-E .npx-in > img { width: 104px; height: 150px; }
+  .npx.s-E .rt { left: 129px; right: 14px; }
+  .npx.s-E .rt b { font-size: 14px; }
+  .npx.s-E .ctl { gap: 14px; }
+  .npx.s-I .npx-in > img { left: 14px; top: 14px; width: 96px; height: 139px; }
+  .npx.s-I .rt { left: 122px; right: 14px; }
+  .npx.s-I .rt b, .npx.s-I .rt .ar { font-size: 14px; }
+  .npx.s-I .iseg button { width: 42px; }
+  .npx.s-B .colm { width: 52px; }
+  .npx.s-B .tp img { width: 54px; height: 54px; }
+  .npx.s-B .lyw { width: calc(100% - 24px); top: 74px; }
+  .npx.s-B .ly { height: 36px; }
+  .npx.s-B .tp b { font-size: 13.5px; }
+  .npx.s-A .tx { left: 82px; right: 50px; }
+  .npx.s-A .ctl { gap: 18px; }
+  .npx.s-C .tx { right: 64px; }
+  .npx.s-D .meta, .npx.s-D .bar, .npx.s-D .times { left: 26px; right: 26px; }
+  .npx.s-D .ctl { left: 16px; right: 16px; }
+  .npx.s-D .pause { width: 120px; }
+  .npx.s-F .npx-ttl { left: 30px; right: 30px; }
+  .npx.s-F .npx-bar, .npx.s-F .npx-times { left: 30px; right: 30px; }
 }

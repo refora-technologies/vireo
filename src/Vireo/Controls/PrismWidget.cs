@@ -207,7 +207,7 @@ internal sealed partial class PrismWidget : Window
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible && Vireo.MainWindow.SelfTesting) Native.KeepOnTestScreen(this); // a test run stays on its own screen
-            if (IsVisible) { _appsTimer.Start(); PushOpenApps(); PushNowPlaying(); } else { _appsTimer.Stop(); StopMeter(); }
+            if (IsVisible) { _appsTimer.Start(); PushOpenApps(); PushNowPlaying(); } else { _appsTimer.Stop(); StopLevels(); }
             // Remembered: the widget comes back at the next start only if it was showing (never noted while Vireo closes).
             if (!_closing && !Vireo.MainWindow.EndingSession && !Vireo.MainWindow.Leaving && _prefs["wasVisible"]?.GetValue<bool>() != IsVisible)
             {
@@ -442,10 +442,12 @@ internal sealed partial class PrismWidget : Window
         Post(new JsonObject { ["event"] = "nowPlaying", ["data"] = data });
     }
 
-    // ---- The Island's bars: Vireo's own sound (Services/SoundMeter.cs) ----
+    // ---- The bars: what plays, measured in its own page (Services/PageLevels.cs), else the volume mixer's meter ----
 
     private SoundMeter? _meter;
     private uint _meterFor;
+    private Models.BrowserTab? _levelsTab;
+    private bool _pageLevels;
     private long _levelsPosted;
 
     /// <summary>Levels posted to the page since Vireo started (for the self-test).</summary>
@@ -454,36 +456,69 @@ internal sealed partial class PrismWidget : Window
     /// <summary>The newest levels (for the self-test: which band is loudest).</summary>
     internal static float[]? LastLevels { get; private set; }
 
-    /// <summary>Why the meter could not listen, if it could not (for the self-test).</summary>
-    internal static string? MeterProblem => SoundMeter.Supported ? SoundMeter.LastError : "this Windows has no process loopback";
+    /// <summary>Where the bars' levels come from now: "page", "mixer" or "none" (for the self-test).</summary>
+    internal static string LevelsSource => s_one is not { } w ? "none" : w._pageLevels ? "page" : w._meter is not null ? "mixer" : "none";
+
+    /// <summary>Why the mixer's meter could not be read, if it could not (for the self-test).</summary>
+    internal static string? MeterProblem => SoundMeter.LastError;
 
     /// <summary>
-    /// The meter listens only while the Island's pill can show its bars: Apps on screen, the Island chosen, and something
-    /// playing out loud. It listens to the page engine that plays it. A meter that could not start is not tried again until
-    /// what plays (or the engine) changes, or Apps is shown again.
+    /// Levels are measured only while bars can show (the Island's pill, or an open player with bars), Apps is on screen and
+    /// something plays out loud; asked again every 2 seconds (the page stops by itself when no longer asked). The page
+    /// measures its own sound; where it cannot, the volume mixer's meter for Vireo's page engine is read. Never the
+    /// microphone, and nothing is recorded.
     /// </summary>
-    private void FollowSound(JsonObject? data)
+    private async void FollowSound(JsonObject? data)
     {
+        Models.BrowserTab? tab = null;
+        CoreWebView2? core = null;
         uint pid = 0;
         if (data?["playing"]?.GetValue<bool>() == true && data["muted"]?.GetValue<bool>() != true && IsVisible && !_hiding
-            && NowPlayingStyles.ShowsBars(Vireo.MainWindow.AppsNowPlayingStyle, Vireo.MainWindow.AppsNowPlaying) && SoundMeter.Supported && Vireo.MainWindow.NowPlaying() is { } now)
-            try { pid = now.Tab.View?.CoreWebView2?.BrowserProcessId ?? 0; } catch { /* the page went away */ }
-        if (pid == 0) { StopMeter(); return; }
+            && NowPlayingStyles.ShowsBars(Vireo.MainWindow.AppsNowPlayingStyle, Vireo.MainWindow.AppsNowPlaying) && Vireo.MainWindow.NowPlaying() is { } now)
+            try { tab = now.Tab; core = tab.View?.CoreWebView2; pid = core?.BrowserProcessId ?? 0; } catch { core = null; /* the page went away */ }
+        if (core is null) { StopLevels(); return; }
+        if (_levelsTab is { } old && old != tab) StopPage(old);
+        _levelsTab = tab;
+        string answer;
+        try { answer = PageLevels.Answer(await Vireo.MainWindow.EvaluateQuietlyAsync(core, PageLevels.Start)); }
+        catch { answer = "failed"; }
+        if (_levelsTab != tab) return; // something else plays now
+        _pageLevels = answer == "on";
+        if (_pageLevels) { StopMeter(); return; }
+        if (answer == "none" || pid == 0) { StopMeter(); return; } // nothing audible in the page right now
         if (_meterFor == pid && _meter is not null) return;
         StopMeter();
         _meterFor = pid;
-        _meter = new SoundMeter(pid, levels =>
-        {
-            var arr = new JsonArray();
-            foreach (var l in levels) arr.Add(Math.Round(l, 1));
-            Dispatcher.BeginInvoke(() =>
-            {
-                if (_meter is null) return;
-                _levelsPosted++;
-                LastLevels = levels;
-                Post(new JsonObject { ["event"] = "levels", ["data"] = arr });
-            });
-        });
+        _meter = new SoundMeter(pid, levels => Dispatcher.BeginInvoke(() => { if (_meter is not null && !_pageLevels) PostLevels(levels); }));
+    }
+
+    /// <summary>A levels message from a page: heard only from the tab Vireo asked, while it measures there.</summary>
+    internal static void FromPage(Models.BrowserTab tab, System.Text.Json.JsonElement root)
+    {
+        if (s_one is not { } w || w._levelsTab != tab || !w._pageLevels || !w.IsVisible) return;
+        if (root.TryGetProperty("b", out var b) && PageLevels.Clean(b) is { } levels) w.PostLevels(levels);
+    }
+
+    private void PostLevels(float[] levels)
+    {
+        var arr = new JsonArray();
+        foreach (var l in levels) arr.Add(Math.Round(l, 1));
+        _levelsPosted++;
+        LastLevels = levels;
+        Post(new JsonObject { ["event"] = "levels", ["data"] = arr });
+    }
+
+    private void StopLevels()
+    {
+        StopMeter();
+        if (_levelsTab is { } tab) StopPage(tab);
+        _levelsTab = null;
+        _pageLevels = false;
+    }
+
+    private static void StopPage(Models.BrowserTab tab)
+    {
+        try { if (tab.View?.CoreWebView2 is { } c) _ = Vireo.MainWindow.EvaluateQuietlyAsync(c, PageLevels.Stop); } catch { /* gone */ }
     }
 
     private void StopMeter()

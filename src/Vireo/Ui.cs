@@ -228,6 +228,19 @@ internal sealed class Ui
         }));
     }
 
+    /// <summary>
+    /// One of several, each with a line that says what it is: a list of choices (the title 13 semibold, the line 12 in Text2),
+    /// the picked one ringed in the accent with a filled dot. For choices that need explaining (Now playing's players).
+    /// </summary>
+    public UiNode Picks<T>(IReadOnlyList<(string Title, string About, T Value)> options, T current, Action<T> changed)
+    {
+        var at = Math.Max(0, options.ToList().FindIndex(o => EqualityComparer<T>.Default.Equals(o.Value, current)));
+        return Node("picks").With("options", options.Select(o => new { t = o.Title, a = o.About }).ToArray()).With("value", at).With("id", Bind(v =>
+        {
+            if (v.TryGetInt32(out var i) && i >= 0 && i < options.Count) changed(options[i].Value);
+        }));
+    }
+
     /// <summary>A row of choices where exactly one is picked, in a sunken strip (Bg, 10 px corners, 3 inside).</summary>
     public UiNode Segmented<T>(IReadOnlyList<(string Label, T Value)> options, T current, Action<T> changed)
     {

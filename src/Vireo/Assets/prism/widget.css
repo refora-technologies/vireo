@@ -170,13 +170,15 @@ body.no-names .app .dot { bottom: 4px; }
 .opt-sec .acct-row { padding: 6px 4px; }
 .opt-sec > .acct-row + .acct-row { border-top: 1px solid rgba(255,255,255,.05); }
 /* Now playing's seven players, each a small picture of itself; the one in use is ringed in the accent colour. */
-.np-styles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 6px; padding: 8px 2px 6px; }
+.np-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px 4px; padding: 8px 0 6px; }
 .np-styles button { display: grid; justify-items: center; gap: 5px; padding: 6px 0 4px; border-radius: 12px; color: var(--muted); font-size: 11px;
   transition: background .2s var(--flow), color .2s var(--flow); }
 .np-styles button:hover { background: rgba(255,255,255,.06); color: var(--text); }
 .np-styles button.on { color: var(--text); }
 .np-styles button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.np-styles em { font-style: normal; white-space: nowrap; }
+.np-about { margin: 0 4px 6px; font-size: 11.5px; line-height: 1.45; color: var(--muted); min-height: 2.9em; }
+.opt-sec .row + .np-about { margin-top: -4px; min-height: 0; }
+.np-styles em { font-style: normal; text-align: center; line-height: 1.2; max-width: 100%; }
 .np-styles span { position: relative; width: 56px; height: 38px; border-radius: 9px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.1);
   transition: box-shadow .25s var(--flow); }
 .np-styles button.on span { box-shadow: 0 0 0 2px var(--accent); }

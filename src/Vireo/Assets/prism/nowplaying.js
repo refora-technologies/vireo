@@ -50,33 +50,38 @@
 
   // The seven players: their names (Settings says the same, Services/NowPlayingStyles.cs) and their cards.
   const STYLES = {
-    F: { name: 'Glass', html: '<img class="npx-wash" data-wash alt="">' +
+    F: { name: 'Glass', about: "A photo card in milky glass over the picture's own colours, with round glass buttons.", html: '<img class="npx-wash" data-wash alt="">' +
       '<div class="npx-frame npx-rim"><div class="npx-photo"><img class="npx-site" data-site alt="" hidden><img class="npx-pic" data-art alt=""></div></div>' +
       `<div class="npx-in"><div class="npx-ttl" data-t data-new></div>${MUTE}` +
       '<div class="npx-bar" data-seek><i></i></div>' +
       '<div class="npx-times" data-timeline><span class="cur" data-cur></span><span class="left" data-left></span></div>' +
       `<div class="npx-ctl">${PREV('npx-glass s p', I.prev)}${PP('npx-glass b pp', ico(I.play, I.pause))}${NEXT('npx-glass s n', I.next)}</div></div>` },
-    A: { name: 'Black island', html: `<div class="npx-in"><img class="cover cv" data-art alt=""><div class="tx"><b class="ellip" data-t data-new></b><span class="ellip" data-a></span></div>${bars(4, 'data-solid data-stair', 'eq')}${MUTE}
+    A: { name: 'Black island', about: 'A small black island that opens into a dark card: the cover, a glow of its colour, bars.', html: `<div class="npx-in"><img class="cover cv" data-art alt=""><div class="tx"><b class="ellip" data-t data-new></b><span class="ellip" data-a></span></div>${bars(4, 'data-solid data-stair', 'eq')}${MUTE}
         <div class="sk" data-timeline><span data-cur></span><div class="bar" data-seek><i></i></div><span data-left></span></div>
         <div class="ctl">${PREV('', I.prevS)}${PP('', ico(I.play, I.pause))}${NEXT('', I.nextS)}</div></div>` },
-    C: { name: 'Cover', html: `<img class="cover bgimg" data-art alt=""><div class="npx-in">${bars(4, 'data-white data-thin', 'mark')}${MUTE}
+    C: { name: 'Cover', about: 'The picture fills the card, with a film grain, a round play button and a hairline seek line.', html: `<img class="cover bgimg" data-art alt=""><div class="npx-in">${bars(4, 'data-white data-thin', 'mark')}${MUTE}
         <div class="tx"><b class="ellip" data-t data-new></b><span class="ellip" data-a></span></div>
         ${PP('pp press', ico(I.playC, I.pauseSq))}
         <div class="crow">${PREV('ib', I.prevO)}<div class="hl" data-seek><span class="af"></span><span class="tk"></span></div>${NEXT('ib', I.nextO)}</div></div>` },
-    D: { name: 'Tall photo', html: `<div class="sq"><img class="cover bgimg" data-art alt=""></div><div class="npx-in">${bars(20, 'data-white data-alt', 'mark')}${MUTE}
+    D: { name: 'Tall photo', about: 'A tall photo card with soft corners, a wave of bars and a frosted Pause button. The largest.', html: `<div class="sq"><img class="cover bgimg" data-art alt=""></div><div class="npx-in">${bars(20, 'data-white data-alt', 'mark')}${MUTE}
         <div class="meta"><div class="tx"><span class="ellip" data-a></span><b class="ellip" data-t data-new></b></div></div>
         <div class="bar" data-seek><i></i></div><div class="times" data-timeline><span data-cur0></span><span data-dur></span></div>
         <div class="ctl">${PREV('ib', I.prevS)}${PP('pause press', `<span class="ico npx-ico">${I.pauseR.replace('<svg', '<svg class="i-pause"')}${I.play.replace('<svg', '<svg class="i-play"')}</span><span data-lbl>Play</span>`)}${NEXT('ib', I.nextS)}</div></div>` },
-    E: { name: 'Blue glass', html: `<img class="cover blur" data-art alt=""><div class="npx-in"><img class="cover" data-art alt=""><div class="rt"><div class="lab">${bars(7, 'data-white data-thin')}Now Listening</div><b data-t data-new></b><span class="ar ellip" data-a></span><span class="al ellip" data-al></span>
+    E: { name: 'Blue glass', about: 'Blue-grey glass over the blurred cover: the cover large on the left, the album under the artist.', html: `<img class="cover blur" data-art alt=""><div class="npx-in"><img class="cover" data-art alt=""><div class="rt"><div class="lab">${bars(7, 'data-white data-thin')}Now Listening</div><b data-t data-new></b><span class="ar ellip" data-a></span><span class="al ellip" data-al></span>
         <div class="ebar" data-seek><i></i><b2></b2></div><div class="etimes" data-timeline><span data-cur></span><span data-dur></span></div>
         <div class="ctl">${PREV('ib', I.prevT)}${PP('pp press', ico(I.play, I.pauseR))}${NEXT('ib', I.nextT)}</div></div>${MUTE}</div>` },
-    I: { name: 'Light', html: `<div class="npx-in"><img class="cover" data-art alt=""><div class="rt"><b class="ellip" data-t data-new></b><span class="ar ellip" data-a></span>
+    I: { name: 'Light', about: 'A clean light panel: the cover, a bold title and three joined white buttons.', html: `<div class="npx-in"><img class="cover" data-art alt=""><div class="rt"><b class="ellip" data-t data-new></b><span class="ar ellip" data-a></span>
         <div class="ibar" data-seek><i></i><b2></b2></div><div class="itimes" data-timeline><span data-cur></span><span data-dur></span></div>
         <div class="iseg">${PREV('', I.prevB)}${PP('', ico(I.playB, I.pauseB))}${NEXT('', I.nextB)}</div></div>${MUTE}</div>` },
-    B: { name: 'Keys', html: `<div class="npx-in"><div class="colm">${NEXT('key sm', I.nextS)}${PP('key light big', ico(I.play, I.pause))}${PREV('key sm', I.prevS)}</div>
+    B: { name: 'Keys', about: "Raised keys that press in, and the sound's wave as the seek line.", html: `<div class="npx-in"><div class="colm">${NEXT('key sm', I.nextS)}${PP('key light big', ico(I.play, I.pause))}${PREV('key sm', I.prevS)}</div>
         <div class="pane"><div class="tp"><div class="tx"><b class="ellip" data-t data-new></b><span class="ellip" data-a></span></div><img class="cover" data-art alt=""></div>
         <div class="lyw">${I.lyric}<div class="ly"><div class="lyl" data-lyl></div></div></div>
         <div class="wv" data-timeline><span data-cur></span><div class="wave" data-seek data-wave><span class="ph"></span></div><span data-dur></span></div></div>${MUTE}</div>` },
+  };
+  // The two ways it shows (Services/NowPlayingStyles.cs, Looks).
+  const LOOKS = {
+    island: 'A small pill above your apps while something plays; rest the pointer on it and it opens into the player.',
+    open: 'The player always sits above your apps, and the apps move down to make room.',
   };
   window.vireoNowPlayingStyles = Object.fromEntries(Object.entries(STYLES).map(([k, v]) => [k, v.name]));
 
@@ -130,6 +135,7 @@
       box.tabIndex = look === 'island' ? 0 : -1;
       if (look === 'open') { setOpen(false, true); still(); }
       document.querySelectorAll('#segNp button').forEach((b) => b.classList.toggle('on', b.dataset.v === look));
+      const la = document.getElementById('npLookAbout'); if (la) la.textContent = LOOKS[look];
       placeNpThumb();
       if (was !== look) refit();
       run();
@@ -137,6 +143,7 @@
     const useStyle = (k) => {
       k = STYLES[k] ? k : 'F';
       document.querySelectorAll('#npStyles button').forEach((b) => { const on = b.dataset.s === k; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+      const sa = document.getElementById('npStyleAbout'); if (sa) sa.textContent = STYLES[k].about;
       if (k === style && card.childElementCount) return;
       build(k);
       still();
@@ -406,10 +413,10 @@
       K.al.forEach((e) => { e.textContent = p.al || (p.a ? host : ''); });
       if (K.lyl) {
         // B's lines: what the page says about it (no words to sing along to), the first one bright.
-        const lines = [p.al, d.app ? `Playing in ${d.app}` : `Playing on ${host}`].filter(Boolean);
+        const lines = [p.al, d.app || host].filter(Boolean);
         K.lyl.innerHTML = lines.map((l, i) => `<div class="${i ? '' : 'now'}"></div>`).join('');
         [...K.lyl.children].forEach((el, i) => { el.textContent = lines[i]; });
-        K.lyl.style.transform = 'translateY(17px)';
+        K.lyl.style.transform = 'none'; // the first line at the top, level with the note
       }
       const where = d.app ? `in ${d.app}` : 'in its tab';
       card.title = `Show it ${where} (right-click: ${muted ? 'unmute' : 'mute'})`;
@@ -459,14 +466,23 @@
       pick.id = 'npStyles';
       pick.setAttribute('role', 'radiogroup');
       pick.setAttribute('aria-label', 'Player style');
-      pick.innerHTML = Object.entries(STYLES).map(([k, v]) => `<button role="radio" aria-checked="false" data-s="${k}" title="${v.name}"><span class="sw-${k}" aria-hidden="true"><i></i><b></b></span><em>${v.name}</em></button>`).join('');
+      pick.innerHTML = Object.entries(STYLES).map(([k, v]) => `<button role="radio" aria-checked="false" data-s="${k}" title="${v.name}: ${v.about.replace(/"/g, '&quot;')}"><span class="sw-${k}" aria-hidden="true"><i></i><b></b></span><em>${v.name}</em></button>`).join('');
       sec.append(pick);
+      const about = document.createElement('p');
+      about.className = 'np-about';
+      about.id = 'npStyleAbout';
+      about.setAttribute('aria-live', 'polite');
+      sec.append(about);
       pick.querySelectorAll('button').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); useStyle(b.dataset.s); api.savePrefs({ nowPlayingStyle: style }); }));
       const row = document.createElement('div');
       row.className = 'row';
       row.title = 'Island: a small pill that opens into the player when you rest the pointer on it. Always open: the player always sits above your apps.';
       row.innerHTML = '<span>Shows as</span><div class="seg" id="segNp"><i class="thumb"></i><button class="wide" data-v="island">Island</button><button class="wide" data-v="open">Always open</button></div>';
       sec.append(row);
+      const lookAbout = document.createElement('p');
+      lookAbout.className = 'np-about';
+      lookAbout.id = 'npLookAbout';
+      sec.append(lookAbout);
       row.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { useLook(b.dataset.v); api.savePrefs({ nowPlayingLook: look }); }));
       document.getElementById('btnPrefs')?.addEventListener('click', () => requestAnimationFrame(placeNpThumb));
     }

@@ -90,239 +90,187 @@ public static class SoundBands
 }
 
 /// <summary>
-/// Listens to Vireo's own sound, and only to it: Windows' process loopback (Windows 11, and Windows 10 from build 20348)
-/// captures what one process tree plays, here the page engine that plays the tab. The sound is never kept or sent anywhere:
-/// each moment becomes the 24 band levels (<see cref="SoundBands"/>), about 30 times a second, and is gone. Runs on a thread
-/// of its own in the multithreaded apartment. Without process loopback (older Windows) it says so and does nothing.
+/// The fallback for the bars, when the playing page cannot measure its own sound (protected music, a media file from
+/// another site): how loud Vireo's page engine plays, as Windows' volume mixer shows it (each app's peak meter). This
+/// only reads a meter Windows keeps anyway; nothing is recorded, so Windows shows no microphone sign (process loopback
+/// capture, used before, counted as recording and did). Loudness only, no pitch: low bands follow it slowly, high bands
+/// quickly, so the bars still move like music.
 /// </summary>
 internal sealed class SoundMeter : IDisposable
 {
-    private const int Rate = 48000, Channels = 2;
-    private readonly Thread _thread;
-    private readonly uint _target;
+    private readonly uint _root;
     private readonly Action<float[]> _levels;
-    private readonly ManualResetEventSlim _stop = new();
-    private volatile bool _failed;
+    private readonly Thread _thread;
+    private volatile bool _stop;
+    private readonly float[] _smooth = new float[SoundBands.Count];
 
-    /// <summary>Whether this Windows can capture one process's sound.</summary>
-    public static bool Supported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348) && IntPtr.Size == 8;
+    /// <summary>Why it could not read the meter, if it could not (kept quiet: the bars then rest).</summary>
+    internal static string? LastError { get; private set; }
 
-    /// <summary>The page engine process listened to.</summary>
-    public uint Target => _target;
-
-    /// <summary>Capturing could not start (or stopped by itself): no levels will come.</summary>
-    public bool Failed => _failed;
-
-    /// <summary>Why the last meter could not listen (for the self-test's report); null when it could.</summary>
-    public static string? LastError { get; private set; }
-
-    /// <summary>Starts listening to <paramref name="processId"/>'s tree; <paramref name="levels"/> is called on the meter's thread.</summary>
-    public SoundMeter(uint processId, Action<float[]> levels)
+    internal SoundMeter(uint browserProcessId, Action<float[]> levels)
     {
-        _target = processId;
+        _root = browserProcessId;
         _levels = levels;
+        Array.Fill(_smooth, SoundBands.Silent);
         _thread = new Thread(Run) { IsBackground = true, Name = "Vireo sound meter" };
         _thread.SetApartmentState(ApartmentState.MTA);
         _thread.Start();
     }
 
-    public void Dispose()
+    public void Dispose() => _stop = true;
+
+    /// <summary>
+    /// The 24 band levels from one loudness reading (0 to 1, as Windows gives it): each band eases toward it at its own pace,
+    /// slow for the lows, quick for the highs. <paramref name="smooth"/> carries each band's last value.
+    /// </summary>
+    internal static float[] Spread(float peak, float[] smooth)
     {
-        _stop.Set();
-        if (Thread.CurrentThread != _thread) _thread.Join(1000);
+        var db = peak <= 0 ? SoundBands.Silent : Math.Max(SoundBands.Silent, 20f * MathF.Log10(peak));
+        var out_ = new float[smooth.Length];
+        for (var i = 0; i < smooth.Length; i++)
+        {
+            var pace = .12f + .8f * i / Math.Max(1, smooth.Length - 1);
+            smooth[i] = smooth[i] <= SoundBands.Silent + .5f ? db : smooth[i] + pace * (db - smooth[i]);
+            out_[i] = smooth[i];
+        }
+        return out_;
     }
 
     private void Run()
     {
-        IAudioClient? client = null;
-        IAudioCaptureClient? capture = null;
-        using var ready = new AutoResetEvent(false);
-        var format = IntPtr.Zero;
         try
         {
-            client = Activate(_target);
-            if (client is null) { _failed = true; LastError ??= "not activated"; return; }
-            format = Marshal.AllocHGlobal(Marshal.SizeOf<WaveFormat>());
-            Marshal.StructureToPtr(new WaveFormat
+            var enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))!)!;
+            enumerator.GetDefaultAudioEndpoint(0 /* render */, 1 /* multimedia */, out var device);
+            var iid = typeof(IAudioSessionManager2).GUID;
+            device.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out var o);
+            var manager = (IAudioSessionManager2)o;
+            List<IAudioMeterInformation> meters = [];
+            var found = DateTime.MinValue;
+            while (!_stop)
             {
-                wFormatTag = 3, // IEEE float
-                nChannels = Channels,
-                nSamplesPerSec = Rate,
-                wBitsPerSample = 32,
-                nBlockAlign = Channels * 4,
-                nAvgBytesPerSec = Rate * Channels * 4,
-                cbSize = 0,
-            }, format, false);
-            const uint flags = 0x00020000 /* LOOPBACK */ | 0x00040000 /* EVENTCALLBACK */ | 0x80000000 /* AUTOCONVERTPCM */ | 0x08000000 /* SRC_DEFAULT_QUALITY */;
-            Marshal.ThrowExceptionForHR(client.Initialize(0, flags, 200_000, 0, format, IntPtr.Zero));
-            Marshal.ThrowExceptionForHR(client.SetEventHandle(ready.SafeWaitHandle.DangerousGetHandle()));
-            var iid = typeof(IAudioCaptureClient).GUID;
-            Marshal.ThrowExceptionForHR(client.GetService(ref iid, out var service));
-            capture = (IAudioCaptureClient)service;
-            Marshal.ThrowExceptionForHR(client.Start());
-
-            var ring = new float[SoundBands.Size];
-            var filled = 0;
-            var sinceSent = 0;
-            var handles = new WaitHandle[] { ready, _stop.WaitHandle };
-            var quietSince = Environment.TickCount64;
-            while (!_stop.IsSet)
-            {
-                // Event-driven while sound comes; without any for a while (paused), it still wakes to send silence.
-                var which = WaitHandle.WaitAny(handles, 100);
-                if (which == 1) break;
-                var got = false;
-                while (capture.GetNextPacketSize(out var size) == 0 && size > 0)
+                // The page engine's sessions (its audio runs in a child process of the browser process), looked for again
+                // every 2 seconds (a new song, a new device).
+                if ((DateTime.UtcNow - found).TotalSeconds > 2)
                 {
-                    if (capture.GetBuffer(out var data, out var frames, out var bufFlags, out _, out _) != 0) break;
-                    var silent = (bufFlags & 0x2) != 0;
-                    unsafe
-                    {
-                        var p = (float*)data;
-                        for (var f = 0; f < frames; f++)
-                        {
-                            var v = silent ? 0f : (p[f * Channels] + p[f * Channels + 1]) * 0.5f;
-                            ring[filled % SoundBands.Size] = v;
-                            filled++;
-                        }
-                    }
-                    capture.ReleaseBuffer(frames);
-                    sinceSent += (int)frames;
-                    got = true;
+                    found = DateTime.UtcNow;
+                    meters = Sessions(manager, Family(_root));
                 }
-                if (got) quietSince = Environment.TickCount64;
-                else if (Environment.TickCount64 - quietSince > 150) { Array.Clear(ring); sinceSent = Rate; } // nothing playing
-                if (sinceSent < Rate / 30) continue;
-                sinceSent = 0;
-                // The newest 2048 samples, oldest first.
-                var ordered = new float[SoundBands.Size];
-                var start = filled % SoundBands.Size;
-                for (var i = 0; i < SoundBands.Size; i++) ordered[i] = ring[(start + i) % SoundBands.Size];
-                try { _levels(SoundBands.Analyse(ordered, Rate)); } catch { /* the listener's fault */ }
+                var peak = 0f;
+                foreach (var m in meters)
+                    try { m.GetPeakValue(out var p); peak = Math.Max(peak, p); } catch { /* the session ended */ }
+                _levels(Spread(peak, _smooth));
+                Thread.Sleep(33);
             }
-            client.Stop();
         }
-        catch (Exception e)
-        {
-            // Not an error of Vireo's (no sound device, Windows refused): the bars simply rest. Kept for the self-test's report.
-            _failed = true;
-            LastError = $"{e.GetType().Name} 0x{e.HResult:X8}";
-        }
-        finally
-        {
-            if (capture is not null) try { Marshal.ReleaseComObject(capture); } catch { }
-            if (client is not null) try { Marshal.ReleaseComObject(client); } catch { }
-            if (format != IntPtr.Zero) Marshal.FreeHGlobal(format);
-        }
+        catch (Exception e) { LastError = e.Message; }
     }
 
-    /// <summary>An audio client for the sound of <paramref name="pid"/> and the processes under it; null when Windows refuses.</summary>
-    private static IAudioClient? Activate(uint pid)
+    private static List<IAudioMeterInformation> Sessions(IAudioSessionManager2 manager, HashSet<uint> pids)
     {
-        if (!Supported) return null;
-        var parameters = new ActivationParams { ActivationType = 1 /* PROCESS_LOOPBACK */, TargetProcessId = pid, ProcessLoopbackMode = 0 /* include tree */ };
-        var size = Marshal.SizeOf<ActivationParams>();
-        var blob = Marshal.AllocHGlobal(size);
-        var variant = Marshal.AllocHGlobal(Marshal.SizeOf<PropVariantBlob>());
+        var list = new List<IAudioMeterInformation>();
+        manager.GetSessionEnumerator(out var sessions);
+        sessions.GetCount(out var n);
+        for (var i = 0; i < n; i++)
+        {
+            sessions.GetSession(i, out var control);
+            if (control is IAudioSessionControl2 c2 && c2.GetProcessId(out var pid) >= 0 && pids.Contains(pid) && control is IAudioMeterInformation meter)
+                list.Add(meter);
+        }
+        return list;
+    }
+
+    /// <summary>The process and every process it started, and theirs.</summary>
+    internal static HashSet<uint> Family(uint root)
+    {
+        var parent = new Dictionary<uint, uint>();
+        var snap = CreateToolhelp32Snapshot(2 /* processes */, 0);
+        if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return [root];
         try
         {
-            Marshal.StructureToPtr(parameters, blob, false);
-            Marshal.StructureToPtr(new PropVariantBlob { vt = 65 /* VT_BLOB */, cbSize = (uint)size, pBlobData = blob }, variant, false);
-            var done = new Completion();
-            var iid = typeof(IAudioClient).GUID;
-            ActivateAudioInterfaceAsync("VAD\\Process_Loopback", ref iid, variant, done, out var operation);
-            if (!done.Done.Wait(3000)) { LastError = "no answer"; return null; }
-            operation.GetActivateResult(out var hr, out var unknown);
-            Marshal.ReleaseComObject(operation);
-            if (hr != 0 || unknown is null) { LastError = $"activation 0x{hr:X8}"; return null; }
-            return (IAudioClient)unknown;
+            var e = new PROCESSENTRY32 { dwSize = (uint)Marshal.SizeOf<PROCESSENTRY32>() };
+            for (var ok = Process32First(snap, ref e); ok; ok = Process32Next(snap, ref e)) parent[e.th32ProcessID] = e.th32ParentProcessID;
         }
-        finally
+        finally { CloseHandle(snap); }
+        return Descendants(root, parent);
+    }
+
+    /// <summary>The root and its descendants in a child-to-parent map.</summary>
+    internal static HashSet<uint> Descendants(uint root, IReadOnlyDictionary<uint, uint> parentOf)
+    {
+        var family = new HashSet<uint> { root };
+        for (var grew = true; grew;)
         {
-            Marshal.FreeHGlobal(variant);
-            Marshal.FreeHGlobal(blob);
+            grew = false;
+            foreach (var (child, parent) in parentOf)
+                if (family.Contains(parent) && child != parent && family.Add(child)) grew = true;
         }
+        return family;
     }
 
-    // ---- Windows' audio interfaces ----
-
-    [DllImport("Mmdevapi.dll", ExactSpelling = true, PreserveSig = false)]
-    private static extern void ActivateAudioInterfaceAsync([MarshalAs(UnmanagedType.LPWStr)] string deviceInterfacePath, ref Guid riid,
-        IntPtr activationParams, IActivateAudioInterfaceCompletionHandler completionHandler, out IActivateAudioInterfaceAsyncOperation activationOperation);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ActivationParams
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct PROCESSENTRY32
     {
-        public int ActivationType;
-        public uint TargetProcessId;
-        public int ProcessLoopbackMode;
+        public uint dwSize, cntUsage, th32ProcessID;
+        public IntPtr th32DefaultHeapID;
+        public uint th32ModuleID, cntThreads, th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
+    }
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "Process32FirstW")] private static extern bool Process32First(IntPtr snap, ref PROCESSENTRY32 e);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "Process32NextW")] private static extern bool Process32Next(IntPtr snap, ref PROCESSENTRY32 e);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
+
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDeviceEnumerator
+    {
+        [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
+        [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);
     }
 
-    [StructLayout(LayoutKind.Explicit)]
-    private struct PropVariantBlob
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDevice
     {
-        [FieldOffset(0)] public ushort vt;
-        [FieldOffset(8)] public uint cbSize;
-        [FieldOffset(16)] public IntPtr pBlobData;
+        [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object o);
     }
 
-    [StructLayout(LayoutKind.Sequential, Pack = 2)]
-    private struct WaveFormat
+    [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionManager2
     {
-        public ushort wFormatTag;
-        public ushort nChannels;
-        public uint nSamplesPerSec;
-        public uint nAvgBytesPerSec;
-        public ushort nBlockAlign;
-        public ushort wBitsPerSample;
-        public ushort cbSize;
+        [PreserveSig] int GetAudioSessionControl(IntPtr sessionGuid, int flags, out IntPtr control);
+        [PreserveSig] int GetSimpleAudioVolume(IntPtr sessionGuid, int flags, out IntPtr volume);
+        [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator sessions);
     }
 
-    /// <summary>Told when Windows has made the audio client (on a thread of Windows' own).</summary>
-    [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
-    private sealed class Completion : IActivateAudioInterfaceCompletionHandler, IAgileObject
+    [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionEnumerator
     {
-        public readonly ManualResetEventSlim Done = new();
-        public int ActivateCompleted(IActivateAudioInterfaceAsyncOperation activateOperation) { Done.Set(); return 0; }
+        [PreserveSig] int GetCount(out int count);
+        [PreserveSig] int GetSession(int index, [MarshalAs(UnmanagedType.IUnknown)] out object session);
     }
 
-    [ComImport, Guid("94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAgileObject { }
-
-    [ComImport, Guid("41D949AB-9862-444A-80F6-C261334DA5EB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IActivateAudioInterfaceCompletionHandler
+    [ComImport, Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionControl2
     {
-        [PreserveSig] int ActivateCompleted(IActivateAudioInterfaceAsyncOperation activateOperation);
+        [PreserveSig] int GetState(out int state);
+        [PreserveSig] int GetDisplayName(out IntPtr name);
+        [PreserveSig] int SetDisplayName(IntPtr name, IntPtr context);
+        [PreserveSig] int GetIconPath(out IntPtr path);
+        [PreserveSig] int SetIconPath(IntPtr path, IntPtr context);
+        [PreserveSig] int GetGroupingParam(out Guid param);
+        [PreserveSig] int SetGroupingParam(ref Guid param, IntPtr context);
+        [PreserveSig] int RegisterAudioSessionNotification(IntPtr client);
+        [PreserveSig] int UnregisterAudioSessionNotification(IntPtr client);
+        [PreserveSig] int GetSessionIdentifier(out IntPtr id);
+        [PreserveSig] int GetSessionInstanceIdentifier(out IntPtr id);
+        [PreserveSig] int GetProcessId(out uint pid);
     }
 
-    [ComImport, Guid("72A22D78-CDE4-431D-B8CC-843A71199B6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IActivateAudioInterfaceAsyncOperation
+    [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioMeterInformation
     {
-        void GetActivateResult(out int activateResult, [MarshalAs(UnmanagedType.IUnknown)] out object activatedInterface);
-    }
-
-    [ComImport, Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioClient
-    {
-        [PreserveSig] int Initialize(int shareMode, uint streamFlags, long bufferDuration, long periodicity, IntPtr format, IntPtr sessionGuid);
-        [PreserveSig] int GetBufferSize(out uint frames);
-        [PreserveSig] int GetStreamLatency(out long latency);
-        [PreserveSig] int GetCurrentPadding(out uint padding);
-        [PreserveSig] int IsFormatSupported(int shareMode, IntPtr format, out IntPtr closest);
-        [PreserveSig] int GetMixFormat(out IntPtr format);
-        [PreserveSig] int GetDevicePeriod(out long defaultPeriod, out long minimumPeriod);
-        [PreserveSig] int Start();
-        [PreserveSig] int Stop();
-        [PreserveSig] int Reset();
-        [PreserveSig] int SetEventHandle(IntPtr eventHandle);
-        [PreserveSig] int GetService(ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object service);
-    }
-
-    [ComImport, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioCaptureClient
-    {
-        [PreserveSig] int GetBuffer(out IntPtr data, out uint frames, out uint flags, out ulong devicePosition, out ulong qpcPosition);
-        [PreserveSig] int ReleaseBuffer(uint frames);
-        [PreserveSig] int GetNextPacketSize(out uint frames);
+        [PreserveSig] int GetPeakValue(out float peak);
     }
 }

@@ -83,17 +83,16 @@ internal sealed partial class SelfTest
             var pill = (await AppsEval("(() => { const b = document.getElementById('npx'), p = b.querySelector('.npx-pill'); return [p.querySelector('.pt').textContent, b.classList.contains('on') ? 'open' : 'closed', Math.round(p.getBoundingClientRect().height), getComputedStyle(b.querySelector('.npx-card')).opacity].join(' | '); })()")).Trim('"');
             Check("the Island rests as a pill with the title", pill.StartsWith("Test song for the card | closed | 38 | 0"), pill);
             // The bars: Vireo's own sound, measured (the page plays a 440 Hz tone: the band holding 440 Hz is the loudest).
-            if (Services.SoundMeter.Supported)
             {
+                // Measured in the page itself (no microphone, nothing recorded): the tone's band is the loudest.
                 var before = PrismWidget.LevelsPosted;
                 var heard = await WaitFor(() => PrismWidget.LevelsPosted > before + 20 && PrismWidget.LastLevels is { } l && l.Max() > -90, 6000);
                 var levels = PrismWidget.LastLevels ?? [];
                 var tone = Enumerable.Range(0, Services.SoundBands.Count).First(b => Services.SoundBands.Edge(b + 1) > 440);
                 var loudest = levels.Length == 0 ? -1 : Array.IndexOf(levels, levels.Max());
-                Check("the Island's bars follow Vireo's own sound (the tone's band is the loudest)", heard && Math.Abs(loudest - tone) <= 1,
-                    $"{PrismWidget.LevelsPosted - before} levels, loudest band {loudest} (the tone's {tone}), {PrismWidget.MeterProblem ?? "listening"}");
+                Check("the Island's bars follow what plays, measured in its page (no microphone)", heard && Math.Abs(loudest - tone) <= 1 && PrismWidget.LevelsSource == "page",
+                    $"{PrismWidget.LevelsPosted - before} levels, loudest band {loudest} (the tone's {tone}), from {PrismWidget.LevelsSource}{(PrismWidget.MeterProblem is { } p ? ", mixer: " + p : "")}");
             }
-            else Check("this Windows has no process loopback: the bars rest calmly", PrismWidget.MeterProblem is not null, PrismWidget.MeterProblem ?? "");
             await AppsShot("98-apps-island");
 
             await AppsEval("(() => { const b = document.getElementById('npx'); b.dispatchEvent(new PointerEvent('pointerenter')); b.dispatchEvent(new PointerEvent('pointerleave')); return ''; })()");
@@ -169,6 +168,13 @@ internal sealed partial class SelfTest
                 "t += [...document.querySelectorAll('.k-list .item .label')].map(l => l.textContent).join('|') + '|'; " +
                 "document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); } return t; })()")).Trim('"');
             Check("Settings, Look has Now playing in Apps: Island or Always open", page.Contains("Now playing in Apps") && page.Contains("Always open"), "");
+            Check("and the player's style, each with what it is", page.Contains("Player style") && page.Contains("Blue glass") && page.Contains("Raised keys that press in"), "");
+            var styleBefore = MainWindow.AppsNowPlayingStyle;
+            await browser.SettingsEvalAsync("(() => { const b = [...document.querySelectorAll('.k-pick')].find(x => x.textContent.startsWith('Light')); b && b.click(); return !!b; })()");
+            await Task.Delay(400);
+            Check("picking Light there is the setting, and Apps follows", MainWindow.AppsNowPlayingStyle == "I"
+                && (await AppsEval("document.getElementById('npx').classList.contains('s-I') ? 'I' : '?'")).Trim('"') == "I", MainWindow.AppsNowPlayingStyle);
+            MainWindow.AppsNowPlayingStyle = styleBefore;
             await browser.CloseSettingsAsync();
 
             await browser.CloseTabAsync(tab);

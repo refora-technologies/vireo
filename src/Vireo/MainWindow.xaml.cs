@@ -201,7 +201,10 @@ public partial class MainWindow : Vireo.Host.Surface
             // "Start fresh" (now, or when the session was saved): the tabs come back only by asking, after a crash.
             var resume = realStart && !_private && last is not null && _settings.RestoreTabs && !last.Fresh;
             var restored = resume && await RestoreSessionAsync(last);
-            if (first is not null) await OpenTabAsync(UrlInput.Resolve(first, _settings.SearchTemplate));
+            // A link to open: the new tab brought back in front takes it (no empty new tab left behind it).
+            if (first is not null && restored && Active is { IsStartPage: true, View: not null } blank && UrlInput.Resolve(first, _settings.SearchTemplate) is { } link)
+                Navigate(blank, link);
+            else if (first is not null) await OpenTabAsync(UrlInput.Resolve(first, _settings.SearchTemplate));
             // "When Vireo opens: a new tab (tabs kept)": your tabs wait asleep, with a new one in front (as on the phone).
             else if (!restored || (_settings.OpenWith == "new" && Active is not { IsStartPage: true })) await OpenTabAsync(null);
             // Once, always: the welcome (a first start, or the update that brings something new), as a tab beside the restored
@@ -415,6 +418,7 @@ public partial class MainWindow : Vireo.Host.Surface
             if (!_settings.BackgroundPlay && previous.IsPlayingAudio) PauseMedia(previous);
         }
         var wasSuspended = tab.Life == TabLife.Suspended;
+        if (tab.Group is { Folded: true } folded) { folded.Folded = false; SaveSession(); } // a tab in a folded group opens it
         Active = tab;
         tab.HiddenSince = null;
         tab.LastShown = DateTime.UtcNow;
@@ -539,6 +543,8 @@ public partial class MainWindow : Vireo.Host.Surface
         }
         if (remember && !tab.IsStartPage && !string.IsNullOrEmpty(tab.Url)) RememberClosed(tab);
 
+        // Worked out while the tab is still in the row; tabs folded away in a group are passed over (they are not beside it).
+        var next = NextAfterClose(_tabs, index, t => t.Group is { Folded: true } g && g != tab.Group);
         _tabs.Remove(tab);
         foreach (var t in _tabs) if (t.OpenedFrom == tab) t.OpenedFrom = null; // nothing holds on to a closed tab
         var wasShown = _onScreen == tab;
@@ -548,7 +554,7 @@ public partial class MainWindow : Vireo.Host.Surface
             // The closing page stays on screen until the next one glides in over it (see ShowPageAsync).
             Active = null;
             _closedAt = index;
-            await ActivateAsync(_tabs[Math.Min(index, _tabs.Count - 1)]);
+            await ActivateAsync(_tabs[Math.Clamp(next, 0, _tabs.Count - 1)]);
         }
 
         // A page not on screen goes out of sight at once; the one that was on screen goes when the next one covers it (the
@@ -561,6 +567,29 @@ public partial class MainWindow : Vireo.Host.Surface
         while (tab.View is { IsVisible: true } && Environment.TickCount64 < until) await Task.Delay(16);
         if (KeepAsSpare(tab)) return; // an unused start page is the next new tab's (no new page to make)
         DisposeView(tab);
+    }
+
+    /// <summary>
+    /// The tab that takes over when the one at <paramref name="index"/> (the one on screen) closes: always one right beside
+    /// it, never one elsewhere in the row. The one to its right (it moves into the closed tab's place); the one to its left
+    /// when it was the last. A tab a page opened, closed at the end of the tabs that page opened, goes back to its left (towards
+    /// the page it came from) rather than on to a tab that has nothing to do with it. The result is the place in the row as it
+    /// is once the tab is out of it (-1: no other tab).
+    /// </summary>
+    internal static int NextAfterClose(IReadOnlyList<BrowserTab> tabs, int index, Func<BrowserTab, bool>? hidden = null)
+    {
+        if (tabs.Count <= 1 || index < 0 || index >= tabs.Count) return -1;
+        // The nearest tab to be seen on each side (with every other tab hidden, the plain neighbours).
+        int right = -1, left = -1;
+        for (var i = index + 1; i < tabs.Count && right < 0; i++) if (hidden?.Invoke(tabs[i]) != true) right = i;
+        for (var i = index - 1; i >= 0 && left < 0; i--) if (hidden?.Invoke(tabs[i]) != true) left = i;
+        if (right < 0 && left < 0) { right = index + 1 < tabs.Count ? index + 1 : -1; left = index - 1; }
+        if (right < 0) return left; // the last: the one to its left
+        var closing = tabs[index];
+        var r = tabs[right];
+        if (left >= 0 && closing.OpenedFrom is { } from && from != r && tabs.Contains(from) && r.OpenedFrom != from)
+            return left;
+        return right - 1; // the one to its right (one place nearer once the closed tab is out of the row)
     }
 
     private async Task ReopenClosedAsync()
@@ -878,7 +907,7 @@ public partial class MainWindow : Vireo.Host.Surface
             if (tab.View.CoreWebView2 is not { } core) return;
             if (tab.View is { } asleep) asleep.IsVisible = false;
             TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Low);
-            if (await core.TrySuspendAsync()) tab.Life = TabLife.Suspended;
+            if (await core.TrySuspendAsync()) { tab.Life = TabLife.Suspended; QueueTabs(); } // its moon in the strip
         }
         catch { /* stays awake */ }
     }
@@ -892,6 +921,7 @@ public partial class MainWindow : Vireo.Host.Surface
         tab.IsLoading = false;
         tab.IsPlayingAudio = false;
         tab.Life = TabLife.Discarded;
+        QueueTabs(); // its moon in the strip
         // (Vireo's own memory is not squeezed here: the pages live in the engine's processes, and forcing the window's memory
         // out only makes the next click slower.)
     }
@@ -1396,8 +1426,11 @@ public partial class MainWindow : Vireo.Host.Surface
     internal void TogglePin(BrowserTab tab)
     {
         tab.IsPinned = !tab.IsPinned;
+        if (tab.IsPinned) tab.Group = null; // pinned tabs are in no group
         var pinnedBefore = _tabs.Count(t => t != tab && t.IsPinned);
         MoveTab(tab, pinnedBefore);
+        KeepGroupsTogether(); // unpinned at the front, it does not split a group
+        QueueTabs();
     }
 
     /// <summary>
@@ -1408,10 +1441,12 @@ public partial class MainWindow : Vireo.Host.Surface
     {
         if (from is null || from == tab || !_tabs.Contains(from)) return;
         tab.OpenedFrom = from;
+        if (from.Group is { } group && !tab.IsPinned) tab.Group = group; // a link from a grouped tab opens in its group
         var index = _tabs.IndexOf(from) + 1;
         while (index < _tabs.Count && _tabs[index] != tab && _tabs[index].OpenedFrom == from) index++;
         index = Math.Max(index, _tabs.Count(t => t.IsPinned)); // never among the pinned tabs
         if (index < _tabs.IndexOf(tab)) MoveTab(tab, index);
+        if (tab.Group is not null) KeepGroupsTogether();
     }
 
     private void MoveTab(BrowserTab tab, int index)

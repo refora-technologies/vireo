@@ -12,7 +12,7 @@ public sealed class TrayIcon : IDisposable
     private const int CallbackMessage = 0x8000 + 77; // WM_APP + 77
     private const int WmLeftButtonUp = 0x0202, WmRightButtonUp = 0x0205, BalloonHidden = 0x0403, BalloonTimedOut = 0x0404, BalloonClicked = 0x0405;
     private const int NimAdd = 0, NimModify = 1, NimDelete = 2;
-    private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifInfo = 0x10;
+    private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifInfo = 0x10, NifGuid = 0x20;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct NotifyIconData
@@ -59,7 +59,7 @@ public sealed class TrayIcon : IDisposable
     public PixelRect? IconRect()
     {
         if (_disposed) return null;
-        var id = new NotifyIconIdentifier { Size = Marshal.SizeOf<NotifyIconIdentifier>(), Window = _window.Handle, Id = 1 };
+        var id = new NotifyIconIdentifier { Size = Marshal.SizeOf<NotifyIconIdentifier>(), Window = _window.Handle, Id = 1, Item = _useGuid ? _guid : Guid.Empty };
         try
         {
             if (Shell_NotifyIconGetRect(ref id, out var r) != 0 || r.Right <= r.Left || r.Bottom <= r.Top) return null;
@@ -97,14 +97,54 @@ public sealed class TrayIcon : IDisposable
     /// <summary>A right-click; without a handler it counts as a click.</summary>
     public event Action? RightClicked;
 
-    public TrayIcon(string tip)
+    /// <summary>Draws the icon at a size in pixels (null: Vireo's own mark from the exe).</summary>
+    private readonly Func<int, IntPtr>? _mark;
+    /// <summary>
+    /// The icon's lasting identity (Windows keeps where the person put it, by the clock or in the overflow, under it). Windows
+    /// ties it to the exe's path: a copy elsewhere is refused it, and then the icon goes without (as before).
+    /// </summary>
+    private readonly Guid _guid;
+    private bool _useGuid;
+
+    public TrayIcon(string tip, Func<int, IntPtr>? mark = null, Guid? item = null)
     {
         _tip = Short(tip, 127);
+        _mark = mark;
+        _guid = item ?? Guid.Empty;
+        _useGuid = item is not null;
         // A message-only kind of window to receive the icon's clicks (never shown).
         _window = new HwndSource(new HwndSourceParameters("Vireo tray") { Width = 0, Height = 0, WindowStyle = 0 });
         _window.AddHook(OnMessage);
-        _icon = LoadIcon();
+        _icon = MakeIcon();
         Add();
+    }
+
+    /// <summary>The size the notification area draws icons at now (16 px at 100%, 20 at 125%, 24 at 150%, 32 at 200%).</summary>
+    private static int TraySize()
+    {
+        try { var px = GetSystemMetricsForDpi(49 /* SM_CXSMICON */, GetDpiForSystem()); return px > 0 ? px : 16; }
+        catch { return 16; }
+    }
+
+    private IntPtr MakeIcon()
+    {
+        if (_mark is not null)
+        {
+            var drawn = _mark(TraySize());
+            if (drawn != IntPtr.Zero) return drawn;
+        }
+        return LoadIcon();
+    }
+
+    /// <summary>The mark changed (a download's progress, the taskbar's colours): drawn again, in place.</summary>
+    public void Redraw()
+    {
+        if (_disposed) return;
+        var old = _icon;
+        _icon = MakeIcon();
+        var data = Data(NifIcon);
+        Shell_NotifyIcon(NimModify, ref data);
+        if (old != IntPtr.Zero && old != _icon) DestroyIcon(old);
     }
 
     /// <summary>
@@ -186,25 +226,24 @@ public sealed class TrayIcon : IDisposable
     }
 
     /// <summary>The bird changed (teal or black-and-white): the icon by the clock follows at once.</summary>
-    public void RefreshIcon()
-    {
-        _icon = LoadIcon();
-        var data = Data(NifIcon);
-        Shell_NotifyIcon(NimModify, ref data);
-    }
+    public void RefreshIcon() => Redraw();
 
     private void Add()
     {
         lock (s_live) if (!s_live.Contains(this)) s_live.Add(this);
         var data = Data(NifMessage | NifIcon | NifTip);
         // Already there (the scaling changed, Explorer kept running): the icon is updated in place.
+        if (Shell_NotifyIcon(NimAdd, ref data) || Shell_NotifyIcon(NimModify, ref data) || !_useGuid) return;
+        // Its identity is taken by Vireo at another path (a second copy): it goes without one.
+        _useGuid = false;
+        data = Data(NifMessage | NifIcon | NifTip);
         if (!Shell_NotifyIcon(NimAdd, ref data)) Shell_NotifyIcon(NimModify, ref data);
     }
 
     private NotifyIconData Data(int flags) => new()
     {
-        Size = Marshal.SizeOf<NotifyIconData>(), Window = _window.Handle, Id = 1, Flags = flags,
-        CallbackMessage = CallbackMessage, Icon = _icon, Tip = _tip, Info = "", InfoTitle = "",
+        Size = Marshal.SizeOf<NotifyIconData>(), Window = _window.Handle, Id = 1, Flags = flags | (_useGuid ? NifGuid : 0),
+        CallbackMessage = CallbackMessage, Icon = _icon, Tip = _tip, Info = "", InfoTitle = "", Item = _useGuid ? _guid : Guid.Empty,
     };
 
     private IntPtr OnMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -217,12 +256,17 @@ public sealed class TrayIcon : IDisposable
             else if (what is WmLeftButtonUp or WmRightButtonUp or BalloonClicked) { Clicked?.Invoke(); handled = true; }
             else if (what is BalloonHidden or BalloonTimedOut) _balloonClick = null;
         }
+        else if (msg == 0x001A /* WM_SETTINGCHANGE */ && _mark is not null)
+        {
+            // The taskbar turned light or dark: a drawn mark follows (white on dark, near-black on light).
+            Redraw();
+        }
         else if (msg == _taskbarCreated)
         {
             // Explorer restarted (or the scaling changed): the notification area is new and empty. The icon is made again at
             // the size it now draws at.
             var old = _icon;
-            _icon = LoadIcon();
+            _icon = MakeIcon();
             if (old != IntPtr.Zero && old != _icon) DestroyIcon(old);
             Add();
         }

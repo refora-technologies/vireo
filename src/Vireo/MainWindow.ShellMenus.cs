@@ -46,12 +46,16 @@ public partial class MainWindow
     /// A tab's own menu (a right-click on it), as the old tab menu had it: reload, duplicate, move to a new window, open as
     /// an app window, pin, mute the tab or the site, then the ways to close.
     /// </summary>
-    private void ShowTabMenu(BrowserTab tab, double x, double y)
+    private void ShowTabMenu(BrowserTab tab, double x, double y, IReadOnlyList<BrowserTab>? chosen = null)
     {
+        var grouping = GroupMenuEntries(tab, chosen ?? []);
         var siteMuted = IsSiteMuted(tab);
         var web = IsWebTab(tab);
+        var asleep = tab != Active && tab.Life is TabLife.Discarded or TabLife.Suspended;
         MenuEntry[] items =
         [
+            .. grouping.Select(g => g.Entry),
+            .. (grouping.Count > 0 ? new[] { MenuEntry.Line } : []),
             new("reload", "Reload", Key: Shortcuts.Label("reload")),
             new("duplicate", "Duplicate tab"),
             new("to-window", "Move to new window", Disabled: _private || _tabs.Count <= 1),
@@ -60,6 +64,9 @@ public partial class MainWindow
             new("mute", tab.IsMuted ? "Unmute tab" : "Mute tab"),
             new("mute-site", siteMuted ? "Unmute site" : "Mute site", Disabled: _private || !web),
             MenuEntry.Line,
+            // Sleeping by hand: not the tab on screen, nor one playing sound (it would stop); a start page has nothing to free.
+            asleep ? new("wake", "Wake it up") : new("sleep", "Put to sleep", Disabled: !CanSleepByHand(tab)),
+            MenuEntry.Line,
             new("close", "Close", Key: Shortcuts.Label("closetab")),
             new("close-others", "Close other tabs"),
             new("close-right", "Close tabs to the right"),
@@ -67,6 +74,7 @@ public partial class MainWindow
         ShowShellMenu("tab", x, y, items, item =>
         {
             if (!_tabs.Contains(tab)) return;
+            if (grouping.FirstOrDefault(g => g.Entry.Id == item).Do is { } group) { group(); return; }
             switch (item)
             {
                 case "reload": try { tab.View?.CoreWebView2?.Reload(); } catch (InvalidOperationException) { } break;
@@ -76,6 +84,8 @@ public partial class MainWindow
                 case "pin": TogglePin(tab); break;
                 case "mute": ToggleMute(tab); break;
                 case "mute-site": MuteSite(tab, !siteMuted); break;
+                case "sleep": _ = SleepByHandAsync(tab); break;
+                case "wake": _ = WakeAsync(tab); break;
                 case "close": _ = CloseTabAsync(tab); break;
                 case "close-others": _ = CloseOthersAsync(tab); break;
                 case "close-right": _ = CloseRightAsync(tab); break;

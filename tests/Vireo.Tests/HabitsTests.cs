@@ -205,9 +205,14 @@ public class HabitsTests
             for (var d = 0; d < 3; d++) h.Record("https://mail.google.com/", "Gmail", Monday9pm.AddDays(-d - 1));
             h.Save();
             var path = System.IO.Path.Combine(folder, "habits.json");
-            for (var i = 0; i < 50 && !System.IO.File.Exists(path); i++) Thread.Sleep(20); // written off the caller's thread
-            Thread.Sleep(100);
-            var bytes = System.IO.File.ReadAllBytes(path);
+            // Written off the caller's thread: waited for (up to 5 s; a full test run keeps the machine busy).
+            byte[] bytes = [];
+            for (var i = 0; i < 250; i++)
+            {
+                try { if (System.IO.File.Exists(path) && (bytes = System.IO.File.ReadAllBytes(path)).Length > 0 && Vault.IsLocked(bytes)) break; }
+                catch (System.IO.IOException) { /* still being written */ }
+                Thread.Sleep(20);
+            }
             Assert.True(Vault.IsLocked(bytes));
             Assert.DoesNotContain("mail.google.com", System.Text.Encoding.UTF8.GetString(bytes));
             Assert.Equal(3, Habits.Load(folder, vault).Sites["mail.google.com"].Total, 0.1);

@@ -118,10 +118,15 @@ public partial class MainWindow
                 var sites = w.Tabs.Select(t => Habits.HostOf(t.Url)).Where(h => h.Length > 0).Distinct().Count();
                 yield return ui.Frame(ui.Columns("auto minmax(0, 1fr) auto",
                     WindowTile(ui, w.Tabs.Select(t => t.Url)).Margin(0, 0, 12, 0).With("self", "center"),
-                    ui.Stack(ui.Text($"Window · {w.Tabs.Count} tabs", 13, 600, wrap: false, trim: true),
-                        ui.Text($"{(sites == 1 ? "1 site" : $"{sites} sites")} · closed {Ago(c.At)}", 12, color: "Text3", wrap: false, trim: true)).With("self", "center"),
-                    ui.Button("Restore", () => { _ = ReopenAsync(closed); RedrawHistory(); ShowToast($"Window restored · {w.Tabs.Count} tabs", "Where it was, with its tabs asleep until you open them."); },
-                        hint: "Opens the window again where it was, with its tabs asleep").With("self", "center")).Padding(12, 10, 10, 10),
+                    ui.Stack(ui.Text(c.Group is { } cg ? $"{cg.Name} · {w.Tabs.Count} tabs" : $"Window · {w.Tabs.Count} tabs", 13, 600, wrap: false, trim: true),
+                        ui.Text($"{(c.Group is null ? "" : "Tab group · ")}{(sites == 1 ? "1 site" : $"{sites} sites")} · closed {Ago(c.At)}", 12, color: "Text3", wrap: false, trim: true)).With("self", "center"),
+                    ui.Button("Restore", () =>
+                    {
+                        _ = ReopenAsync(closed);
+                        RedrawHistory();
+                        if (closed.Group is { } g) ShowToast($"\"{g.Name}\" is back · {w.Tabs.Count} tabs", "In this window, with its tabs asleep until you open them.");
+                        else ShowToast($"Window restored · {w.Tabs.Count} tabs", "Where it was, with its tabs asleep until you open them.");
+                    }, hint: c.Group is null ? "Opens the window again where it was, with its tabs asleep" : "Brings the group back into this window, with its tabs asleep").With("self", "center")).Padding(12, 10, 10, 10),
                     radius: 10, fill: "Surface2").Margin(0, 2, 0, 6);
                 continue;
             }
@@ -243,7 +248,7 @@ public partial class MainWindow
     private void SaveThisSession()
     {
         var mine = CurrentSession();
-        var others = OtherWindowsOfProfile.Select(w => w.CurrentSession()).Where(x => x.Tabs.Count > 0).Select(x => new SessionWindow(x.Tabs, x.Active, null, x.Look)).ToList();
+        var others = OtherWindowsOfProfile.Select(w => w.CurrentSession()).Where(x => x.Tabs.Count > 0).Select(x => new SessionWindow(x.Tabs, x.Active, null, x.Look, Groups: x.Groups)).ToList();
         var state = mine with { More = others.Count > 0 ? others : null, Closed = null, Place = null };
         if (state.TabCount == 0) return;
         var kept = SessionStore.SaveNamed(SessionPath, state, "Saved " + DateTime.Now.ToString("d MMM, HH:mm"), Profile.Vault);
@@ -266,7 +271,7 @@ public partial class MainWindow
             if (only is not null && !only.Contains(i)) continue;
             var w = wins[i];
             tabs += w.Tabs.Count;
-            OpenWindow(x => x.RestoreSessionAsync(new SessionState(w.Tabs, w.Active, Look: w.Look)));
+            OpenWindow(x => x.RestoreSessionAsync(new SessionState(w.Tabs, w.Active, Look: w.Look, Groups: w.Groups)));
         }
         var count = only?.Count ?? wins.Count;
         ShowToast(count == 1 ? $"Window restored · {Count(tabs, "tab")}" : $"Restored {Count(tabs, "tab")}",

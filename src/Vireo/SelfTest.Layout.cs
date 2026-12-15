@@ -20,9 +20,14 @@ internal sealed partial class SelfTest
             Check($"tabs move to the {side.ToString().ToLowerInvariant()}", where == side.ToString().ToLowerInvariant(), where);
             var size = w.PagesSize;
             if (side is TabSide.Left or TabSide.Right)
-                Check($"page makes room for the {side.ToString().ToLowerInvariant()} list", Math.Abs(pagesTop.Width - size.Width - (248 + 8)) < 3, $"{pagesTop.Width:0} -> {size.Width:0}");
+                Check($"page makes room for the {side.ToString().ToLowerInvariant()} list", Math.Abs(pagesTop.Width - size.Width - (248 + 8 + 8)) < 3 /* the list, and the page as a sheet: 8 from the list, 8 from the edge */, $"{pagesTop.Width:0} -> {size.Width:0}");
             else
                 Check($"page uses the full width with tabs {side.ToString().ToLowerInvariant()}", Math.Abs(pagesTop.Width - size.Width) < 3, $"{size.Width:0}");
+            if (side is TabSide.Left or TabSide.Right)
+            {
+                var gap = await w.ShellQueryAsync<double>("(() => { const b = document.getElementById('bar').getBoundingClientRect(), p = document.getElementById('page').getBoundingClientRect(); return p.top - b.bottom; })()");
+                Check($"the page sits below the top bar with the {side.ToString().ToLowerInvariant()} list", Math.Abs(gap - 8) < 1.5, $"{gap:0.#}px");
+            }
             var shown = await w.VisibleTabHeadersAsync();
             Check($"every tab is shown with tabs {side.ToString().ToLowerInvariant()}", shown == w.AllTabs.Count, $"{shown} of {w.AllTabs.Count}");
             await Shot($"10-tabs-{side.ToString().ToLowerInvariant()}");

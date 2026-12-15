@@ -173,6 +173,7 @@ public partial class MainWindow
             bookmarksBar = BookmarksBarShown,
             fullscreen = _fullscreen ? (_fullscreenFromPage ? "page" : "window") : "",
             barHidden = BarFolded,
+            sideWidth = Math.Clamp(_settings.SideTabsWidth, 200, 380),
         });
     }
 
@@ -195,7 +196,9 @@ public partial class MainWindow
                 asleep = t.Life is TabLife.Discarded or TabLife.Suspended,
                 capture = t.Capturing != CaptureKind.None,
                 badge = TabBadge(t),
+                g = t.Group?.Id,
             }).ToArray(),
+            groups = GroupsForShell(),
         });
     }
 
@@ -426,6 +429,16 @@ public partial class MainWindow
             case "profiles": OnProfiles(this, none); break;
             case "menu": OnMenu(this, none); break;
             case "collapse-tabs": OnCollapseTabs(this, none); break;
+            case "side-width":
+                // The side list's edge was dragged: its new width is kept (every window takes it).
+                var width = (int)Math.Round(Math.Clamp(Num(m, "w"), 200, 380));
+                if (width == _settings.SideTabsWidth) break;
+                _settings.SideTabsWidth = width;
+                _settings.Commit();
+                foreach (var w in s_windows) if (w != this && !w.IsApp) w.QueueWindow();
+                break;
+            case "recent": ShowShellMenu("recent", _cmdAnchor.X, _cmdAnchor.Y, RecentlyClosedEntries(), OnMainMenu); break;
+            case "alltabs": ShowAllTabs(); break;
             case "focus-page": if (Active?.View is { } page) FocusPage(page); break;
             case "window-min": WindowState = WindowState.Minimized; break;
             case "window-max": if (_fullscreen) SetFullscreen(false); else WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; break;
@@ -451,6 +464,7 @@ public partial class MainWindow
 
     private void OnShellTab(string action, BrowserTab? tab, JsonElement m)
     {
+        if (action.StartsWith("group-", StringComparison.Ordinal)) { OnShellGroup(action, m); return; }
         if (tab is null) return;
         switch (action)
         {
@@ -458,8 +472,8 @@ public partial class MainWindow
             case "close": _ = CloseTabAsync(tab); break;
             case "mute": ToggleMute(tab); break;
             case "capture": _ = ShowCaptureOfAsync(tab); break;
-            case "menu": ShowTabMenu(tab, Num(m, "x"), Num(m, "y")); break;
-            case "move": if (Index(m, "index") is { } index) MoveTab(tab, index); break;
+            case "menu": ShowTabMenu(tab, Num(m, "x"), Num(m, "y"), ChosenTabs(m)); break;
+            case "move": if (Index(m, "index") is { } index) { MoveTab(tab, index); AfterDragMove(tab); } break;
             case "detach":
                 // Pulled out of the strip: the tab goes to a window of its own, under the pointer (see MainWindow.Windows).
                 _ = DetachTabAsync(tab, new Point(Num(m, "sx"), Num(m, "sy")), Num(m, "ox"));

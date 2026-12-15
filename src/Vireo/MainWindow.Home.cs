@@ -82,6 +82,7 @@ public partial class MainWindow
     /// <summary>The start page's own messages (the caller has checked they come from it: <see cref="IsOwnStartPage"/>).</summary>
     internal bool HandleHomeMessage(BrowserTab tab, CoreWebView2 core, JsonElement root, string type)
     {
+        if (HandleStartMessage(core, root, type)) return true;
         switch (type)
         {
             case "suggest-snooze" or "suggest-never" or "suggest-forget":
@@ -226,6 +227,7 @@ public partial class MainWindow
             engine = SearchEngines.For(_settings.SearchTemplate, _settings)?.Name ?? "Search",
             whatsNew = WhatsNew(),
             privKeys = Shortcuts.Label("private"),
+            start = StartExtras(only is not null),
         });
         foreach (var core in targets) try { core.PostWebMessageAsJson(json); } catch { /* going away */ }
     }

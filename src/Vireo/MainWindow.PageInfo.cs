@@ -94,15 +94,15 @@ public partial class MainWindow
             use[id] = m => { if (Index(m, "value") is { } i && i >= 0 && i < choices.Length) choices[i].Pick(); };
         }
 
-        // The site and its connection.
+        // The site and its connection (his pick from the prototype, 2026-12-14: counts in three tiles, what the site may use as
+        // one grouped list, sleep, and the buttons at the bottom).
         var plain = !secure && !local;
         rows.Add(new
         {
-            k = "head", title = host, icon = SiteIcons.For(url) is { } icon ? IconUrl(icon) : null, glyph = "\uE774",
+            k = "head", close = true, title = host, icon = SiteIcons.For(url) is { } icon ? IconUrl(icon) : null, glyph = "\uE774",
             lineGlyph = plain ? "\uE7BA" : "\uE72E", warn = plain,
-            line = secure ? "Connection is secure" : local ? "This computer or your network" : "Not secure: what you send here can be read on the way",
+            line = secure ? "Connection is private" : local ? "This computer or your network" : "Not private: what you send here can be read on the way",
         });
-        rows.Add(Rule());
 
         // What the page is using right now (microphone, camera, screen), with Stop.
         if (tab.Capturing != CaptureKind.None)
@@ -111,13 +111,25 @@ public partial class MainWindow
             rows.Add(Rule());
         }
 
-        // Blocking on this site, with this page's count.
+        // This page's counts, and what the site keeps on this computer (read from the engine, the card follows).
         var allowed = IsAllowedSite(url);
         var on = _settings.BlockAds && !allowed;
-        var count = on ? tab.Blocked : 0;
-        Row("block", "Block ads and trackers",
-            !_settings.BlockAds ? "Off everywhere (Settings)" : !on ? "Off on this site" : count > 0 ? $"{count:N0} blocked on this page" : "Nothing has tried yet",
-            on && count > 0 ? "accent" : null, new { @switch = on }, m =>
+        var stored = s_siteStored.TryGetValue(origin, out var bytes) ? Services.Format.Bytes(bytes) : "\u2026";
+        rows.Add(new
+        {
+            k = "stats",
+            items = new object[]
+            {
+                new { n = on ? tab.BlockedAds.ToString("N0") : "Off", label = "ads blocked", tone = on && tab.BlockedAds > 0 ? "accent" : null },
+                new { n = on ? tab.BlockedTrackers.ToString("N0") : "Off", label = "trackers blocked", tone = on && tab.BlockedTrackers > 0 ? "accent" : null },
+                new { n = stored, label = "stored here", tone = (string?)null },
+            },
+        });
+
+        // Blocking on this site.
+        Row("block", "Protection on this site",
+            !_settings.BlockAds ? "Off everywhere (Settings)" : !on ? "Off on this site" : "Ads and trackers are blocked here",
+            null, new { @switch = on }, m =>
             {
                 var v = Flag(m, "value");
                 if (!_settings.BlockAds) { _settings.BlockAds = true; }
@@ -128,23 +140,30 @@ public partial class MainWindow
                 UpdateShield();
                 Refresh();
             });
-        var popupsOn = prefs.Popups == true;
-        Choice("popups", "Pop-ups", popupsOn ? "Allowed on this site" : _settings.BlockPopups ? "Blocked" : "Allowed",
-            [("Block (the usual)", !popupsOn, () => SetPrefs(p => p with { Popups = null })), ("Allow on this site", popupsOn, () => SetPrefs(p => p with { Popups = true }))]);
-        // Sound: "Mute site", for every tab and app window of the site, remembered.
-        Row("sound", "Sound", prefs.Muted ? "Muted on this site" : tab.IsMuted ? "This tab is muted" : "Allowed", null, new { @switch = !prefs.Muted },
-            m => { MuteSite(tab, !Flag(m, "value")); Refresh(); });
-        rows.Add(Rule());
 
         // What the site may use, remembered for the site.
-        foreach (var (label, kind) in new[] { ("Camera", CoreWebView2PermissionKind.Camera), ("Microphone", CoreWebView2PermissionKind.Microphone), ("Location", CoreWebView2PermissionKind.Geolocation), ("Notifications", CoreWebView2PermissionKind.Notifications) })
+        rows.Add(new { k = "hdr", text = "This site may use" });
+        var perms = new List<object>();
+        void Perm(string id, string glyph, string label, string now, (string Text, bool Chosen, Action Pick)[] choices)
+        {
+            perms.Add(new { id, glyph, label, value = now, choices = choices.Select(c => new { text = c.Text, chosen = c.Chosen }).ToArray() });
+            use[id] = m => { if (Index(m, "value") is { } i && i >= 0 && i < choices.Length) choices[i].Pick(); };
+        }
+        foreach (var (label, kind, glyph) in new[] { ("Camera", CoreWebView2PermissionKind.Camera, "\uE722"), ("Microphone", CoreWebView2PermissionKind.Microphone, "\uE720"), ("Location", CoreWebView2PermissionKind.Geolocation, "\uE707"), ("Notifications", CoreWebView2PermissionKind.Notifications, "\uEA8F") })
         {
             var now = PermissionOf(prefs, kind);
             if (now == SitePermission.Ask && EngineChoice(origin, kind) is { } remembered) now = remembered; // answered at the engine's prompt
             var k = kind;
-            Choice("perm-" + label, label, now switch { SitePermission.Allow => "Allowed", SitePermission.Block => "Blocked", _ => kind == CoreWebView2PermissionKind.Notifications ? "Blocked" : "Ask" },
+            Perm("perm-" + label, glyph, label, now switch { SitePermission.Allow => "Allow", SitePermission.Block => "Block", _ => kind == CoreWebView2PermissionKind.Notifications ? "Block" : "Ask" },
                 [("Ask", now == SitePermission.Ask, () => SetPermission(k, SitePermission.Ask)), ("Allow", now == SitePermission.Allow, () => SetPermission(k, SitePermission.Allow)), ("Block", now == SitePermission.Block, () => SetPermission(k, SitePermission.Block))]);
         }
+        var popupsOn = prefs.Popups == true;
+        Perm("popups", "\uE8A7", "Pop-ups", popupsOn || !_settings.BlockPopups ? "Allow" : "Block",
+            [("Block (the usual)", !popupsOn, () => SetPrefs(p => p with { Popups = null })), ("Allow on this site", popupsOn, () => SetPrefs(p => p with { Popups = true }))]);
+        // Sound: "Mute site", for every tab and app window of the site, remembered.
+        Perm("sound", "\uE767", "Sound", prefs.Muted ? "Muted" : tab.IsMuted ? "Tab muted" : "Allow",
+            [("Allow", !prefs.Muted, () => { MuteSite(tab, false); Refresh(); }), ("Mute this site", prefs.Muted, () => { MuteSite(tab, true); Refresh(); })]);
+        rows.Add(new { k = "perms", items = perms.ToArray() });
         // Reset: what this site was allowed or refused goes back to the usual (as Chrome's "Reset permissions").
         if (prefs.Camera != SitePermission.Ask || prefs.Microphone != SitePermission.Ask || prefs.Location != SitePermission.Ask || prefs.Notifications != SitePermission.Ask || prefs.Popups is not null
             || PermissionKinds.Any(k => EngineChoice(origin, k) is not null))
@@ -155,17 +174,26 @@ public partial class MainWindow
                 SetPrefs(p => p with { Camera = SitePermission.Ask, Microphone = SitePermission.Ask, Location = SitePermission.Ask, Notifications = SitePermission.Ask, Popups = null });
             });
         }
-        rows.Add(Rule());
 
-        // Cookies and site data, and the way to the rest.
-        Row("clear", "Cookies and site data", "Clearing signs you out of this site", null, new { button = "Clear" }, async _ =>
+        // Sleep: "Never sleep these sites", from here.
+        var sleepHost = SleepHost(url);
+        if (IsSiteName(sleepHost))
+        {
+            var awake = _settings.KeepAwakeSites.Contains(sleepHost);
+            Row("sleep", "Let this tab sleep", awake ? "Kept awake: it never sleeps" : "Sleeps when you have not used it for a while", null, new { @switch = !awake },
+                m => { KeepAwake(sleepHost, !Flag(m, "value")); Refresh(); });
+        }
+
+        // The way to the rest, and clearing what the site keeps.
+        rows.Add(new { k = "foot", buttons = new object[] { new { id = "more", text = "All site settings", style = "ghost" }, new { id = "clear", text = "Clear data for this site", style = "secondary danger" } } });
+        use["more"] = _ => { ClosePageInfo(); ShowShield(); };
+        use["clear"] = async _ =>
         {
             if (!Controls.AskDialog.Ask(DialogOwner, $"Clear data for {host}?", "Its cookies and what it stored on this computer go. You will be signed out of it.", "Clear")) return;
             await ClearSiteDataAsync(tab, url);
+            s_siteStored.Remove(origin);
             ShowToast($"Data for {host} cleared", "The page loads again.");
-        });
-        rows.Add(new { k = "link", id = "more", glyph = "\uF003", label = "Blocking details and all site settings" });
-        use["more"] = _ => { ClosePageInfo(); ShowShield(); };
+        };
 
         _pageInfoUse = use;
         if (!update)
@@ -174,6 +202,7 @@ public partial class MainWindow
             _pageInfoOpen = true;
             // What the engine itself remembered (a camera prompt answered with Allow, say): read afresh, and the card follows.
             _ = ReadEnginePermissionsAsync(tab, origin, () => Refresh());
+            _ = ReadSiteStoredAsync(tab, origin, () => Refresh());
         }
         // Under the address field, on its left edge, 6 px below it (the shield's command says where the field is).
         Shell.Post("card", new { id = "page#" + _pageInfoRun, update, label = $"About {host}", anchor = "#omnibox, #app-shield", dx = 0, dy = 6, width = 360, rows = rows.ToArray() });
@@ -192,6 +221,24 @@ public partial class MainWindow
             CoreWebView2PermissionKind.Geolocation => p with { Location = to },
             _ => p with { Notifications = to },
         });
+    }
+
+    /// <summary>What each site keeps on this computer (its storage, as the engine counts it), read when its card opens.</summary>
+    private static readonly Dictionary<string, long> s_siteStored = [];
+
+    private static async Task ReadSiteStoredAsync(BrowserTab tab, string origin, Action changed)
+    {
+        if (origin.Length == 0 || tab.View?.CoreWebView2 is not { } core) return;
+        try
+        {
+            var json = await core.CallDevToolsProtocolMethodAsync("Storage.getUsageAndQuota", System.Text.Json.JsonSerializer.Serialize(new { origin }));
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var bytes = doc.RootElement.TryGetProperty("usage", out var u) && u.TryGetDouble(out var d) ? (long)d : 0;
+            if (s_siteStored.TryGetValue(origin, out var had) && had == bytes) return;
+            s_siteStored[origin] = bytes;
+            changed();
+        }
+        catch { /* a page gone, or an engine without it: the tile keeps its dots */ }
     }
 
     private static readonly CoreWebView2PermissionKind[] PermissionKinds =

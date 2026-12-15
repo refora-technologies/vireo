@@ -15,7 +15,9 @@ body { height: auto; min-height: 100%; overflow: visible; line-height: normal; c
 
 /* ---- The sections ---- */
 
-#nav { position: fixed; left: 0; top: 0; bottom: 0; width: 248px; padding: 28px 12px 12px; overflow: hidden; }
+/* In a wide window the list and the column stand together in the middle (248 + 32 + 656 + 32 = 968 wide), not kept to the left. */
+:root { --cx: max(0px, calc((100vw - 968px) / 2)); }
+#nav { position: fixed; left: var(--cx); top: 0; bottom: 0; width: 248px; padding: 28px 12px 12px; overflow: hidden; }
 #sections { position: relative; display: flex; flex-direction: column; }
 .st-nav {
   position: relative; display: flex; align-items: center; height: 40px; margin-bottom: 2px; padding: 0 10px; border-radius: 8px;
@@ -30,7 +32,7 @@ body { height: auto; min-height: 100%; overflow: visible; line-height: normal; c
 
 /* ---- The column ---- */
 
-#column { display: flex; flex-direction: column; max-width: 656px; margin: 28px 32px 48px 280px; }
+#column { display: flex; flex-direction: column; max-width: 656px; margin: 28px 32px 48px calc(var(--cx) + 280px); }
 #title { margin: 0 0 16px 4px; font: 600 30px var(--ui); }
 /* Search: Surface2, 10 px corners, 40 tall, a 2 px edge that swells in (Text) while typing; the glass 14 px in, the words at 40. */
 #find { position: relative; display: flex; align-items: center; height: 40px; margin-bottom: 8px; border: 2px solid transparent; border-radius: 10px;
@@ -42,6 +44,29 @@ body { height: auto; min-height: 100%; overflow: visible; line-height: normal; c
 .st-head { margin: 24px 0 8px 4px; font: 600 13px var(--ui); color: var(--Text2Color); }
 .st-section .k-card + .k-card { margin-top: 8px; }
 #nothing { margin: 16px 0 0 4px; font: 400 14px var(--ui); color: var(--Text2Color); }
+
+/* ---- The Overview: what Vireo did this week, then one card per section with how it is set now ---- */
+
+.st-overview .ov-lead { font: 400 14px var(--ui); color: var(--Text2Color); }
+.ov-sum { display: flex; gap: 12px; align-items: center; padding: 14px 16px; margin-bottom: 8px; border-radius: 12px;
+  background: var(--AccentSoftColor, var(--Surface2Color)); font: 400 13px var(--ui); }
+.ov-sum .glyph { font-size: 18px; line-height: 1; color: var(--AccentTextColor); flex: none; }
+.ov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ov-c { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; border-radius: 12px; background: var(--Surface2Color);
+  color: var(--TextColor); text-align: left; cursor: pointer; font: 400 13px var(--ui); transition: background-color 220ms var(--out), scale 160ms var(--out); }
+.ov-c:hover { background: var(--Surface3Color); transition-duration: 140ms; }
+.ov-c:active { scale: .98; }
+.ov-c:focus-visible { outline: 2px solid var(--AccentColor); outline-offset: 2px; }
+.ov-h { display: flex; align-items: center; gap: 10px; font: 600 14px var(--ui); }
+.ov-h .glyph { width: 20px; font-size: 16px; line-height: 1; color: var(--Text2Color); text-align: center; }
+.ov-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ov-chips i { padding: 3px 9px; border-radius: 10px; background: var(--Surface3Color); font: 400 12px var(--ui); font-style: normal; }
+.ov-c:hover .ov-chips i { background: var(--Surface4Color); }
+.ov-c small { display: flex; align-items: center; gap: 6px; font: 400 12px var(--ui); color: var(--Text3Color); }
+.ov-c small.warn { color: #F5B544; }
+:root.light .ov-c small.warn { color: #9A5B00; }
+.ov-c small .glyph { font-size: 12px; line-height: 1; }
+@media (max-width: 760px) { .ov-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- Shortcuts ---- */
 

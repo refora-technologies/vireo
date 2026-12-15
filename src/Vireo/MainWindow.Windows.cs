@@ -371,6 +371,7 @@ public partial class MainWindow
     {
         await from.ReleaseTabAsync(tab);
         tab.Owner = this;
+        tab.Group = null; // a tab moved on its own leaves its group (a group moved whole is grouped again: MoveGroupToNewWindowAsync)
         _tabs.Add(tab);
         AttachHeader(tab);
         if (tab.View is { } view) { _frame.Attach(view); view.IsVisible = false; }
@@ -385,8 +386,9 @@ public partial class MainWindow
         if (index < 0) return;
         if (Active == tab && _tabs.Count > 1)
         {
-            var next = index + 1 < _tabs.Count ? _tabs[index + 1] : _tabs[index - 1];
-            await ActivateAsync(next);
+            // The same tab as when it closes: one right beside it (the place is counted without it, so one after it is +1).
+            var n = NextAfterClose(_tabs, index);
+            await ActivateAsync(_tabs[n >= index ? n + 1 : n]);
         }
         _tabs.Remove(tab);
         QueueTabs();

@@ -1,0 +1,212 @@
+/* The start page's look and Customize (startpage.js builds #sp and moves the page's own parts into it). Ported from the
+   prototype he picked (design/prototype/designs/startpage.js), adapted to the page's real search box, sites and sections.
+   A private window never gets "sp-on", so none of this applies there. */
+:root.sp-on #col, :root.sp-on .m-caustic { display: none !important; }
+:root.sp-on, :root.sp-on body { background: #05070c; overflow: hidden; }
+:root.sp-on[data-ink="theme"], :root.sp-on[data-ink="theme"] body { background: var(--bg); }
+
+#sp { position: fixed; inset: 0; color: #fff; -webkit-font-smoothing: antialiased;
+  --gl: rgba(18, 20, 26, .34); --gl-h: rgba(255, 255, 255, .09); --gl-b: rgba(255, 255, 255, .14); --mut: rgba(255, 255, 255, .74); --mut2: rgba(255, 255, 255, .56);
+  --spe: cubic-bezier(.23, 1, .32, 1); }
+#sp.ink-dark { color: #0F1A17; --gl: rgba(255, 255, 255, .5); --gl-h: rgba(0, 0, 0, .05); --gl-b: rgba(15, 26, 23, .1); --mut: rgba(15, 26, 23, .72); --mut2: rgba(15, 26, 23, .55); }
+#sp.ink-theme { color: var(--text); --gl: var(--surface); --gl-h: var(--surface2); --gl-b: var(--line); --mut: var(--muted); --mut2: var(--muted); }
+#sp svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- The picture ---- */
+.sp-scene, .sp-layer, .sp-dim, .sp-scrim { position: absolute; inset: 0; }
+.sp-scene svg, .sp-scene img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.plainbg { position: absolute; inset: 0; background: radial-gradient(90% 70% at 50% 0%, var(--surface), var(--bg) 70%); }
+.glow { position: absolute; inset: 0; overflow: hidden; }
+.glow i { position: absolute; width: 62vmax; height: 62vmax; border-radius: 50%; background: radial-gradient(closest-side, var(--c), transparent); opacity: .85; filter: blur(30px);
+  animation: sp-drift 46s ease-in-out infinite alternate; animation-delay: calc(var(--n) * -11s); }
+.glow i:nth-child(1) { left: -14vmax; top: -18vmax; }
+.glow i:nth-child(2) { right: -18vmax; top: -10vmax; }
+.glow i:nth-child(3) { left: 12vmax; bottom: -30vmax; }
+.glow i:nth-child(4) { right: 2vmax; bottom: -26vmax; opacity: .6; }
+@keyframes sp-drift { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(6vmax, 4vmax) scale(1.08); } 100% { transform: translate(-4vmax, 7vmax) scale(.96); } }
+.glow::after { content: ''; position: absolute; inset: 0; opacity: .09; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.sp-dim { background: #000; pointer-events: none; transition: opacity .2s; }
+.sp-scrim { pointer-events: none; background: radial-gradient(48% 34% at 50% 36%, rgba(0, 0, 0, .16), transparent 72%), linear-gradient(transparent 58%, rgba(0, 0, 0, .28)); }
+#sp.ink-dark .sp-scrim, #sp.ink-theme .sp-scrim { display: none; }
+.sp-glass { background: var(--gl); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); box-shadow: inset 0 0 0 1px var(--gl-b), 0 8px 30px -12px rgba(0, 0, 0, .35); }
+#sp.ink-theme .sp-glass { backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--gl-b); }
+
+/* ---- The column ---- */
+.sp-wrap { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; padding: 56px 28px 96px; box-sizing: border-box; overflow: hidden auto; }
+.sp-main { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 2vh 0 12px; min-height: 0; }
+.sp-main > * { width: min(640px, 100%); }
+.sp-clock { text-align: center; text-shadow: 0 2px 26px rgba(0, 0, 0, .22); }
+#sp.ink-dark .sp-clock, #sp.ink-theme .sp-clock { text-shadow: none; }
+.sp-clock time { display: block; font: 400 112px/1 "Geist", system-ui, sans-serif; letter-spacing: -.055em; font-variant-numeric: tabular-nums; margin-left: -.05em; }
+.sp-date { margin-top: 12px; font: 500 15px/20px "Geist", system-ui, sans-serif; color: var(--mut); letter-spacing: .005em; }
+.sp-date.alone { margin-top: 0; font: 500 26px/32px "Geist", system-ui, sans-serif; color: inherit; letter-spacing: -.01em; }
+.sp-main .sbox { margin-top: 30px; }
+.sp-main .wn { margin-top: 12px; }
+
+/* The page's own search box, as glass over a picture. Its suggestions stay solid, in Vireo's colours, so they always read. */
+#sp:not(.ink-theme) .search { height: 52px; border-radius: 16px; background: var(--gl); color: inherit;
+  -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); box-shadow: inset 0 0 0 1px var(--gl-b), 0 8px 30px -12px rgba(0, 0, 0, .35); }
+#sp:not(.ink-theme) .search:focus-within { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 55%, transparent), 0 12px 40px -12px rgba(0, 0, 0, .5); }
+#sp:not(.ink-theme) .search.bad { box-shadow: inset 0 0 0 2px var(--danger); }
+#sp:not(.ink-theme) .search > svg, #sp:not(.ink-theme) .search input::placeholder { color: var(--mut); }
+#sp:not(.ink-theme) .mode { background: rgba(0, 0, 0, .22); }
+#sp.ink-dark .mode { background: rgba(15, 26, 23, .08); }
+#sp:not(.ink-theme) .mode button { color: var(--mut); }
+#sp:not(.ink-theme) .mode button.on, #sp:not(.ink-theme) .mode button:not(.on):hover { color: inherit; }
+#sp:not(.ink-theme) .mode i { background: var(--gl-h); }
+#sp:not(.ink-theme) .search.dl .mode button.on { color: var(--ink); }
+#sp:not(.ink-theme) .search.dl .mode i { background: var(--sig); }
+#sp:not(.ink-theme) .result { color: var(--mut); text-shadow: 0 1px 8px rgba(0, 0, 0, .3); }
+#sp.ink-dark .result { text-shadow: none; }
+#sp .sugg { color: var(--text); }
+
+/* Shortcuts: the page's own tiles (Add, Change, Remove), or the sites visited most. */
+.sp-short { margin-top: 22px; }
+.sp-short .sites { margin-top: 0; }
+#sp.ink-light .sp-short { --surface: rgba(255, 255, 255, .1); --surface2: rgba(14, 16, 22, .38); --pressed: rgba(255, 255, 255, .2); --text: #fff; --muted: rgba(255, 255, 255, .82);
+  --outline: rgba(255, 255, 255, .5); }
+#sp.ink-dark .sp-short { --surface: rgba(255, 255, 255, .4); --surface2: rgba(255, 255, 255, .62); --pressed: #fff; --text: #0F1A17; --muted: rgba(15, 26, 23, .74);
+  --outline: rgba(15, 26, 23, .35); }
+#sp:not(.ink-theme) .sp-short .tile { -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); box-shadow: inset 0 0 0 1px var(--gl-b); }
+#sp:not(.ink-theme) .sp-short .site.add .tile { backdrop-filter: none; background: transparent; box-shadow: inset 0 0 0 1.5px var(--outline); }
+#sp.ink-light .sp-short .site span { text-shadow: 0 1px 8px rgba(0, 0, 0, .3); }
+.sp-none { padding: 10px 16px; border-radius: 12px; color: var(--mut); font-size: 13px; text-align: center; }
+
+/* The page's own sections, as they always looked, lifted a little to read over a picture. */
+.sp-secs { display: flex; flex-direction: column; text-align: left; color: var(--text); margin-top: 8px; }
+.sp-sec { position: relative; margin-top: 32px; }
+.sp-sec.off, .sp-sec:not(:has(> .sp-box:not([hidden]):not(:empty))) { display: none; }
+.sp-sec[data-sec="week"] { display: flex; justify-content: center; margin-top: 28px; }
+.sp-sec .sp-box { margin: 0 !important; }
+.sp-hide { position: absolute; top: -4px; right: -40px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); opacity: 0;
+  transition: opacity .15s, background-color .12s; }
+#sp .sp-hide svg.i { width: 15px; height: 15px; }
+.sp-sec[data-sec="week"] .sp-hide { position: static; order: 2; margin-left: 4px; align-self: center; }
+.sp-sec:hover .sp-hide, .sp-hide:focus-visible { opacity: 1; }
+.sp-hide:hover { background: var(--surface); color: var(--text); }
+@media (max-width: 740px) { .sp-hide { right: 0; top: -32px; } }
+#sp-dlbox .ci { cursor: pointer; }
+.sp-dla { display: flex; gap: 2px; margin-right: -4px; opacity: 0; transition: opacity .12s; }
+.sp-dli:hover .sp-dla, .sp-dli:focus-within .sp-dla { opacity: 1; }
+.sp-dla button { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.sp-dla button:hover { background: var(--pressed); color: var(--text); }
+#sp .sp-dla svg.i { width: 15px; height: 15px; }
+#sp .sp-dli .ico svg.i { width: 18px; height: 18px; color: var(--muted); }
+#sp.ink-light .sp-secs { --surface: rgba(14, 16, 22, .4); --surface2: rgba(255, 255, 255, .13); --pressed: rgba(255, 255, 255, .2); --text: #fff; --muted: rgba(255, 255, 255, .76);
+  --line: rgba(255, 255, 255, .22); --outline: rgba(255, 255, 255, .5); --sigtext: #7FF0D6; }
+#sp.ink-dark .sp-secs { --surface: rgba(255, 255, 255, .55); --surface2: rgba(255, 255, 255, .78); --pressed: #fff; --text: #0F1A17; --muted: rgba(15, 26, 23, .7); --line: rgba(15, 26, 23, .14); }
+#sp.ink-light .sp-secs .ci, #sp.ink-light .sp-secs .jc .p, #sp.ink-dark .sp-secs .ci { -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); }
+#sp.ink-light .sp-secs .ci, #sp.ink-light .sp-secs .jc .p { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+#sp.ink-light .sp-secs .hd, #sp.ink-light .sp-secs .jc .t, #sp.ink-light .sp-secs .wk { text-shadow: 0 1px 10px rgba(0, 0, 0, .35); }
+#sp.ink-light .sp-secs .wk:hover { background: rgba(14, 16, 22, .4); }
+/* What's new, over a picture: solid enough to read. */
+#sp:not(.ink-theme) .wn { -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); }
+#sp.ink-light .wn { --surface: rgba(14, 16, 22, .55); --surface2: rgba(255, 255, 255, .13); --text: #fff; --muted: rgba(255, 255, 255, .76); color: #fff; }
+#sp.ink-dark .wn { --surface: rgba(255, 255, 255, .7); --text: #0F1A17; --muted: rgba(15, 26, 23, .7); color: #0F1A17; }
+
+/* The private-window button keeps its place, above the picture. */
+:root.sp-on .privbtn { z-index: 5; }
+/* Customize open: the sheet has that corner (its own close button is there). */
+:root.sp-cz-open .privbtn { opacity: 0; pointer-events: none; }
+:root.sp-on[data-ink="light"] .privbtn { color: rgba(255, 255, 255, .8); }
+:root.sp-on[data-ink="light"] .privbtn:hover { background: rgba(14, 16, 22, .4); color: #fff; }
+:root.sp-on[data-ink="dark"] .privbtn { color: rgba(15, 26, 23, .72); }
+:root.sp-on[data-ink="dark"] .privbtn:hover { background: rgba(255, 255, 255, .5); color: #0F1A17; }
+
+/* ---- Now playing, at the bottom left ---- */
+.sp-np { position: fixed; z-index: 3; left: 24px; bottom: 24px; max-width: 340px; display: flex; gap: 12px; align-items: center; padding: 8px 10px 8px 8px; border-radius: 14px;
+  animation: sp-pop .22s var(--spe); }
+.sp-npi { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 8px; overflow: hidden; background: var(--gl-h); }
+.sp-npi img { width: 40px; height: 40px; object-fit: cover; }
+.sp-npt { min-width: 0; display: flex; flex-direction: column; text-align: left; }
+.sp-npt b { font: 600 13.5px/18px "Geist", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-npt small { font: 400 12px/16px "Geist", system-ui, sans-serif; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-npt:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.sp-npb { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #fff; color: #000; transition: transform .12s; }
+.sp-npb:active { transform: scale(.96); }
+#sp .sp-npb svg.i { width: 15px; height: 15px; }
+#sp.ink-theme .sp-npb { background: var(--text); color: var(--bg); }
+#sp.ink-dark .sp-npb { background: #0F1A17; color: #fff; }
+@keyframes sp-pop { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+
+/* ---- The credit and Customize, at the bottom right ---- */
+.sp-foot { position: fixed; z-index: 3; right: 20px; bottom: 20px; display: flex; align-items: center; gap: 16px; }
+.sp-credit { font-size: 12px; color: var(--mut2); text-shadow: 0 1px 8px rgba(0, 0, 0, .3); }
+#sp.ink-dark .sp-credit, #sp.ink-theme .sp-credit { text-shadow: none; }
+.sp-cz { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px 0 13px; border-radius: 11px; font-size: 13px; font-weight: 500; transition: background-color .15s, transform .12s; }
+.sp-cz:hover { background: color-mix(in srgb, var(--gl) 60%, var(--gl-h)); }
+.sp-cz:active { transform: scale(.97); }
+
+/* ---- Customize: a sheet on the right, in Vireo's own colours; the page changes behind it as you go ---- */
+.sp-panel { position: fixed; z-index: 40; top: 12px; right: 12px; bottom: 12px; width: 368px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; border-radius: 18px;
+  background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line), 0 24px 60px -12px rgba(0, 0, 0, .55);
+  opacity: 0; transform: translateX(16px); transition: opacity .22s var(--spe), transform .26s var(--spe); font-size: 13px; line-height: 18px; text-align: left; }
+.sp-panel.shown { opacity: 1; transform: none; }
+.sp-panel.out { opacity: 0; transform: translateX(10px); transition-duration: .15s; }
+.sp-panel header { display: flex; align-items: center; justify-content: space-between; padding: 16px 12px 8px 20px; }
+.sp-panel header b { font-size: 17px; font-weight: 600; }
+.sp-panel .ib { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; color: var(--muted); }
+.sp-panel .ib:hover { background: var(--surface2); color: var(--text); }
+.sp-panel .scroll { flex: 1; overflow: auto; padding: 0 16px 12px 20px; }
+.sp-panel h3 { display: flex; align-items: baseline; justify-content: space-between; margin: 18px 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+.sp-panel h3 small { font-size: 12px; font-weight: 400; letter-spacing: 0; }
+.sp-panel .bgs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; }
+.sp-panel .bgt { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted); text-align: left; }
+.sp-panel .bgt .pv { position: relative; height: 62px; border-radius: 10px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); background: var(--surface2); transition: box-shadow .15s, transform .12s; }
+.sp-panel .bgt .pv > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sp-panel .bgt .pv img { object-fit: cover; }
+.sp-panel .bgt .pv.none { display: grid; place-items: center; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--outline); background: transparent; }
+#sp .sp-panel .bgt .pv.none svg.i { position: static; width: 20px; height: 20px; }
+.sp-panel .bgt .pv .glow i { width: 120%; height: 160%; filter: blur(6px); animation: none; }
+.sp-panel .bgt .pv .glow i:nth-child(1) { left: -50%; top: -70%; }
+.sp-panel .bgt .pv .glow i:nth-child(2) { right: -60%; left: auto; top: -60%; }
+.sp-panel .bgt .pv .glow i:nth-child(3) { left: -10%; bottom: -110%; top: auto; }
+.sp-panel .bgt .pv .glow i:nth-child(4) { right: -40%; left: auto; bottom: -100%; top: auto; }
+.sp-panel .bgt:hover .pv { box-shadow: inset 0 0 0 1px var(--outline); }
+.sp-panel .bgt:active .pv { transform: scale(.97); }
+.sp-panel .bgt.on { color: var(--text); }
+.sp-panel .bgt.on .pv { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--sig); }
+.sp-panel .pr { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; }
+.sp-panel .pi { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--surface2); color: var(--muted); }
+#sp .sp-panel .pi svg.i { width: 17px; height: 17px; }
+.sp-panel .pt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sp-panel .pt b { font-weight: 500; font-size: 13.5px; }
+.sp-panel .pt small { color: var(--muted); font-size: 12px; }
+.sp-panel .sub { padding: 0 0 6px 44px; }
+.sp-panel .ln { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 9px; color: var(--text); font-size: 13px; font-weight: 500; background: var(--surface2); }
+.sp-panel .ln:hover { background: var(--pressed); }
+.sp-panel .sw { position: relative; width: 38px; height: 22px; flex: none; border-radius: 11px; background: var(--pressed); transition: background-color .18s; }
+.sp-panel .sw i { position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .2s var(--spe), background-color .18s; }
+.sp-panel .sw.on { background: var(--sig); }
+.sp-panel .sw.on i { transform: translateX(16px); background: var(--ink); }
+.sp-panel .seg { display: flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface2); }
+.sp-panel .seg button { flex: 1; height: 28px; border-radius: 8px; font-size: 12px; font-weight: 500; color: var(--muted); transition: background-color .15s, color .15s; }
+.sp-panel .seg button:hover { color: var(--text); }
+.sp-panel .seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.sp-panel input[type=range] { width: 120px; accent-color: var(--sig); }
+.sp-panel .cards { display: flex; flex-direction: column; gap: 4px; }
+.sp-panel .card-r { padding: 6px 4px 6px 0; border-radius: 12px; background: var(--surface); transition: transform .18s var(--spe), box-shadow .18s, opacity .15s; }
+.sp-panel .card-r.drag { z-index: 2; position: relative; transition: none; background: var(--surface2); box-shadow: 0 10px 28px -8px rgba(0, 0, 0, .5); }
+.sp-panel .card-r.off .pi, .sp-panel .card-r.off .pt { opacity: .55; }
+.sp-panel .grip { width: 22px; height: 32px; margin-right: -6px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); cursor: grab; touch-action: none; }
+#sp .sp-panel .grip svg.i { width: 16px; height: 16px; fill: currentColor; stroke: none; }
+.sp-panel .grip:hover { background: var(--surface2); }
+.sp-panel .card-r.drag .grip { cursor: grabbing; }
+.sp-panel footer { display: flex; align-items: center; gap: 8px; padding: 12px 16px 16px 14px; border-top: 1px solid var(--line); }
+.sp-panel footer .grow { flex: 1; }
+.sp-panel footer .ln { background: none; color: var(--muted); height: 34px; }
+.sp-panel footer .ln:hover { background: var(--surface2); color: var(--text); }
+#sp .sp-panel footer .ln svg.i { width: 15px; height: 15px; }
+.sp-panel .done { height: 34px; padding: 0 18px; border-radius: 9px; background: var(--sig); color: var(--ink); font-size: 13px; font-weight: 600; transition: transform .12s; }
+.sp-panel .done:active { transform: scale(.97); }
+:root.light .sp-panel { box-shadow: 0 0 0 1px var(--line), 0 20px 50px -12px rgba(0, 0, 0, .25); }
+#sp :focus-visible { outline: 2px solid var(--sig, #3DDBB9); outline-offset: 2px; }
+
+@media (max-height: 760px) { .sp-clock time { font-size: 84px; } .sp-main .sbox { margin-top: 22px; } .sp-short { margin-top: 16px; } }
+@media (max-width: 720px) { .sp-np { display: none !important; } .sp-credit { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .glow i { animation: none; }
+  .sp-panel, .sp-np { transition: opacity .15s; animation: none; transform: none !important; }
+  .sp-panel .sw i, .sp-panel .card-r { transition: none; }
+}

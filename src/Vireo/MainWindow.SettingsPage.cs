@@ -122,10 +122,60 @@ public partial class MainWindow
         if (_settingsCore is null) return;
         var ui = new Ui();
         _settingsUi = ui;
-        var sections = SettingsSections(ui).Select(x => new { name = x.Name, glyph = x.Glyph, cards = x.Cards }).ToList();
+        var list = SettingsSections(ui);
+        var sections = list.Select(x => new { name = x.Name, glyph = x.Glyph, cards = x.Cards }).ToList();
         var ask = _settingsAsk;
         _settingsAsk = null;
-        PostToSettings("settings", new { sections, first, section = first && !_private ? _settings.SettingsSection : null, search = ask, icons = ui.AllIcons() });
+        PostToSettings("settings", new { sections, overview = SettingsOverview(list), first, section = first && !_private ? _settings.SettingsSection : null, search = ask, icons = ui.AllIcons() });
+    }
+
+    /// <summary>
+    /// The Overview at the top of Settings: one card per section, with how it is set now (a few short facts) and what is in
+    /// it; a card opens its section. Above them, one line on what Vireo did this week. Nothing here is a setting itself.
+    /// </summary>
+    private object SettingsOverview(List<(string Name, string Glyph, UiNode[] Cards)> list)
+    {
+        var s = _settings;
+        string On(bool on, string yes, string no) => on ? yes : no;
+        var engine = SearchEngines.All.FirstOrDefault(e => e.Template == s.SearchTemplate)?.Name ?? "Your own search";
+        var folder = string.IsNullOrEmpty(s.DownloadFolder) ? "Downloads" : System.IO.Path.GetFileName(s.DownloadFolder.TrimEnd('\\', '/')) is { Length: > 0 } f ? f : s.DownloadFolder;
+        var profiles = Profiles.All().Count;
+        var isDefault = !_private && DefaultBrowser.IsDefault();
+        var facts = new Dictionary<string, (string?[] Chips, string Sub, string? Warn)>
+        {
+            ["Look"] = ([s.Look switch { "light" => "Light", "dark" => "Dark", "black" => "Black", _ => "Follows Windows" }, s.ColorTheme == "windows" ? "Grey" : "Teal",
+                s.SmoothScroll switch { "zen" => "Soft scrolling", "quick" => "Quick scrolling", _ => null }], "Light or dark, colours, scrolling, the top bar", null),
+            ["Privacy and blocking"] = ([On(s.BlockAds, "Ads and trackers blocked", "Blocking off"), $"Tracking prevention: {s.Tracking}", s.HttpsOnly ? "Secure connections first" : null],
+                "Blocking, tracking, clearing data", s.BlockAds ? null : "Ads and trackers are not blocked"),
+            ["History and suggestions"] = ([On(s.SuggestSites, "Suggestions on", "Suggestions off"), On(s.LearnHabits, "Learning", "Not learning"),
+                (s.KeepVisitsDays is 30 or 365 ? s.KeepVisitsDays : 90) switch { 365 => "Visits kept a year", var d => $"Visits kept {d} days" }],
+                "Suggestions, what Vireo learned, earlier sessions", null),
+            ["Search"] = ([engine, On(s.SearchSuggestions, "Ideas as you type", "No ideas as you type")], "The search for what you type in the address bar", null),
+            ["Downloads"] = ([folder, s.DownloadConnections == 0 ? "Connections: automatic" : $"{s.DownloadConnections} connections", s.DownloadManager ? "Download manager" : null],
+                "Where they go, speed, buttons on videos", null),
+            ["Tabs and memory"] = ([s.TabSide switch { TabSide.Bottom => "Tabs at the bottom", TabSide.Left => "Tabs on the left", TabSide.Right => "Tabs on the right", _ => "Tabs on top" },
+                !s.RestoreTabs ? "Starts fresh" : s.OpenWith == "new" ? "Opens on a new tab" : "Opens where you left off",
+                TabSleepPolicy.ModeOf(s.TabSleep) switch { SleepMode.SaveMore => "Sleeping: save more", SleepMode.Off => "Sleeping off", _ => "Sleeping: automatic" }],
+                "Tabs, starting and closing, sleeping", null),
+            ["Browser"] = ([isDefault ? "Your default browser" : "Not the default browser"], "Default browser, bringing your data, extensions",
+                isDefault || _private ? null : "Links from other programs open elsewhere"),
+            ["Profiles"] = ([profiles == 1 ? "1 profile" : $"{profiles} profiles"], "Separate sign-ins, history and apps", null),
+            ["Shortcuts"] = ([Shortcuts.Label("apps") is { Length: > 0 } apps ? $"Apps: {apps}" : null, Shortcuts.Label("newtab") is { Length: > 0 } nt ? $"New tab: {nt}" : null],
+                "The keys for everything, yours to change", null),
+            ["About"] = ([$"Vireo {Updater.Label(Updater.Current)}", On(s.AutoUpdate, "Updates by itself", "Updates by hand")], "Updates, release notes, your data", null),
+        };
+        var cards = list.Where(x => facts.ContainsKey(x.Name)).Select(x =>
+        {
+            var (chips, sub, warn) = facts[x.Name];
+            return new { name = x.Name, glyph = x.Glyph, chips = chips.Where(c => !string.IsNullOrEmpty(c)).ToArray(), sub, warn };
+        }).ToList();
+        var (ads, trackers, _) = BlockDays.WeekKinds();
+        var summary = !s.BlockAds ? "Blocking ads and trackers is off."
+            : ads + trackers == 0 ? "Nothing blocked yet this week."
+            : $"{Plural(trackers, "tracker")} and {Plural(ads, "ad")} blocked this week.";
+        return new { summary, cards };
+
+        static string Plural(int n, string word) => n == 1 ? $"1 {word}" : $"{n:N0} {word}s";
     }
 
     /// <summary>Draws the Settings page's rows again (something they show changed).</summary>

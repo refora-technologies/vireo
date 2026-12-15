@@ -4,6 +4,7 @@
 import { send, on, $, $$, el } from './bridge.js';
 import { report, soon, follow } from './layout.js';
 import * as tabs from './tabs.js';
+import * as sideList from './side.js';
 import * as toolbar from './toolbar.js';
 import * as menu from './menu.js';
 import './toast.js';
@@ -45,6 +46,8 @@ on('window', d => {
   max.textContent = win.fullscreen ? '' : win.maximized ? '' : '';
   max.setAttribute('aria-label', win.fullscreen ? 'Exit full screen' : win.maximized ? 'Restore' : 'Maximize');
   arrange(win.app ? 'app' : win.side || 'top', !!win.compact);
+  sideList.width(win.sideWidth);
+  sideList.arranged();
   $('#bookmarks-bar').hidden = !win.bookmarksBar || !!win.app;
   fullscreen(win.fullscreen || '', !!win.barHidden);
   soon();
@@ -208,7 +211,7 @@ $('#address').addEventListener('focus', () => { if (root.classList.contains('bar
 
 // ---- Tabs, the toolbar, bookmarks, extensions ----
 
-on('tabs', d => tabs.show(d.list || []));
+on('tabs', d => { tabs.show(d.list || [], d.groups || []); sideList.update(d.list || []); });
 on('toolbar', d => toolbar.show(d));
 
 on('bookmarks', d => {

@@ -296,7 +296,7 @@ public partial class MainWindow
         var here = _settings.RememberPlaces && SameAddress(t.MemUrl, t.Url);
         // When it was last looked at (changes only on switching tabs, so the session is not written again for it).
         return new SessionTab(t.Url, t.Title, t.IsPinned, here ? t.ScrollY : 0, here ? t.VideoTime : 0, here && t.VideoPlaying, t.LastShown,
-            Muted: t.IsMuted && !t.MutedBySite, Back: t.Trail.Back(), Forward: t.Trail.Forward());
+            Muted: t.IsMuted && !t.MutedBySite, Back: t.Trail.Back(), Forward: t.Trail.Forward(), Group: t.IsPinned ? null : t.Group?.Id);
     }
 
     private static void PrepareMemory(BrowserTab tab, SessionTab t)

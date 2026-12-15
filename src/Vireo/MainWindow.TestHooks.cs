@@ -32,6 +32,19 @@ public partial class MainWindow
     /// <summary>For the self-test: this profile's habits (to give the start page something to suggest).</summary>
     internal Habits HabitsForTest => HabitsNow;
 
+    // For the self-test of the picks built 2026-12-15: groups, sleep by hand, the start page's look.
+    internal void FoldGroupForTest(Models.TabGroup g, bool? fold = null) => FoldGroup(g, fold);
+    internal Task CloseGroupForTestAsync(Models.TabGroup g) => CloseGroupAsync(g);
+    internal void UngroupForTest(Models.TabGroup g) => Ungroup(g);
+    internal void AddToGroupForTest(Models.BrowserTab t, Models.TabGroup g) => AddToGroup(t, g);
+    internal void RemoveFromGroupForTest(Models.BrowserTab t) => RemoveFromGroup(t);
+    internal Task ReopenClosedForTestAsync() => ReopenClosedAsync();
+    internal bool CanSleepByHandForTest(Models.BrowserTab t) => CanSleepByHand(t);
+    internal Task SleepByHandForTestAsync(Models.BrowserTab t) => SleepByHandAsync(t);
+    internal Task WakeForTestAsync(Models.BrowserTab t) => WakeAsync(t);
+    internal StartLook StartLookForTest => _settings.StartPage;
+    internal void SendHomeForTest() { _homeExtrasKey = ""; SendHome(); }
+
     /// <summary>For the self-test: Recently closed emptied (a test window's close leaves an entry).</summary>
     internal void ClearRecentlyClosedForTest() => _recentlyClosed.Clear();
 

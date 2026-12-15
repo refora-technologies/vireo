@@ -38,7 +38,7 @@ public partial class MainWindow
         if (tabs.Count == 1) { RememberClosed(tabs[0]); return; }
         var state = CurrentSession();
         var front = state.Tabs[Math.Clamp(state.Active, 0, state.Tabs.Count - 1)];
-        _recentlyClosed.Insert(0, new ClosedEntry(front.Url, front.Title, new SessionWindow(state.Tabs, state.Active, state.Place, state.Look), DateTime.UtcNow));
+        _recentlyClosed.Insert(0, new ClosedEntry(front.Url, front.Title, new SessionWindow(state.Tabs, state.Active, state.Place, state.Look, Groups: state.Groups), DateTime.UtcNow));
         TrimClosed(_recentlyClosed);
     }
 
@@ -54,9 +54,14 @@ public partial class MainWindow
     private async Task ReopenAsync(ClosedEntry closed)
     {
         _recentlyClosed.Remove(closed);
+        if (closed.Group is { } group && closed.Window is { } gw)
+        {
+            await ReopenGroupAsync(group, gw);
+            return;
+        }
         if (closed.Window is { } w)
         {
-            OpenWindow(x => x.RestoreSessionAsync(new SessionState(w.Tabs, w.Active, Look: w.Look)), place: w.Place);
+            OpenWindow(x => x.RestoreSessionAsync(new SessionState(w.Tabs, w.Active, Look: w.Look, Groups: w.Groups)), place: w.Place);
             return;
         }
         await OpenTabAsync(closed.Url);
@@ -64,7 +69,7 @@ public partial class MainWindow
 
     /// <summary>How a closed entry reads in a list: a window by its tab count, a tab by its title, a file by its name.</summary>
     internal static string ClosedLabel(ClosedEntry c) =>
-        c.Window is { } w ? $"Window: {w.Tabs.Count} tabs" : ReadableTitle(c.Url, c.Title);
+        c.Group is { } g && c.Window is { } gw ? $"{g.Name}: {gw.Tabs.Count} tabs" : c.Window is { } w ? $"Window: {w.Tabs.Count} tabs" : ReadableTitle(c.Url, c.Title);
 
     /// <summary>
     /// A title worth showing: the page's own, or for a file or picture opened straight (no title, or the raw address as one)
@@ -186,7 +191,7 @@ public partial class MainWindow
             new MenuEntry("share", Icon: "\uF00A", Hint: "Copy this page's link"),
         ]));
         items.Add(MenuEntry.Line);
-        items.Add(new MenuEntry("apps", "Apps", Key: Shortcuts.Label("apps"), Img: "icons/apps.png"));
+        items.Add(new MenuEntry("apps", "Apps", Key: Shortcuts.Label("apps"), Img: "mark:apps"));
         items.Add(new MenuEntry("mini", "Mini mode", Icon: "\uE8A7", Key: Shortcuts.Label("mini"),
             Hint: "Puts the browser away behind the widget, exactly as it is" + (Shortcuts.Label("mini") is { Length: > 0 } m ? $" ({m} brings it back)" : ""), Kind: "tip-only"));
         if (!IsApp) items.Add(new MenuEntry("newtab", "New tab", Icon: "\uE710", Key: Shortcuts.Label("newtab")));

@@ -17,7 +17,8 @@ public partial class MainWindow
 
     /// <summary>The tabs as they are now (also used by the self-test).</summary>
     internal SessionState CurrentSession() =>
-        SessionStore.Snapshot(_tabs.Select(TabMemory), Active is null ? -1 : _tabs.IndexOf(Active)) with { Place = CurrentPlace(), Look = CurrentLook() };
+        SessionStore.Snapshot(_tabs.Select(TabMemory), Active is null ? -1 : _tabs.IndexOf(Active), activeIsStart: Active is { IsStartPage: true }, groups: SessionGroups())
+            with { Place = CurrentPlace(), Look = CurrentLook() };
 
     private void StartSession()
     {
@@ -63,7 +64,7 @@ public partial class MainWindow
         // "Forget everything when closing": nothing of the visit is left on disk when it ends.
         if (_settings.ClearDataOnExit && (closing || quitting)) { Profile.SessionKeptForQuit = quitting; SessionStore.Delete(SessionPath); return; }
         var others = OtherWindowsOfProfile.Select(w => w.CurrentSession()).Where(s => s.Tabs.Count > 0)
-            .Select(s => new SessionWindow(s.Tabs, s.Active, s.Place, s.Look)).Take(SessionStore.MaxWindows - 1).ToList();
+            .Select(s => new SessionWindow(s.Tabs, s.Active, s.Place, s.Look, s.StartAt, s.Groups)).Take(SessionStore.MaxWindows - 1).ToList();
         var state = CurrentSession() with
         {
             More = others.Count > 0 ? others : null,
@@ -72,10 +73,10 @@ public partial class MainWindow
             Closed = _recentlyClosed.Count > 0 ? [.. _recentlyClosed.Take(SessionStore.MaxClosed)] : null,
         };
         // The last tab closed (the visit ended): no tabs come back, but the window's place and the rest do.
-        if (_visitEnded) state = state with { Tabs = [], Active = 0, More = null, Mini = false };
+        if (_visitEnded) state = state with { Tabs = [], Active = 0, More = null, Mini = false, StartAt = null };
         // "Start fresh": the tabs are kept only against a crash (then offered back), and go when Vireo closes properly.
         else if (!_settings.RestoreTabs)
-            state = closing || quitting ? state with { Tabs = [], Active = 0, More = null, Mini = false, Fresh = true } : state with { Fresh = true };
+            state = closing || quitting ? state with { Tabs = [], Active = 0, More = null, Mini = false, Fresh = true, StartAt = null } : state with { Fresh = true };
         if (quitting) Profile.SessionKeptForQuit = true;
         // The browser opened again while Vireo keeps running (closed to the clock, with Apps, a call or downloads) brings back
         // these tabs, not the ones Vireo started with.
@@ -111,15 +112,29 @@ public partial class MainWindow
         foreach (var more in state.More ?? [])
         {
             var tabs = more;
-            OpenWindow(w => w.RestoreSessionAsync(new SessionState(tabs.Tabs, tabs.Active, Look: tabs.Look)), place: tabs.Place);
+            OpenWindow(w => w.RestoreSessionAsync(new SessionState(tabs.Tabs, tabs.Active, Look: tabs.Look, StartAt: tabs.StartAt, Groups: tabs.Groups)), place: tabs.Place);
         }
+        // Closed while a new tab was in front: it opens on a new tab again, in that place among the others (not on another tab).
+        var startAt = SessionStore.StartPlace(state.StartAt, state.Tabs.Count) ?? -1;
+        // The tab groups come back as they were (name, colour, folded); a tab joins its group as it is made.
+        var groups = (state.Groups ?? []).Select(SessionStore.CleanGroup).OfType<SessionGroup>().GroupBy(g => g.Id).Select(g => g.First())
+            .ToDictionary(g => g.Id, g => new TabGroup { Name = TabGroup.CleanName(g.Name), Color = TabGroup.CleanColor(g.Color), Folded = g.Folded });
         // Smart order: the tab you were on loads now; the others wait asleep (no memory) and load when clicked.
         for (var i = 0; i < state.Tabs.Count; i++)
         {
+            if (i == startAt) await OpenTabAsync(null);
             var t = state.Tabs[i];
-            var current = i == state.Active;
-            await OpenTabAsync(t.Url, activate: current, lazy: !current, title: t.Title, pinned: t.Pinned, prepare: tab => PrepareMemory(tab, t));
+            var current = startAt < 0 && i == state.Active;
+            await OpenTabAsync(t.Url, activate: current, lazy: !current, title: t.Title, pinned: t.Pinned, prepare: tab =>
+            {
+                PrepareMemory(tab, t);
+                if (!t.Pinned && t.Group is { } gid && groups.TryGetValue(gid, out var group)) tab.Group = group;
+            });
         }
+        if (startAt == state.Tabs.Count) await OpenTabAsync(null);
+        if (groups.Count > 0) KeepGroupsTogether();
+        // The tab in front is never inside a folded group.
+        if (Active?.Group is { Folded: true } shown) shown.Folded = false;
         RestoreLook(state.Look);
         return true;
     }
@@ -148,7 +163,7 @@ public partial class MainWindow
         if (count == 0) return;
         var windows = last.WindowCount;
         ShowToast("Vireo closed unexpectedly", count == 1 ? "1 tab was open." : windows > 1 ? $"{count} tabs were open in {windows} windows." : $"{count} tabs were open.", null,
-            actions: [(count == 1 ? "Restore it" : $"Restore {count} tabs", () => _ = RestoreSessionAsync(last with { Closed = null }))]);
+            actions: [(count == 1 ? "Restore it" : $"Restore {count} tabs", () => _ = RestoreSessionAsync(last with { Closed = null, StartAt = null }))]);
     }
 
     // ---- Links from other programs ----

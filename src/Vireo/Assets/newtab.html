@@ -226,6 +226,7 @@
   .wn-full ul { margin: 2px 0 4px; padding-left: 18px; }
   .wn-full code { font: 12px "Geist Mono", monospace; }
 </style>
+<link rel="stylesheet" href="startpage.css">
 </head>
 <body>
 <button class="privbtn" id="priv" title="New private window" aria-label="New private window" hidden></button>
@@ -259,6 +260,7 @@
   <div class="acts"><button type="button" id="siteCancel">Cancel</button><button class="go" type="submit">Save</button></div>
 </form></dialog>
 <script src="motion.js"></script>
+<script src="startpage.js"></script>
 <script src="prism/ripple.js" data-ripple=".site, .jc, .ci, .mode button, .sugg button, .wk, .wn-x, .wn-all, .hd button, dialog .acts button, .row .tbtn"></script>
 <script>
   // The same Material Symbols Sharp drawings as the phone (Apache 2.0).
@@ -466,6 +468,7 @@
     if (d.top) sites(d.top);
     $('priv').title = d.privKeys ? `New private window (${d.privKeys})` : 'New private window';
     if (priv) return;
+    if (window.StartLayout) StartLayout.render(d.start); // the look and Customize (startpage.js)
     greet();
     if (changed('recent', d.recent)) {
       $('jumpBox').hidden = !(d.recent && d.recent.length);

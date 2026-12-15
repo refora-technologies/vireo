@@ -44,6 +44,7 @@ on('settings', d => {
     list.append(nav);
     return { name: s.name, head, wrap, nav };
   });
+  if (d.overview) sections.unshift(overview(d.overview, body, list));
   if (d.search != null) $('#q').value = d.search;
   filter();
   if (d.first) {
@@ -51,7 +52,7 @@ on('settings', d => {
     seen = new WeakSet();
     opening = true;
     const at = sections.find(s => s.name === d.section);
-    if (at && !$('#q').value) scrollTo(0, Math.max(0, headTop(at) - 36));
+    if (at && !at.overview && !$('#q').value) scrollTo(0, Math.max(0, headTop(at) - 36));
     else scrollTo(0, 0);
   } else {
     scrollTo(0, top);
@@ -82,8 +83,27 @@ on('settings-slot', d => {
 
 on('settings-find', () => { $('#q').focus(); $('#q').select(); });
 
+/**
+ * The Overview, first in the list and at the top of the column: one line on what Vireo did this week, then one card per
+ * section with how it is set now; a card opens its section. It steps aside while searching.
+ */
+function overview(o, body, list) {
+  const name = 'Overview';
+  const head = el('div', { class: 'st-head st-flow ov-lead', text: 'Everything Vireo can do, and how it is set now.', role: 'heading', 'aria-level': '2' });
+  const sum = o.summary ? el('div', { class: 'ov-sum st-flow' }, el('span', { class: 'glyph', text: '\uEA18', 'aria-hidden': 'true' }), el('span', { text: o.summary })) : null;
+  const grid = el('div', { class: 'ov-grid' }, ...(o.cards || []).map(c => el('button', { class: 'ov-c st-flow', onclick: () => go(c.name), 'aria-label': `${c.name}: ${(c.chips || []).join(', ')}` },
+    el('span', { class: 'ov-h' }, el('span', { class: 'glyph', text: c.glyph || '', 'aria-hidden': 'true' }), el('span', { text: c.name })),
+    (c.chips || []).length ? el('span', { class: 'ov-chips' }, ...c.chips.map(t => el('i', { text: t }))) : null,
+    el('small', { class: c.warn ? 'warn' : '' }, c.warn ? el('span', { class: 'glyph', text: '\uE7BA', 'aria-hidden': 'true' }) : null, el('span', { text: c.warn || c.sub || '' })))));
+  const wrap = el('section', { class: 'st-section st-overview', 'aria-label': name }, head, sum, grid);
+  const nav = el('button', { class: 'st-nav', onclick: () => go(name) }, el('span', { class: 'glyph', text: '\uF0E2' }), el('span', { text: name }));
+  body.prepend(wrap);
+  list.prepend(nav);
+  return { name, head, wrap, nav, overview: true };
+}
+
 /** Where a section's heading is on the page (its words, under its 24 px margin). */
-const headTop = s => s.head.getBoundingClientRect().top + scrollY;
+const headTop = s => s.overview ? 0 : s.head.getBoundingClientRect().top + scrollY;
 
 /** A section from the list: the search is cleared, its heading comes to the top, and it is remembered. */
 function go(name) {
@@ -91,7 +111,7 @@ function go(name) {
   if (q.value) { q.value = ''; filter(); }
   const s = sections.find(x => x.name === name);
   if (!s) return;
-  scrollTo(0, Math.max(0, headTop(s) - 36));
+  scrollTo(0, s.overview ? 0 : Math.max(0, headTop(s) - 36));
   send('settings-section', { name });
 }
 
@@ -101,6 +121,7 @@ function filter() {
   const q = $('#q').value.trim().toLowerCase();
   let any = false;
   for (const s of sections) {
+    if (s.overview) { s.head.hidden = s.wrap.hidden = !!q; continue; } // only without a search
     const named = s.name.toLowerCase().includes(q);
     let shown = false;
     for (const card of s.wrap.querySelectorAll('.k-card')) {

@@ -19,7 +19,21 @@ namespace Vireo;
 /// </summary>
 public partial class MainWindow
 {
+    /// <summary>
+    /// Two icons by the clock (his pick, 2026-12-14): Apps (s_tray: brings back what was put away, else Apps; the menu) and
+    /// Downloads (s_dlTray: while downloads run or wait, always for a download manager and while only the downloader runs;
+    /// an arrow whose ring fills with their progress, and how many). Each has a lasting identity, so Windows remembers where
+    /// the person put it (none in self-tests: that is kept by Windows, outside the test's folder).
+    /// </summary>
     private static TrayIcon? s_tray;
+    private static TrayIcon? s_dlTray;
+    private static readonly Guid AppsTrayId = new("2fc3dc36-bdc6-49c1-8adc-693f5fc759e9");
+    private static readonly Guid DownloadsTrayId = new("104f5965-b0f7-4878-b70f-2f986464375e");
+    private static string s_dlMarkKey = "";
+    private static double? s_dlProgress;
+    private static int s_dlCount;
+    /// <summary>The icon that speaks for downloads: Downloads when it is there, else Apps.</summary>
+    private static TrayIcon? DlTray => s_dlTray ?? s_tray;
     private static TrayDownloadsWindow? s_trayWindow;
     private static DispatcherTimer? s_trayTimer;
     private static ClipboardWatch? s_clipboard;
@@ -161,13 +175,13 @@ public partial class MainWindow
         EnsureTray(engine);
         UpdateTray(engine);
         var running = engine.Items.Any(i => i.IsActive);
-        if (announce && running) s_tray!.Balloon("Vireo keeps downloading", "The browser is closed. Click the Vireo icon here to see the downloads.");
+        if (announce && running) DlTray!.Balloon("Vireo keeps downloading", "The browser is closed. Click the Downloads icon here to see them.");
         else if (announce && Resident && SettingsNow is { TrayHintShown: false } s)
         {
             // Said once: where the downloader went.
             s.TrayHintShown = true;
             s.Commit();
-            s_tray!.Balloon("Vireo Downloads is here", "It stays in the notification area for your downloads. Click the icon to see them.");
+            DlTray!.Balloon("Vireo Downloads is here", "It stays in the notification area for your downloads. Click the icon to see them.");
         }
         // Give the memory back: the windows, the pages and their engine are gone.
         _ = Task.Delay(TimeSpan.FromSeconds(4)).ContinueWith(_ =>
@@ -184,7 +198,7 @@ public partial class MainWindow
     {
         if (s_tray is null)
         {
-            s_tray = new TrayIcon("Vireo");
+            s_tray = new TrayIcon("Vireo", TrayMarks.Apps, SelfTesting ? null : AppsTrayId);
             // A click brings back what was put away (mini mode, the tray), else the downloads; a right-click opens the menu.
             // (After the click's message is handled: the menu runs a loop of its own.)
             s_tray.Clicked += () => Application.Current.Dispatcher.BeginInvoke(OnTrayClicked);
@@ -233,10 +247,11 @@ public partial class MainWindow
         if (!s_offered.Add(url)) return;
         if (engine.Items.Any(i => i.Url == url && i.State == DownloadState.Downloading)) return;
         var name = FileNaming.FromUrl(link.ToString());
-        s_tray.Balloon("Download this?", $"{name} from {link.Host}. Click to download it with Vireo.", () =>
+        DlTray!.Balloon("Download this?", $"{name} from {link.Host}. Click to download it with Vireo.", () =>
         {
             var item = engine.Add(new DownloadRequest(url), out var continued);
-            s_tray?.Balloon(continued ? "Carrying on" : "Downloading", continued ? $"{item.FileName} carries on from where it stopped." : $"{name} is downloading. Click the Vireo icon to see it.");
+            UpdateTray(engine); // the Downloads icon appears at once
+            DlTray?.Balloon(continued ? "Carrying on" : "Downloading", continued ? $"{item.FileName} carries on from where it stopped." : $"{name} is downloading. Click the Downloads icon to see it.");
         });
     }
 
@@ -248,6 +263,8 @@ public partial class MainWindow
         var items = engine.Items.Where(i => i.Parent is null).ToList();
         var active = items.Where(i => i.State is DownloadState.Downloading or DownloadState.Queued).ToList();
         var paused = items.Count(i => i.State == DownloadState.Paused);
+        UpdateDownloadsIcon(active, paused > 0);
+        var tray = DlTray!;
         if (active.Count > 0)
         {
             s_idleSince = null;
@@ -255,16 +272,17 @@ public partial class MainWindow
             var done = active.Sum(i => i.Downloaded);
             var pct = total > 0 ? $" · {done * 100 / total}%" : "";
             var speed = active.Sum(i => i.Speed);
-            s_tray.Tip = $"Vireo: {active.Count} downloading{pct}{(speed > 0 ? $" · {Format.Speed(speed)}" : "")}";
+            tray.Tip = $"Vireo: {active.Count} downloading{pct}{(speed > 0 ? $" · {Format.Speed(speed)}" : "")}";
+            if (tray != s_tray) UpdateTrayTip();
             return;
         }
-        if (paused > 0) { s_tray.Tip = $"Vireo: {paused} paused"; s_idleSince = null; return; }
+        if (paused > 0) { tray.Tip = $"Vireo: {paused} paused"; s_idleSince = null; if (tray != s_tray) UpdateTrayTip(); return; }
         if (StaysInTray || !s_background)
         {
             // A download manager waits for the next download; with the browser open its windows say what finished. With
             // only the icon left, the icon itself says so.
-            if (s_background && items.Any(i => i.State is DownloadState.Completed or DownloadState.Failed)) s_tray.Tip = "Vireo: downloads finished";
-            else UpdateTrayTip();
+            if (s_background && items.Any(i => i.State is DownloadState.Completed or DownloadState.Failed)) tray.Tip = "Vireo: downloads finished";
+            else { if (tray != s_tray) tray.Tip = "Vireo Downloads"; UpdateTrayTip(); }
             s_idleSince = null;
             return;
         }
@@ -272,8 +290,8 @@ public partial class MainWindow
         {
             s_idleSince = DateTime.Now;
             var failed = items.Count(i => i.State == DownloadState.Failed);
-            s_tray.Tip = "Vireo: downloads finished";
-            s_tray.Balloon(failed > 0 ? "Downloads finished, some with problems" : "Downloads finished",
+            tray.Tip = "Vireo: downloads finished";
+            tray.Balloon(failed > 0 ? "Downloads finished, some with problems" : "Downloads finished",
                 failed > 0 ? $"{failed} could not be finished. Open Vireo to retry." : "Everything is saved. Vireo closes in a minute.");
             return;
         }
@@ -291,20 +309,84 @@ public partial class MainWindow
         {
             var before = s_trayStates.TryGetValue(item, out var b) ? b : DownloadState.Queued;
             s_trayStates[item] = item.State;
-            if (before == item.State || !Resident || s_tray is null) continue;
+            if (before == item.State || !Resident || DlTray is not { } tray) continue;
             if (!s_background && LastActive is { IsForeground: true }) continue;
             if (item.State == DownloadState.Completed)
-                s_tray.Balloon("Download complete", $"{item.FileName}. Click to show it in its folder.", () => Format.ShowInFolder(item.FinalPath));
+                tray.Balloon("Download complete", $"{item.FileName}. Click to show it in its folder.", () => Format.ShowInFolder(item.FinalPath));
             else if (item.State == DownloadState.Failed)
-                s_tray.Balloon("Download failed", $"{(item.FileName.Length > 0 ? item.FileName : item.Url)}: {item.Error}", ShowTrayWindow);
+                tray.Balloon("Download failed", $"{(item.FileName.Length > 0 ? item.FileName : item.Url)}: {item.Error}", ShowTrayWindow);
         }
     }
 
-    /// <summary>The tray icon's click: the browser (or Apps) put away comes back; otherwise the downloads.</summary>
+    /// <summary>The Apps icon's click: the browser (or Apps) put away comes back; otherwise Apps (the downloads, when Downloads has no icon of its own).</summary>
     private static void OnTrayClicked()
     {
         if (Parked || s_hiddenApps.Count > 0) { RestoreFromTray(); return; }
-        ShowTrayWindow();
+        if (s_dlTray is null) ShowTrayWindow();
+        else Controls.PrismWidget.ShowWidget();
+    }
+
+    /// <summary>
+    /// The Downloads icon: there while downloads run or wait, for a download manager, and while only the downloader runs.
+    /// Its mark is drawn again only when what it shows changes (the ring moves in 2.5% steps).
+    /// </summary>
+    private static void UpdateDownloadsIcon(List<DownloadItem> active, bool paused)
+    {
+        var want = s_tray is not null && (s_background || Resident || active.Count > 0 || paused);
+        if (!want)
+        {
+            if (s_dlTray is { } gone) { s_dlTray = null; gone.Dispose(); s_dlMarkKey = ""; }
+            return;
+        }
+        double? progress = null;
+        if (active.Count > 0)
+        {
+            var total = active.Sum(i => Math.Max(0, i.Total));
+            progress = total > 0 ? Math.Clamp((double)active.Sum(i => i.Downloaded) / total, 0, 1) : 0;
+        }
+        var key = $"{(progress is { } p ? Math.Round(p * 40) : -1)}:{active.Count}";
+        s_dlProgress = progress;
+        s_dlCount = active.Count;
+        if (s_dlTray is null)
+        {
+            s_dlMarkKey = key;
+            s_dlTray = new TrayIcon("Vireo Downloads", px => TrayMarks.Downloads(px, s_dlProgress, s_dlCount), SelfTesting ? null : DownloadsTrayId);
+            s_dlTray.Clicked += () => Application.Current.Dispatcher.BeginInvoke(ShowTrayWindow);
+            s_dlTray.RightClicked += () => Application.Current.Dispatcher.BeginInvoke(ShowDownloadsTrayMenu);
+            AskToKeepTrayIcons();
+            return;
+        }
+        if (key == s_dlMarkKey) return;
+        s_dlMarkKey = key;
+        s_dlTray.Redraw();
+    }
+
+    /// <summary>The Downloads icon's menu: the window, pause or carry on with everything, the browser, quit.</summary>
+    private static void ShowDownloadsTrayMenu()
+    {
+        if (s_dlTray is not { } tray || Core.ProfileContext.Default.Downloads is not { } engine) return;
+        var running = engine.Items.Where(i => i.Parent is null && i.State is DownloadState.Downloading or DownloadState.Queued).ToList();
+        var waiting = engine.Items.Where(i => i.Parent is null && i.State == DownloadState.Paused).ToList();
+        var items = new List<(string Text, Action Do)?> { ("Downloads", ShowTrayWindow) };
+        if (running.Count > 0) items.Add(("Pause all", () => { foreach (var i in running) engine.Pause(i); UpdateTray(engine); }));
+        else if (waiting.Count > 0) items.Add(("Carry on with all", () => { foreach (var i in waiting) engine.Resume(i); UpdateTray(engine); }));
+        items.Add(null);
+        items.Add(("Open browser", OpenBrowserFromTray));
+        items.Add(("Quit Vireo", QuitAll));
+        tray.ShowMenu(items, firstIsDefault: true);
+    }
+
+    /// <summary>
+    /// Windows puts new icons in the overflow (the ^ by the clock). Vireo asks once, by a notification, whether to keep its
+    /// icons in view; only a click on it changes anything, never silently, and never in a self-test (that is Windows' own
+    /// list, outside the test's folder). Windows 11 keeps the choice per icon under NotifyIconSettings (IsPromoted).
+    /// </summary>
+    private static void AskToKeepTrayIcons()
+    {
+        if (SelfTesting || SettingsNow is not { TrayKeepAsked: false } s || s_dlTray is not { } tray) return;
+        s.TrayKeepAsked = true;
+        s.Commit();
+        tray.Balloon("Keep Vireo's icons by the clock?", "Click here to keep Downloads and Apps in view, next to the clock.", () => TrayPromotion.Promote(Environment.ProcessPath));
     }
 
     /// <summary>The tooltip when nothing is downloading: "Vireo", and what is playing.</summary>
@@ -346,7 +428,7 @@ public partial class MainWindow
         }
         s_trayWindow.ShowProfiles(ProfilesDownloading());
         if (s_trayWindow.IsVisible) s_trayWindow.Hide();
-        else s_trayWindow.ShowNearTray(s_tray?.IconRect());
+        else s_trayWindow.ShowNearTray(DlTray?.IconRect());
     }
 
     /// <summary>
@@ -398,6 +480,9 @@ public partial class MainWindow
         s_clipboard = null;
         s_tray?.Dispose();
         s_tray = null;
+        s_dlTray?.Dispose();
+        s_dlTray = null;
+        s_dlMarkKey = "";
         if (s_trayWindow is { } w) { s_trayWindow = null; w.Close(); }
     }
 
@@ -497,10 +582,11 @@ public partial class MainWindow
     internal static Window? TrayWindowForTest => s_trayWindow;
 
     /// <summary>For tests: what the tray icon says now, and the last notification it showed.</summary>
-    internal static string? TrayTip => s_tray?.Tip;
-    internal static string? TrayLastBalloon => s_tray?.LastBalloon;
+    internal static string? TrayTip => DlTray?.Tip;
+    internal static string? TrayLastBalloon => DlTray?.LastBalloon;
     internal static bool TrayShown => s_tray is not null;
     internal static bool ClipboardWatched => s_clipboard is not null;
     internal static void OfferCopiedLinkForTest(Uri link) => OfferCopiedLink(link);
-    internal static void ClickBalloonForTest() => s_tray?.ClickBalloonForTest();
+    internal static void ClickBalloonForTest() => DlTray?.ClickBalloonForTest();
+    internal static bool DownloadsTrayShown => s_dlTray is not null;
 }

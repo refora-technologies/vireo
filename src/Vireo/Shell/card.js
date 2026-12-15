@@ -11,6 +11,11 @@
 //  choice  a menu-row (10 7 inside, 8 px corners, 5 px in from the card's sides): the 14 px label, and on the right the
 //          choice in 12 px Text2 with a chevron (16 px, Text3, 4 px off); a click lists the choices beside it
 //  link    a menu-row with a glyph: the way on to more (13 px)
+//  The site card's own (his pick from the prototype, 2026-12-14):
+//  stats   three tiles side by side (Surface2, 10 px corners): a number (18 px SemiBold) over what it counts (11.5 px)
+//  hdr     a small heading (12 px SemiBold, Text3)
+//  perms   what the site may use, as one grouped list: a glyph, the name, and the choice in a small pill that lists the others
+//  foot    buttons at the bottom: { id, text, style } (ghost on the left, the rest on the right)
 
 import { send, on, $, el } from './bridge.js';
 import { soon, follow } from './layout.js';
@@ -38,9 +43,32 @@ function control(c, use) {
 }
 
 function row(r, i, id) {
-  const use = (a, value) => send('card', { id, a, row: r.id ?? String(i), value });
+  const use = (a, value, rowId) => send('card', { id, a, row: rowId ?? r.id ?? String(i), value });
   switch (r.k) {
+    case 'stats':
+      return el('div', { class: 'c-stats' }, ...(r.items || []).map(s => el('div', { class: 'c-stat' + (s.tone ? ` ${s.tone}` : '') },
+        el('b', { text: s.n ?? '' }), el('span', { text: s.label || '' }))));
+    case 'hdr': return el('div', { class: 'c-hdr', text: r.text || '' });
+    case 'perms':
+      return el('div', { class: 'c-perms' }, ...(r.items || []).map(p => {
+        const b = el('button', { class: 'c-sel', 'aria-haspopup': 'menu', 'aria-label': `${p.label}: ${p.value}` }, el('span', { text: p.value || '' }), el('span', { class: 'chev', text: '\uE70D' }));
+        b.addEventListener('click', ev => { ev.stopPropagation(); choices(b, p, (a, v) => use(a, v, p.id)); });
+        return el('div', { class: 'c-perm' }, el('span', { class: 'ic', text: p.glyph || '' }), el('span', { class: 'label', text: p.label || '' }), b);
+      }));
+    case 'foot':
+      return el('div', { class: 'c-foot' }, ...(r.buttons || []).flatMap((b, n) => {
+        const btn = el('button', { class: `${b.style || 'secondary'} card-btn`, text: b.text || '', onclick: ev => { ev.stopPropagation(); use('button', null, b.id); } });
+        return n === 0 && (b.style === 'ghost') ? [btn, el('span', { class: 'grow' })] : [btn];
+      }));
     case 'head':
+      if (r.close) {
+        const x = el('button', { class: 'c-x', 'aria-label': 'Close', title: 'Close', text: '\uE711', onclick: ev => { ev.stopPropagation(); close(); } });
+        return el('div', { class: 'c-head' },
+          el('div', { class: 'tile' }, r.icon ? el('img', { src: r.icon, alt: '' }) : el('span', { class: 'glyph', text: r.glyph || '\uE774' })),
+          el('div', { class: 'words' },
+            el('div', { class: 'title', text: r.title || '' }),
+            el('div', { class: 'line' + (r.warn ? ' warn' : ' ok') }, el('span', { class: 'glyph', text: r.lineGlyph || '' }), el('span', { text: r.line || '' }))), x);
+      }
       return el('div', { class: 'c-head' },
         el('div', { class: 'tile' }, r.icon ? el('img', { src: r.icon, alt: '' }) : el('span', { class: 'glyph', text: r.glyph || '\uE774' })),
         el('div', { class: 'words' },

@@ -153,3 +153,5 @@
 .k-fold-link { align-self: flex-start; margin-top: 10px; font: 600 13px var(--ui); color: var(--AccentTextColor); cursor: pointer; }
 /* A panel's buttons kept on screen under its scrolling list, on a fine line. */
 .k-foot { flex: none; border-top: 1px solid var(--LineColor); }
+
+.k-text.center { text-align: center; }

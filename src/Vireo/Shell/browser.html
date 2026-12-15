@@ -50,8 +50,8 @@
         <button class="icon" id="sound" data-cmd="sound" aria-label="Mute" hidden>&#xE767;</button>
         <div id="extensions" role="group" aria-label="Extensions"></div>
         <button id="media" class="media" data-cmd="media" aria-label="Videos and audio on this page"><span class="mglyph"><span class="glyph" id="media-icon">&#xE714;</span><span class="badge" id="media-count" hidden></span></span><span id="media-text" hidden></span><span class="quality" id="media-quality" hidden></span></button>
-        <button class="icon" id="apps" data-cmd="apps" aria-label="Apps" data-tip="apps"><img src="icons/apps.png" alt=""></button>
-        <button class="icon" id="downloads" data-cmd="downloads" aria-label="Downloads" data-tip="downloads"><svg class="ring" id="download-ring" viewBox="0 0 28 28" hidden><circle cx="14" cy="14" r="12"/><circle class="done" cx="14" cy="14" r="12"/></svg><span class="glyph">&#xE896;</span><span class="badge" id="download-badge" hidden></span></button>
+        <button class="icon" id="apps" data-cmd="apps" aria-label="Apps" data-tip="apps"><svg class="mark apps-mark" viewBox="0 0 18 18" aria-hidden="true"><rect x="1" y="1" width="7" height="7" rx="2"/><rect class="hot" x="10" y="1" width="7" height="7" rx="2"/><rect x="1" y="10" width="7" height="7" rx="2"/><rect x="10" y="10" width="7" height="7" rx="2"/></svg></button>
+        <button class="icon" id="downloads" data-cmd="downloads" aria-label="Downloads" data-tip="downloads"><svg class="ring" id="download-ring" viewBox="0 0 28 28" hidden><circle cx="14" cy="14" r="12"/><circle class="done" cx="14" cy="14" r="12"/></svg><svg class="mark dl-mark" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.4v10.4M5.2 8.4 10 13.2l4.8-4.8M4 17.6h12"/></svg><span class="badge" id="download-badge" hidden></span></button>
         <button class="icon" id="profile" data-cmd="profiles" aria-label="Profiles"><span class="initial" id="profile-initial">P</span><span id="profile-name" hidden></span></button>
         <button class="icon" id="menu" data-cmd="menu" aria-label="Menu" data-tip="menu">&#xE712;<span class="dot" id="update-dot" hidden></span></button>
       </div>
@@ -61,8 +61,11 @@
   </header>
   <main id="body">
     <aside id="side-tabs" hidden>
-      <div class="side-head"><button class="icon" id="collapse" data-cmd="collapse-tabs" aria-label="Collapse the tab panel" data-tip="collapse">&#xE700;</button><span id="side-title">Tabs</span></div>
+      <div class="side-head"><button class="icon" id="collapse" data-cmd="collapse-tabs" aria-label="Collapse the tab panel" data-tip="collapse">&#xE700;</button><span id="side-title">Tabs</span><label class="side-find" data-interactive><span class="glyph" aria-hidden="true">&#xE721;</span><input id="side-q" type="text" placeholder="Search tabs" aria-label="Search tabs" spellcheck="false" autocomplete="off"></label><button class="icon" id="side-new" data-cmd="newtab" aria-label="New tab" data-tip="newtab">&#xE710;</button></div>
       <div id="side-list"></div>
+      <div class="side-foot"><span id="side-count"></span><button class="icon" id="side-recent" data-cmd="recent" aria-label="Recently closed" data-tip-text="Recently closed">&#xE81C;</button><button class="icon" id="side-all" data-cmd="alltabs" aria-label="All tabs" data-tip-text="All tabs">&#xE8A9;</button></div>
+      <div class="side-grip" aria-hidden="true" title="Drag to change the width. Double-click to fold."></div>
+      <div class="side-thumb" aria-hidden="true"></div>
     </aside>
     <div id="page" aria-hidden="true"></div>
     <aside id="drawer" aria-hidden="true"></aside>

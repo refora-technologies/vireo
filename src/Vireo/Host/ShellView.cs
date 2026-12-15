@@ -172,6 +172,9 @@ public sealed record ShellLayout(RECT Page, RECT[] Over, RECT[] Caption, RECT[] 
     /// <summary>The tab strip (the row of tabs, wherever it is: top, bottom, the side).</summary>
     public RECT Tabs { get; init; }
 
+    /// <summary>How round the page's corners are, in pixels (0: square). The page is a sheet of its own beside a side tab list.</summary>
+    public float PageCorner { get; init; }
+
     /// <summary>Reads the interface's layout message: rectangles in its own units (CSS pixels), with its pixel ratio.</summary>
     public static ShellLayout Parse(JsonElement m, RECT shellBounds)
     {
@@ -199,6 +202,8 @@ public sealed record ShellLayout(RECT Page, RECT[] Over, RECT[] Caption, RECT[] 
             return [.. list];
         }
         var modal = m.TryGetProperty("modal", out var mo) && mo.ValueKind == JsonValueKind.True;
-        return new ShellLayout(One("page"), Many("over"), Many("caption"), Many("interactive"), One("min"), One("max"), One("close"), modal, scale) { Drawer = One("drawer"), Bar = One("bar"), Tabs = One("tabs") };
+        var corner = m.TryGetProperty("radius", out var ra) && ra.TryGetDouble(out var rv) && double.IsFinite(rv) ? (float)Math.Clamp(rv * scale, 0, 48) : 0f;
+        return new ShellLayout(One("page"), Many("over"), Many("caption"), Many("interactive"), One("min"), One("max"), One("close"), modal, scale)
+        { Drawer = One("drawer"), Bar = One("bar"), Tabs = One("tabs"), PageCorner = corner };
     }
 }

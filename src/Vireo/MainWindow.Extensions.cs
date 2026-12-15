@@ -59,6 +59,15 @@ public partial class MainWindow
         RefreshPanel("Extensions");
     }
 
+    private const string ChromeStore = "https://chromewebstore.google.com/category/extensions";
+    private const string EdgeStore = "https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home";
+
+    /// <summary>
+    /// The panel (his pick from the prototype, 2026-12-14): the stores first ("Get extensions", or a welcome when there are
+    /// none yet), then what is added, one quiet row each (picture, name, where it is from or Turned off; pin to the toolbar,
+    /// its switch, and a menu with Options, Remove and a waiting update), then "More ways to add" folded away: a folder, a
+    /// file, and Developer mode (ids, Reload and the folder on each row).
+    /// </summary>
     private IEnumerable<UiNode?> ExtensionsPanelBody(Ui ui)
     {
         async void Install(Func<Task<string>> install)
@@ -71,48 +80,103 @@ public partial class MainWindow
             try { await what(); await RefillExtensionsPanelAsync(); }
             catch (Exception e) { App.Log("extensions panel", e); }
         }
+        void OpenStore(string url) { CloseDrawer(); _ = OpenTabAsync(url); }
 
-        yield return ui.Text("Open an extension's page in the Chrome Web Store or Edge Add-ons and press Add to Vireo in the address box. Or add one from a folder, or a .zip or .crx file.", 12, color: "Text3", lineHeight: 17).Margin(20, 0, 20, 0);
-        yield return ui.Across(
-            ui.Button("Load unpacked", () => Install(InstallExtensionFolderAsync), "primary").Margin(0, 0, 8, 6),
-            ui.Button("Install from a file", () => Install(InstallExtensionFileAsync)).Margin(0, 0, 8, 6)).With("wrap", true).Margin(20, 10, 20, 10);
+        if (!ExtensionsAvailable)
+        {
+            yield return ui.List(ui.Empty(0xEA86, "Not in a private window", "Extensions only run in normal windows.")).Padding(10, 4, 10, 20);
+            yield break;
+        }
+        var list = InstalledExtensions;
+        if (list.Count == 0)
+        {
+            // None yet: what extensions are for, the two stores, and that an ad blocker is not needed.
+            yield return ui.Stack(
+                ui.Icon(0xEA86, 40, "Text3").Margin(0, 0, 0, 10),
+                ui.Text("Add what you are missing", 16, 600),
+                ui.Text("Dark pages, password managers, translators: Chrome extensions work in Vireo.", 13, color: "Text2", lineHeight: 19).With("maxw", 300).With("class", "center").Margin(0, 6, 0, 0),
+                ui.Button("Open the Chrome Web Store", () => OpenStore(ChromeStore), "primary").Margin(0, 14, 0, 0),
+                ui.Button("Open Edge Add-ons", () => OpenStore(EdgeStore), "ghost").Margin(0, 4, 0, 0),
+                ui.Frame(ui.Across(ui.Icon(0xEA18, 16, "Accent"),
+                        ui.Text("Vireo already blocks ads and trackers on its own, so you do not need an ad blocker.", 12, color: "Text2", lineHeight: 17).Margin(10, 0, 0, 0)).With("align", "center"),
+                    radius: 10, fill: "Surface2").Padding(12, 10, 12, 10).Margin(0, 16, 0, 0)).With("align", "center").Padding(24, 24, 24, 8);
+        }
+        else
+        {
+            yield return ui.Frame(ui.Stack(
+                    ui.Text("Get extensions", 14, 600),
+                    ui.Text("Chrome extensions work in Vireo. Pick one in a store and press Add to Vireo.", 12, color: "Text2", lineHeight: 17).Margin(0, 2, 0, 0),
+                    ui.Across(ui.Button("Chrome Web Store", () => OpenStore(ChromeStore), "primary"),
+                        ui.Button("Edge Add-ons", () => OpenStore(EdgeStore)).Margin(8, 0, 0, 0)).With("wrap", true).Margin(0, 12, 0, 0)),
+                radius: 12, fill: "AccentSoft").Padding(14, 14, 14, 14).Margin(16, 4, 16, 12);
+            var waitingCount = list.Count(e => _storeUpdateWaiting.ContainsKey(e.Id));
+            yield return ui.Across(ui.Text($"Added ({list.Count})", 12, 600, "Text2"),
+                    ui.Text(waitingCount > 0 ? (waitingCount == 1 ? "1 update waits for you" : $"{waitingCount} updates wait for you") : "Kept up to date", 12, color: "Text3"))
+                .With("justify", "space-between").With("align", "baseline").Padding(20, 6, 20, 4);
+        }
         if (_extensionsSaid.Length > 0) yield return ui.Text(_extensionsSaid, 12, color: "Danger").Margin(20, 0, 20, 8);
 
+        var dev = _settings.ExtensionsDeveloper;
         var rows = new List<UiNode>();
-        if (!ExtensionsAvailable) rows.Add(ui.Empty(0xEA86, "Not in a private window", "Extensions only run in normal windows."));
-        else if (InstalledExtensions.Count == 0) rows.Add(ui.Empty(0xEA86, "No extensions yet", "Load one to see its button next to the address bar."));
-        else
-            foreach (var ext in InstalledExtensions)
-            {
-                if (rows.Count > 0) rows.Add(ui.Rule());
-                // Its picture (36), its name (13.5 semibold), version (11 mono), what it does (12/17, at most 3 lines), Options
-                // and Remove under them; its switch on the right. 14 above, 12 below, 10 at the sides.
-                var name = ext.Manifest.Name;
-                var url = ExtensionIconUrl(ext);
-                var picture = url is not null ? ui.Image(url, 36) : ui.LetterTile(name.Length > 0 ? name[..1] : "?", Math.Abs(name.GetHashCode()) % 360, 36);
-                var id = ext.Id;
-                var actions = ui.Across(
-                    ext.OptionsUrl is { } options ? ui.Button("Options", () => _ = OpenTabAsync(options), "ghost").Margin(0, 0, 2, 0) : null,
-                    ui.Button("Remove", () => Act(() => CurrentProfile is { } p ? Extensions.RemoveAsync(p, id) : Task.CompletedTask), "ghost")).Margin(-9, 6, 0, 0);
-                rows.Add(ui.Columns("auto minmax(0, 1fr) auto",
-                    picture.Margin(0, 2, 12, 0).With("self", "start"),
-                    ui.Stack(
-                        ui.Text(name, 13.5, 600, trim: true),
-                        ext.Manifest.Version.Length > 0 ? ui.Number(ext.Manifest.Version, 11).Margin(0, 1, 0, 0) : null,
-                        ext.Manifest.Description.Length > 0 ? ui.Text(ext.Manifest.Description, 12, color: "Text2", lineHeight: 17).With("maxh", 52).Margin(0, 5, 0, 0) : null,
-                        Extensions.StoreOf(id) is { } from ? ui.Text(from == Services.ExtensionStore.Edge ? "From Edge Add-ons, kept up to date" : "From the Chrome Web Store, kept up to date", 11.5, color: "Text3").Margin(0, 5, 0, 0) : null,
-                        _storeUpdateWaiting.TryGetValue(id, out var waiting) && Extensions.StoreOf(id) is { } fromStore
-                            ? ui.Across(ui.Text($"Version {waiting} asks for more than you agreed to", 12, color: "Text2"),
-                                ui.Button("Review", () => _ = AddFromStoreAsync(fromStore, id)).Margin(8, 0, 0, 0)).Margin(0, 6, 0, 0)
-                            : null,
-                        actions),
+        foreach (var ext in list)
+        {
+            var name = ext.Manifest.Name;
+            var id = ext.Id;
+            var url = ExtensionIconUrl(ext);
+            var picture = url is not null ? ui.Image(url, 28, 7) : ui.LetterTile(name.Length > 0 ? name[..1] : "?", Math.Abs(name.GetHashCode()) % 360, 28);
+            var store = Extensions.StoreOf(id);
+            var waiting = _storeUpdateWaiting.TryGetValue(id, out var w) ? w : null;
+            var where = !ext.Enabled ? "Turned off"
+                : waiting is not null ? $"Version {waiting} asks for more"
+                : store == Services.ExtensionStore.Edge ? "Edge Add-ons" : store is not null ? "Chrome Web Store" : "Added from your computer";
+            if (ext.Manifest.Version.Length > 0) where += $" \u00b7 {ext.Manifest.Version}";
+            if (dev) where += $" \u00b7 {id}";
+            var pinned = !_settings.ExtensionsUnpinned.Contains(id);
+            var hasButton = ext.PopupUrl is not null || ext.OptionsUrl is not null;
+            var menu = new List<(string Label, Action Do)>();
+            if (ext.OptionsUrl is { } options) menu.Add(("Options", () => { CloseDrawer(); _ = OpenTabAsync(options); }));
+            if (waiting is not null && store is { } fromStore) menu.Add(($"Review version {waiting}", () => _ = AddFromStoreAsync(fromStore, id)));
+            if (dev) menu.Add(("Show its folder", () => { try { if (Directory.Exists(ext.Folder)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", ext.Folder) { UseShellExecute = true }); } catch { } }));
+            menu.Add(("Remove", () => Act(() => CurrentProfile is { } p ? Extensions.RemoveAsync(p, id) : Task.CompletedTask)));
+            rows.Add(ui.Columns("auto minmax(0, 1fr) auto",
+                picture.Margin(0, 0, 12, 0),
+                ui.Stack(
+                    ui.Text(name, 13, 500, ext.Enabled ? null : "Text3", wrap: false, trim: true),
+                    ui.Text(where, 12, color: waiting is not null ? "Text2" : "Text3", wrap: false, trim: true)).With("hover", ext.Manifest.Description.Length > 0 ? ext.Manifest.Description : null),
+                ui.Across(
+                    dev ? ui.IconButton(0xE72C, () => Act(async () =>
+                    {
+                        if (CurrentProfile is not { } p) return;
+                        await Extensions.SetEnabledAsync(p, id, false);
+                        await Extensions.SetEnabledAsync(p, id, true);
+                        _extensionsSaid = "";
+                    }), $"Reload {name}", 32, 16) : null,
+                    hasButton && ext.Enabled ? ui.IconButton(pinned ? 0xE718 : 0xE77A, () =>
+                    {
+                        if (pinned) _settings.ExtensionsUnpinned.Add(id); else _settings.ExtensionsUnpinned.Remove(id);
+                        _settings.Commit();
+                        foreach (var win in s_windows) if (!win.IsApp) _ = win.RefreshExtensionsAsync();
+                        RefreshPanel("Extensions");
+                    }, pinned ? "Unpin from the toolbar" : "Pin to the toolbar", 32, 16) : null,
+                    ui.IconMenu(0xE712, menu, $"More for {name}"),
                     ui.Switch(ext.Enabled, on => Act(async () =>
                     {
                         if (CurrentProfile is not { } p) return;
                         await Extensions.SetEnabledAsync(p, id, on);
-                    }), name).With("self", "start")).Padding(10, 14, 10, 12).With("align", "start"));
-            }
-        yield return ui.List(rows).Padding(10, 4, 10, 20);
+                    }), name).Margin(4, 0, 0, 0)).With("align", "center")).With("align", "center").Padding(10, 8, 8, 8));
+        }
+        if (rows.Count > 0) yield return ui.List(rows).Padding(10, 0, 10, 0);
+
+        // More ways to add, folded away: they are for people making extensions.
+        UiNode Way(string title, string hint, string button, Action click) =>
+            ui.Columns("minmax(0, 1fr) auto", ui.Stack(ui.Text(title, 13, 500), ui.Text(hint, 12, color: "Text3")), ui.Button(button, click))
+                .With("align", "center").Padding(4, 8, 4, 8);
+        yield return ui.Fold(0, "More ways to add (for developers)", "Fewer ways",
+            Way("From a folder", "An unpacked extension you are making", "Choose folder", () => Install(InstallExtensionFolderAsync)),
+            Way("From a file", "A .crx or .zip you downloaded", "Choose file", () => Install(InstallExtensionFileAsync)),
+            ui.Columns("minmax(0, 1fr) auto", ui.Stack(ui.Text("Developer mode", 13, 500), ui.Text("Shows ids, Reload and the folder on each row", 12, color: "Text3")),
+                ui.Switch(dev, on => { _settings.ExtensionsDeveloper = on; _settings.Commit(); RefreshPanel("Extensions"); }, "Developer mode")).With("align", "center").Padding(4, 8, 4, 8))
+            .Margin(20, 14, 20, 16);
     }
 
     /// <summary>Reads what is installed and redraws the buttons next to the address bar.</summary>
@@ -124,7 +188,7 @@ public partial class MainWindow
             try { _extensionList = await Extensions.ListAsync(CurrentProfile!); }
             catch { _extensionList = []; }
         }
-        _extensionButtons = _extensionList.Where(e => e.Enabled && (e.PopupUrl is not null || e.OptionsUrl is not null)).ToList();
+        _extensionButtons = _extensionList.Where(e => e.Enabled && (e.PopupUrl is not null || e.OptionsUrl is not null) && !_settings.ExtensionsUnpinned.Contains(e.Id)).ToList();
         Shell.Post("extensions", new
         {
             items = _extensionButtons.Select(info => new

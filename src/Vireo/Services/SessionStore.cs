@@ -9,10 +9,13 @@ namespace Vireo.Services;
 /// <paramref name="Playing"/> whether it was playing. They come back only on the same address (see Assets/memory.js).
 /// <paramref name="Seen"/> is when the tab was last looked at (UTC), so a tab left alone for days is still known as one after a restart.
 /// <paramref name="Back"/> and <paramref name="Forward"/> are the pages before and after it in the tab (nearest first), so Back
-/// still works after a restart.
+/// still works after a restart. <paramref name="Group"/> is the id of the tab group it is in (see <see cref="SessionGroup"/>).
 /// </summary>
 public sealed record SessionTab(string Url, string Title, bool Pinned, double Scroll = 0, double Video = 0, bool Playing = false, DateTime? Seen = null,
-    bool Muted = false, List<NavStep>? Back = null, List<NavStep>? Forward = null);
+    bool Muted = false, List<NavStep>? Back = null, List<NavStep>? Forward = null, string? Group = null);
+
+/// <summary>A tab group of a window: its name, its colour (#RRGGBB) and whether it was folded to its name.</summary>
+public sealed record SessionGroup(string Id, string Name, string Color, bool Folded = false);
 
 /// <summary>
 /// Where a window was: its rectangle in screen pixels (for a maximized or full-screen window, the size it goes back to),
@@ -26,9 +29,10 @@ public sealed record WindowLook(string? Panel = null);
 
 /// <summary>
 /// Something closed during the visit, newest first (for "Recently closed" and Ctrl+Shift+T, also after a restart): a tab, or a
-/// whole window (<paramref name="Window"/>; then <paramref name="Url"/> and <paramref name="Title"/> are its front tab's).
+/// whole window (<paramref name="Window"/>; then <paramref name="Url"/> and <paramref name="Title"/> are its front tab's), or a
+/// tab group (<paramref name="Group"/>, with its tabs in <paramref name="Window"/>; it comes back as a group in the window).
 /// </summary>
-public sealed record ClosedEntry(string Url, string Title, SessionWindow? Window = null, DateTime? At = null);
+public sealed record ClosedEntry(string Url, string Title, SessionWindow? Window = null, DateTime? At = null, SessionGroup? Group = null);
 
 /// <summary>One page of a tab's back or forward list.</summary>
 public sealed record NavStep(string Url, string Title);
@@ -41,20 +45,26 @@ public sealed record NavStep(string Url, string Title);
 /// back); a proper close leaves none.</param>
 /// <param name="Saved">When it was written (UTC).</param>
 /// <param name="Name">A session kept by hand ("Save this session"): the name it was given.</param>
+/// <param name="StartAt">A new tab (the start page) was the one in front: its place among <paramref name="Tabs"/> (0 to their
+/// count), so the next start opens on a new tab there, not on another tab. Null: a page was in front (<paramref name="Active"/>).</param>
+/// <param name="Groups">The tab groups of the first window (its tabs name theirs).</param>
 public sealed record SessionState(List<SessionTab> Tabs, int Active, List<SessionWindow>? More = null, WindowPlace? Place = null, WindowLook? Look = null,
-    bool Mini = false, List<ClosedEntry>? Closed = null, bool Tray = false, bool Fresh = false, DateTime? Saved = null, string? Name = null)
+    bool Mini = false, List<ClosedEntry>? Closed = null, bool Tray = false, bool Fresh = false, DateTime? Saved = null, string? Name = null, int? StartAt = null,
+    List<SessionGroup>? Groups = null)
 {
     /// <summary>Every window's tabs, the first window first.</summary>
     public IEnumerable<SessionWindow> Windows() =>
-        (Tabs.Count > 0 ? new[] { new SessionWindow(Tabs, Active, Place, Look) } : []).Concat(More ?? []);
+        (Tabs.Count > 0 ? new[] { new SessionWindow(Tabs, Active, Place, Look, Groups: Groups) } : []).Concat(More ?? []);
 
     /// <summary>Every tab in every window.</summary>
     public int TabCount => Tabs.Count + (More?.Sum(w => w.Tabs.Count) ?? 0);
     public int WindowCount => (Tabs.Count > 0 ? 1 : 0) + (More?.Count ?? 0);
 }
 
-/// <summary>Another window of the same session (the first window's tabs are the session's own).</summary>
-public sealed record SessionWindow(List<SessionTab> Tabs, int Active, WindowPlace? Place = null, WindowLook? Look = null);
+/// <summary>Another window of the same session (the first window's tabs are the session's own). <paramref name="StartAt"/>: as
+/// in <see cref="SessionState"/>, a new tab was in front there.</summary>
+public sealed record SessionWindow(List<SessionTab> Tabs, int Active, WindowPlace? Place = null, WindowLook? Look = null, int? StartAt = null,
+    List<SessionGroup>? Groups = null);
 
 /// <summary>An earlier session kept in the profile's "sessions" folder (see <see cref="SessionStore.Backups"/>).</summary>
 public sealed record SessionBackup(string Path, DateTime At, int Windows, int Tabs);
@@ -93,23 +103,70 @@ public static class SessionStore
     public static SessionState Snapshot(IEnumerable<(string Url, string Title, bool Pinned)> tabs, int active) =>
         Snapshot(tabs.Select(t => new SessionTab(t.Url, t.Title, t.Pinned)), active);
 
-    /// <summary>The same, with where each page was (scroll and video).</summary>
-    public static SessionState Snapshot(IEnumerable<SessionTab> tabs, int active)
+    /// <summary>
+    /// The same, with where each page was (scroll and video). <paramref name="activeIsStart"/>: the tab in front is a new tab
+    /// (the start page, which is not kept as a page): its place is kept instead (<see cref="SessionState.StartAt"/>).
+    /// </summary>
+    public static SessionState Snapshot(IEnumerable<SessionTab> tabs, int active, bool activeIsStart = false, IEnumerable<SessionGroup>? groups = null)
     {
         var kept = new List<SessionTab>();
         var keptActive = 0;
+        int? startAt = null;
         var i = 0;
         foreach (var tab in tabs)
         {
-            if (Restorable(tab.Url) && kept.Count < MaxTabs)
+            if (i == active && activeIsStart) startAt = kept.Count;
+            else if (Restorable(tab.Url) && kept.Count < MaxTabs)
             {
                 if (i == active) keptActive = kept.Count;
                 kept.Add(Clean(tab));
             }
             i++;
         }
-        return new SessionState(kept, keptActive);
+        // Only beside pages that come back (a new tab alone is what a start opens anyway).
+        if (startAt is { } at)
+        {
+            if (kept.Count == 0) startAt = null;
+            else keptActive = Math.Min(at, kept.Count - 1);
+        }
+        var (keptTabs, keptGroups) = KeepGroups(kept, groups);
+        return new SessionState(keptTabs, keptActive, StartAt: startAt, Groups: keptGroups);
     }
+
+    public const int MaxGroupName = 40;
+
+    /// <summary>
+    /// The groups that still have a tab, each made sound (an id, a name of at most <see cref="MaxGroupName"/>, a #RRGGBB
+    /// colour); a tab naming a group that is not there is in none.
+    /// </summary>
+    /// <summary>A group made sound (null: it has no usable id).</summary>
+    public static SessionGroup? CleanGroup(SessionGroup? g)
+    {
+        if (g is null || string.IsNullOrWhiteSpace(g.Id) || g.Id.Length > 40) return null;
+        var name = string.Join(' ', (g.Name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (name.Length > MaxGroupName) name = name[..MaxGroupName].TrimEnd();
+        var color = g.Color is { Length: 7 } c && c[0] == '#' && c.Skip(1).All(Uri.IsHexDigit) ? c : "#7AA7FF";
+        return g with { Name = name.Length > 0 ? name : "Group", Color = color };
+    }
+
+    public static (List<SessionTab> Tabs, List<SessionGroup>? Groups) KeepGroups(List<SessionTab> tabs, IEnumerable<SessionGroup>? groups)
+    {
+        var known = new Dictionary<string, SessionGroup>();
+        foreach (var g in groups ?? [])
+            if (CleanGroup(g) is { } clean && !known.ContainsKey(clean.Id)) known[clean.Id] = clean;
+        var used = new List<SessionGroup>();
+        var result = tabs.Select(t =>
+        {
+            if (t.Group is null) return t;
+            if (t.Pinned || !known.TryGetValue(t.Group, out var g)) return t with { Group = null };
+            if (!used.Contains(g)) used.Add(g);
+            return t;
+        }).ToList();
+        return (result, used.Count > 0 ? used : null);
+    }
+
+    /// <summary>A kept start-page place that fits these tabs (0 to their count), else null.</summary>
+    public static int? StartPlace(int? at, int tabs) => at is { } n && tabs > 0 && n >= 0 && n <= tabs ? n : null;
 
     /// <summary>Numbers a page reported are only kept when they make sense (a page can send anything).</summary>
     private static SessionTab Clean(SessionTab t) => t with
@@ -195,19 +252,21 @@ public static class SessionStore
         if (text is null) return null;
         var state = JsonSerializer.Deserialize<SessionState>(text) ?? throw new JsonException("empty");
         if (state.Tabs is null) throw new JsonException("no tabs");
-        var tabs = Keep(state.Tabs);
+        var (tabs, groups) = KeepGroups(Keep(state.Tabs), state.Groups);
         var more = state.More?.Where(w => w is not null).Select(Window).OfType<SessionWindow>().Take(MaxWindows - 1).ToList();
         var closed = state.Closed?.Where(c => c is not null && Restorable(c.Url))
-            .Select(c => c with { Title = c.Title ?? "", Window = c.Window is null ? null : Window(c.Window) }).Take(MaxClosed).ToList();
+            .Select(c => c with { Title = c.Title ?? "", Window = c.Window is null ? null : Window(c.Window), Group = c.Group is null ? null : CleanGroup(c.Group) })
+            .Where(c => c.Group is null || c.Window is not null).Take(MaxClosed).ToList();
         var name = state.Name is { } n ? (n.Length > MaxName ? n[..MaxName] : n).Trim() : null;
         return new SessionState(tabs, Math.Clamp(state.Active, 0, Math.Max(0, tabs.Count - 1)), more is { Count: > 0 } ? more : null,
-            Valid(state.Place), state.Look, state.Mini, closed is { Count: > 0 } ? closed : null, state.Tray, state.Fresh, state.Saved, name is { Length: > 0 } ? name : null);
+            Valid(state.Place), state.Look, state.Mini, closed is { Count: > 0 } ? closed : null, state.Tray, state.Fresh, state.Saved, name is { Length: > 0 } ? name : null,
+            StartPlace(state.StartAt, tabs.Count), groups);
 
         static List<SessionTab> Keep(List<SessionTab>? tabs) => (tabs ?? []).Where(t => t is not null && Restorable(t.Url)).Take(MaxTabs).Select(Clean).ToList();
         static SessionWindow? Window(SessionWindow w)
         {
-            var t = Keep(w.Tabs);
-            return t.Count == 0 ? null : new SessionWindow(t, Math.Clamp(w.Active, 0, t.Count - 1), Valid(w.Place), w.Look);
+            var (t, g) = KeepGroups(Keep(w.Tabs), w.Groups);
+            return t.Count == 0 ? null : new SessionWindow(t, Math.Clamp(w.Active, 0, t.Count - 1), Valid(w.Place), w.Look, StartPlace(w.StartAt, t.Count), g);
         }
     }
 
@@ -314,7 +373,7 @@ public static class SessionStore
             var file = Path.Combine(folder, $"{at:yyyyMMdd-HHmmss-fff}.json");
             name = name.Trim();
             if (name.Length > MaxName) name = name[..MaxName];
-            var kept = new SessionState(state.Tabs, state.Active, state.More?.Select(w => w with { Place = null }).ToList(), Look: state.Look, Saved: at, Name: name.Length > 0 ? name : "Session");
+            var kept = new SessionState(state.Tabs, state.Active, state.More?.Select(w => w with { Place = null }).ToList(), Look: state.Look, Saved: at, Name: name.Length > 0 ? name : "Session", Groups: state.Groups);
             SafeFile.Write(file, ToJson(kept), vault);
             return new SavedSession(file, kept.Name!, at, kept);
         }

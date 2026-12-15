@@ -140,6 +140,7 @@ function showDownloads(d) {
   const on = !!(d && d.active);
   const was = !ring.hidden;
   ring.hidden = !on;
+  $('#downloads').classList.toggle('going', on);
   if (on) {
     // The ring grows in once, when downloads start; after that it only fills (gliding to each new amount), or spins while
     // the sizes are not known yet.

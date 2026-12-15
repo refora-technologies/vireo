@@ -215,6 +215,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("sessions", RunSessionStepsAsync);
         await Step("habits", RunHabitStepsAsync);
         await Step("historypanel", RunHistoryPanelStepsAsync);
+        await Step("picks", RunPickStepsAsync);
         await Step("extensions", RunExtensionStepsAsync);
         await Step("launch", RunLaunchStepsAsync);
         await Step("streams", RunStreamStepsAsync);

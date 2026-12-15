@@ -64,7 +64,7 @@ internal sealed partial class SelfTest
         // Extensions, Profiles, Import: their parts are there
         w.ShowExtensions();
         await Task.Delay(700);
-        Check("Extensions shows how to add one", await Q<bool>("[...document.querySelectorAll('.sp-card .pbtn')].some(b => b.textContent.startsWith('Load unpacked'))"));
+        Check("Extensions shows how to add one", await Q<bool>("[...document.querySelectorAll('.sp-card .pbtn')].some(b => b.textContent.includes('Chrome Web Store'))"));
         await HoverEveryButtonAsync("Extensions panel (HTML)");
         w.ShowProfiles();
         await Task.Delay(700);

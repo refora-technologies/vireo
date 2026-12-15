@@ -64,7 +64,18 @@
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 .tab .title { flex: 1; min-width: 0; margin: 0 4px 0 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tab.asleep .title, .tab.asleep .fav { opacity: .55; }
+/* A sleeping tab: its icon and name fade, and a small moon sits on the icon (the moon itself does not fade). */
+.tab.asleep:not(.active) .fav img, .tab.asleep:not(.active) .fav .globe { opacity: .45; filter: grayscale(.6); transition: opacity .4s, filter .4s; }
+.tab.asleep:not(.active) .title { opacity: .55; }
+.tab .moon {
+  position: absolute; right: -7px; bottom: -6px; width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center;
+  font: 9px/1 var(--icons); background: #5A64D6; color: #fff; box-shadow: 0 0 0 2px var(--StripColor); pointer-events: none;
+}
+:root.light .tab .moon { background: #4F59C9; }
+.tab.active .moon { display: none; }
+.tab .moon.drop { animation: moondrop .5s cubic-bezier(.23, 1, .32, 1); }
+@keyframes moondrop { from { opacity: 0; transform: translateY(-6px) rotate(-30deg) scale(.6); } }
+:root.reduced .tab .moon.drop { animation: none; }
 .tab .badge-icon { font: 14px/1 var(--icons); color: var(--Text3Color); padding: 2px; margin-right: 1px; border-radius: 4px; cursor: pointer; }
 .tab .badge-icon:hover { background: var(--Surface4Color); color: var(--TextColor); }
 .tab .badge-icon.capture { color: var(--TextColor); }
@@ -163,8 +174,16 @@
 .media .badge { top: -5px; right: -7px; }
 #media-text { margin-left: 7px; font: 500 13px var(--ui); color: var(--TextColor); }
 .quality { margin-left: 7px; padding: 1px 5px; border-radius: 4px; background: var(--Surface3Color); font: 500 11px var(--mono); color: var(--Text2Color); }
-#downloads .glyph { font-size: 18px; }
-#downloads .badge { top: 0; right: 0; }
+/* The same marks as by the clock (TrayMarks.cs): Apps, four tiles with one in the accent; Downloads, an arrow over a line that
+   steps inside the ring while downloads run, with the count at its foot. */
+.mark { width: 18px; height: 18px; flex: none; }
+.apps-mark rect { fill: currentColor; }
+.apps-mark .hot { fill: var(--AccentColor); }
+.dl-mark { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+  transition: transform 220ms cubic-bezier(.23, 1, .32, 1); }
+#downloads.going .dl-mark { transform: scale(.62); stroke-width: 2.4; }
+#downloads .badge { top: auto; bottom: 0; right: 0; }
+:root.reduced .dl-mark { transition: none; }
 .ring { position: absolute; inset: 4px; width: 28px; height: 28px; transform: rotate(-90deg); }
 .ring circle { fill: none; stroke: var(--Line2Color); stroke-width: 2; }
 .ring .done { stroke: var(--AccentColor); stroke-dasharray: 75.4; stroke-dashoffset: 75.4; transition: stroke-dashoffset 900ms linear; }
@@ -317,6 +336,7 @@
 .menu .item.accent { color: var(--AccentTextColor); }
 .menu .item.danger, .menu .item.danger .ic { color: var(--DangerColor); }
 .menu .ic { width: 20px; margin-right: 12px; flex: none; text-align: center; font: 18px/1 var(--icons); color: var(--Text2Color); }
+.menu .ic .mark { display: block; width: 16px; height: 16px; margin: 1px auto 0; }
 .menu .ic.img { width: 18px; height: 18px; margin: 0 13px 0 1px; object-fit: contain; }
 .menu .ic.end { order: 3; margin: 0 0 0 8px; }
 .menu .label { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -526,6 +546,30 @@
 .c-link { margin-top: 2px; font: 400 13px var(--ui); }
 .c-link .ic { width: 20px; margin-right: 12px; font: 18px/1 var(--icons); color: var(--Text2Color); text-align: center; }
 .card-btn { height: 32px; padding: 0 14px; font: 500 12px var(--ui); }
+/* The site card (the shield's), his pick from the prototype: counts in three tiles, what the site may use as one grouped
+   list with small choice pills, and the buttons at the bottom. */
+.c-head .words { flex: 1; }
+.c-head .line.ok { color: var(--AccentTextColor); }
+.c-x { width: 28px; height: 28px; flex: none; align-self: flex-start; margin: -2px -6px 0 8px; border-radius: 8px; display: grid; place-items: center;
+  font: 12px/1 var(--icons); color: var(--Text2Color); background: transparent; transition: background-color 140ms ease-out, color 140ms ease-out; }
+.c-x:hover { background: var(--HoverColor); color: var(--TextColor); }
+.c-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 2px 14px 8px; }
+.c-stat { min-width: 0; padding: 10px; border-radius: 10px; background: var(--Surface2Color); display: flex; flex-direction: column; }
+.c-stat b { font: 600 18px/22px var(--ui); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-stat span { font: 400 11.5px/15px var(--ui); color: var(--Text2Color); }
+.c-stat.accent b { color: var(--AccentTextColor); }
+.c-hdr { margin: 8px 16px 6px; font: 600 12px var(--ui); color: var(--Text3Color); }
+.c-perms { display: flex; flex-direction: column; gap: 2px; margin: 0 14px 4px; border-radius: 10px; overflow: hidden; }
+.c-perm { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 6px 0 12px; background: var(--Surface2Color); }
+.c-perm .ic { width: 16px; font: 14px/1 var(--icons); color: var(--Text2Color); text-align: center; }
+.c-perm .label { flex: 1; min-width: 0; font: 400 13.5px var(--ui); }
+.c-sel { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px 0 10px; border-radius: 6px; background: var(--Surface3Color); color: var(--TextColor);
+  font: 500 12px var(--ui); transition: background-color 140ms ease-out; }
+.c-sel:hover { background: color-mix(in srgb, var(--TextColor) 10%, var(--Surface3Color)); }
+.c-sel .chev { font: 9px/1 var(--icons); color: var(--Text2Color); }
+.c-foot { display: flex; align-items: center; gap: 8px; margin: 8px 14px 8px; }
+.c-foot .grow { flex: 1; }
+.c-foot .danger { color: var(--DangerColor, #FF5C7A); }
 .c-list { position: fixed; z-index: 46; }
 .c-list .item .tick { width: 22px; flex: none; font: 14px/1 var(--icons); opacity: 0; }
 .c-list .item.chosen .tick { opacity: 1; }
@@ -693,3 +737,141 @@
 .ov-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ov-canvas.goo { filter: url(#goo); }
 .ov-canvas.goo2 { filter: url(#goo2); }
+
+/* ---- Tab groups: a name pill in the group's colour before its first tab (5 px corners), a line in that colour under its
+   tabs; folded, only the pill stays. Group colours are never teal or green (that is the tab you are on). ---- */
+.gpill {
+  flex: none; align-self: flex-end; display: inline-flex; align-items: center; gap: 5px; height: 22px; max-width: 180px; margin: 0 4px 5px 6px;
+  padding: 0 8px 0 6px; border-radius: 5px; background: var(--gc); color: #0B0F0E; font: 600 11.5px var(--ui); white-space: nowrap; cursor: pointer;
+  transition: filter var(--quick) var(--out), scale 120ms var(--out);
+}
+.gpill:hover { filter: brightness(1.08); }
+.gpill:active { scale: .96; }
+.gpill:focus-visible { outline: 2px solid var(--TextColor); outline-offset: 2px; }
+.gpill .gchev { font: 8px/1 var(--icons); transition: rotate 200ms cubic-bezier(.23, 1, .32, 1); }
+.gpill.folded .gchev { rotate: -90deg; }
+.gpill .gname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gpill .gcount { font: 600 10px var(--mono); opacity: .7; }
+.gpill .gicons { display: none; }
+.gpill.folded .gicons { display: inline-flex; margin-left: 2px; }
+.gpill .gicons img { width: 12px; height: 12px; margin-left: -3px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px var(--gc); }
+/* the line under a group's tabs (above them with the tabs at the bottom) */
+.tab.tg { background-image: linear-gradient(var(--gc), var(--gc)); background-size: calc(100% - 12px) 2px; background-position: 6px calc(100% - 2px); background-repeat: no-repeat; }
+:root.tabs-bottom .tab.tg { background-position: 6px 2px; }
+.tab.tg + .tab.tg::after { display: none; }
+/* folded: the group's tabs step out of the row */
+.tab.tg-folded { flex-basis: 0 !important; min-width: 0 !important; max-width: 0; padding: 0; opacity: 0; overflow: hidden; pointer-events: none; }
+.tab.tg-folded::after { display: none; }
+/* chosen with Ctrl+click */
+.tab.chosen::before { background: color-mix(in srgb, var(--AccentColor) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--AccentColor) 60%, transparent); }
+/* beside the page: the pill is a heading over its tabs, which sit in a little with a line in the group's colour */
+:root.tabs-side .gpill { align-self: flex-start; height: 24px; max-width: calc(100% - 20px); margin: 8px 8px 2px 10px; border-radius: 6px; padding: 0 9px 0 7px; }
+:root.tabs-side .tab.tg { margin-left: 16px; background-image: none; }
+:root.tabs-side .tab.tg .fav::before { content: ''; position: absolute; left: -16px; top: -10px; bottom: -10px; width: 2px; border-radius: 1px; background: var(--gc); opacity: .8; }
+:root.tabs-side .tab.tg.tg-last .fav::before { bottom: 0; }
+:root.tabs-side .tab.tg-folded { display: none; }
+:root.compact .gpill { align-self: center; margin: 8px 0 2px; padding: 0 7px; }
+:root.compact .gpill .gname, :root.compact .gpill .gicons { display: none; }
+:root.compact .tab.tg { margin-left: 6px; }
+:root.compact .tab.tg .fav::before { left: -9px; }
+/* the card to name and colour a group (6 px square swatches) */
+.gedit { position: fixed; z-index: 90; width: 256px; padding: 12px; border-radius: 12px; background: var(--Surface2Color);
+  box-shadow: 0 0 0 1px var(--Line2Color), 0 16px 40px rgba(0, 0, 0, .45); animation: gedit-in 180ms cubic-bezier(.23, 1, .32, 1); }
+:root.light .gedit { box-shadow: 0 0 0 1px var(--Line2Color), 0 12px 32px rgba(0, 0, 0, .16); }
+@keyframes gedit-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.gedit input { width: 100%; box-sizing: border-box; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--Line2Color);
+  background: var(--Surface3Color); color: var(--TextColor); font: 500 13px var(--ui); outline: none; user-select: text; -webkit-user-select: text; }
+.gedit input:focus { border-color: var(--TextColor); }
+.gcolors { display: flex; gap: 8px; margin: 12px 2px 8px; }
+.gcolor { width: 22px; height: 22px; padding: 0; border-radius: 6px; background: var(--c); cursor: pointer; transition: scale 120ms var(--out); }
+.gcolor.on { box-shadow: 0 0 0 2px var(--Surface2Color), 0 0 0 4px var(--c); }
+.gcolor:active { scale: .92; }
+.gcolor:focus-visible { outline: 2px solid var(--TextColor); outline-offset: 3px; }
+.ghint { font: 400 11.5px var(--ui); color: var(--Text3Color); }
+:root.reduced .gedit { animation: none; }
+:root.reduced .gpill .gchev { transition: none; }
+
+/* ---- The side tab list, reworked: search and + at the top, pinned tabs as a grid of icons, its own thin scroll mark, the
+   edge dragged to size it, folded to a rail that opens over the page on a rest, a foot with the count; the page a sheet of
+   its own beside it, so the list never runs into a page of the same colour. ---- */
+#side-tabs { position: relative; display: flex; flex-direction: column; width: var(--side-w, 248px); background: var(--StripColor); transition: width 200ms cubic-bezier(.23, 1, .32, 1); }
+:root.private #side-tabs { background: var(--PrivateFrame); }
+:root.mica #side-tabs { background: transparent; }
+:root.side-sizing #side-tabs { transition: none; }
+:root.side-sizing, :root.side-sizing * { cursor: col-resize !important; }
+#side-title { display: none; }
+.side-head { gap: 6px; padding: 6px 6px 4px 8px; }
+.side-find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 9px; background: var(--Surface2Color); color: var(--Text3Color); cursor: text; }
+.side-find .glyph { font: 12px/1 var(--icons); }
+.side-find input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 0; background: none; color: var(--TextColor); font: 400 12.5px var(--ui); user-select: text; -webkit-user-select: text; }
+.side-find input::placeholder { color: var(--Text3Color); }
+.side-find:focus-within { background: var(--Surface3Color); box-shadow: inset 0 0 0 1px var(--Line2Color); }
+#side-new { flex: none; }
+:root.compact:not(.side-peek) .side-find, :root.compact:not(.side-peek) #side-new { display: none; }
+/* the list: no gutter or arrows; soft fades where it scrolls on */
+#side-list { scrollbar-width: none; }
+#side-list::-webkit-scrollbar { display: none; }
+#side-list.fade-top { -webkit-mask: linear-gradient(transparent, #000 18px); mask: linear-gradient(transparent, #000 18px); }
+#side-list.fade-bottom { -webkit-mask: linear-gradient(#000 calc(100% - 22px), transparent); mask: linear-gradient(#000 calc(100% - 22px), transparent); }
+#side-list.fade-top.fade-bottom { -webkit-mask: linear-gradient(transparent, #000 18px, #000 calc(100% - 22px), transparent); mask: linear-gradient(transparent, #000 18px, #000 calc(100% - 22px), transparent); }
+.side-thumb { position: absolute; right: 2px; width: 4px; border-radius: 2px; background: var(--Text3Color); opacity: 0; pointer-events: none; transition: opacity 300ms var(--out); }
+:root.tabs-right .side-thumb { right: auto; left: 2px; }
+#side-tabs:hover .side-thumb, #side-tabs.scrolling .side-thumb { opacity: .45; }
+/* pinned tabs: a grid of icons at the top of the list */
+:root.tabs-side #tabs { flex-direction: row; flex-wrap: wrap; align-content: flex-start; padding: 2px 0 8px; }
+:root.tabs-side #tabs > * { flex: 1 0 calc(100% - 12px); }
+:root.tabs-side #tabs > .gpill { flex: 0 1 auto; }
+:root.tabs-side #tabs > .tab.tg { flex-basis: calc(100% - 22px); }
+:root.tabs-side #tabs > .tab.pinned { flex: 0 0 calc(25% - 8px); height: 40px; justify-content: center; padding: 0; margin: 2px 4px; border-radius: 10px; background: var(--Surface2Color); }
+:root.tabs-side .tab.pinned .title, :root.tabs-side .tab.pinned .x, :root.tabs-side .tab.pinned .badge-icon { display: none !important; }
+:root.tabs-side .tab.pinned.active { box-shadow: inset 0 0 0 1.5px var(--AccentColor); }
+:root.tabs-side .tab.pinned.active::after { display: none; }
+:root.tabs-side .tab.pinned + .tab:not(.pinned), :root.tabs-side .tab.pinned + .gpill { margin-top: 10px; }
+:root.compact:not(.side-peek).tabs-side #tabs > .tab.pinned { flex: 0 0 calc(100% - 12px); height: 36px; background: none; margin: 1px 6px; }
+:root.tabs-side .newtab-row { display: none; }
+/* searching: tabs without the words step aside; groups open (their pills go) while searching */
+.tab.miss { display: none !important; }
+:root.side-searching .gpill { display: none; }
+:root.side-searching .tab.tg-folded { display: flex !important; flex-basis: auto !important; max-width: none; opacity: 1; pointer-events: auto; }
+:root.side-searching.tabs-side .tab.tg { margin-left: 6px; }
+:root.side-searching .tab.tg .fav::before { display: none; }
+/* rows: calmer; the shown tab carries the accent bar, hovering only lifts; close buttons only under the pointer or focus */
+:root.tabs-side .tab:not(.pinned) { border-radius: 8px; }
+:root.tabs-side .tab::before { border-radius: 8px; }
+:root.tabs-side .tab:not(.active) .title { color: var(--Text2Color); }
+:root.tabs-side .tab:hover .title { color: var(--TextColor); }
+:root.tabs-side .tab.active .title { font-weight: 500; }
+:root.tabs-side .tab .x { opacity: 0; transition: opacity 120ms var(--out), background-color 120ms var(--out); }
+:root.tabs-side .tab:hover .x, :root.tabs-side .tab:focus-within .x, :root.tabs-side .tab .x:focus-visible { opacity: 1; }
+/* the foot */
+.side-foot { flex: none; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 6px 4px 12px; border-top: 1px solid var(--LineColor); font: 400 11.5px var(--ui); color: var(--Text3Color); }
+#side-count { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.side-foot .icon { width: 30px; height: 30px; font-size: 13px; }
+:root.compact:not(.side-peek) .side-foot { flex-direction: column; height: auto; padding: 6px 0; }
+:root.compact:not(.side-peek) #side-count { display: none; }
+/* the grip on the inner edge: drag to size, double-click to fold */
+.side-grip { position: absolute; top: 0; bottom: 0; right: -6px; width: 8px; z-index: 5; cursor: col-resize; }
+:root.tabs-right .side-grip { right: auto; left: -6px; }
+:root.compact:not(.side-peek) .side-grip { display: none; }
+.side-grip::after { content: ''; position: absolute; top: 50%; left: 3px; width: 2px; height: 36px; margin-top: -18px; border-radius: 1px; background: var(--Text3Color); opacity: 0; transition: opacity 150ms var(--out); }
+.side-grip:hover::after, :root.side-sizing .side-grip::after { opacity: .6; }
+/* folded: a rail of icons (56 px); resting on it opens the list over the page (the page keeps its place) */
+:root.compact #side-tabs { width: 56px; }
+:root.compact.side-peek #side-tabs { z-index: 40; width: var(--side-w, 248px); margin-right: calc(56px - var(--side-w, 248px)); background: var(--Surface1Color);
+  box-shadow: 18px 0 40px -18px rgba(0, 0, 0, .6); border-radius: 0 12px 12px 0; }
+:root.compact.side-peek.tabs-right #side-tabs { margin-right: 0; margin-left: calc(56px - var(--side-w, 248px)); border-radius: 12px 0 0 12px; box-shadow: -18px 0 40px -18px rgba(0, 0, 0, .6); }
+:root.compact.side-peek .tab .title, :root.compact.side-peek .tab .x { display: block !important; }
+:root.compact.side-peek .tab:not(.pinned) { justify-content: flex-start !important; padding: 0 6px 0 10px !important; }
+:root.compact.side-peek .gpill .gname { display: inline !important; }
+:root.compact:not(.side-peek) .tab .badge-icon:not([hidden]) { position: absolute; right: 8px; top: 3px; display: grid; place-items: center; width: 15px; height: 15px; padding: 0; border-radius: 50%; font-size: 8px; background: var(--Surface3Color); color: var(--TextColor); }
+/* the page: a sheet of its own beside the list, 8 px below the top bar (never against it; its corners are cut round by the window: the layout reports this radius) */
+:root.tabs-side #page { margin: 8px 8px 8px 0; border-radius: 10px; box-shadow: 0 0 0 1px var(--Line2Color); }
+:root.tabs-right #page { margin: 8px 0 8px 8px; }
+:root.tabs-side.drawer-open #page { margin-right: 0; }
+:root.tabs-side.fullscreen #page { margin: 0; border-radius: 0; box-shadow: none; }
+:root.reduced #side-tabs { transition: none; }
+.c-foot .card-btn { height: 32px; border-radius: 9px; }
+.c-foot .ghost { padding: 0 10px; border: 0; background: transparent; color: var(--Text2Color); font: 500 12px var(--ui); transition: background-color 140ms ease-out, color 140ms ease-out; }
+.c-foot .ghost:hover { background: var(--HoverColor); color: var(--TextColor); }
+.c-foot .secondary:hover { background: var(--HoverColor); }
+.c-foot .card-btn:active { transform: scale(.97); }

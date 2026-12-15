@@ -53,7 +53,7 @@ internal sealed partial class SelfTest
             await WaitFor(() => PrismWidget.IsShowing && PrismWidget.PageReadyForTest, 20000);
             const string Card = """
                 (() => {
-                  const np = document.querySelector('.np'); if (!np || np.hidden) return 'hidden';
+                  const np = document.querySelector('.isl .np'), isl = document.querySelector('.isl'); if (!np || np.hidden || !isl || isl.hidden) return 'hidden';
                   const q = (s) => np.querySelector(s);
                   return [q('.np-n').textContent, q('.np-a').textContent, q('.np-site').textContent, q('.np-art').classList.contains('plain') ? 'plain' : q('.np-pic').naturalWidth > 0 ? 'picture' : 'picture not loaded',
                     q('.np-prev').disabled ? 'prev off' : 'prev on', q('.np-next').disabled ? 'next off' : 'next on', q('.np-pp').title,
@@ -71,6 +71,21 @@ internal sealed partial class SelfTest
             Check("Now playing shows the page's own title, artist and picture", shown.Contains("Test song for the card | Test artist") && shown.Contains("| picture |"), $"{shown} ({started})");
             Check("with previous dimmed (the page has none) and next on", shown.Contains("prev off") && shown.Contains("next on"), shown);
             Check("with where it is and the moving bars while it plays", shown.Contains("| line |") && shown.Contains("bars") && shown.Contains("Pause"), shown);
+            // The Island: a pill with the title; resting the pointer on it opens the card in place (not passing over); leaving
+            // or Escape closes it.
+            var pill = (await AppsEval("(() => { const i = document.querySelector('.isl'); return i ? [i.querySelector('.pt').textContent, i.classList.contains('on') ? 'open' : 'closed', getComputedStyle(i.querySelector('.np')).display].join(' | ') : 'none'; })()")).Trim('"');
+            Check("the Island rests as a pill with the title and artist", pill.StartsWith("Test song for the card \u00b7 Test artist") && pill.Contains("closed") && !pill.EndsWith("none"), pill);
+            await AppsEval("(() => { const i = document.querySelector('.isl'); i.dispatchEvent(new PointerEvent('pointerenter')); i.dispatchEvent(new PointerEvent('pointerleave')); return ''; })()");
+            await Task.Delay(400);
+            Check("passing over it does not open it", (await AppsEval("document.querySelector('.isl').classList.contains('on') ? 'open' : 'closed'")).Trim('"') == "closed");
+            await AppsEval("(() => { document.querySelector('.isl').dispatchEvent(new PointerEvent('pointerenter')); return ''; })()");
+            await Task.Delay(450);
+            var open = (await AppsEval("(() => { const i = document.querySelector('.isl'), n = i.querySelector('.np'), r = n.getBoundingClientRect(); return (i.classList.contains('on') ? 'open' : 'closed') + ' ' + Math.round(r.height) + ' ' + getComputedStyle(n).opacity; })()")).Trim('"');
+            Check("resting on it opens the card in place", open.StartsWith("open 148") && open.EndsWith(" 1"), open);
+            await AppsShot("98-apps-island-open");
+            await AppsEval("(() => { document.querySelector('.isl').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return ''; })()");
+            await Task.Delay(100);
+            Check("Escape closes it", (await AppsEval("document.querySelector('.isl').classList.contains('on') ? 'open' : 'closed'")).Trim('"') == "closed");
             await Task.Delay(1200);
             await AppsShot("98-apps-now-playing");
 

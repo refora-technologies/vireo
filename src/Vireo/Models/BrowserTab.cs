@@ -73,6 +73,8 @@ public sealed class BrowserTab : INotifyPropertyChanged
     public bool OpenedByPage { get; set; }
     /// <summary>The tab whose page opened this one (a link to a new tab, a pop-up, Ctrl or middle click): it sits beside it.</summary>
     public BrowserTab? OpenedFrom { get; set; }
+    /// <summary>The group the tab is in (null: none). Its tabs stand together in the row (see TabGroup.Together).</summary>
+    public TabGroup? Group { get; set; }
     /// <summary>When this tab's page process last crashed (a second crash soon after is not reloaded automatically).</summary>
     public DateTime LastCrash { get; set; } = DateTime.MinValue;
     // What the page was stopped from doing (shown on the shield, counted by the self-test)

@@ -194,6 +194,7 @@ public sealed class BrowserFrame
             foreach (var layer in _layers) if (layer.IsVisible) layer.Bounds = page;
             PageAreaChanged?.Invoke();
         }
+        ClipPages(l.PageCorner);
         var onTop = l.Modal || l.Over.Length > 0;
         if (onTop != _shellOnTop)
         {
@@ -203,6 +204,35 @@ public sealed class BrowserFrame
             if (onTop) children.InsertAtTop(Shell.Visual);
             else children.InsertAbove(Shell.Visual, Window.Backdrop);
         }
+    }
+
+    private CompositionRoundedRectangleGeometry? _clipShape;
+    private CompositionGeometricClip? _clip;
+    private float _corner;
+
+    /// <summary>
+    /// The pages cut to the page's place with round corners (the interface asks for them: the page as a sheet of its own beside a
+    /// side tab list), or not cut at all (0). A page sliding in or out (Zen Glide) stays inside the sheet.
+    /// </summary>
+    private void ClipPages(float corner)
+    {
+        if (corner <= 0)
+        {
+            if (_corner > 0) { _pages.Clip = null; _corner = 0; }
+            return;
+        }
+        try
+        {
+            var c = Window.Compositor;
+            _clipShape ??= c.CreateRoundedRectangleGeometry();
+            _clip ??= c.CreateGeometricClip(_clipShape);
+            _clipShape.Offset = new System.Numerics.Vector2(_pageArea.Left, _pageArea.Top);
+            _clipShape.Size = new System.Numerics.Vector2(Math.Max(0, _pageArea.Right - _pageArea.Left), Math.Max(0, _pageArea.Bottom - _pageArea.Top));
+            _clipShape.CornerRadius = new System.Numerics.Vector2(corner, corner);
+            if (_pages.Clip != _clip) _pages.Clip = _clip;
+            _corner = corner;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or NotSupportedException) { /* square corners, then */ }
     }
 
     /// <summary>What gets the pointer at a point of the window (pixels).</summary>

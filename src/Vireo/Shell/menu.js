@@ -12,6 +12,9 @@ import { soon, follow } from './layout.js';
 
 let open = null; // { id, card, subs }
 
+// The Apps mark (the toolbar's and the tray's): four tiles, one in the accent.
+const MARK_APPS = '<svg class="mark apps-mark" viewBox="0 0 18 18" aria-hidden="true"><rect x="1" y="1" width="7" height="7" rx="2"/><rect class="hot" x="10" y="1" width="7" height="7" rx="2"/><rect x="1" y="10" width="7" height="7" rx="2"/><rect x="10" y="10" width="7" height="7" rx="2"/></svg>';
+
 const reduced = () => document.documentElement.classList.contains('reduced');
 const tipped = (e, text) => { if (text) { e.dataset.tipText = text; e.dataset.tip = 'menu-row'; } return e; };
 
@@ -21,6 +24,7 @@ function pick(m, id, keep) {
 }
 
 function glyph(it) {
+  if (it.img === 'mark:apps') { const s = el('span', { class: 'ic' }); s.innerHTML = MARK_APPS; return s; }
   if (it.img) return el('img', { class: 'ic img', src: it.img, alt: '' });
   // A profile: its initial on a dot of its colour.
   if (it.kind === 'profile' || it.kind === 'profile-head') return el('span', { class: 'ic avatar', text: it.icon || '', style: `background:${it.value || 'var(--Surface3Color)'}` });

@@ -16,6 +16,16 @@ public sealed class Settings
     // Tabs
     public TabSide TabSide { get; set; } = TabSide.Top;
     public bool VerticalCollapsed { get; set; }
+    /// <summary>How wide the side tab list is (CSS pixels, 200 to 380), when the tabs are on the left or right.</summary>
+    public int SideTabsWidth { get; set; } = 248;
+    /// <summary>Vireo asked once whether to keep its tray icons next to the clock.</summary>
+    public bool TrayKeepAsked { get; set; }
+    /// <summary>Extensions whose button is not shown next to the address bar (unpinned in the Extensions panel).</summary>
+    public List<string> ExtensionsUnpinned { get; set; } = [];
+    /// <summary>The Extensions panel shows ids, Reload and the folder on each row.</summary>
+    public bool ExtensionsDeveloper { get; set; }
+    /// <summary>How the start page looks and what is on it (Customize on the page).</summary>
+    public StartLook StartPage { get; set; } = new();
     /// <summary>The top bar folds away while you are in the page and comes back at the window's top edge (Zen's tab mode).</summary>
     public bool HideTopBar { get; set; }
     /// <summary>The same for app windows, where it is on unless turned off.</summary>
@@ -408,3 +418,51 @@ public sealed class Settings
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Settings))]
 internal sealed partial class SettingsJson : JsonSerializerContext;
+
+/// <summary>
+/// The start page's look and parts, as Customize sets them: the background (a picture Vireo draws that follows the time of day,
+/// a plain one, or your own picture), how dim it is, and which parts show (clock, greeting, search, shortcuts, Now playing),
+/// then the sections in their order, each on or off.
+/// </summary>
+public sealed class StartLook
+{
+    public static readonly string[] Backgrounds = ["ridge", "glow", "lines", "plain", "picture"];
+    public static readonly string[] Times = ["morning", "day", "evening", "night"];
+    public static readonly string[] AllSections = ["jump", "suggest", "cont", "dl", "week"];
+
+    public string Background { get; set; } = "ridge";
+    public bool FollowTime { get; set; } = true;
+    public string Time { get; set; } = "evening";
+    public int Dim { get; set; } = 10;
+    public bool Clock { get; set; } = true;
+    public bool Clock24 { get; set; } = true;
+    public bool Greeting { get; set; } = true;
+    public bool Search { get; set; } = true;
+    public bool Shortcuts { get; set; } = true;
+    /// <summary>"own": the sites you chose; "most": the sites you visit most.</summary>
+    public string ShortcutsFrom { get; set; } = "own";
+    public bool NowPlaying { get; set; } = true;
+    /// <summary>The sections in their order.</summary>
+    public List<string> Sections { get; set; } = [.. AllSections];
+    /// <summary>The sections switched off.</summary>
+    public List<string> Off { get; set; } = [];
+
+    /// <summary>The same, made sound (anything unknown back to its default; every section once, in a known order).</summary>
+    public StartLook Clean()
+    {
+        var order = (Sections ?? []).Where(AllSections.Contains).Distinct().ToList();
+        order.AddRange(AllSections.Where(x => !order.Contains(x)));
+        return new StartLook
+        {
+            Background = Backgrounds.Contains(Background) ? Background : "ridge",
+            FollowTime = FollowTime,
+            Time = Times.Contains(Time) ? Time : "evening",
+            Dim = Math.Clamp(Dim, 0, 60),
+            Clock = Clock, Clock24 = Clock24, Greeting = Greeting, Search = Search, Shortcuts = Shortcuts,
+            ShortcutsFrom = ShortcutsFrom == "most" ? "most" : "own",
+            NowPlaying = NowPlaying,
+            Sections = order,
+            Off = [.. (Off ?? []).Where(AllSections.Contains).Distinct()],
+        };
+    }
+}

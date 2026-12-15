@@ -116,6 +116,63 @@ public partial class MainWindow
     internal static string SleepSummary(int paused, int freed) =>
         string.Join(", ", new[] { paused > 0 ? $"{paused} paused" : null, freed > 0 ? $"{freed} closed to free memory" : null }.Where(x => x is not null));
 
+    // ---- Sleeping and waking a tab by hand (its menu) ----
+
+    /// <summary>A tab that may be put to sleep by hand: not the one on screen, not one playing sound or in a call, not a start page.</summary>
+    private bool CanSleepByHand(BrowserTab tab) =>
+        tab != Active && !tab.IsStartPage && tab.Life is not (TabLife.Discarded or TabLife.Suspended) && !tab.IsPlayingAudio
+        && !tab.InCall && tab.Capturing == CaptureKind.None;
+
+    /// <summary>
+    /// "Put to sleep": the tab's page is let go (its memory freed); it loads again, where you were in it, when you open it.
+    /// A page holding text you typed and have not sent stays awake, and says why.
+    /// </summary>
+    private async Task SleepByHandAsync(BrowserTab tab)
+    {
+        if (!_tabs.Contains(tab) || !CanSleepByHand(tab)) return;
+        if (await HasUnsentTextAsync(tab))
+        {
+            ShowToast("Still awake", "This tab has text you have not sent. Send or clear it first.", null);
+            return;
+        }
+        if (!_tabs.Contains(tab) || tab == Active) return; // closed or opened meanwhile
+        Discard(tab);
+        ShowToast("Asleep", $"\"{ShortTitle(tab)}\" frees its memory. It wakes when you open it.", null);
+    }
+
+    /// <summary>"Wake it up": the tab's page loads (or carries on) out of sight, ready for when you open it.</summary>
+    private async Task WakeAsync(BrowserTab tab)
+    {
+        if (!_tabs.Contains(tab) || tab == Active) return;
+        tab.HiddenSince = DateTime.UtcNow; // its time before it may pause again starts now
+        tab.FreedForMemory = false;
+        if (tab.Life == TabLife.Suspended && tab.View?.CoreWebView2 is { } core)
+        {
+            try { core.Resume(); } catch { /* the page went: it loads again below */ }
+            tab.Life = TabLife.Background;
+            QueueTabs();
+            return;
+        }
+        if (tab.Life != TabLife.Discarded) return;
+        tab.Life = TabLife.Background;
+        QueueTabs();
+        await EnsureViewAsync(tab, quiet: true);
+        if (!_tabs.Contains(tab) || tab.View is not { } view) return;
+        // Out of sight until it is opened. (Opened meanwhile, it still loads here: the switch saw its page being made and
+        // left the loading to this.)
+        if (tab != Active) view.IsVisible = false;
+        if (!string.IsNullOrEmpty(tab.Url)) Navigate(tab, tab.Url);
+    }
+
+    /// <summary>A tab's name for a short message: its title without the site's name after a dash, at most 40 characters.</summary>
+    private static string ShortTitle(BrowserTab tab)
+    {
+        var title = string.IsNullOrWhiteSpace(tab.Title) ? SleepHost(tab.Url) : tab.Title.Trim();
+        var dash = title.LastIndexOf(" - ", StringComparison.Ordinal);
+        if (dash > 8) title = title[..dash];
+        return title.Length > 40 ? title[..39] + "…" : title;
+    }
+
     // ---- Never sleep these sites ----
 
     internal void ShowKeepAwake() => OpenPanel("Never sleep these sites", KeepAwakeBody);

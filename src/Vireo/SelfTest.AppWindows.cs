@@ -61,7 +61,7 @@ internal sealed partial class SelfTest
             win.ShowPageInfo();
             await WaitFor(() => win.PageInfoShowing, 2000);
             await Task.Delay(300);
-            await win.ShellQueryAsync<bool>("(() => { const b = document.querySelector('.c-card .c-link'); b?.click(); return !!b; })()");
+            await win.ShellQueryAsync<bool>("(() => { const b = document.querySelector('.c-card .c-foot .ghost'); b?.click(); return !!b; })()");
             var panel = await WaitFor(() => win.DrawerContent is not null, 3000);
             Check("its blocking details open in the app's window", panel && !win.PageInfoShowing, $"panel {win.DrawerContent}");
             await Shot("99c-app-blocking-panel", win);

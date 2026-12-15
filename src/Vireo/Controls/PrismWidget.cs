@@ -466,7 +466,7 @@ internal sealed partial class PrismWidget : Window
     {
         uint pid = 0;
         if (data?["playing"]?.GetValue<bool>() == true && data["muted"]?.GetValue<bool>() != true && IsVisible && !_hiding
-            && Vireo.MainWindow.AppsNowPlaying == "island" && SoundMeter.Supported && Vireo.MainWindow.NowPlaying() is { } now)
+            && NowPlayingStyles.ShowsBars(Vireo.MainWindow.AppsNowPlayingStyle, Vireo.MainWindow.AppsNowPlaying) && SoundMeter.Supported && Vireo.MainWindow.NowPlaying() is { } now)
             try { pid = now.Tab.View?.CoreWebView2?.BrowserProcessId ?? 0; } catch { /* the page went away */ }
         if (pid == 0) { StopMeter(); return; }
         if (_meterFor == pid && _meter is not null) return;
@@ -498,7 +498,7 @@ internal sealed partial class PrismWidget : Window
     internal static void NowPlayingLookChanged()
     {
         if (s_one is not { } w) return;
-        w.Post(new JsonObject { ["event"] = "prefs", ["data"] = new JsonObject { ["nowPlayingLook"] = Vireo.MainWindow.AppsNowPlaying } });
+        w.Post(new JsonObject { ["event"] = "prefs", ["data"] = new JsonObject { ["nowPlayingLook"] = Vireo.MainWindow.AppsNowPlaying, ["nowPlayingStyle"] = Vireo.MainWindow.AppsNowPlayingStyle } });
         w._nowPlaying = ""; // asked again, so the meter starts or stops
         w.PushNowPlaying();
     }
@@ -675,6 +675,7 @@ internal sealed partial class PrismWidget : Window
                 _prefs["closeToTray"] = Vireo.MainWindow.CloseToTray; // Vireo's own "When you close Vireo", the one switch for both
                 _prefs["saveRamInMini"] = Vireo.MainWindow.SaveRamInMini; // Vireo's own "Save memory in mini mode"
                 _prefs["nowPlayingLook"] = Vireo.MainWindow.AppsNowPlaying; // Vireo's own "Now playing in Apps"
+                _prefs["nowPlayingStyle"] = Vireo.MainWindow.AppsNowPlayingStyle;
                 _prefs.Remove("swapOnClose"); // the old "Swap with browser" is gone
                 {
                     // Vireo's own "Order by use", and how much each app is really used (never saved in the widget's file).
@@ -711,6 +712,7 @@ internal sealed partial class PrismWidget : Window
                         if (k == "closeToTray") { Vireo.MainWindow.CloseToTray = v?.GetValue<bool>() != false; continue; } // kept in Vireo's settings
                         if (k == "saveRamInMini") { Vireo.MainWindow.SaveRamInMini = v?.GetValue<bool>() == true; continue; }
                         if (k == "nowPlayingLook") { Vireo.MainWindow.AppsNowPlaying = v?.GetValue<string>() ?? "island"; continue; }
+                        if (k == "nowPlayingStyle") { Vireo.MainWindow.AppsNowPlayingStyle = v?.GetValue<string>() ?? NowPlayingStyles.Default; continue; }
                         if (k == "orderByUse") { Vireo.MainWindow.OrderByUse = v?.GetValue<bool>() == true; continue; }
                         if (k == "appUse") continue; // worked out by Vireo, never stored
                         _prefs[k] = v?.DeepClone();

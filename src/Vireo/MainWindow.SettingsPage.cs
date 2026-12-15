@@ -294,7 +294,9 @@ public partial class MainWindow
                 ui.Switch(s.OrderByUse, on => { s.OrderByUse = on; Save(); _homeTopKey = ""; })),
             // The same choice as in Apps' options (see AppsNowPlaying).
             ui.Row("Now playing in Apps", "Island: a small pill above your apps while something plays, with bars that follow its sound; rest the pointer on it and it opens into the player. Always open: the player always sits above your apps.",
-                ui.Choice<string>([("Island", "island"), ("Always open", "open")], AppsNowPlaying, v => AppsNowPlaying = v)));
+                ui.Choice<string>([("Island", "island"), ("Always open", "open")], AppsNowPlaying, v => AppsNowPlaying = v)),
+            ui.Row("Now playing style", "How the player in Apps looks. The same choice is in Apps' options.",
+                ui.Choice<string>([.. NowPlayingStyles.All.Select(x => (x.Name, x.Key))], AppsNowPlayingStyle, v => AppsNowPlayingStyle = v)));
 
         // Starting and closing: what stays running, and how much memory it keeps (one place for all of it).
         var startup = ui.Card(

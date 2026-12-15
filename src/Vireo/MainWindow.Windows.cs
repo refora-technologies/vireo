@@ -130,16 +130,22 @@ public partial class MainWindow
     /// <summary>The same, from a given list (the self-test plays a quit and a new start with it).</summary>
     internal static void ReopenOtherProfiles(string started, string listPath)
     {
+        // "Start fresh": nothing of the last visit comes back by itself, other profiles' windows included.
+        if (!SettingsNow.RestoreTabs) return;
         string[] lines;
         try { lines = File.Exists(listPath) ? File.ReadAllLines(listPath) : []; } catch { return; }
-        var known = Profiles.All().Select(p => p.Id).ToHashSet();
-        foreach (var line in lines.Select(l => l.Trim()).Distinct())
-        {
-            var id = line == "-" ? "" : line;
-            if (id == started || !known.Contains(id) || s_windows.Any(w => w.Profile.Id == id)) continue;
+        var open = s_windows.Select(w => w.Profile.Id).ToHashSet();
+        foreach (var id in ProfilesToReopen(lines, started, Profiles.All().Select(p => p.Id).ToHashSet(), open))
             new MainWindow { Profile = Core.ProfileContext.Get(id), ShowActivated = false }.Show();
-        }
     }
+
+    /// <summary>
+    /// Which profiles of the saved list come back: each once, known, not the one started, not one already open
+    /// ("-" is the first profile).
+    /// </summary>
+    internal static List<string> ProfilesToReopen(IEnumerable<string> lines, string started, IReadOnlySet<string> known, IReadOnlySet<string> open) =>
+        lines.Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => l == "-" ? "" : l).Distinct()
+            .Where(id => id != started && known.Contains(id) && !open.Contains(id)).ToList();
 
     /// <summary>
     /// The last window of any kind (browser or app) has closed: the shared things go away with it (and are made afresh if a

@@ -163,6 +163,45 @@ body.no-names .app .dot { bottom: 4px; }
   background: inherit; -webkit-app-region: drag; }
 .op-head .c { width: 32px; height: 32px; color: var(--text); -webkit-app-region: no-drag; }
 .op-head .c svg { width: 18px; height: 18px; }
+/* The page in sections, each a soft card with its name above it: Now playing, Apps, Window, Browser. */
+.opt-sec { margin: 14px 2px 0; padding: 4px 8px; border-radius: 14px; background: rgba(255,255,255,.05); }
+.opt-h { margin: 0 0 0 4px; padding: 10px 0 2px; font: 600 11px/1.2 "Segoe UI", sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.opt-sec .row { padding: 8px 4px; }
+.opt-sec .acct-row { padding: 6px 4px; }
+.opt-sec > .acct-row + .acct-row { border-top: 1px solid rgba(255,255,255,.05); }
+/* Now playing's seven players, each a small picture of itself; the one in use is ringed in the accent colour. */
+.np-styles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 6px; padding: 8px 2px 6px; }
+.np-styles button { display: grid; justify-items: center; gap: 5px; padding: 6px 0 4px; border-radius: 12px; color: var(--muted); font-size: 11px;
+  transition: background .2s var(--flow), color .2s var(--flow); }
+.np-styles button:hover { background: rgba(255,255,255,.06); color: var(--text); }
+.np-styles button.on { color: var(--text); }
+.np-styles button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.np-styles em { font-style: normal; white-space: nowrap; }
+.np-styles span { position: relative; width: 56px; height: 38px; border-radius: 9px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.1);
+  transition: box-shadow .25s var(--flow); }
+.np-styles button.on span { box-shadow: 0 0 0 2px var(--accent); }
+.np-styles span i, .np-styles span b { position: absolute; display: block; }
+.np-styles .sw-F { background: linear-gradient(135deg, #c9d3ec, #e8d8ea); }
+.np-styles .sw-F i { left: 4px; right: 4px; top: 4px; height: 21px; border-radius: 6px; background: linear-gradient(160deg, #9fb3d9, #d8b8c8); box-shadow: inset 0 0 0 1px rgba(255,255,255,.8); }
+.np-styles .sw-F b { left: 23px; top: 25px; width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: inset 0 0 0 1px #fff; }
+.np-styles .sw-A { background: #000; }
+.np-styles .sw-A i { left: 5px; top: 6px; width: 12px; height: 12px; border-radius: 3px; background: linear-gradient(135deg, #d08a5a, #2b5f6e); }
+.np-styles .sw-A b { left: 5px; right: 5px; top: 26px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, #fff 40%, #333 40%); }
+.np-styles .sw-C { background: radial-gradient(90% 120% at 70% 30%, #a0603a, #1a0a08 70%); }
+.np-styles .sw-C i { right: 5px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: #efebea; }
+.np-styles .sw-C b { left: 5px; right: 5px; bottom: 6px; height: 1px; background: rgba(255,255,255,.7); }
+.np-styles .sw-D { background: #0b0f10; border-radius: 12px; }
+.np-styles .sw-D i { inset: 0; background: linear-gradient(180deg, #4a5a5e, #0b0f10 80%); }
+.np-styles .sw-D b { left: 18px; bottom: 5px; width: 20px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.35); }
+.np-styles .sw-E { background: linear-gradient(160deg, #3a6390, #10233d); }
+.np-styles .sw-E i { left: 4px; top: 4px; width: 22px; height: 30px; border-radius: 4px; background: linear-gradient(135deg, #7fb4ec, #2b5f6e); }
+.np-styles .sw-E b { left: 30px; right: 5px; top: 20px; height: 2px; background: linear-gradient(90deg, #7fb4ec, #eef6ff); }
+.np-styles .sw-I { background: #d4d6df; }
+.np-styles .sw-I i { left: 4px; top: 4px; width: 24px; height: 30px; border-radius: 2px; background: linear-gradient(135deg, #8aa0c0, #c49a7a); }
+.np-styles .sw-I b { left: 32px; top: 22px; width: 19px; height: 8px; border-radius: 2px; background: #fff; }
+.np-styles .sw-B { background: #0a0a0b; }
+.np-styles .sw-B i { left: 4px; top: 4px; width: 11px; height: 30px; border-radius: 4px; background: linear-gradient(180deg, #343438 30%, #f2f2f4 30% 70%, #343438 70%); }
+.np-styles .sw-B b { left: 18px; right: 4px; top: 4px; bottom: 4px; border-radius: 5px; background: linear-gradient(180deg, #2a2a2e 70%, transparent 70%), repeating-linear-gradient(90deg, #fff 0 1px, transparent 1px 3px); }
 .op-t { flex: 1; font: 600 16px "Segoe UI Variable Display", "Segoe UI", sans-serif; }
 @media (prefers-reduced-motion: reduce) {
   .prefs { animation: fadeIn .15s ease; } .prefs.closing { animation: fadeOut .12s ease forwards; }

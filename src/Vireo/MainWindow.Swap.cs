@@ -197,6 +197,21 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>Now playing's player style in Apps (one of NowPlayingStyles). One setting for Settings and Apps' options.</summary>
+    internal static string AppsNowPlayingStyle
+    {
+        get => NowPlayingStyles.Clean(SettingsNow.AppsNowPlayingStyle);
+        set
+        {
+            var v = NowPlayingStyles.Clean(value);
+            var s = SettingsNow;
+            if (s.AppsNowPlayingStyle == v) return;
+            s.AppsNowPlayingStyle = v;
+            s.Commit();
+            PrismWidget.NowPlayingLookChanged();
+        }
+    }
+
     /// <summary>The tray icon's click: what was on screen before Vireo went to the tray comes back.</summary>
     private static void RestoreFromTray()
     {

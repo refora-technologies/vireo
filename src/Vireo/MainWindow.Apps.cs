@@ -95,6 +95,7 @@ public partial class MainWindow
     /// <summary>The apps that were open when Vireo last closed come back (the browser's first window calls this once ready).</summary>
     private void ReopenApps()
     {
+        if (!_settings.RestoreTabs) return; // "Start fresh": the app windows of the last visit stay closed too
         var apps = Profile.Apps.All().Where(a => a.WasOpen && AppWindowFor(a.Id, a.Profile) is null).ToList();
         if (apps.Count == 0) return;
         foreach (var app in apps) _ = OpenAppAsync(app, learn: false, behind: true);

@@ -1,4 +1,5 @@
-/* Now playing in Apps (his pick F, 2026-12-15; design/prototype/players.html?f): a photo card in milky glass. The card
+/* Now playing in Apps: seven players, one to one with design/prototype/players.html; the person picks one (Settings, and
+   Apps' options). F, his pick (2026-12-15) and the default, is a photo card in milky glass. The card
    brings its own light backdrop, the playing picture blurred and lifted into pastel with a veil of its colour, because
    glass only reads as glass over something light. Over it a frosted frame with a rim that catches the light (brightest at
    the top right), the picture inset, the title, a seek line with the times, and three round glass buttons on the frame's
@@ -8,7 +9,8 @@
 @font-face { font-family: "Geist"; font-weight: 500; src: url("../fonts/Geist-Medium.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "Geist"; font-weight: 600; src: url("../fonts/Geist-SemiBold.woff2") format("woff2"); font-display: swap; }
 
-.npx { --hz: 170 182 206; --pw: min(240px, 100%); --ph: 38px; --card-h: 238px;
+.npx { --hz: 170 182 206; --glow: 120 150 200; --ink: #1d2433; --vz1: #9fd8ff; --vz2: #ffe2b0; --pw: min(240px, 100%); --ph: 38px; --card-h: 238px;
+  --ease-out: cubic-bezier(.23, 1, .32, 1); --spring: var(--npx-spring, cubic-bezier(.23, 1, .32, 1)); --spring-ms: var(--npx-spring-ms, 450ms);
   position: relative; z-index: 6; height: var(--ph); margin: 2px 12px 10px; outline: none; flex: none;
   font-family: Geist, "Segoe UI Variable Text", "Segoe UI", sans-serif; animation: npxIn .32s var(--out, ease-out); }
 .npx[hidden] { display: none; }
@@ -33,18 +35,18 @@
 .npx:focus-visible .npx-pill { outline: 2px solid #fff; outline-offset: 2px; }
 
 /* ---- the card ---- */
-.npx-card { position: absolute; left: 0; right: 0; top: 0; height: var(--card-h); border-radius: 30px; overflow: hidden; isolation: isolate;
+.npx-card { position: absolute; left: 0; right: 0; top: 0; height: var(--card-h); border-radius: var(--r, 30px); overflow: hidden; isolation: isolate;
   background: rgb(var(--hz)); box-shadow: 0 18px 40px -14px rgba(0,0,0,.75); cursor: pointer;
   clip-path: inset(0 calc(50% - var(--pw) / 2) calc(100% - var(--ph)) calc(50% - var(--pw) / 2) round calc(var(--ph) / 2));
   opacity: 0; pointer-events: none;
   transition: clip-path 240ms cubic-bezier(.23, 1, .32, 1), opacity 120ms ease-in 100ms; }
-.npx.on .npx-card, .npx.open-look .npx-card { clip-path: inset(0 0 0 0 round 30px); opacity: 1; pointer-events: auto;
+.npx.on .npx-card, .npx.open-look .npx-card { clip-path: inset(0 0 0 0 round var(--r, 30px)); opacity: 1; pointer-events: auto;
   transition: clip-path var(--npx-spring-ms, 450ms) var(--npx-spring, cubic-bezier(.23, 1, .32, 1)), opacity 60ms linear; }
 .npx.still .npx-card, .npx.still .npx-in { transition: none !important; }
 .npx-wash { position: absolute; left: -50px; top: -50px; width: calc(100% + 100px); height: calc(100% + 100px); object-fit: cover; z-index: -2;
   filter: blur(34px) saturate(1.2) brightness(1.9) contrast(.8); }
 .npx-wash:not([src]) { display: none; }
-.npx-card::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+.npx.s-F .npx-card::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(90% 80% at 12% 8%, rgb(var(--hz) / .5), transparent 70%), radial-gradient(80% 90% at 92% 100%, rgb(var(--hz) / .55), transparent 72%),
               linear-gradient(180deg, rgb(var(--hz) / .22) 30%, rgb(var(--hz) / .78)), rgba(255,255,255,.1); }
 /* a 1.2 px ring of light, bright at the top right, faint at the bottom left */
@@ -118,4 +120,271 @@
   .npx-in, .npx.on .npx-in { filter: none; transform: none; transition: opacity 150ms ease !important; }
   .npx-ico svg { transition: opacity 150ms ease; transform: none !important; filter: none !important; }
   .npx-bar i { transition: none; }
+}
+
+
+/* ======== the other six players (one to one with the prototype; F is above) ======== */
+/* each card's height: the Island opens to it, Always open keeps it */
+.npx.s-A { --card-h: 170px; } .npx.s-C { --card-h: 170px; } .npx.s-D { --card-h: 372px; }
+.npx.s-E { --card-h: 176px; } .npx.s-I { --card-h: 167px; } .npx.s-B { --card-h: 182px; }
+/* their closed pill: black, the title and the bars in the picture's colours (A: the cover and bars only) */
+.npx:not(.s-F) .npx-pill { background: #060607; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 6px 18px -8px rgba(0,0,0,.6); padding: 0 14px 0 6px; }
+.npx:not(.s-F) .npx-pill .pt { text-shadow: none; }
+.npx:not(.s-F) .npx-pill .pa { width: 24px; height: 24px; }
+.npx .npx-halo { display: none; }
+.npx.s-A .npx-halo { display: block; }
+.npx button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.npx .npx-card svg { width: 18px; height: 18px; fill: currentColor; }
+.npx [data-art]:not([src]) { visibility: hidden; }
+.npx [data-seek] { touch-action: none; }
+.npx.nodur [data-seek], .npx.nodur [data-timeline] { visibility: hidden; }
+.npx .npx-card button:disabled { opacity: .45; cursor: default; }
+.npx .npx-card button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+/* the cover's place without a picture: its colour */
+.npx.s-A .cv, .npx.s-E .npx-in > img, .npx.s-I .npx-in > img, .npx.s-B .tp img { background: rgb(var(--hz)); }
+/* muted: the sound button takes the bars' place (no sound, nothing to show) */
+.npx.muted .npx-card [data-viz] { visibility: hidden; }
+.npx:not(.s-F) .npx-mute { z-index: 3; }
+.npx.s-A .npx-mute { right: 14px; top: 28px; }
+.npx.s-C .npx-mute { right: 12px; top: 12px; }
+.npx.s-D .npx-mute { right: 30px; top: 30px; }
+.npx.s-E .npx-mute, .npx.s-I .npx-mute { right: 10px; top: 10px; }
+.npx.s-B .npx-mute { right: 26px; top: 26px; }
+.npx.s-I .npx-mute { color: #0d0d0f; background: rgba(0,0,0,.08); box-shadow: inset 0 0 0 1px rgba(0,0,0,.14); }
+/* D's card is the squircle inside it: no box of its own, and its shadow may show past the edge */
+.npx.s-D .npx-card { background: none; box-shadow: none; overflow: visible; }
+.npx.s-I .npx-in { color: #0d0d0f; }
+.npx.s-B .npx-in { color: #fff; }
+.npx.s-B .lyl div:not(.now) { font-size: 11px; }
+
+  /* ---- shared parts ---- */
+  .npx .bars { display: block; flex: none; height: 16px; }
+  .npx .ib { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; transition: background 120ms ease, transform 160ms var(--ease-out); }
+  .npx .ib:hover { background: rgba(255,255,255,.1); }
+  .npx .ib:active, .npx .press:active { transform: scale(.96); }
+  .npx .seek { position: relative; height: 16px; cursor: pointer; display: flex; align-items: center; }
+  .npx .seek .tr { position: relative; width: 100%; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); overflow: hidden; }
+  .npx .seek .fl { position: absolute; inset: 0; background: #fff; transform-origin: 0 50%; transform: scaleX(0); }
+  .npx .seek .kn { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff; left: 0; }
+  .npx .times { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .npx .cover { display: block; object-fit: cover; }
+  .npx .ico { display: grid; place-items: center; }
+  .npx .ico svg { grid-area: 1 / 1; transition: opacity 200ms cubic-bezier(.2, 0, 0, 1), transform 200ms cubic-bezier(.2, 0, 0, 1), filter 200ms cubic-bezier(.2, 0, 0, 1); }
+  .npx .ico .i-pause, .npx.playing .ico .i-play { opacity: 0; transform: scale(.25); filter: blur(4px); }
+  .npx.playing .ico .i-pause { opacity: 1; transform: none; filter: none; }
+  .npx .ellip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* ---- A: small black island, opened ---- */
+  /* A, after the original component: closed, a small black pill with only the cover and four little bars; opening, the
+     black shape grows first and the contents fade in once it has nearly grown; open, a black card with a warm glow of the
+     cover's colour at its top left and a soft coloured glow under it; the cover with the title (semibold) and the artist
+     (grey) beside it, four bars in the song's colour top right; times either side of a thin dark track; white previous,
+     pause, next in the middle, a grey circle behind a button on hover. */
+  .npx.s-A { --pw: 132px; }
+  .npx.s-A .npx-pill .pt { display: none; }
+  .npx.s-A .npx-pill { justify-content: space-between; padding: 0 14px 0 6px; }
+  .npx.s-A .npx-pill .pa { width: 26px; height: 26px; border-radius: 7px; filter: blur(.2px); }
+  .npx.s-A .npx-halo { position: absolute; left: 24px; right: 24px; top: 40px; height: 140px; border-radius: 40px; background: rgb(var(--glow) / .5); filter: blur(28px);
+    opacity: 0; transition: opacity 200ms ease; pointer-events: none; }
+  .npx.s-A.on .npx-halo, .npx.s-A.open-look .npx-halo { opacity: 1; transition: opacity 400ms ease 120ms; }
+  .npx.s-A .npx-card { --r: 24px; height: 170px; background: #000; font-family: "Segoe UI", system-ui, sans-serif; }
+  .npx.s-A .npx-card::before { content: ""; position: absolute; inset: 0; background: radial-gradient(55% 95% at 8% 0%, rgb(var(--glow) / .32), transparent 70%); }
+  .npx.s-A .npx-in { position: absolute; inset: 0; color: #fff; }
+  .npx.s-A.on .npx-in, .npx.s-A.open-look .npx-in { transition: opacity 220ms ease-out 110ms, filter 240ms var(--ease-out) 100ms, transform var(--spring-ms) var(--spring) 80ms; }
+  .npx.s-A .cv { position: absolute; left: 20px; top: 17px; width: 52px; height: 52px; border-radius: 8px; }
+  .npx.s-A .tx { position: absolute; left: 86px; right: 56px; top: 24px; }
+  .npx.s-A .tx b { display: block; font-size: 15px; font-weight: 600; letter-spacing: .005em; }
+  .npx.s-A .tx span { display: block; margin-top: 2px; color: #8b8b8f; font-size: 13px; }
+  .npx.s-A .eq { position: absolute; right: 19px; top: 33px; height: 20px; width: 19px !important; }
+  .npx.s-A .sk { position: absolute; left: 20px; right: 20px; top: 83px; height: 16px; display: grid; grid-template-columns: 34px 1fr 40px; align-items: center; gap: 8px;
+    color: #8f8f93; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .npx.s-A .sk span:last-child { text-align: right; }
+  .npx.s-A .bar { position: relative; height: 16px; cursor: pointer; }
+  .npx.s-A .bar::before, .npx.s-A .bar i { content: ""; position: absolute; left: 0; top: 6.5px; height: 3px; border-radius: 1.5px; }
+  .npx.s-A .bar::before { right: 0; background: #2b2b2e; }
+  .npx.s-A .bar i { width: max(3px, var(--f, 0%)); background: #fff; }
+  .npx.s-A .ctl { position: absolute; left: 0; right: 0; top: 117px; height: 38px; display: flex; justify-content: center; gap: 26px; }
+  .npx.s-A .ctl button { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; transition: background 120ms ease, transform 160ms var(--ease-out); }
+  .npx.s-A .ctl button:hover { background: #2f2f32; }
+  .npx.s-A .ctl button:active { transform: scale(.96); }
+  .npx.s-A .ctl svg { width: 16px; height: 16px; } .npx.s-A .ctl [data-pp] svg { width: 20px; height: 20px; }
+  /* ---- C: the cover is the card ---- */
+  /* C, after the original's wide card: a photo with dark edges and film grain; a thin sound mark top left; the title in
+     a plain regular weight, the artist in grey capitals; a flat off-white round play level with them, its pause bars in the
+     picture's own dark colour; along the bottom thin outline icons and a hairline seek line, dim before a small upright
+     playhead tick and bright after it. */
+  .npx.s-C .npx-card { --r: 20px; height: 170px; background: #0d0606; font-family: Geist, "Segoe UI Variable Text", sans-serif; }
+  .npx.s-C .bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-position: 50% 62%; }
+  .npx.s-C .npx-card::before { content: ""; position: absolute; inset: 0; z-index: 1;
+    background: linear-gradient(180deg, transparent 40%, rgba(5,3,3,.82) 92%),
+                radial-gradient(95% 120% at 66% 30%, transparent 25%, rgba(6,3,3,.6) 62%, rgba(5,2,2,.92) 100%),
+                linear-gradient(90deg, rgba(5,3,3,.7), transparent 50%); }
+  .npx.s-C .npx-card::after { content: ""; position: absolute; inset: 0; z-index: 1; opacity: .22; mix-blend-mode: overlay; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .npx.s-C .npx-in { position: absolute; inset: 0; z-index: 2; color: #fff; }
+  .npx.s-C .mark { position: absolute; left: 16px; top: 16px; width: 15px !important; height: 16px; }
+  .npx.s-C .tx { position: absolute; left: 16px; right: 72px; top: 62px; }
+  .npx.s-C .tx b { display: block; font-size: 14.5px; font-weight: 400; letter-spacing: -.005em; line-height: 1.25; }
+  .npx.s-C .tx span { display: block; margin-top: 3px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: rgba(255,255,255,.55); }
+  .npx.s-C .pp { position: absolute; right: 16px; top: 57px; width: 40px; height: 40px; border-radius: 50%; background: #efebea; color: var(--ink);
+    display: grid; place-items: center; transition: transform 160ms var(--ease-out), background 120ms ease; }
+  .npx.s-C .pp:hover { background: #fff; }
+  .npx.s-C .pp svg { width: 40px; height: 40px; }
+  .npx.s-C .crow { position: absolute; left: 12px; right: 10px; bottom: 12px; height: 28px; display: flex; align-items: center; }
+  .npx.s-C .crow .ib { width: 28px; height: 28px; border-radius: 8px; flex: none; }
+  .npx.s-C .crow svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+  .npx.s-C .crow .gap { width: 8px; flex: none; }
+  .npx.s-C .hl { position: relative; flex: 1; height: 28px; cursor: pointer; margin: 0 6px; }
+  .npx.s-C .hl::before, .npx.s-C .hl .af { content: ""; position: absolute; top: 50%; height: 1px; }
+  .npx.s-C .hl::before { left: 0; right: 0; background: rgba(255,255,255,.32); }
+  .npx.s-C .hl .af { right: 0; left: var(--f, 0%); background: rgba(255,255,255,.92); }
+  .npx.s-C .hl .tk { position: absolute; top: 50%; left: var(--f, 0%); width: 1px; height: 11px; margin: -5px 0 0 0; background: #fff; }
+
+  /* ---- D: tall photo card with a "Pause" pill ---- */
+  /* D, after the original: a squircle card (continuous corners) with a thin light rim and dark shading along its inner
+     edges; a dark, cool photo; top right a row of thin rounded bars, every other one softer grey; at the bottom the artist
+     small and grey over a medium white title, an outline heart; a thick rounded seek bar, times under it with a leading
+     zero; filled previous and next either side of a frosted "Pause" pill. */
+  .npx.s-D .npx-card { --r: 56px; height: 372px; font-family: Geist, "Segoe UI Variable Text", sans-serif; }
+  .npx.s-D.on .npx-card, .npx.s-D.open-look .npx-card { clip-path: inset(-20px -20px -30px -20px); }
+  .npx.s-D .sq { position: absolute; inset: 0; overflow: hidden; border-radius: 64px; corner-shape: squircle; background: #0b0f10;
+    box-shadow: 0 0 0 1.5px rgba(235,235,235,.55), 0 18px 40px -16px rgba(0,0,0,.8); }
+  .npx.s-D .bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-position: 50% 40%; filter: brightness(.5) saturate(.55) hue-rotate(-8deg); }
+  .npx.s-D .sq::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: squircle; pointer-events: none;
+    background: linear-gradient(180deg, transparent 38%, rgba(4,7,8,.55) 70%, rgba(3,5,6,.86));
+    box-shadow: inset 10px 0 18px -8px rgba(0,0,0,.65), inset -10px 0 18px -8px rgba(0,0,0,.55), inset 0 10px 18px -10px rgba(0,0,0,.4); }
+  .npx.s-D .npx-in { position: absolute; inset: 0; z-index: 1; color: #fff; }
+  .npx.s-D .mark { position: absolute; right: 34px; top: 30px; height: 30px; width: 74px !important; }
+  .npx.s-D .meta { position: absolute; left: 34px; right: 30px; top: 214px; display: flex; align-items: center; }
+  .npx.s-D .meta .tx { flex: 1; min-width: 0; }
+  .npx.s-D .tx span { display: block; color: rgba(255,255,255,.6); font-size: 13px; }
+  .npx.s-D .tx b { display: block; font-size: 16px; font-weight: 500; margin-top: 2px; letter-spacing: -.005em; }
+  .npx.s-D .meta .ib { width: 36px; height: 36px; }
+  .npx.s-D .meta svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 1.6; }
+  .npx.s-D .bar { position: absolute; left: 34px; right: 34px; top: 268px; height: 16px; cursor: pointer; }
+  .npx.s-D .bar::before, .npx.s-D .bar i { content: ""; position: absolute; left: 0; top: 6px; height: 4px; border-radius: 2px; }
+  .npx.s-D .bar::before { right: 0; background: rgba(255,255,255,.22); }
+  .npx.s-D .bar i { width: var(--f, 0%); background: #fff; }
+  .npx.s-D .times { position: absolute; left: 34px; right: 34px; top: 288px; display: flex; justify-content: space-between; color: rgba(255,255,255,.6); font-size: 12px; }
+  .npx.s-D .ctl { position: absolute; left: 22px; right: 22px; bottom: 22px; height: 48px; display: flex; align-items: center; justify-content: space-between; }
+  .npx.s-D .ctl .ib { width: 40px; height: 40px; } .npx.s-D .ctl .ib svg { width: 17px; height: 17px; }
+  .npx.s-D .pause { height: 48px; width: 138px; border-radius: 24px; display: flex; align-items: center; justify-content: center; gap: 10px;
+    font-weight: 500; font-size: 16px; color: #fff; background: rgba(255,255,255,.2); backdrop-filter: blur(20px) saturate(1.3);
+    transition: transform 160ms var(--ease-out), background 120ms ease; }
+  .npx.s-D .pause:hover { background: rgba(255,255,255,.26); }
+  .npx.s-D .pause svg { width: 20px; height: 20px; }
+  /* ---- E: glass card, big cover on the left ---- */
+  /* E, after the original: a glass card, blue-grey and see-through over the blurred cover, with a light rim brighter at
+     the top left; the cover a full-height square on the left; "Now Listening" with a small wave icon in light blue-white;
+     the title in capitals, medium weight; the artist larger than the album in small capitals; a thin bar whose fill runs
+     from light blue to white, a small white knob; times under it; white previous and next, play in a light circle shading
+     from white to pale blue with navy pause bars. */
+  .npx.s-E .npx-card { --r: 20px; height: 176px; background: #10233d; font-family: Geist, "Segoe UI Variable Text", sans-serif; }
+  .npx.s-E .blur { position: absolute; left: -40px; top: -40px; width: calc(100% + 80px); height: calc(100% + 80px); filter: blur(30px) brightness(.8) saturate(1.3); }
+  .npx.s-E .npx-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(160deg, rgba(150,190,235,.22), rgba(60,100,150,.12) 45%, rgba(10,25,45,.25));
+    box-shadow: inset 0 0 0 1.5px rgba(200,225,255,.28), inset 1px 1px 0 rgba(255,255,255,.35); }
+  .npx.s-E .npx-in { position: absolute; inset: 0; z-index: 1; color: #fff; }
+  .npx.s-E .npx-in > img { position: absolute; left: 13px; top: 13px; width: 150px; height: 150px; border-radius: 14px;
+    box-shadow: 0 0 0 1px rgba(0,10,25,.5), 0 8px 20px -10px rgba(0,0,0,.6); }
+  .npx.s-E .rt { position: absolute; left: 179px; right: 16px; top: 0; bottom: 0; }
+  .npx.s-E .lab { position: absolute; left: 0; top: 15px; display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 500; color: #cfe0f5; }
+  .npx.s-E .lab .bars { height: 11px; width: 13px !important; }
+  .npx.s-E .rt b { position: absolute; left: 0; right: 0; top: 36px; font-size: 15px; font-weight: 500; letter-spacing: .01em; text-transform: uppercase; line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .npx.s-E .rt .ar { position: absolute; left: 0; right: 0; top: 59px; font-size: 13px; color: #e6effa; }
+  .npx.s-E .rt .al { position: absolute; left: 0; right: 0; top: 79px; font-size: 9.5px; letter-spacing: .05em; text-transform: uppercase; color: #b9d0ea; }
+  .npx.s-E .ebar { position: absolute; left: 0; right: 0; top: 100px; height: 14px; cursor: pointer; }
+  .npx.s-E .ebar::before, .npx.s-E .ebar i { content: ""; position: absolute; left: 0; top: 5.5px; height: 3px; border-radius: 1.5px; }
+  .npx.s-E .ebar::before { right: 0; background: rgba(200,225,255,.22); }
+  .npx.s-E .ebar i { width: var(--f, 0%); background: linear-gradient(90deg, #7fb4ec, #eef6ff); }
+  .npx.s-E .ebar b2 { position: absolute; top: 3px; left: var(--f, 0%); width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #eef6ff; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  .npx.s-E .etimes { position: absolute; left: 0; right: 0; top: 116px; display: flex; justify-content: space-between; font-size: 10.5px; color: #d6e5f6; font-variant-numeric: tabular-nums; }
+  .npx.s-E .ctl { position: absolute; left: 0; right: 0; top: 134px; height: 34px; display: flex; justify-content: center; align-items: center; gap: 22px; }
+  .npx.s-E .ctl .ib { width: 30px; height: 30px; } .npx.s-E .ctl .ib svg { width: 14px; height: 14px; }
+  .npx.s-E .pp { width: 34px; height: 34px; border-radius: 50%; color: #1d3a5c; display: grid; place-items: center;
+    background: linear-gradient(140deg, #ffffff, #cfe6ff 60%, #b3d6ff); box-shadow: 0 2px 8px -2px rgba(0,20,50,.5);
+    transition: transform 160ms var(--ease-out), filter 120ms ease; }
+  .npx.s-E .pp:hover { filter: brightness(1.05); }
+  .npx.s-E .pp svg { width: 16px; height: 16px; }
+  /* ---- I: clean and light ---- */
+  /* I, after the original: a light grey panel set in a slightly darker lavender-grey bezel with a thin white line around
+     its outer edge; a square cover with small corners; the title bold black, the artist grey at the same size; a white
+     track with a black played part and a round black knob, grey times; three white rounded rectangles with tiny gaps,
+     like one segmented control, bold black icons, centred under the text. */
+  .npx.s-I .npx-card { --r: 26px; height: 167px; background: #d4d6df; color: #0d0d0f; font-family: Geist, "Segoe UI Variable Text", sans-serif;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.85); }
+  .npx.s-I .npx-card::before { content: ""; position: absolute; inset: 5px; border-radius: 21px; background: #e4e5e9; }
+  .npx.s-I .npx-in { position: absolute; inset: 0; z-index: 1; }
+  .npx.s-I .npx-in > img { position: absolute; left: 16px; top: 16px; width: 134px; height: 134px; border-radius: 5px; }
+  .npx.s-I .rt { position: absolute; left: 161px; right: 16px; top: 0; bottom: 0; }
+  .npx.s-I .rt b { position: absolute; left: 0; right: 0; top: 17px; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+  .npx.s-I .rt .ar { position: absolute; left: 0; right: 0; top: 38px; font-size: 15px; color: #8a8b90; }
+  .npx.s-I .ibar { position: absolute; left: 0; right: 0; top: 66px; height: 14px; cursor: pointer; }
+  .npx.s-I .ibar::before, .npx.s-I .ibar i { content: ""; position: absolute; left: 0; top: 5.5px; height: 3px; border-radius: 1.5px; }
+  .npx.s-I .ibar::before { right: 0; background: #fff; }
+  .npx.s-I .ibar i { width: var(--f, 0%); background: #0d0d0f; }
+  .npx.s-I .ibar b2 { position: absolute; top: 1.5px; left: var(--f, 0%); width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: #0d0d0f; }
+  .npx.s-I .itimes { position: absolute; left: 0; right: 0; top: 84px; display: flex; justify-content: space-between; font-size: 11.5px; color: #8a8b90; font-variant-numeric: tabular-nums; }
+  .npx.s-I .iseg { position: absolute; left: 50%; top: 111px; transform: translateX(-50%); display: flex; gap: 2px; }
+  .npx.s-I .iseg button { width: 46px; height: 39px; border-radius: 7px; background: #fff; color: #0d0d0f; display: grid; place-items: center;
+    transition: background 120ms ease, transform 160ms var(--ease-out); }
+  .npx.s-I .iseg button:hover { background: #f6f6f8; }
+  .npx.s-I .iseg button:active { transform: scale(.96); }
+  .npx.s-I .iseg svg { width: 15px; height: 15px; } .npx.s-I .iseg [data-pp] svg { width: 19px; height: 19px; }
+  /* ---- B: button column, the sound wave is the seek bar ---- */
+  .npx.s-B .npx-card { --r: 26px; height: 182px; background: #0a0a0b; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+  .npx.s-B .npx-in { padding: 8px; display: flex; gap: 8px; height: 100%; }
+  .npx.s-B .colm { width: 60px; display: flex; flex-direction: column; gap: 5px; }
+  /* Keys like a device's buttons: a soft rounded square, and in its middle a round finger-dish pressed into the surface,
+     with the icon at the bottom of the dish. The dish is shaded as a hollow: in shadow under its top rim, catching light on
+     its lower rim. Pressed, the key sinks 1 px and the dish deepens. */
+  .npx .key { position: relative; border-radius: 16px; display: grid; place-items: center; color: #f2f2f4; isolation: isolate;
+    background: linear-gradient(180deg, #343438, #2c2c30);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 1px 2px rgba(0,0,0,.6), 0 4px 10px -4px rgba(0,0,0,.6);
+    transition: transform 100ms var(--ease-out), box-shadow 100ms var(--ease-out), filter 120ms ease; }
+  .npx .key::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 62%, #2a2a2e 0%, #242428 70%, #202024 100%);
+    box-shadow: inset 0 2px 3px rgba(0,0,0,.55), inset 0 -1px 1px rgba(255,255,255,.07), 0 1px 0 rgba(255,255,255,.06);
+    transition: box-shadow 100ms var(--ease-out); }
+  .npx .key:hover { filter: brightness(1.1); }
+  .npx .key:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 0 1px rgba(0,0,0,.6); }
+  .npx .key:active::before { box-shadow: inset 0 3px 5px rgba(0,0,0,.7), inset 0 -1px 1px rgba(255,255,255,.05), 0 1px 0 rgba(255,255,255,.05); }
+  .npx .key svg { width: 15px; height: 15px; transition: transform 140ms var(--ease-out); }
+  .npx .key[data-next]:active svg { transform: translateX(1.5px); } .key[data-prev]:active svg { transform: translateX(-1.5px); }
+  /* The main key, the card's opposite colour: a white key with a pale dish. */
+  .npx .key.light { color: #121214; background: linear-gradient(180deg, #fbfbfc, #ececef);
+    box-shadow: inset 0 1px 0 #fff, inset 0 -1px 2px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.55), 0 6px 14px -5px rgba(0,0,0,.7); }
+  .npx .key.light::before { width: 40px; height: 40px; margin: -20px 0 0 -20px;
+    background: radial-gradient(circle at 50% 64%, #ffffff 0%, #f6f6f8 55%, #ebebee 100%);
+    box-shadow: inset 0 2px 4px rgba(0,0,0,.13), inset 0 -1px 1px rgba(255,255,255,1), 0 1px 0 rgba(255,255,255,.9), 0 -1px 0 rgba(0,0,0,.04); }
+  .npx .key.light:hover { filter: brightness(1.02); }
+  .npx .key.light:active { box-shadow: inset 0 1px 0 #fff, 0 0 1px rgba(0,0,0,.5); }
+  .npx .key.light:active::before { box-shadow: inset 0 3px 6px rgba(0,0,0,.2), inset 0 -1px 1px #fff, 0 1px 0 rgba(255,255,255,.9); }
+  .npx.s-B .colm .big svg { width: 20px; height: 20px; }
+  .npx.s-B .colm .sm { height: 46px; } .npx.s-B .colm .big { flex: 1; }
+  .npx.s-B .pane { flex: 1; min-width: 0; border-radius: 18px; padding: 12px 12px 10px; display: flex; flex-direction: column; color: #fff; position: relative;
+    background: linear-gradient(180deg, #2a2a2e, #232326); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+  .npx.s-B .tp { display: flex; gap: 10px; } .npx.s-B .tp .tx { flex: 1; min-width: 0; } .npx.s-B .tp b { display: block; font-size: 14.5px; font-weight: 600; } .npx.s-B .tp span { color: var(--muted); font-size: 12px; }
+  .npx.s-B .tp img { width: 70px; height: 70px; border-radius: 10px; flex: none; box-shadow: 0 6px 14px -6px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.08); }
+  /* Lyrics: the line before, the line being sung, the next; they roll up as the song goes. */
+  .npx.s-B .lyw { position: absolute; left: 12px; top: 50px; width: calc(100% - 104px); display: flex; gap: 6px; }
+  .npx.s-B .lyw > svg { width: 13px; height: 13px; flex: none; margin-top: 2px; color: rgba(255,255,255,.55); }
+  .npx.s-B .ly { position: relative; flex: 1; min-width: 0; height: 52px; overflow: hidden;
+    mask-image: linear-gradient(180deg, transparent, #000 6%, #000 94%, transparent); }
+  .npx.s-B .lyl { transition: transform 420ms var(--ease-out); }
+  .npx.s-B .lyl div { height: 17px; font-size: 11.5px; line-height: 17px; color: rgba(255,255,255,.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transform-origin: 0 50%; transition: color 300ms ease, transform 420ms var(--ease-out); }
+  .npx.s-B .lyl div.now { color: #fff; transform: scale(1.14); width: calc(100% / 1.14); font-weight: 400; }
+  .npx.s-B .wv { display: grid; grid-template-columns: 30px 1fr 30px; align-items: center; gap: 6px; margin-top: auto; font-size: 11px; color: rgba(255,255,255,.75); font-variant-numeric: tabular-nums; }
+  .npx.s-B .wv span:last-child { text-align: right; }
+  /* The wave: what has played is the sound's shape, what is to come is a row of dots. */
+  .npx.s-B .wave { position: relative; height: 32px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+  .npx.s-B .wave i { flex: none; width: 1.5px; border-radius: 1px; background: #fff; transform-origin: 50% 50%; }
+  .npx.s-B .wave i:not(.p) { height: 4px !important; width: 1.2px; background: rgba(255,255,255,.38); }
+  .npx.s-B .wave .ph { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: #ff8a1f; border-radius: 1px; }
+  .npx.s-B .wave .ph::before { content: ""; position: absolute; top: -7px; left: -3.5px; border: 4.5px solid transparent; border-top: 6px solid #ff8a1f; border-bottom: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .npx .npx-halo { transition: none !important; }
+  .npx.s-B .lyl, .npx.s-B .lyl div { transition: none; }
 }

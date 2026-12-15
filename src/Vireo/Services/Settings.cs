@@ -104,6 +104,8 @@ public sealed class Settings
     /// <summary>Now playing in Apps: "island" (a small glass pill that opens into the player when the pointer rests on it) or
     /// "open" (no pill: the full player always sits above the apps).</summary>
     public string AppsNowPlaying { get; set; } = "island";
+    /// <summary>The Now playing player's style in Apps (Services/NowPlayingStyles): "F" (glass, the default) or another of the seven.</summary>
+    public string AppsNowPlayingStyle { get; set; } = NowPlayingStyles.Default;
     /// <summary>At sign-in (Start with Windows) the Apps popup is made ready in the background, so it opens at once.</summary>
     public bool KeepAppsReadyAtSignIn { get; set; }
     /// <summary>Alt+G (Apps) and Alt+M (mini mode) anywhere in Windows.</summary>
@@ -387,7 +389,7 @@ public sealed class Settings
         nameof(WelcomeSeen), nameof(PaletteHintShown), nameof(ShowScrollbars), nameof(HideTopBar), nameof(HideTopBarInApps),
         nameof(SmoothScroll), nameof(DownloadManager), nameof(WatchClipboard), nameof(MemoryBudgetMB), nameof(SleepHiddenTabs),
         nameof(SleepAfterSeconds), nameof(FreeAfterMinutes), nameof(ShredMotion), nameof(LinkProfile), nameof(AppsProfile),
-        nameof(TabSleep), nameof(KeepAwakeSites), nameof(AppsNowPlaying),
+        nameof(TabSleep), nameof(KeepAwakeSites), nameof(AppsNowPlaying), nameof(AppsNowPlayingStyle),
     ];
 
     /// <summary>Takes the app-wide settings (see <see cref="AppWide"/>) from <paramref name="s"/>.</summary>
@@ -402,7 +404,7 @@ public sealed class Settings
         DownloadManager = s.DownloadManager; WatchClipboard = s.WatchClipboard; MemoryBudgetMB = s.MemoryBudgetMB;
         SleepHiddenTabs = s.SleepHiddenTabs; SleepAfterSeconds = s.SleepAfterSeconds; FreeAfterMinutes = s.FreeAfterMinutes;
         ShredMotion = s.ShredMotion; LinkProfile = s.LinkProfile; AppsProfile = s.AppsProfile;
-        TabSleep = s.TabSleep; KeepAwakeSites = [.. s.KeepAwakeSites]; AppsNowPlaying = s.AppsNowPlaying;
+        TabSleep = s.TabSleep; KeepAwakeSites = [.. s.KeepAwakeSites]; AppsNowPlaying = s.AppsNowPlaying; AppsNowPlayingStyle = s.AppsNowPlayingStyle;
     }
 
     /// <summary>Whether any app-wide setting differs from <paramref name="s"/>'s.</summary>
@@ -416,7 +418,7 @@ public sealed class Settings
         || DownloadManager != s.DownloadManager || WatchClipboard != s.WatchClipboard || MemoryBudgetMB != s.MemoryBudgetMB
         || SleepHiddenTabs != s.SleepHiddenTabs || SleepAfterSeconds != s.SleepAfterSeconds || FreeAfterMinutes != s.FreeAfterMinutes
         || ShredMotion != s.ShredMotion || LinkProfile != s.LinkProfile || AppsProfile != s.AppsProfile
-        || TabSleep != s.TabSleep || !KeepAwakeSites.SequenceEqual(s.KeepAwakeSites) || AppsNowPlaying != s.AppsNowPlaying
+        || TabSleep != s.TabSleep || !KeepAwakeSites.SequenceEqual(s.KeepAwakeSites) || AppsNowPlaying != s.AppsNowPlaying || AppsNowPlayingStyle != s.AppsNowPlayingStyle
         || ShortcutKeys.Count != s.ShortcutKeys.Count || ShortcutKeys.Any(kv => !s.ShortcutKeys.TryGetValue(kv.Key, out var v) || !v.SequenceEqual(kv.Value));
 
     /// <summary>Waits for settings still being written (before reading them, and when Vireo closes).</summary>

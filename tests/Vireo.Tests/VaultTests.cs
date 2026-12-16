@@ -122,7 +122,8 @@ public class VaultTests
             library.LogVisit("https://b.example/", "B", "link", "t1", now.AddMinutes(-30));
             library.LogVisit("https://a.example/2", "A two", "back", "t2", now.AddMinutes(-5));
             var path = Path.Combine(folder, "visits.log");
-            for (var i = 0; i < 100 && (!File.Exists(path) || File.ReadAllLines(path).Length < 3); i++) Thread.Sleep(20);
+            int Lines() { try { return File.Exists(path) ? File.ReadAllLines(path).Length : 0; } catch (IOException) { return 0; } } // it may be being written just then
+            for (var i = 0; i < 100 && Lines() < 3; i++) Thread.Sleep(20);
             Assert.DoesNotContain("a.example", File.ReadAllText(path));
             Assert.Equal(["https://a.example/1", "https://b.example/", "https://a.example/2"], library.Visits(now.AddDays(-1)).Select(v => v.Url));
             Assert.Equal("back", library.Visits(now.AddMinutes(-10)).Single().How);

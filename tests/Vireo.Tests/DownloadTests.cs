@@ -167,6 +167,24 @@ public class DownloadTests
         Assert.True(File.Exists(Path.Combine(box.Files, "report final (1).pdf")));
     }
 
+    [Fact]
+    public async Task A_finished_file_held_for_a_moment_by_a_virus_scanner_still_gets_its_name()
+    {
+        using var box = new Sandbox();
+        using var server = new TestServer(900_000) { ChunkDelayMs = 10 };
+        using var engine = box.Engine();
+        var item = engine.Add(new DownloadRequest(server.BaseUrl + "/file", "scanned.bin"));
+        while (item.Downloaded < 100_000) await Task.Delay(5);
+        using (new FileStream(item.PartPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) // no renaming while it is open
+        {
+            while (item.IsActive && item.Downloaded < 900_000) await Task.Delay(5);
+            await Task.Delay(800);
+        }
+        await engine.WhenIdleAsync(Limit);
+        Assert.True(item.State == DownloadState.Completed, $"{item.State} {item.Error}");
+        Assert.Equal(900_000, new FileInfo(Path.Combine(box.Files, "scanned.bin")).Length);
+    }
+
     [Theory]
     [InlineData("/missing", "no longer has this file")]
     [InlineData("/denied", "refused the download")]

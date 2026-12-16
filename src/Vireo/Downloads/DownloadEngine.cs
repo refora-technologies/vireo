@@ -939,13 +939,19 @@ public sealed partial class DownloadEngine : IDisposable
 
     private void Finish(DownloadItem item)
     {
-        var target = item.FinalPath;
-        if (File.Exists(target))
+        string target;
+        for (var attempt = 1; ; attempt++)
         {
-            item.FileName = FileNaming.Unique(item.Folder, item.FileName, _ => false);
             target = item.FinalPath;
+            if (File.Exists(target))
+            {
+                item.FileName = FileNaming.Unique(item.Folder, item.FileName, _ => false);
+                target = item.FinalPath;
+            }
+            // A virus scanner or the search index can hold a new file for a moment: the whole download must not fail for that.
+            try { File.Move(item.PartPath, target); break; }
+            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 25 && File.Exists(item.PartPath)) { Thread.Sleep(200); }
         }
-        File.Move(item.PartPath, target);
         Mark(target, item.Url, item.Referer);
         item.State = DownloadState.Completed;
         item.CompletedAt = DateTime.Now;

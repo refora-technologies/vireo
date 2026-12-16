@@ -98,6 +98,10 @@ public class Surface
     protected virtual void OnClosing(CancelEventArgs e) => Closing?.Invoke(this, e);
     /// <summary>The window's size changed (its inside, in device-independent units).</summary>
     public event EventHandler? SizeChanged;
+    /// <summary>The person moved or sized the window (not Windows or Vireo).</summary>
+    public event EventHandler? MovedByHand;
+    /// <summary>A screen came, went or changed (Windows then moves windows by itself).</summary>
+    public event EventHandler? ScreensChanged;
     /// <summary>The window moved to a monitor with other scaling.</summary>
     public event EventHandler? DpiChanged;
 
@@ -552,6 +556,14 @@ public class Surface
 
             case WM_MOVE:
                 LocationChanged?.Invoke(this, EventArgs.Empty);
+                break;
+
+            case 0x007E: // WM_DISPLAYCHANGE: a screen came, went or changed
+                ScreensChanged?.Invoke(this, EventArgs.Empty);
+                break;
+
+            case WM_EXITSIZEMOVE: // the person let go of the window after moving or sizing it
+                MovedByHand?.Invoke(this, EventArgs.Empty);
                 break;
 
             case WM_ACTIVATE:

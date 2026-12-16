@@ -62,9 +62,41 @@ public static class WindowMemory
             x = screen.Bounds.X + (int)Math.Round((saved.X - origin.X) * scale);
             y = screen.Bounds.Y + (int)Math.Round((saved.Y - origin.Y) * scale);
         }
-        x = Math.Clamp(x, work.X, work.Right - w);
-        y = Math.Clamp(y, work.Y, work.Bottom - h);
+        // Snapped to a side, a window's invisible border lies just past the screen's edge: that is its place, not a window
+        // gone astray (pulled in, it came back with a gap beside it and a little smaller).
+        var edge = (int)Math.Ceiling(8 * Math.Max(1, scale) * Math.Max(place.Dpi, 96) / 96.0);
+        int Over(int by) => !gone && by > 0 && by <= edge ? by : 0;
+        var full = (W: (int)Math.Round(saved.Width * scale), H: (int)Math.Round(saved.Height * scale));
+        int left = Over(work.X - x), right = Over(x + full.W - work.Right), bottom = Over(y + full.H - work.Bottom);
+        w = Math.Min(full.W, work.Width + left + right);
+        h = Math.Min(full.H, work.Height + bottom);
+        x = Math.Clamp(x, work.X - left, work.Right + right - w);
+        y = Math.Clamp(y, work.Y, work.Bottom + bottom - h);
         return (new PixelRect(x, y, w, h), screen);
+    }
+
+    /// <summary>
+    /// A window's normal rectangle, on the screen it is really on. A maximized window sent to another screen (Win+Shift+arrow)
+    /// keeps the normal rectangle of the screen it left: the same spot on the new screen is what it belongs to now.
+    /// </summary>
+    public static PixelRect OnScreen(PixelRect r, ScreenInfo now, IReadOnlyList<ScreenInfo> screens)
+    {
+        if (ScreenFor(r, screens) is not { } was || was.Bounds == now.Bounds) return r;
+        var s = was.Dpi > 0 && now.Dpi > 0 ? (double)now.Dpi / was.Dpi : 1;
+        int w = Math.Min((int)Math.Round(r.Width * s), now.Work.Width), h = Math.Min((int)Math.Round(r.Height * s), now.Work.Height);
+        return new PixelRect(Math.Clamp(now.Bounds.X + (int)Math.Round((r.X - was.Bounds.X) * s), now.Work.X, now.Work.Right - w),
+            Math.Clamp(now.Bounds.Y + (int)Math.Round((r.Y - was.Bounds.Y) * s), now.Work.Y, now.Work.Bottom - h), w, h);
+    }
+
+    /// <summary>
+    /// What to remember: where the window is now, unless its screen is away (asleep, unplugged) and Windows, not the person, put
+    /// it on another one: then the place it had is kept for when the screen is back.
+    /// </summary>
+    public static WindowPlace? ToRemember(WindowPlace? now, WindowPlace? kept, IReadOnlyList<ScreenInfo> screens, bool movedByHand)
+    {
+        if (now is null) return kept;
+        if (movedByHand || PixelRect.From(kept?.MonitorRect) is not { } home || screens.Any(s => s.Bounds == home)) return now;
+        return kept;
     }
 
     /// <summary>The screen that holds most of <paramref name="r"/> (null when it is on none).</summary>

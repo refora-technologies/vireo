@@ -11,6 +11,37 @@ public class MemoryTests
     private static readonly ScreenInfo Side = new(@"\\.\DISPLAY2", new(2560, 0, 1920, 1080), new(2560, 0, 1920, 1040), 96, false);
 
     [Fact]
+    public void A_window_snapped_to_a_side_comes_back_exactly_there_border_and_all()
+    {
+        // The invisible border of a snapped window lies 7 px past the screen's edge on three sides.
+        var w = Side.Work;
+        var place = new WindowPlace(w.X - 7, w.Y, w.Width / 2 + 14, w.Height + 7, "normal", "\\\\.\\DISPLAY99", Side.Bounds.ToArray(), Side.Dpi); // (Windows had renamed the screen)
+        var (rect, screen) = WindowMemory.Fit(place, [Main, Side]);
+        Assert.Equal(new PixelRect(place.X, place.Y, place.Width, place.Height), rect);
+        Assert.Equal(Side.Name, screen.Name);
+    }
+
+    [Fact]
+    public void A_maximized_window_sent_to_another_screen_belongs_there()
+    {
+        var left = new PixelRect(Main.Work.X + 60, Main.Work.Y + 40, 900, 600);
+        var r = WindowMemory.OnScreen(left, Side, [Main, Side]);
+        Assert.Equal(Side.Name, WindowMemory.ScreenFor(r, [Main, Side])!.Name);
+        Assert.Equal(left, WindowMemory.OnScreen(left, Main, [Main, Side]));
+    }
+
+    [Fact]
+    public void A_screen_that_goes_away_does_not_take_the_windows_place_with_it()
+    {
+        var home = new WindowPlace(Side.Work.X + 100, Side.Work.Y + 50, 1000, 700, "normal", Side.Name, Side.Bounds.ToArray(), Side.Dpi);
+        var pushed = new WindowPlace(40, 40, 1000, 700, "normal", Main.Name, Main.Bounds.ToArray(), Main.Dpi);
+        Assert.Same(home, WindowMemory.ToRemember(pushed, home, [Main], movedByHand: false)); // Windows put it there
+        Assert.Same(pushed, WindowMemory.ToRemember(pushed, home, [Main], movedByHand: true)); // the person did
+        Assert.Same(pushed, WindowMemory.ToRemember(pushed, home, [Main, Side], movedByHand: false)); // its screen is there: it was moved
+        Assert.Same(home, WindowMemory.ToRemember(null, home, [Main, Side], movedByHand: false));
+    }
+
+    [Fact]
     public void A_window_comes_back_on_its_own_screen_where_it_was()
     {
         var place = new WindowPlace(2700, 100, 1200, 800, "normal", Side.Name, Side.Bounds.ToArray(), 96);

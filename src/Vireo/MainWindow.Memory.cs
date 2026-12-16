@@ -179,7 +179,9 @@ public partial class MainWindow
             rect = new PixelRect((int)(b.X * s), (int)(b.Y * s), (int)(b.Width * s), (int)(b.Height * s));
         }
         var r = rect.Value;
-        var screen = WindowMemory.ScreenFor(r, Native.Screens()) ?? Native.ScreenOf(hwnd);
+        var screens = Native.Screens();
+        if ((WindowState == WindowState.Maximized || _fullscreen) && Native.ScreenOf(hwnd) is { } here) r = WindowMemory.OnScreen(r, here, screens);
+        var screen = WindowMemory.ScreenFor(r, screens) ?? Native.ScreenOf(hwnd);
         var state = WindowState == WindowState.Minimized || !IsVisible ? _lastShownState
             : _fullscreen ? (_fullscreenFromPage ? (_beforeFullscreen == WindowState.Maximized ? "maximized" : "normal") : "fullscreen")
             : WindowState == WindowState.Maximized ? "maximized" : "normal";

@@ -26,6 +26,10 @@ public partial class MainWindow
     {
         _private = isPrivate;
         _app = app;
+        // Its profile from the very start: where the app's window was, its icon and which other windows are the same app are
+        // looked up while the window is made (they were looked up in the first profile, so a second profile's apps opened
+        // where the first one's had been).
+        if (app is not null) Profile = Core.ProfileContext.Get(app.Profile);
         Address = new OmniboxModel(this);
         var outer = UiKit.Scope;
         if (isPrivate)

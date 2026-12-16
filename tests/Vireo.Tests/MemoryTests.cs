@@ -11,6 +11,16 @@ public class MemoryTests
     private static readonly ScreenInfo Side = new(@"\\.\DISPLAY2", new(2560, 0, 1920, 1080), new(2560, 0, 1920, 1040), 96, false);
 
     [Fact]
+    public void An_app_window_knows_its_profile_before_its_place_is_looked_up()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !Directory.Exists(Path.Combine(dir, "src", "Vireo"))) dir = Path.GetDirectoryName(dir);
+        var code = File.ReadAllText(Path.Combine(dir!, "src", "Vireo", "MainWindow.Privacy.cs"));
+        var set = code.IndexOf("Profile = Core.ProfileContext.Get(app.Profile);", StringComparison.Ordinal);
+        Assert.InRange(set, 1, code.IndexOf("            JoinWindows();", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_window_snapped_to_a_side_comes_back_exactly_there_border_and_all()
     {
         // The invisible border of a snapped window lies 7 px past the screen's edge on three sides.

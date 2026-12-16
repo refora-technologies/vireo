@@ -8,16 +8,17 @@ using Vireo.Services;
 namespace Vireo;
 
 /// <summary>
-/// The welcome page, shown once: on the first start, and once to people updating to the version that brings it. A short
-/// tour (blocking, saving video, downloads, Page Grabber) and one question, the look. Skipping it changes nothing.
+/// The welcome page, shown once, to someone new: what Vireo is (blocking, saving video, Page Grabber), its two other
+/// programs (Vireo Downloads and Apps) with the choices that matter for each beside it, and the look. Skipping it changes
+/// nothing. An update does not bring it back.
 /// </summary>
 public partial class MainWindow
 {
-    /// <summary>Raised when a new welcome should be shown again to everyone who saw the last one.</summary>
-    internal const int WelcomeVersion = 5; // 3-5: Start with Windows (now on) and what Apps shows, on the last page
+    /// <summary>Which welcome someone saw (kept in the settings). Only a person who never saw one gets it (<see cref="WelcomeIsDue"/>).</summary>
+    internal const int WelcomeVersion = 6; // 6: Vireo Downloads and Apps have sections of their own, with their choices
     internal const string WelcomePath = "/welcome.html";
 
-    private bool WelcomeDue => !_private && !SelfTesting && _settings.WelcomeSeen < WelcomeVersion;
+    private bool WelcomeDue => !_private && !SelfTesting && WelcomeIsDue;
 
     /// <summary>The welcome, in the window's look (after the #, as the start page has it).</summary>
     private string WelcomeUrl => $"https://{StartHost}{WelcomePath}" + (App.LightLook ? "#light" : App.BlackLook ? "#black" : "");
@@ -40,17 +41,33 @@ public partial class MainWindow
     internal bool HandleWelcomeMessage(BrowserTab tab, CoreWebView2 core, JsonElement root, string type)
     {
         if (!type.StartsWith("welcome-", StringComparison.Ordinal) || !IsWelcome(core)) return false;
+        string Word(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
         switch (type)
         {
             case "welcome-hello":
                 // Seen: it is not shown again, even if the tab is simply closed.
                 if (_settings.WelcomeSeen < WelcomeVersion) { _settings.WelcomeSeen = WelcomeVersion; _settings.Commit(); }
-                // Automatic follows Windows: the page shows the side it will be.
-                // Start with Windows is shown as it is (on by default, see DecideStartWithWindows), and what Apps shows.
-                try { core.PostWebMessageAsJson(JsonSerializer.Serialize(new { t = "welcome", sysLight = App.WindowsAppsUseLight(), startup = AutoStart.IsOn("", AutoStartKey), appsHome = Controls.PrismWidget.Home })); } catch { /* the page went away */ }
+                TellWelcome(core);
                 break;
-            case "welcome-startup":
-                SetStartWithWindows(root.TryGetProperty("on", out var st) && st.ValueKind == JsonValueKind.True);
+            case "welcome-set":
+                SetFromWelcome(Word("k"), root.TryGetProperty("on", out var on) && on.ValueKind == JsonValueKind.True, Word("v"));
+                break;
+            case "welcome-folder":
+                // After the page's message has returned: a dialog inside it would hold the engine still while it is open.
+                Dispatcher.BeginInvoke(() =>
+                {
+                    var now = SettingsNow;
+                    var dialog = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = now.DownloadFolder, Title = "Where should downloads go?" };
+                    if (dialog.ShowDialog(DialogOwner) != true) return;
+                    now.DownloadFolder = dialog.FolderName;
+                    now.Commit();
+                    TellWelcome(core);
+                });
+                break;
+            case "welcome-open":
+                // The real thing, to try it (it stays open beside the tour).
+                if (Word("what") == "apps") Dispatcher.BeginInvoke(() => Controls.PrismWidget.ShowWidget());
+                else if (Word("what") == "downloads") Dispatcher.BeginInvoke(() => { HookStudio(); ShowStudio(); });
                 break;
             case "welcome-color-preview":
                 // Shown, not chosen: the bird changes everywhere; nothing is saved until Continue.
@@ -62,9 +79,6 @@ public partial class MainWindow
                 if (_settings.ColorTheme != theme) { _settings.ColorTheme = theme; _settings.Commit(); }
                 App.ChangeLook(_settings.Look, theme);
                 break;
-            case "welcome-apps":
-                Controls.PrismWidget.SetHome(root.TryGetProperty("home", out var h) && h.GetString() == "favs" ? "favs" : "all");
-                break;
             case "welcome-look":
                 var look = root.TryGetProperty("look", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;
                 if (look is "system" or "light" or "dark" or "black") { _settings.Look = look; _settings.Commit(); App.ChangeLook(look, _settings.ColorTheme); }
@@ -74,6 +88,44 @@ public partial class MainWindow
                 break;
         }
         return true;
+    }
+
+    /// <summary>
+    /// The choices of the tour as they are now: where downloads go and what the downloader does, Apps' key and what it shows,
+    /// starting with Windows (on by default, see DecideStartWithWindows). Automatic follows Windows: the page shows the side it
+    /// will be.
+    /// </summary>
+    private static void TellWelcome(CoreWebView2 core)
+    {
+        var s = SettingsNow;
+        var key = Shortcuts.Label("apps");
+        try
+        {
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new
+            {
+                t = "welcome", sysLight = App.WindowsAppsUseLight(), startup = AutoStart.IsOn("", AutoStartKey),
+                folder = s.DownloadFolder, manager = s.DownloadManager, offer = s.WatchClipboard, torrents = s.Torrents,
+                keys = s.GlobalShortcuts, key, keyTaken = s.GlobalShortcuts && Controls.PrismWidget.TakenElsewhere.Contains(key),
+                home = Controls.PrismWidget.Home, player = AppsNowPlaying,
+            }));
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { /* the page went away */ }
+    }
+
+    /// <summary>One of the tour's switches: the same settings as in Settings and in the programs' own options, in effect at once.</summary>
+    private void SetFromWelcome(string what, bool on, string value)
+    {
+        var s = SettingsNow;
+        switch (what)
+        {
+            case "startup": SetStartWithWindows(on); break;
+            case "manager": s.DownloadManager = on; s.Commit(); ApplyDownloadManagerChoices(); break;
+            case "offer": s.WatchClipboard = on; s.Commit(); ApplyDownloadManagerChoices(); break;
+            case "torrents": s.Torrents = on; s.Commit(); break;
+            case "keys": s.GlobalShortcuts = on; s.Commit(); Controls.PrismWidget.RegisterHotkeys(); break;
+            case "home": Controls.PrismWidget.SetHome(value == "favs" ? "favs" : "all"); break;
+            case "player": AppsNowPlaying = value == "open" ? "open" : "island"; break;
+        }
     }
 
     /// <summary>
@@ -126,7 +178,7 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>For tests: whether the welcome is due for this window's profile.</summary>
-    internal bool WelcomeIsDue => _settings.WelcomeSeen < WelcomeVersion;
+    /// <summary>Nobody has seen a welcome here yet (someone new).</summary>
+    internal bool WelcomeIsDue => _settings.WelcomeSeen <= 0;
     internal Task OpenWelcomeForTestAsync() => OpenWelcomeAsync();
 }

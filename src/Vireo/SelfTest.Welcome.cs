@@ -69,19 +69,43 @@ internal sealed partial class SelfTest
         Check("and back to Teal, live too", !App.WindowsTheme && !App.GreyMark && !w.Mica, $"grey {App.WindowsTheme}, mica {w.Mica}");
         Check("and the system menu style is back for the plain frame", w.SystemButtonsForTest);
 
-        async Task Section(int i, int wait)
+        async Task Section(string k, int wait)
         {
-            await w.EvalAsync(tab, $"document.querySelector('.sec[data-i=\"{i}\"]').scrollIntoView({{ behavior: 'auto' }})");
+            await w.EvalAsync(tab, $"document.querySelector('.sec[data-k=\"{k}\"]').scrollIntoView({{ behavior: 'auto' }})");
             await Task.Delay(wait);
         }
         // Continue went on to the blocking demo by itself: its ads come back with the switch off.
-        await Section(1, 0);
+        await Section("blocking", 0);
         for (var i = 0; i < 40 && await w.EvalAsync(tab, "document.querySelector('.site.news').classList.contains('ads')") != "true"; i++) await Task.Delay(150);
         Check("the blocking demo puts the ads back with the switch off", await w.EvalAsync(tab, "document.querySelector('.site.news').classList.contains('ads')") == "true");
         await Shot("71-welcome-blocking");
 
         var look = w.Settings.Look;
-        await Section(5, 900);
+        // Vireo Downloads and Apps: their choices are the real settings, at once, and their small pictures follow.
+        var was = (Manager: w.Settings.DownloadManager, Offer: w.Settings.WatchClipboard, w.Settings.Torrents, Player: MainWindow.AppsNowPlaying, Controls.PrismWidget.Home);
+        async Task Press(string selector) { await w.EvalAsync(tab, $"document.querySelector('{selector}').click()"); await Task.Delay(500); }
+        await Section("vdl", 2600);
+        Check("the tour says where downloads go", await w.EvalAsync(tab, "document.getElementById('dlPath').title") == System.Text.Json.JsonSerializer.Serialize(w.Settings.DownloadFolder), w.Settings.DownloadFolder);
+        await Press("[data-opt=manager]");
+        Check("Keep it by the clock is the download manager's setting", w.Settings.DownloadManager != was.Manager
+            && await w.EvalAsync(tab, "!document.querySelector('.dlico').classList.contains('off')") == "true");
+        await Press("[data-opt=offer]");
+        Check("Offer links you copy is its setting", w.Settings.WatchClipboard != was.Offer);
+        await Press("[data-opt=torrents]");
+        Check("Torrents off takes them out of the picture too", w.Settings.Torrents != was.Torrents
+            && await w.EvalAsync(tab, "document.querySelector('.row.tor').classList.contains('off')") == "true");
+        await Shot("71b-welcome-downloads");
+        await Section("apps", 2600);
+        await Press("[data-seg=player] [data-v=open]");
+        await Press("[data-seg=home] [data-v=favs]");
+        Check("what Apps shows, and its player, are chosen in the tour", MainWindow.AppsNowPlaying == "open" && Controls.PrismWidget.Home == "favs", $"{MainWindow.AppsNowPlaying} {Controls.PrismWidget.Home}");
+        await Shot("71c-welcome-apps");
+        (w.Settings.DownloadManager, w.Settings.WatchClipboard, w.Settings.Torrents) = (was.Manager, was.Offer, was.Torrents);
+        w.Settings.Commit();
+        MainWindow.ApplyDownloadManagerChoices();
+        MainWindow.AppsNowPlaying = was.Player;
+        Controls.PrismWidget.SetHome(was.Home);
+        await Section("look", 900);
         var sides = await w.EvalAsync(tab, "[...document.querySelectorAll('.split .side')].map(s => s.dataset.t).join(',')");
         Check("the look is three sides: black, dark and light", sides == "\"black,dark,light\"", sides);
         await w.EvalAsync(tab, "document.querySelector('.side.black').click()");

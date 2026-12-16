@@ -153,8 +153,8 @@ public partial class MainWindow : Vireo.Host.Surface
         _settings = _private ? Settings.Load(data) : Profile.Settings;
         ApplyScrollbarLook();
         if (_private) { _settings.Detach(); Title = "Vireo (Private)"; QueueWindow(); }
-        // The welcome (a first start, or once after an update) opens with the window maximized, so it is seen whole.
-        else if (!IsApp && s_windows.Count <= 1 && _settings.WelcomeSeen < WelcomeVersion && !SelfTest.TryParse(Environment.GetCommandLineArgs(), out _, out _))
+        // The welcome (a first start) opens with the window maximized, so it is seen whole.
+        else if (!IsApp && s_windows.Count <= 1 && WelcomeIsDue && !SelfTest.TryParse(Environment.GetCommandLineArgs(), out _, out _))
             WindowState = WindowState.Maximized;
         if (!_private) SiteIcons.Use(data); // (was skipped on the welcome's start, so that session kept no site icons)
         ApplyTabSide(_settings.TabSide, animate: false);
@@ -207,7 +207,7 @@ public partial class MainWindow : Vireo.Host.Surface
             else if (first is not null) await OpenTabAsync(UrlInput.Resolve(first, _settings.SearchTemplate));
             // "When Vireo opens: a new tab (tabs kept)": your tabs wait asleep, with a new one in front (as on the phone).
             else if (!restored || (_settings.OpenWith == "new" && Active is not { IsStartPage: true })) await OpenTabAsync(null);
-            // Once, always: the welcome (a first start, or the update that brings something new), as a tab beside the restored
+            // Once: the welcome (to someone who never saw one), as a tab beside the restored
             // ones. In front, unless a link was being opened or Windows started Vireo quietly: then it waits as the next tab
             // (it comes back with the session until it is closed).
             if (WelcomeDue) await OpenWelcomeAsync(inFront: first is null && !QuietStart);

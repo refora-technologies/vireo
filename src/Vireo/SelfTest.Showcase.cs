@@ -86,7 +86,7 @@ internal sealed partial class SelfTest
         await w.OpenWelcomeForTestAsync();
         await Task.Delay(2000);
         // Its first feature page, Blocking.
-        if (w.Active is { } welcome) await w.EvalAsync(welcome, "document.querySelector('.sec[data-i=\"1\"]').scrollIntoView({ behavior: 'instant' })");
+        if (w.Active is { } welcome) await w.EvalAsync(welcome, "document.querySelector('.sec[data-k=\"blocking\"]').scrollIntoView({ behavior: 'instant' })");
         await Task.Delay(3000);
         await Shot("showcase-3-welcome");
 

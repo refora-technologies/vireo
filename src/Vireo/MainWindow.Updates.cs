@@ -105,7 +105,7 @@ public partial class MainWindow
     internal void RestartToUpdate()
     {
         if (s_updater is null) return;
-        SaveAnySession();
+        FirstWindowOf(Profile)?.SaveSession(now: true); // on disk before the installer closes Vireo
         if (!s_updater.Install(reopen: true, ""))
         {
             ShowToast("The update could not start", "It will be tried again when Vireo closes.", isError: true);

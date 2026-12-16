@@ -207,7 +207,10 @@ public partial class App : Application
         if ((e.Args.Contains("--selftest") || Environment.GetEnvironmentVariable("VIREO_DATA") is { Length: > 0 }) && Environment.GetEnvironmentVariable("VIREO_PROFILES_ROOT") is null)
             Environment.SetEnvironmentVariable("VIREO_PROFILES_ROOT", System.IO.Path.Combine(Environment.GetEnvironmentVariable("VIREO_DATA") is { Length: > 0 } data
                 ? data : System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vireo-selftest"), "profiles-root"));
-        Vireo.Host.Surface.AllClosed += () => Current.Dispatcher.BeginInvoke(EndIfLastClosed);
+        // ...and never reaches Windows' real start-up list (the Run key): it keeps to the self-test's own key.
+        if (e.Args.Contains("--selftest") || Environment.GetEnvironmentVariable("VIREO_DATA") is { Length: > 0 })
+            Vireo.MainWindow.AutoStartKey = Vireo.SelfTest.TestRunKey;
+        Vireo.Host.Surface.AllClosed += () => Current?.Dispatcher.BeginInvoke(EndIfLastClosed); // none while the app itself is ending
         // "Vireo.exe --pin-apps <shortcut>": pins Vireo Apps to the taskbar, then ends (see Services/TaskbarPin).
         if (e.Args.Length >= 2 && e.Args[0] == "--pin-apps") { Shutdown(Services.TaskbarPin.Pin(e.Args[1]) ? 0 : 1); return; }
         // Checks only: draw everything without the graphics card, as on a PC whose graphics driver is missing or refused
@@ -217,7 +220,8 @@ public partial class App : Application
         LoadLook();
         Accessibility.NameButtonsEverywhere();
         // "Vireo.exe --register" lists Vireo among the browsers Windows can use, then quits.
-        if (e.Args.Contains("--register")) { DefaultBrowser.Register(Environment.ProcessPath!); Shutdown(0); return; }
+        // Setup's last step: in Windows' list of browsers, and "Start with Windows" (if on) starts this install, no other copy.
+        if (e.Args.Contains("--register")) { DefaultBrowser.Register(Environment.ProcessPath!); AutoStart.Claim(Environment.ProcessPath!); Shutdown(0); return; }
         // Uninstalling: out of the list of browsers, and the downloader no longer starts with Windows.
         if (e.Args.Contains("--unregister")) { DefaultBrowser.Unregister(); AutoStart.RemoveAll(); Shutdown(0); return; }
 

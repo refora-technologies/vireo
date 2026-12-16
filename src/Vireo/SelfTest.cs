@@ -227,6 +227,8 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("appsmooth", RunAppSmoothStepsAsync);
         await Step("wheelfeel", RunWheelFeelAsync);
         await Step("tabswitch", RunTabSwitchStepsAsync);
+        await Step("switchstress", RunSwitchStressStepsAsync);
+        await Step("stuckstack", RunStuckStackStepsAsync);
         await Step("newtab", RunNewTabTimingAsync);
         await Step("windows", RunWindowStepsAsync);
         await Step("profiles", RunProfileStepsAsync);
@@ -242,6 +244,8 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         if (Only?.Contains("intel") == true) await Step("intel", RunIntelligenceStepsAsync);
         if (Only?.Contains("sites") == true) await Step("sites", RunSiteSurveyAsync);
         if (Only?.Contains("freezes") == true) await Step("freezes", RunFreezeStepsAsync);
+        if (Only?.Contains("netcost") == true) await Step("netcost", RunNetCostStepsAsync);
+        if (Only?.Contains("realswitch") == true) await Step("realswitch", RunRealSwitchStepsAsync);
         if (Only?.Contains("scrollprobe") == true) await Step("scrollprobe", RunScrollProbeAsync);
         if (Only?.Contains("enginehang") == true) await Step("enginehang", RunEngineHangStepsAsync);
         if (Only?.Contains("animations") == true) await Step("animations", RunAnimationStepsAsync);
@@ -294,6 +298,16 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         // The wheel over a full row glides it along: one notch about a tab (120 px), in many small steps, settled quickly.
         {
             await Task.Delay(300);
+            // The row may still be gliding to keep the shown tab in view (a tab that finished loading late): a notch then adds
+            // to that glide, as it should. The check starts from a row at rest at its start.
+            for (var tries = 0; tries < 12; tries++)
+            {
+                var at = await w.ShellQueryAsync<double>("document.getElementById('tabs').scrollLeft");
+                await Task.Delay(250);
+                if (at == 0 && await w.ShellQueryAsync<double>("document.getElementById('tabs').scrollLeft") == 0) break;
+                await w.ShellQueryAsync<string>("(() => { document.getElementById('tabs').scrollLeft = 0; return ''; })()");
+                await Task.Delay(250);
+            }
             await w.ShellQueryAsync<string>("""
                 (() => { const s = document.getElementById('tabs'); window.__glide = []; const t0 = performance.now();
                   const f = () => { window.__glide.push(s.scrollLeft); if (performance.now() - t0 < 500) requestAnimationFrame(f); }; requestAnimationFrame(f);

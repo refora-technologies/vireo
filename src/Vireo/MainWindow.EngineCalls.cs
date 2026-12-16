@@ -42,6 +42,36 @@ public partial class MainWindow
         if (tab.View is { } v) v.ZoomFactor = zoom;
     }
 
+    /// <summary>
+    /// What is wrong with the page on screen, if anything (null: the active tab's page is shown, awake, in front and
+    /// drawing). For the self-test, which checks it after every switch.
+    /// </summary>
+    internal async Task<string?> ShownProblemAsync()
+    {
+        if (Active is not { } tab) return "no active tab";
+        if (tab.View is not { } v) return "no page";
+        var problems = new List<string>();
+        if (_onScreen != tab) problems.Add("another tab counts as on screen");
+        if (!v.IsVisible) problems.Add("page hidden");
+        if (!v.Visual.IsVisible) problems.Add("visual hidden");
+        if (v.Visual.Opacity < 0.99f) problems.Add($"opacity {v.Visual.Opacity:0.00}");
+        if (tab.Life != TabLife.Active) problems.Add("counted as " + tab.Life);
+        foreach (var t in _tabs) if (t != tab && t.View is { IsVisible: true }) problems.Add($"also shown: {t.Title}");
+        try
+        {
+            if (v.Controller is { } c && !c.IsVisible) problems.Add("the engine was told it is hidden");
+            if (v.CoreWebView2 is not { } core) problems.Add("no engine");
+            else
+            {
+                if (core.IsSuspended) problems.Add("asleep");
+                if (!await FrameDrawnAsync(core, 3000)) problems.Add("draws no frame");
+                if (await core.ExecuteScriptAsync("document.visibilityState") is var vis && vis != "\"visible\"") problems.Add("the page says " + vis);
+            }
+        }
+        catch (Exception e) { problems.Add(e.GetType().Name); }
+        return problems.Count == 0 ? null : string.Join(", ", problems);
+    }
+
     /// <summary>The page gets the keyboard (if it is shown).</summary>
     internal void FocusPage(PageView? view)
     {

@@ -154,7 +154,7 @@ internal sealed partial class SelfTest
             // A start in the first profile with Work also open at the last quit: Work comes back, behind, with no second
             // window of the first profile.
             var list = Path.Combine(Path.GetTempPath(), $"vireo-open-profiles-{Guid.NewGuid():N}.txt");
-            File.WriteAllLines(list, ["-", work.Id]);
+            File.WriteAllLines(list, [MainWindow.OpenProfilesMark, "-", work.Id]);
             var count = MainWindow.NormalWindows.Count;
             MainWindow.ReopenOtherProfiles("", list);
             var back = MainWindow.NormalWindows.FirstOrDefault(x => x.Profile.Id == work.Id);

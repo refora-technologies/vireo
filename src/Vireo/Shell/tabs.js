@@ -23,6 +23,10 @@ function make(t) {
   const e = el('div', { class: 'tab entering', role: 'tab', 'data-id': t.id }, fav, title, badge, x);
   widths.observe(e);
   e.addEventListener('pointerdown', ev => down(ev, e));
+  // The pointer resting on a tab: a tab whose page was let go starts loading it out of sight, so it is ready by the click.
+  let warm = 0;
+  e.addEventListener('pointerenter', () => { clearTimeout(warm); warm = setTimeout(() => send('tab', { a: 'warm', id: e.dataset.id }), 120); });
+  e.addEventListener('pointerleave', () => clearTimeout(warm));
   e.addEventListener('auxclick', ev => { if (ev.button === 1) { ev.preventDefault(); send('tab', { a: 'close', id: e.dataset.id }); } });
   e.addEventListener('mousedown', ev => { if (ev.button === 1) ev.preventDefault(); }); // no autoscroll circle
   e.addEventListener('contextmenu', ev => {

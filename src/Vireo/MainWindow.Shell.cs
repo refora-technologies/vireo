@@ -469,6 +469,7 @@ public partial class MainWindow
         switch (action)
         {
             case "activate": _ = ActivateAsync(tab); break;
+            case "warm": WarmTab(tab); break;
             case "close": _ = CloseTabAsync(tab); break;
             case "mute": ToggleMute(tab); break;
             case "capture": _ = ShowCaptureOfAsync(tab); break;

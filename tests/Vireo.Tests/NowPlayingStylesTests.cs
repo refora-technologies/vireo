@@ -23,11 +23,12 @@ public class NowPlayingStylesTests
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", name));
 
     [Fact]
-    public void Seven_styles_glass_first_and_by_default()
+    public void Seven_styles_black_island_first_and_by_default_as_an_island()
     {
         Assert.Equal(7, NowPlayingStyles.All.Length);
-        Assert.Equal("F", NowPlayingStyles.All[0].Key);
-        Assert.Equal("F", new Settings().AppsNowPlayingStyle);
+        Assert.Equal("A", NowPlayingStyles.All[0].Key);
+        Assert.Equal("A", new Settings().AppsNowPlayingStyle);
+        Assert.Equal("island", new Settings().AppsNowPlaying);
         Assert.Contains(nameof(Settings.AppsNowPlayingStyle), Settings.AppWide);
     }
 
@@ -35,9 +36,9 @@ public class NowPlayingStylesTests
     [InlineData("C", "C")]
     [InlineData("c", "C")]
     [InlineData(" B ", "B")]
-    [InlineData("Z", "F")]
-    [InlineData("", "F")]
-    [InlineData(null, "F")]
+    [InlineData("Z", "A")]
+    [InlineData("", "A")]
+    [InlineData(null, "A")]
     public void A_sent_or_saved_style_is_made_safe(string? given, string expected) => Assert.Equal(expected, NowPlayingStyles.Clean(given));
 
     [Fact]
@@ -54,7 +55,7 @@ public class NowPlayingStylesTests
     [Fact]
     public void The_page_draws_every_style_by_the_same_name()
     {
-        var js = Read("nowplaying.js");
+        var js = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "nowplaying.js"));
         var css = Read("nowplaying.css");
         foreach (var (key, name, bars, about) in NowPlayingStyles.All)
         {
@@ -71,7 +72,7 @@ public class NowPlayingStylesTests
     [Fact]
     public void Every_player_has_play_previous_next_seek_and_the_sound_button()
     {
-        var js = Read("nowplaying.js");
+        var js = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "nowplaying.js"));
         foreach (var (key, _, _, _) in NowPlayingStyles.All)
         {
             var html = Block(js, key);
@@ -82,7 +83,7 @@ public class NowPlayingStylesTests
     [Fact]
     public void Both_ways_it_shows_say_the_same_in_Settings_and_Apps()
     {
-        var js = Read("nowplaying.js");
+        var js = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "nowplaying.js"));
         Assert.Equal(["island", "open"], NowPlayingStyles.Looks.Select(l => l.Key));
         foreach (var (key, _, about) in NowPlayingStyles.Looks) Assert.Contains($"{key}: '{about}'", js);
         Assert.All(NowPlayingStyles.All, s => Assert.False(string.IsNullOrWhiteSpace(s.About)));
@@ -101,7 +102,7 @@ public class NowPlayingStylesTests
         Assert.True(html.IndexOf("id=\"segSize\"", StringComparison.Ordinal) is var size && size > apps && size < win);
         Assert.True(html.IndexOf("id=\"swTray\"", StringComparison.Ordinal) is var tray && tray > win && tray < browser);
         Assert.True(html.IndexOf("id=\"btnQuit\"", StringComparison.Ordinal) > browser);
-        var js = Read("nowplaying.js");
+        var js = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "nowplaying.js"));
         Assert.Contains("getElementById('secNp')", js);
         Assert.Contains("nowPlayingStyle: style", js);
         Assert.Contains("role', 'radiogroup'", js);
@@ -159,5 +160,49 @@ public class PicksControlTests
         Assert.NotEqual("", id);
         Assert.True(ui.Answer(id!, JsonDocument.Parse("0").RootElement));
         Assert.Equal("island", picked);
+    }
+
+    [Fact]
+    public void An_older_settings_file_starts_once_from_black_island_as_an_island_then_keeps_a_new_choice()
+    {
+        using var box = new Sandbox();
+        File.WriteAllText(Path.Combine(box.Root, "settings.json"), """{"Version":7,"AppsNowPlayingStyle":"F","AppsNowPlaying":"open"}""");
+        var s = Settings.Load(box.Root);
+        Assert.Equal("A", s.AppsNowPlayingStyle);
+        Assert.Equal("island", s.AppsNowPlaying);
+        s.AppsNowPlayingStyle = "C";
+        s.AppsNowPlaying = "open";
+        s.Commit();
+        var again = Settings.Load(box.Root); // waits for the write on its way
+        Assert.Equal("C", again.AppsNowPlayingStyle);
+        Assert.Equal("open", again.AppsNowPlaying);
+    }
+
+    [Fact]
+    public void Every_player_draws_its_bars_small_at_the_ends_and_strong_in_the_middle()
+    {
+        var js = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "nowplaying.js"));
+        Assert.Contains("const bell = ", js);
+        Assert.Contains("bell * rough", js);
+        Assert.DoesNotContain("stair", js); // the old falling stairs are gone
+    }
+
+    [Fact]
+    public void Apps_options_give_every_player_its_size_look_contents_bars_and_controls()
+    {
+        var js = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "nowplaying.js"));
+        var start = js.IndexOf("const INFO = {", StringComparison.Ordinal);
+        Assert.True(start > 0);
+        var info = js[start..js.IndexOf("  };", start, StringComparison.Ordinal)];
+        foreach (var st in NowPlayingStyles.All)
+        {
+            var at = info.IndexOf($"    {st.Key}: {{ size:", StringComparison.Ordinal);
+            Assert.True(at >= 0, st.Key);
+            var line = info[at..info.IndexOf("},", at, StringComparison.Ordinal)];
+            foreach (var fact in new[] { "size:", "look:", "shows:", "bars:", "controls:" }) Assert.Contains(fact, line);
+            // A player with bars says how many; one without says None (NowPlayingStyles.ShowsBars is the same list).
+            Assert.Equal(NowPlayingStyles.ShowsBars(st.Key, "open"), !line.Contains("bars: 'None") && !line.Contains("bars: \"None"));
+        }
+        Assert.Contains("describe(b.dataset.s, true)", js); // resting on a tile shows its details
     }
 }

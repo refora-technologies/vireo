@@ -35,7 +35,7 @@ internal static class PageLevels
           const NB = 24, edges = Array.from({ length: NB + 1 }, (_, i) => 40 * (14000 / 40) ** (i / NB)), buf = new Float32Array(an.frequencyBinCount);
           V.timer = setInterval(() => {
             if (Date.now() > V.until || m.paused) { stop(); return; }
-            if (ctx.state !== 'running') { if (++V.waits > 30) V.state = 'suspended'; return; }
+            if (ctx.state !== 'running') { if (++V.waits > 12) V.state = 'suspended'; return; }
             an.getFloatFrequencyData(buf);
             const hz = ctx.sampleRate / 2 / buf.length, out = [];
             let loud = -120;

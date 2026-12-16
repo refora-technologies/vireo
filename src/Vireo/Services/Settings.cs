@@ -326,6 +326,14 @@ public sealed class Settings
             if (!s.SleepHiddenTabs) s.TabSleep = "off";
             s.Version = 7;
         }
+        if (s.Version < 8)
+        {
+            // Now playing in Apps settled on Black island, as an Island, by default (1.3's test builds had Glass and let
+            // it be always open): once, everyone starts from that; a choice made after this is kept.
+            s.AppsNowPlayingStyle = NowPlayingStyles.Default;
+            s.AppsNowPlaying = "island";
+            s.Version = 8;
+        }
         if (s.TabSleep is not ("auto" or "more" or "off")) s.TabSleep = "auto";
         s.KeepAwakeSites ??= [];
         if (!s.SearchTemplate.Contains("{0}")) s.SearchTemplate = UrlInput.DefaultSearch;

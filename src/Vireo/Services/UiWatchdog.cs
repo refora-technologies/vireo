@@ -108,6 +108,8 @@ public sealed class UiWatchdog : IDisposable
                     {
                         again = false;
                         if (_uiThreadId != 0 && WaitChain.Describe(_uiThreadId) is { Length: > 0 } later) waits = later;
+                        // Still stuck after two seconds: where exactly, written to stalls.log (this computer only).
+                        WriteStuckStack(doing, asked.Elapsed.TotalMilliseconds);
                     }
                 if (waits.Length > 0) doing = (doing.Length > 0 ? doing : "(nothing marked)") + " | waits for: " + waits;
             }
@@ -156,6 +158,55 @@ public sealed class UiWatchdog : IDisposable
         }
         catch { /* a missing or broken tool only means no stack */ }
     }
+
+    private DateTime _lastStuckStack = DateTime.MinValue;
+
+    /// <summary>The least time between two of these (each one reads a snapshot of Vireo's memory for a moment).</summary>
+    internal static TimeSpan StuckStackGap { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// A long stall (two seconds and more): the window thread's call stack, read from a snapshot of Vireo's own process
+    /// (Windows' process snapshot: Vireo carries on meanwhile), goes to stalls.log beside the crash log, so the next one says
+    /// exactly what it waited on. Method names only: no addresses, titles or page content. At most once in ten minutes.
+    /// </summary>
+    private void WriteStuckStack(string? doing, double msSoFar)
+    {
+        if (_uiThreadId == 0 || DateTime.Now - _lastStuckStack < StuckStackGap) return;
+        _lastStuckStack = DateTime.Now;
+        try
+        {
+            var lines = new List<string>();
+            using (var target = Microsoft.Diagnostics.Runtime.DataTarget.CreateSnapshotAndAttach(Environment.ProcessId))
+            {
+                var runtime = target.ClrVersions[0].CreateRuntime();
+                var thread = runtime.Threads.FirstOrDefault(t => t.OSThreadId == (uint)_uiThreadId);
+                if (thread is null) return;
+                foreach (var frame in thread.EnumerateStackTrace().Take(60))
+                    lines.Add("  " + (frame.Method?.Signature ?? $"[{frame.Kind}]"));
+            }
+            var log = Path.Combine(Path.GetDirectoryName(App.CrashLogPath)!, "stalls.log");
+            File.AppendAllText(log, $"===== {DateTime.Now:yyyy-MM-dd HH:mm:ss} the window stuck {msSoFar:0} ms so far, while: {doing}{Environment.NewLine}"
+                + string.Join(Environment.NewLine, lines) + Environment.NewLine + Environment.NewLine);
+            TrimLog(log);
+        }
+        catch (Exception e) { App.Log("Reading where the window was stuck", e); }
+    }
+
+    /// <summary>stalls.log stays small: past 2 MB only its newer half is kept.</summary>
+    private static void TrimLog(string log)
+    {
+        try
+        {
+            var info = new FileInfo(log);
+            if (!info.Exists || info.Length < 2 * 1024 * 1024) return;
+            var text = File.ReadAllText(log);
+            File.WriteAllText(log, text[(text.Length / 2)..]);
+        }
+        catch (IOException) { /* next time */ }
+    }
+
+    /// <summary>For the self-test: the stuck-stack writer, run now from the watchdog's side.</summary>
+    internal void WriteStuckStackForTest() { _lastStuckStack = DateTime.MinValue; WriteStuckStack("a test", 0); }
 
     public void Dispose() => _stop = true;
 }

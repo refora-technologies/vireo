@@ -396,6 +396,8 @@ public partial class MainWindow : Vireo.Host.Surface
 
     /// <summary>How the last switch went, stage by stage (for the self-test).</summary>
     internal static string LastSwitch = "";
+    /// <summary>Where the last switch's time went (ms): making the page, waiting for the engine, drawing it (for the self-test).</summary>
+    internal static (long Make, long Engine, long Show) LastSwitchParts;
 
     public async Task ActivateAsync(BrowserTab tab)
     {
@@ -443,11 +445,26 @@ public partial class MainWindow : Vireo.Host.Surface
         if (IsDrawerShowing("Media") && _mediaTab != tab) { _mediaOpen.Clear(); WatchMedia(tab); RefreshPanel("Media"); }
         UpdateBookmarksBar();
 
+        var parts = System.Diagnostics.Stopwatch.StartNew();
+        long make = 0, engine = 0;
         var wasFreed = tab.View is null;
         if (wasFreed)
         {
             // A start page being made: typing can begin now (what is typed and entered meanwhile is opened once it is made).
             if (tab.IsStartPage && !tab.OpenedByPage && run == _activateRun) FocusAddressBar();
+            // The page area is this tab's from the click: the page left goes now (it is not left up, looking like this tab's
+            // page that will not load), and the tab shows it is loading while its page is made.
+            if (!tab.IsStartPage && run == _activateRun)
+            {
+                if (_onScreen is { View: { } old } left && left != tab)
+                {
+                    SettleGlide(old);
+                    old.IsVisible = false;
+                    if (old.CoreWebView2 is { } oc) TrySetMemory(oc, CoreWebView2MemoryUsageTargetLevel.Low);
+                    _onScreen = null;
+                }
+                if (!string.IsNullOrEmpty(tab.Url)) { tab.IsLoading = true; RefreshToolbar(); QueueTabs(); }
+            }
             // The click is answered first (the tab lit and drawn, the address field ready); making its page, which can hold
             // the window a moment when many pages are busy, comes in the next turn.
             await Dispatcher.Yield(DispatcherPriority.Background);
@@ -460,8 +477,17 @@ public partial class MainWindow : Vireo.Host.Surface
         }
         // Waking a sleeping page and showing it are calls the engine is waited on: they wait (without holding the window) until
         // it answers. Almost always at once (MainWindow.EngineCalls.cs).
+        make = parts.ElapsedMilliseconds;
         if (tab.View is { } waking && !await EngineAnswersAsync(waking)) return;
+        engine = parts.ElapsedMilliseconds - make;
         if (run != _activateRun || !await ShowPageAsync(tab, run, wasSuspended)) return; // a newer switch took over
+        LastSwitchParts = (make, engine, parts.ElapsedMilliseconds - make - engine);
+        // Shown, and the engine agrees: a page put to sleep as it was opened is woken, and a "shown" the engine missed is said again.
+        if (tab == Active && tab.View is { } onScreen)
+        {
+            try { if (onScreen.CoreWebView2 is { IsSuspended: true } sleeping) sleeping.Resume(); } catch { /* it resumes as it shows */ }
+            onScreen.Reassert();
+        }
         ApplySiteZoom(tab); // its site's (or app's) zoom, also when it was changed in another tab meanwhile
         if ((tab.IsStartPage || string.IsNullOrEmpty(tab.Url)) && !tab.OpenedByPage) FocusAddressBar();
         else if (tab.View is { } shown && shown.IsVisible) FocusPage(shown);
@@ -907,7 +933,15 @@ public partial class MainWindow : Vireo.Host.Surface
             if (tab.View.CoreWebView2 is not { } core) return;
             if (tab.View is { } asleep) asleep.IsVisible = false;
             TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Low);
-            if (await core.TrySuspendAsync()) { tab.Life = TabLife.Suspended; QueueTabs(); } // its moon in the strip
+            var paused = await core.TrySuspendAsync();
+            // Opened (or woken) while it was being put to sleep: it must not stay asleep on screen. It wakes at once.
+            if (paused && (tab == Active || tab.Life != TabLife.Background || !_tabs.Contains(tab)))
+            {
+                try { core.Resume(); } catch { /* it resumes as it shows */ }
+                if (tab == Active && tab.View is { } shown) { shown.IsVisible = true; shown.Reassert(); }
+                return;
+            }
+            if (paused) { tab.Life = TabLife.Suspended; QueueTabs(); } // its moon in the strip
         }
         catch { /* stays awake */ }
     }

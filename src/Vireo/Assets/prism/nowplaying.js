@@ -50,16 +50,16 @@
 
   // The seven players: their names (Settings says the same, Services/NowPlayingStyles.cs) and their cards.
   const STYLES = {
+    A: { name: 'Black island', about: 'A small black island that opens into a dark card: the cover, a glow of its colour, bars.', html: `<div class="npx-in"><img class="cover cv" data-art alt=""><div class="tx"><b class="ellip" data-t data-new></b><span class="ellip" data-a></span></div>${bars(5, 'data-solid', 'eq')}${MUTE}
+        <div class="sk" data-timeline><span data-cur></span><div class="bar" data-seek><i></i></div><span data-left></span></div>
+        <div class="ctl">${PREV('', I.prevS)}${PP('', ico(I.play, I.pause))}${NEXT('', I.nextS)}</div></div>` },
     F: { name: 'Glass', about: "A photo card in milky glass over the picture's own colours, with round glass buttons.", html: '<img class="npx-wash" data-wash alt="">' +
       '<div class="npx-frame npx-rim"><div class="npx-photo"><img class="npx-site" data-site alt="" hidden><img class="npx-pic" data-art alt=""></div></div>' +
       `<div class="npx-in"><div class="npx-ttl" data-t data-new></div>${MUTE}` +
       '<div class="npx-bar" data-seek><i></i></div>' +
       '<div class="npx-times" data-timeline><span class="cur" data-cur></span><span class="left" data-left></span></div>' +
       `<div class="npx-ctl">${PREV('npx-glass s p', I.prev)}${PP('npx-glass b pp', ico(I.play, I.pause))}${NEXT('npx-glass s n', I.next)}</div></div>` },
-    A: { name: 'Black island', about: 'A small black island that opens into a dark card: the cover, a glow of its colour, bars.', html: `<div class="npx-in"><img class="cover cv" data-art alt=""><div class="tx"><b class="ellip" data-t data-new></b><span class="ellip" data-a></span></div>${bars(4, 'data-solid data-stair', 'eq')}${MUTE}
-        <div class="sk" data-timeline><span data-cur></span><div class="bar" data-seek><i></i></div><span data-left></span></div>
-        <div class="ctl">${PREV('', I.prevS)}${PP('', ico(I.play, I.pause))}${NEXT('', I.nextS)}</div></div>` },
-    C: { name: 'Cover', about: 'The picture fills the card, with a film grain, a round play button and a hairline seek line.', html: `<img class="cover bgimg" data-art alt=""><div class="npx-in">${bars(4, 'data-white data-thin', 'mark')}${MUTE}
+    C: { name: 'Cover', about: 'The picture fills the card, with a film grain, a round play button and a hairline seek line.', html: `<img class="cover bgimg" data-art alt=""><div class="npx-in">${bars(5, 'data-white data-thin', 'mark')}${MUTE}
         <div class="tx"><b class="ellip" data-t data-new></b><span class="ellip" data-a></span></div>
         ${PP('pp press', ico(I.playC, I.pauseSq))}
         <div class="crow">${PREV('ib', I.prevO)}<div class="hl" data-seek><span class="af"></span><span class="tk"></span></div>${NEXT('ib', I.nextO)}</div></div>` },
@@ -77,6 +77,23 @@
         <div class="pane"><div class="tp"><div class="tx"><b class="ellip" data-t data-new></b><span class="ellip" data-a></span></div><img class="cover" data-art alt=""></div>
         <div class="lyw">${I.lyric}<div class="ly"><div class="lyl" data-lyl></div></div></div>
         <div class="wv" data-timeline><span data-cur></span><div class="wave" data-seek data-wave><span class="ph"></span></div><span data-dur></span></div></div>${MUTE}</div>` },
+  };
+  // What each player is like, from what its card really holds (heights measured with Apps 380 px wide, opened).
+  const INFO = {
+    A: { size: 'Small, about 170 px', look: "Black, with a glow of the cover's colour", shows: 'Cover, title, artist', bars: '5, follow the sound',
+      controls: 'Previous, play, next; seek line with time played and time left' },
+    F: { size: 'Medium, about 240 px', look: "Milky glass over the cover's own colours", shows: 'Large cover (or the site icon), title', bars: 'None',
+      controls: 'Round glass previous, play, next; seek line with time played and time left' },
+    C: { size: 'Small, about 170 px', look: 'The cover fills it, darkened at the edges, film grain', shows: 'Cover, title, artist', bars: '5 thin, follow the sound',
+      controls: 'Round play button; previous and next beside a hairline seek line; no times' },
+    D: { size: 'Large, about 370 px, the tallest', look: 'Dark, the cover as a tall photo with soft corners', shows: 'Tall cover, artist, title', bars: 'A wave of 20, follows the sound',
+      controls: 'Previous, a frosted Play or Pause button with its word, next; seek line with time played and length' },
+    E: { size: 'Small, about 180 px', look: 'Blue-grey glass over the blurred cover', shows: 'Large cover, title, artist, album', bars: '7 thin, by "Now Listening"',
+      controls: 'Previous, play, next; seek line with time played and length' },
+    I: { size: 'Small, about 170 px', look: 'Light grey panel, white buttons', shows: 'Cover, title, artist', bars: 'None',
+      controls: 'Previous, play, next joined in one white bar; seek line with time played and length' },
+    B: { size: 'Small, about 180 px', look: 'Black, with raised keys that press in', shows: 'Cover, title, artist, album and site', bars: "None (the seek line is drawn as a wave, the same for each song)",
+      controls: 'Next, play, previous as three keys; the wave is the seek line, with time played and length' },
   };
   // The two ways it shows (Services/NowPlayingStyles.cs, Looks).
   const LOOKS = {
@@ -103,9 +120,9 @@
     // The card's parts, found again whenever the style changes.
     let K = {};
     const all = (s) => [...card.querySelectorAll(s)];
-    let style = 'F', last = null;
+    let style = 'A', last = null;
     function build(k) {
-      style = STYLES[k] ? k : 'F';
+      style = STYLES[k] ? k : 'A';
       box.classList.forEach((c) => { if (c.startsWith('s-')) box.classList.remove(c); });
       box.classList.add('s-' + style);
       card.innerHTML = STYLES[style].html;
@@ -115,7 +132,7 @@
         seek: card.querySelector('[data-seek]'), cur: all('[data-cur]'), cur0: all('[data-cur0]'), left: all('[data-left]'), dur: all('[data-dur]'),
         lbl: card.querySelector('[data-lbl]'), lyl: card.querySelector('[data-lyl]'), wave: card.querySelector('[data-wave]'),
         viz: all('[data-viz]').map((c) => ({ c, n: +c.dataset.n, white: c.hasAttribute('data-white'), thin: c.hasAttribute('data-thin'), solid: c.hasAttribute('data-solid'),
-          stair: c.hasAttribute('data-stair'), alt: c.hasAttribute('data-alt'), x: new Float32Array(+c.dataset.n).fill(.12), v: new Float32Array(+c.dataset.n) })),
+          alt: c.hasAttribute('data-alt'), x: new Float32Array(+c.dataset.n).fill(.12), v: new Float32Array(+c.dataset.n) })),
       };
       wire();
       hzFor = null; lastKey = ''; lastTitle = '';
@@ -140,10 +157,22 @@
       if (was !== look) refit();
       run();
     };
+    // Under the tiles: the chosen player's line and what it is like (resting on another tile shows that one's).
+    const FACTS = [['size', 'Size'], ['look', 'Look'], ['shows', 'Shows'], ['bars', 'Bars'], ['controls', 'Controls']];
+    function describe(k, resting = false) {
+      const sa = document.getElementById('npStyleAbout');
+      if (!sa) return;
+      const v = STYLES[k], f = INFO[k];
+      sa.innerHTML = `<b></b><p></p><dl>${FACTS.map(() => '<dt></dt><dd></dd>').join('')}</dl>`;
+      sa.querySelector('b').textContent = resting && k !== style ? `${v.name}, if you pick it` : v.name;
+      sa.querySelector('p').textContent = v.about;
+      const cells = sa.querySelectorAll('dt, dd');
+      FACTS.forEach(([key, label], i) => { cells[i * 2].textContent = label; cells[i * 2 + 1].textContent = f[key]; });
+    }
     const useStyle = (k) => {
-      k = STYLES[k] ? k : 'F';
+      k = STYLES[k] ? k : 'A';
       document.querySelectorAll('#npStyles button').forEach((b) => { const on = b.dataset.s === k; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
-      const sa = document.getElementById('npStyleAbout'); if (sa) sa.textContent = STYLES[k].about;
+      describe(k);
       if (k === style && card.childElementCount) return;
       build(k);
       still();
@@ -311,7 +340,7 @@
 
     // ---- the bars: Vireo's own sound, 24 bands, each against its own recent loudest ----
     const NB = 24;
-    const band = new Float32Array(NB), ceil = new Float32Array(NB).fill(-40);
+    const band = new Float32Array(NB), ceil = new Float32Array(NB).fill(-40), slow = new Float32Array(NB).fill(-120);
     const pillViz = { c: canvas, n: 5, white: true, x: new Float32Array(5).fill(.12), v: new Float32Array(5) };
     let levelsAt = 0, playing = false, muted = false, raf = 0;
     api.onLevels?.((db) => {
@@ -320,8 +349,12 @@
       for (let b = 0; b < NB; b++) {
         const v = +db[b];
         ceil[b] = Math.max(v, ceil[b] - .04 * 2, -60); // its own loudest, slowly forgotten (levels come at 30 a second)
-        const floor = ceil[b] - 38;
-        band[b] = Math.min(1, Math.max(0, (v - floor) / (ceil[b] - floor))) ** 1.6;
+        slow[b] = slow[b] < -100 ? v : slow[b] + (v - slow[b]) * .08; // its usual level over about half a second
+        const floor = ceil[b] - 30;
+        const level = Math.min(1, Math.max(0, (v - floor) / (ceil[b] - floor))) ** 1.3;
+        // How loud against the band's usual: beats and changes lift the bars, not only loudness (a steady song still moves them).
+        const lift = Math.min(1, Math.max(0, .45 + (v - slow[b]) / 9));
+        band[b] = .5 * level + .5 * lift;
       }
     });
     const cssVar = (n) => getComputedStyle(box).getPropertyValue(n).trim();
@@ -331,17 +364,21 @@
       if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
       const g = c.getContext('2d');
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-      const gr = z.thin ? 1.9 : z.alt ? .78 : z.stair ? 1.1 : .62, w = W / (n + (n - 1) * gr), gap = w * gr;
+      const gr = z.thin ? 1.9 : z.alt ? .78 : z.solid ? 1 : .62, w = W / (n + (n - 1) * gr), gap = w * gr;
       if (z.white) g.fillStyle = '#fff';
       else if (z.solid) g.fillStyle = `rgb(${cssVar('--glow').replace(/ /g, ',')})`;
       else { const grad = g.createLinearGradient(0, 0, W, 0); grad.addColorStop(0, cssVar('--vz1') || '#9fd8ff'); grad.addColorStop(1, cssVar('--vz2') || '#ffe2b0'); g.fillStyle = grad; }
       for (let i = 0; i < n; i++) {
-        const k = i / Math.max(1, n - 1), b0 = Math.floor(k * (NB - 1) * .92), b1 = Math.min(NB - 1, b0 + Math.max(1, Math.round(NB / n)));
+        // Every player's bars rise in the middle and stay small at the ends: a soft bell over the row. The middle bars take
+        // the low and middle of the sound (where most of it is), the ends the highs; the two halves take neighbouring bands,
+        // so the row moves rather than mirroring itself.
+        const mid = (n - 1) / 2, d = n > 1 ? Math.abs(i - mid) / mid : 0;
+        const bell = .26 + .74 * Math.cos(d * Math.PI / 2) ** 1.3;
+        const b0 = Math.min(NB - 2, Math.floor(d * (NB - 1) * .86) + (i > mid ? 1 : 0)), b1 = Math.min(NB - 1, b0 + Math.max(1, Math.round(NB / Math.max(2, n))));
         let e = 0; for (let b = b0; b <= b1; b++) e = Math.max(e, band[b]);
-        // A's four bars fall like stairs; D's mark is a full, uneven wave that the sound lifts. Paused: low, slow breathing.
-        const shape = z.stair ? [1, .8, .52, .26][i] ?? .3 : z.alt ? .3 + .7 * Math.abs(Math.sin(i * 2.17 + 1.3) * Math.cos(i * .71)) : 1;
-        const target = z.stair ? (live ? shape * (.62 + .45 * e) : shape * .8) : z.alt ? (live ? shape * (.6 + .45 * Math.max(e, band[Math.min(NB - 1, (i * 3) % 12)])) : shape * .75)
-          : live ? .1 + .9 * e : .1 + .05 * (1 + Math.sin(t * 1.6 + i * .8));
+        // D's mark keeps its uneven wave, inside the same bell. Paused: low, slow breathing, still in the bell.
+        const rough = z.alt ? .55 + .45 * Math.abs(Math.sin(i * 2.17 + 1.3) * Math.cos(i * .71)) : 1;
+        const target = live ? bell * rough * (.16 + .84 * e) : bell * rough * (.2 + .06 * (1 + Math.sin(t * 1.6 + i * .8)));
         const stiff = target > z.x[i] ? .32 : .12; // a small spring: quick up, softer down
         z.v[i] = (z.v[i] + (target - z.x[i]) * stiff) * .62; z.x[i] = Math.max(.06, Math.min(1.05, z.x[i] + z.v[i]));
         const h = Math.max(w, z.x[i] * H);
@@ -469,11 +506,17 @@
       pick.innerHTML = Object.entries(STYLES).map(([k, v]) => `<button role="radio" aria-checked="false" data-s="${k}" title="${v.name}: ${v.about.replace(/"/g, '&quot;')}"><span class="sw-${k}" aria-hidden="true"><i></i><b></b></span><em>${v.name}</em></button>`).join('');
       sec.append(pick);
       const about = document.createElement('p');
-      about.className = 'np-about';
+      about.className = 'np-detail';
       about.id = 'npStyleAbout';
       about.setAttribute('aria-live', 'polite');
       sec.append(about);
-      pick.querySelectorAll('button').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); useStyle(b.dataset.s); api.savePrefs({ nowPlayingStyle: style }); }));
+      pick.querySelectorAll('button').forEach((b) => {
+        b.addEventListener('click', (e) => { e.stopPropagation(); useStyle(b.dataset.s); describe(style); api.savePrefs({ nowPlayingStyle: style }); });
+        b.addEventListener('pointerenter', () => describe(b.dataset.s, true));
+        b.addEventListener('focus', () => describe(b.dataset.s, true));
+      });
+      pick.addEventListener('pointerleave', () => describe(style));
+      pick.addEventListener('focusout', (e) => { if (!pick.contains(e.relatedTarget)) describe(style); });
       const row = document.createElement('div');
       row.className = 'row';
       row.title = 'Island: a small pill that opens into the player when you rest the pointer on it. Always open: the player always sits above your apps.';
@@ -493,8 +536,8 @@
       th.style.width = on.offsetWidth + 'px';
       th.style.transform = `translateX(${on.offsetLeft}px)`;
     }
-    build('F');
-    useStyle('F');
+    build('A');
+    useStyle('A');
     useLook(look); // the defaults show at once; Vireo's settings follow
     const apply = (p) => { if (!p) return; if (p.nowPlayingStyle) useStyle(p.nowPlayingStyle); if (p.nowPlayingLook) useLook(p.nowPlayingLook); };
     api.getPrefs().then(apply);

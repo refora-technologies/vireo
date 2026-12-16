@@ -6,13 +6,13 @@ namespace Vireo.Services;
 /// </summary>
 public static class NowPlayingStyles
 {
-    public const string Default = "F";
+    public const string Default = "A";
 
     /// <summary>Key, name shown in Settings and Apps, whether its open card shows bars that follow the sound, and what it is.</summary>
     public static readonly (string Key, string Name, bool BarsWhenOpen, string About)[] All =
     [
-        ("F", "Glass", false, "A photo card in milky glass over the picture's own colours, with round glass buttons."),
         ("A", "Black island", true, "A small black island that opens into a dark card: the cover, a glow of its colour, bars."),
+        ("F", "Glass", false, "A photo card in milky glass over the picture's own colours, with round glass buttons."),
         ("C", "Cover", true, "The picture fills the card, with a film grain, a round play button and a hairline seek line."),
         ("D", "Tall photo", true, "A tall photo card with soft corners, a wave of bars and a frosted Pause button. The largest."),
         ("E", "Blue glass", true, "Blue-grey glass over the blurred cover: the cover large on the left, the album under the artist."),

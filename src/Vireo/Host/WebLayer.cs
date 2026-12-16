@@ -134,6 +134,18 @@ public class WebLayer : IInputTarget, IDisposable
         }
     }
 
+    /// <summary>
+    /// Says it again to the engine and the compositor: a "shown" or "hidden" the engine refused (it was busy, or waking) is
+    /// not left standing, with the page drawing nothing while Vireo counts it as shown.
+    /// </summary>
+    public void Reassert()
+    {
+        Visual.IsVisible = _visible;
+        if (Composition is not { } c) return;
+        try { if (c.IsVisible != _visible) c.IsVisible = _visible; }
+        catch (Exception e) when (e is COMException or InvalidOperationException) { }
+    }
+
     /// <summary>WPF's way of saying it (kept for the code that reads the page's visibility that way).</summary>
     public Visibility Visibility { get => _visible ? Visibility.Visible : Visibility.Collapsed; set => IsVisible = value == Visibility.Visible; }
 

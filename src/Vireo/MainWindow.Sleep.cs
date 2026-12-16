@@ -164,6 +164,19 @@ public partial class MainWindow
         if (!string.IsNullOrEmpty(tab.Url)) Navigate(tab, tab.Url);
     }
 
+    /// <summary>
+    /// The pointer rests on a tab whose page was let go (freed, or not loaded since the start): its page starts loading out
+    /// of sight now, so a click a moment later finds it made and loading (making a page alone takes a few hundred ms).
+    /// Not when Windows is nearly out of memory.
+    /// </summary>
+    internal void WarmTab(BrowserTab tab)
+    {
+        if (tab == Active || tab.View is not null || tab.Life != TabLife.Discarded || string.IsNullOrEmpty(tab.Url)) return;
+        var (available, total) = WindowsMemory();
+        if (TabSleepPolicy.Memory(available, total, SleepModeNow) == MemoryState.Critical) return;
+        _ = WakeAsync(tab);
+    }
+
     /// <summary>A tab's name for a short message: its title without the site's name after a dash, at most 40 characters.</summary>
     private static string ShortTitle(BrowserTab tab)
     {

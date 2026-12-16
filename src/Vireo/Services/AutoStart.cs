@@ -101,6 +101,31 @@ public static class AutoStart
             || n.StartsWith("Vireo Downloads (", StringComparison.Ordinal) || n.StartsWith("Vireo apps (", StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Setup has just installed <paramref name="exePath"/>: if Vireo starts with Windows at all (any of its entries, old
+    /// names and other copies included), it is now the one "Vireo" entry for this install, and every other entry goes. A
+    /// copy run from somewhere else (a build folder, an older install) no longer starts at sign-in next to it. Nothing is
+    /// turned on that was off. True when something changed.
+    /// </summary>
+    public static bool Claim(string exePath, string runKey = DefaultRunKey)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(runKey, writable: true);
+            if (key is null) return false;
+            var ours = key.GetValueNames().Where(IsOurs).ToList();
+            var wanted = Command(exePath, "");
+            if (ours.Count == 0 || (ours.Count == 1 && ours[0] == "Vireo" && key.GetValue("Vireo") as string == wanted)) return false;
+            foreach (var name in ours) key.DeleteValue(name, throwOnMissingValue: false);
+            key.SetValue(ValueName(""), wanted);
+            return true;
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException) { return false; }
+    }
+
+    private static bool IsOurs(string n) => n is "Vireo" or "Vireo Downloads" or "Vireo apps"
+        || n.StartsWith("Vireo (", StringComparison.Ordinal) || n.StartsWith("Vireo Downloads (", StringComparison.Ordinal) || n.StartsWith("Vireo apps (", StringComparison.Ordinal);
+
     /// <summary>Every profile's entry goes, old names too (uninstalling).</summary>
     public static void RemoveAll(string runKey = DefaultRunKey)
     {
@@ -112,9 +137,6 @@ public static class AutoStart
                 key.DeleteValue(name, throwOnMissingValue: false);
         }
         catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException) { /* nothing more to do */ }
-
-        static bool IsOurs(string n) => n is "Vireo" or "Vireo Downloads" or "Vireo apps"
-            || n.StartsWith("Vireo (", StringComparison.Ordinal) || n.StartsWith("Vireo Downloads (", StringComparison.Ordinal) || n.StartsWith("Vireo apps (", StringComparison.Ordinal);
     }
 
     /// <summary>

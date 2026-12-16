@@ -118,13 +118,23 @@ public partial class MainWindow
         try
         {
             Directory.CreateDirectory(Core.ProfileContext.Default.Folder);
-            File.WriteAllLines(OpenProfilesPath, OpenProfileLines(s_windows.Select(w => w.Profile.Id)));
+            File.WriteAllLines(OpenProfilesPath, [OpenProfilesMark, .. OpenProfileLines(s_windows.Select(w => w.Profile.Id))]);
         }
         catch { /* only the start's own profile comes back next time */ }
     }
 
     /// <summary>The list's lines: each profile with a window, once, in order ("-" is the first profile).</summary>
     internal static List<string> OpenProfileLines(IEnumerable<string> ids) => ids.Distinct().Select(id => id.Length == 0 ? "-" : id).ToList();
+
+    /// <summary>
+    /// The list's first line. Lists written before it (1.3.0 test builds) named the first profile on every start, so one
+    /// without it is not trusted: only the start's own profile comes back, once.
+    /// </summary>
+    internal const string OpenProfilesMark = "# open windows, v2";
+
+    /// <summary>The profiles a saved list names; nothing for a list an older Vireo wrote (no mark) or none at all.</summary>
+    internal static string[] OpenProfilesFrom(string[] lines) =>
+        lines.Length > 0 && lines[0].Trim() == OpenProfilesMark ? lines[1..] : [];
 
     private static string[]? s_openAtStart;
 
@@ -134,7 +144,7 @@ public partial class MainWindow
     internal static void ReadOpenProfilesAtStart()
     {
         if (s_openAtStart is not null) return;
-        try { s_openAtStart = File.Exists(OpenProfilesPath) ? File.ReadAllLines(OpenProfilesPath) : []; } catch { s_openAtStart = []; }
+        try { s_openAtStart = File.Exists(OpenProfilesPath) ? OpenProfilesFrom(File.ReadAllLines(OpenProfilesPath)) : []; } catch { s_openAtStart = []; }
     }
 
     /// <summary>
@@ -151,7 +161,7 @@ public partial class MainWindow
     internal static void ReopenOtherProfiles(string started, string listPath)
     {
         string[] lines;
-        try { lines = File.Exists(listPath) ? File.ReadAllLines(listPath) : []; } catch { return; }
+        try { lines = File.Exists(listPath) ? OpenProfilesFrom(File.ReadAllLines(listPath)) : []; } catch { return; }
         ReopenOtherProfiles(started, lines);
     }
 

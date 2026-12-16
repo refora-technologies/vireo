@@ -44,7 +44,7 @@ internal sealed partial class SelfTest
         gone.Close();
         await WaitFor(() => w.RecentlyClosed.FirstOrDefault()?.Window is not null, 4000);
         await Task.Delay(500);
-        w.SaveSession(); // what the 2-second timer would have written by now
+        w.SaveSession(now: true); // what the 2-second timer would have written by now
         var saved = SessionStore.Load(Path.Combine(w.Profile.Folder, "session.json"), w.Profile.Vault);
         Check("the session on disk has every window before the crash", saved is { WindowCount: 3 }, $"{saved?.WindowCount} windows, {saved?.TabCount} tabs");
         Check("and it is not readable as text", Vault.IsLockedFile(Path.Combine(w.Profile.Folder, "session.json")));

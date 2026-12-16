@@ -459,6 +459,9 @@ internal sealed partial class PrismWidget : Window
     /// <summary>Where the bars' levels come from now: "page", "mixer" or "none" (for the self-test).</summary>
     internal static string LevelsSource => s_one is not { } w ? "none" : w._pageLevels ? "page" : w._meter is not null ? "mixer" : "none";
 
+    /// <summary>For the self-test: the page is taken as unable to measure, so the volume mixer's meter is used.</summary>
+    internal static bool PageLevelsOffForTest;
+
     /// <summary>Why the mixer's meter could not be read, if it could not (for the self-test).</summary>
     internal static string? MeterProblem => SoundMeter.LastError;
 
@@ -483,6 +486,16 @@ internal sealed partial class PrismWidget : Window
         try { answer = PageLevels.Answer(await Vireo.MainWindow.EvaluateQuietlyAsync(core, PageLevels.Start)); }
         catch { answer = "failed"; }
         if (_levelsTab != tab) return; // something else plays now
+        if (PageLevelsOffForTest) answer = "blocked";
+        // "On", but nothing comes (the page may not start its own sound until it has been clicked): the mixer's meter moves
+        // the bars meanwhile, and the page takes over again as soon as its levels come.
+        var at = DateTime.UtcNow;
+        if (answer == "on")
+        {
+            if (_pageSince == default) _pageSince = at;
+            if (at - _pageLevelsAt > TimeSpan.FromSeconds(1.5) && at - _pageSince > TimeSpan.FromSeconds(1.2)) answer = "silent";
+        }
+        else _pageSince = default;
         _pageLevels = answer == "on";
         if (_pageLevels) { StopMeter(); return; }
         if (answer == "none" || pid == 0) { StopMeter(); return; } // nothing audible in the page right now
@@ -495,7 +508,9 @@ internal sealed partial class PrismWidget : Window
     /// <summary>A levels message from a page: heard only from the tab Vireo asked, while it measures there.</summary>
     internal static void FromPage(Models.BrowserTab tab, System.Text.Json.JsonElement root)
     {
-        if (s_one is not { } w || w._levelsTab != tab || !w._pageLevels || !w.IsVisible) return;
+        if (s_one is not { } w || w._levelsTab != tab || !w.IsVisible) return;
+        w._pageLevelsAt = DateTime.UtcNow; // the page's levels come (the next check hands the bars back to it)
+        if (!w._pageLevels) return;
         if (root.TryGetProperty("b", out var b) && PageLevels.Clean(b) is { } levels) w.PostLevels(levels);
     }
 
@@ -508,8 +523,11 @@ internal sealed partial class PrismWidget : Window
         Post(new JsonObject { ["event"] = "levels", ["data"] = arr });
     }
 
+    private DateTime _pageLevelsAt, _pageSince;
+
     private void StopLevels()
     {
+        _pageSince = default;
         StopMeter();
         if (_levelsTab is { } tab) StopPage(tab);
         _levelsTab = null;

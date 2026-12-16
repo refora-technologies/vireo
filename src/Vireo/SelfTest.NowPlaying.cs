@@ -29,7 +29,7 @@ internal sealed partial class SelfTest
         "o.start();c.resume().catch(()=>{});return 'game'})()";
 
     /// <summary>
-    /// Now playing in Apps (his pick F): the Island's pill with the title and bars that follow Vireo's own sound; resting on it
+    /// Now playing in Apps (Black island, as an Island, by default): the Island's pill with the title and bars that follow Vireo's own sound; resting on it
     /// opens the glass player in place; the page's title and picture, previous dimmed where the page has none, next pressed on
     /// the page itself, seeking, mute, pause and play; clicking it shows the tab; the Always open version; the setting in
     /// Settings and in Apps' options.
@@ -48,8 +48,13 @@ internal sealed partial class SelfTest
         var tab = await browser.OpenTabAsync(baseUrl + "/pages/file.html");
         await WaitFor(() => !tab.IsLoading && tab.Title.Length > 0);
         var lookBefore = MainWindow.AppsNowPlaying;
+        var styleAtStart = MainWindow.AppsNowPlayingStyle;
+        // A new profile starts with Black island, as an Island (his pick).
+        Check("Now playing starts as Black island, as an Island", styleAtStart == "A" && lookBefore == "island", $"{styleAtStart} {lookBefore}");
         try
         {
+            // The steps below press the Glass player's own buttons, so they use Glass.
+            MainWindow.AppsNowPlayingStyle = "F";
             MainWindow.AppsNowPlaying = "island";
             Check("a call's and a game's sound play in tabs before it", await WaitFor(() => call.IsPlayingAudio && game.IsPlayingAudio, 8000),
                 $"call {call.IsPlayingAudio} ({callSaid}, {await GestureEval(call, "document.querySelector('audio')?.paused+' '+document.querySelector('audio')?.currentTime")}), game {game.IsPlayingAudio} ({gameSaid})");
@@ -92,6 +97,19 @@ internal sealed partial class SelfTest
                 var loudest = levels.Length == 0 ? -1 : Array.IndexOf(levels, levels.Max());
                 Check("the Island's bars follow what plays, measured in its page (no microphone)", heard && Math.Abs(loudest - tone) <= 1 && PrismWidget.LevelsSource == "page",
                     $"{PrismWidget.LevelsPosted - before} levels, loudest band {loudest} (the tone's {tone}), from {PrismWidget.LevelsSource}{(PrismWidget.MeterProblem is { } p ? ", mixer: " + p : "")}");
+            }
+            // A page that cannot measure (its sound protected, or not allowed to start its own): the volume mixer's meter
+            // moves the bars instead (also no recording).
+            {
+                PrismWidget.PageLevelsOffForTest = true;
+                try
+                {
+                    var before = PrismWidget.LevelsPosted;
+                    var heard = await WaitFor(() => PrismWidget.LevelsSource == "mixer" && PrismWidget.LevelsPosted > before + 20 && PrismWidget.LastLevels is { } l && l.Max() > -80, 9000);
+                    Check("when the page cannot measure, the volume mixer's meter moves the bars", heard,
+                        $"{PrismWidget.LevelsPosted - before} levels, loudest {(PrismWidget.LastLevels is { Length: > 0 } l2 ? l2.Max() : -120):0} dB, from {PrismWidget.LevelsSource}{(PrismWidget.MeterProblem is { } p ? ", mixer: " + p : "")}");
+                }
+                finally { PrismWidget.PageLevelsOffForTest = false; }
             }
             await AppsShot("98-apps-island");
 
@@ -184,6 +202,7 @@ internal sealed partial class SelfTest
         finally
         {
             MainWindow.AppsNowPlaying = lookBefore;
+            MainWindow.AppsNowPlayingStyle = styleAtStart;
             foreach (var t in new[] { tab, call, game }) if (browser.AllTabs.Contains(t)) await browser.CloseTabAsync(t);
         }
     }

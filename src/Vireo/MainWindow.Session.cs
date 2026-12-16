@@ -53,7 +53,7 @@ public partial class MainWindow
     /// Writes the open tabs to disk, but only when they changed. <paramref name="closing"/>: the last of the profile's
     /// windows is closing, or Windows is ending (with "Start fresh", the tabs kept against a crash go now).
     /// </summary>
-    internal void SaveSession(bool inBackground = false, bool closing = false)
+    internal void SaveSession(bool inBackground = false, bool closing = false, bool now = false)
     {
         using var _crumb = Breadcrumbs.Scope("saving the session");
         if (_private || (SelfTesting && !SessionTest) || _noSessionSave || !IsFirstWindow) return;
@@ -89,7 +89,11 @@ public partial class MainWindow
         _lastSession = json;
         var vault = Profile.Vault;
         var version = Interlocked.Increment(ref s_sessionVersion);
-        if (!inBackground) { lock (s_sessionWrite) SessionStore.Save(path, state, vault); return; }
+        // Written on the window's thread only as Vireo (or the window) closes, or before an update restarts it: the process
+        // may end right after. Every other save is written off the window's thread: a write waits for the disk itself (and for
+        // an antivirus looking at the new file), and the window must never wait for that. It waited here, on a lock held by a
+        // save already on its way, for seconds at a time.
+        if (closing || quitting || now) { lock (s_sessionWrite) SessionStore.Save(path, state, vault); return; }
         // An older save that comes late never overwrites a newer one (the one made when the window closes, above all).
         _ = Task.Run(() => { lock (s_sessionWrite) if (version == Interlocked.Read(ref s_sessionVersion)) SessionStore.Save(path, state, vault); });
     }

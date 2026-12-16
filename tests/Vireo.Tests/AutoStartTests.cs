@@ -32,6 +32,46 @@ public sealed class AutoStartTests : IDisposable
     }
 
     [Fact]
+    public void Setup_points_start_with_windows_at_the_install_and_drops_other_copies()
+    {
+        using (var key = Registry.CurrentUser.CreateSubKey(_key))
+        {
+            key.SetValue("Vireo", "\"D:\\build\\new\\Vireo.exe\" --startup");
+            key.SetValue("Vireo (home)", "\"D:\\build\\old\\Vireo.exe\" --startup --profile home");
+            key.SetValue("Vireo apps", "\"D:\\x\\Vireo.exe\" --widget");
+            key.SetValue("Other program", "other.exe");
+        }
+        Assert.True(AutoStart.Claim(@"C:\Programs\Vireo\Vireo.exe", _key));
+        Assert.Equal("\"C:\\Programs\\Vireo\\Vireo.exe\" --startup", Value("Vireo"));
+        Assert.Null(Value("Vireo (home)"));
+        Assert.Null(Value("Vireo apps"));
+        Assert.Equal("other.exe", Value("Other program"));
+        Assert.False(AutoStart.Claim(@"C:\Programs\Vireo\Vireo.exe", _key)); // already right: nothing to do
+    }
+
+    [Fact]
+    public void Setup_never_turns_start_with_windows_on()
+    {
+        using (Registry.CurrentUser.CreateSubKey(_key)) { }
+        Assert.False(AutoStart.Claim(@"C:\Programs\Vireo\Vireo.exe", _key));
+        Assert.False(AutoStart.IsOn("", _key));
+    }
+
+    [Fact]
+    public void A_copy_on_a_test_data_folder_never_reaches_the_real_run_key()
+    {
+        var src = File.ReadAllText(Path.Combine(Src(), "App.xaml.cs"));
+        Assert.Contains("Vireo.MainWindow.AutoStartKey = Vireo.SelfTest.TestRunKey;", src);
+    }
+
+    private static string Src()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "src", "Vireo"))) d = d.Parent;
+        return Path.Combine(d!.FullName, "src", "Vireo");
+    }
+
+    [Fact]
     public void Each_profile_has_its_own_entry()
     {
         AutoStart.Set(true, @"C:\V\Vireo.exe", "work", _key);

@@ -262,6 +262,10 @@ public sealed class BrowserTab : INotifyPropertyChanged
     /// until asked, and again for each new page.</summary>
     public NowPlayingRules.Sound? SoundKind { get; set; }
     public DateTime SoundKindAt { get; set; }
+    /// <summary>What the playing page last said it plays (title, artist, picture), asked now and then for the start page.</summary>
+    public (string Title, string Artist, string Art, string Url) PageMedia { get; set; }
+    public DateTime PageMediaAt { get; set; }
+    public bool PageMediaAsking { get; set; }
     /// <summary>Downloads the engine itself is running for this page (blob: and data: files Vireo leaves to it).</summary>
     public int EngineDownloads { get; set; }
 

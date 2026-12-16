@@ -119,7 +119,37 @@ public partial class MainWindow
         if (NowPlaying() is not { } now) return null;
         var tab = now.Tab;
         var site = Uri.TryCreate(tab.Url, UriKind.Absolute, out var u) ? SiteName(u) : "";
-        return new { title = tab.DisplayTitle, site, icon = IconUrl(tab.Favicon), playing = now.Playing };
+        AskPageMedia(tab);
+        // What the page says it plays (its own title, artist and picture, as Windows' media panel shows them); only what
+        // it said for the address it is on now (a new song or video asks again).
+        var m = tab.PageMedia.Url == tab.Url ? tab.PageMedia : default;
+        var title = string.IsNullOrWhiteSpace(m.Title) ? tab.DisplayTitle : m.Title;
+        return new { title, artist = m.Artist ?? "", art = m.Art ?? "", site, icon = IconUrl(tab.Favicon), playing = now.Playing };
+    }
+
+    /// <summary>Asks the playing page what it plays, quietly (never counted as a click there), at most every 3 seconds.</summary>
+    private static void AskPageMedia(BrowserTab tab)
+    {
+        if (tab.PageMediaAsking || (DateTime.UtcNow - tab.PageMediaAt < TimeSpan.FromSeconds(3) && tab.PageMedia.Url == tab.Url)) return;
+        if (tab.View?.CoreWebView2 is not { } core) return;
+        tab.PageMediaAsking = true;
+        var url = tab.Url;
+        _ = Ask();
+        async Task Ask()
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(await EvaluateQuietlyAsync(core, NowPlayingScript));
+                var r = doc.RootElement;
+                string S(string n, int max) => r.ValueKind == JsonValueKind.Object && r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String
+                    ? (v.GetString() ?? "") is var t && t.Length > max ? t[..max] : v.GetString() ?? "" : "";
+                var art = S("art", 4096);
+                if (!art.StartsWith("https:", StringComparison.OrdinalIgnoreCase) && !art.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)) art = "";
+                tab.PageMedia = (S("t", 200), S("a", 120), art, url);
+            }
+            catch { tab.PageMedia = ("", "", "", url); /* the page went away or cannot say */ }
+            finally { tab.PageMediaAt = DateTime.UtcNow; tab.PageMediaAsking = false; }
+        }
     }
 
     /// <summary>The start page's own messages for its look and its parts. False: not one of them.</summary>

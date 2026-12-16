@@ -12,7 +12,7 @@
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const DEF = { bg: 'ridge', follow: true, time: 'evening', dim: 10, clock: true, h24: true, greet: true, search: true, shortcuts: true, from: 'own', play: true,
-    secs: [['jump', true], ['suggest', true], ['cont', true], ['dl', true], ['week', true]] };
+    secs: [['jump', true], ['suggest', true], ['cont', true], ['dl', false], ['week', true]] };
   let L = null;           // the look, as Vireo keeps it
   let picture = '';       // your own picture (a data URI), when there is one
   let hasPicture = false;
@@ -247,7 +247,13 @@
     const card = sp.querySelector('.sp-np');
     card.hidden = !L.play || !np;
     if (np) {
-      const html = `<span class="sp-npi">${np.icon ? `<img src="${esc(np.icon)}" alt="">` : ic('music')}</span><button class="sp-npt" data-np="show" title="Go to its tab"><b>${esc(np.title)}</b><small>${esc(np.site)}</small></button>`
+      // The song's own picture (as the page tells the system), with its colours glowing behind the card; the site's icon
+      // only when the page gives no picture.
+      const art = np.art || '', cssUrl = s => `url("${s.replace(/["\\\n\r]/g, c => encodeURIComponent(c))}")`;
+      const by = [np.artist, np.site].filter(Boolean).join(' · ');
+      const html = (art ? `<span class="sp-npg" style="--art:${esc(cssUrl(art))}" aria-hidden="true"></span>` : '')
+        + `<span class="sp-npi${art ? ' art' : ''}">${art ? `<img src="${esc(art)}" alt="" referrerpolicy="no-referrer">` : np.icon ? `<img class="ico" src="${esc(np.icon)}" alt="">` : ic('music')}</span>`
+        + `<button class="sp-npt" data-np="show" title="Go to its tab"><b>${esc(np.title)}</b><small>${np.playing ? '<span class="sp-eq" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}<span>${esc(by)}</span></small></button>`
         + `<button class="sp-npb" data-np="toggle" title="${np.playing ? 'Pause' : 'Play'}" aria-label="${np.playing ? 'Pause' : 'Play'}">${ic(np.playing ? 'pause' : 'play')}</button>`;
       if (card.dataset.h !== html) { card.innerHTML = html; card.dataset.h = html; }
     }
@@ -274,7 +280,7 @@
       ${L.bg === 'picture' ? `<div class="pr"><span class="pt"><b>Your picture</b><small>Kept on this computer only</small></span><button class="ln" data-a="pickagain">Choose another</button></div>` : ''}
       ${L.bg === 'plain' ? '' : `${L.bg === 'picture' ? '' : `<div class="pr"><span class="pt"><b>Follow the time of day</b><small>${L.follow ? `Now: ${TIMES[nowTime()].toLowerCase()}. It changes by itself.` : 'Always the one chosen below'}</small></span>${sw('follow', L.follow, 'Follow the time of day')}</div>
       ${L.follow ? '' : seg('time', L.time, Object.entries(TIMES), 'Time of day')}`}
-      <div class="pr"><span class="pt"><b>Dim the picture</b><small>For easier reading</small></span><input type="range" min="0" max="60" step="5" value="${L.dim}" data-range="dim" aria-label="Dim the picture"></div>`}
+      <div class="pr"><span class="pt"><b>Dim the picture</b><small>For easier reading</small></span><span class="rng"><input type="range" min="0" max="60" step="5" data-range="dim" aria-label="Dim the picture"><output aria-hidden="true"></output></span></div>`}
       <h3>On the page</h3>
       ${row('clock', 'clock', 'Clock and date', '', L.clock ? `<div class="sub">${seg('h24', String(L.h24), [['true', '24-hour'], ['false', '12-hour']], 'Clock')}</div>` : '')}
       ${row('greet', 'hand', 'Greeting', 'Good morning, good evening')}
@@ -284,13 +290,25 @@
       <h3>Sections<small>Drag to change the order</small></h3>
       <div class="cards">${L.secs.map(([k, v]) => `<div class="pr card-r ${v ? '' : 'off'}" data-k="${k}"><button class="grip" data-grip="${k}" aria-label="Move ${SEC[k][0]} (arrow keys)">${ic('grip')}</button><span class="pi">${ic(SEC[k][2])}</span><span class="pt"><b>${SEC[k][0]}</b><small>${SEC[k][1]}</small></span>${sw('sec:' + k, v, SEC[k][0])}</div>`).join('')}</div>
       </div><footer><button class="ln" data-a="reset">${ic('reset')}Reset to default</button><span class="grow"></span><button class="done" data-a="czclose">Done</button></footer>`;
-    if (panel.dataset.h === html) return;
+    if (panel.dataset.h === html) { dimShow(panel); return; }
     const sc = panel.querySelector('.scroll')?.scrollTop || 0;
     const focused = document.activeElement && panel.contains(document.activeElement) ? keyOf(document.activeElement) : null;
     panel.innerHTML = html;
     panel.dataset.h = html;
     panel.querySelector('.scroll').scrollTop = sc;
     if (focused) panel.querySelector(focused)?.focus({ preventScroll: true });
+    dimShow(panel);
+  }
+  // The dim slider shows the amount kept; never touched while it is held (the page refreshes every second, and redrawing
+  // the slider under the pointer used to drop it, or put the old amount back).
+  let sliding = false;
+  function dimShow(panel, force = false) {
+    const r = panel.querySelector('[data-range="dim"]');
+    if (!r || (sliding && !force)) return;
+    if (+r.value !== L.dim) r.value = L.dim;
+    r.style.setProperty('--p', (L.dim / 60 * 100).toFixed(1) + '%');
+    const o = r.parentElement.querySelector('output');
+    if (o) o.textContent = L.dim + '%';
   }
   const keyOf = e => { for (const a of ['data-sw', 'data-seg', 'data-bg', 'data-grip', 'data-range', 'data-a']) if (e.hasAttribute(a)) return `[${a}="${CSS.escape(e.getAttribute(a))}"]${a === 'data-seg' ? `[data-v="${CSS.escape(e.dataset.v)}"]` : ''}`; return null; };
 
@@ -378,9 +396,18 @@
       if (row && e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); post({ t: 'home-dl', a: 'open', id: row.dataset.dl }); }
     });
     // The dim slider: the picture follows while it moves; kept when let go.
-    sp.addEventListener('input', e => { if (e.target.dataset.range === 'dim') { L = { ...L, dim: +e.target.value }; sp.querySelector('.sp-dim').style.opacity = L.dim / 100; } });
+    sp.addEventListener('pointerdown', e => { if (e.target.dataset?.range === 'dim') sliding = true; });
+    const letGo = () => { if (!sliding) return; sliding = false; post({ t: 'start-look', look: L }); };
+    addEventListener('pointerup', letGo);
+    addEventListener('pointercancel', letGo);
+    sp.addEventListener('input', e => {
+      if (e.target.dataset.range !== 'dim') return;
+      L = { ...L, dim: +e.target.value };
+      sp.querySelector('.sp-dim').style.opacity = L.dim / 100;
+      dimShow(sp.querySelector('.sp-panel'), true);
+    });
     sp.addEventListener('change', e => {
-      if (e.target.dataset.range === 'dim') post({ t: 'start-look', look: L });
+      if (e.target.dataset.range === 'dim' && !sliding) post({ t: 'start-look', look: L }); // keys: kept at once
       if (e.target.classList.contains('sp-pick')) { usePicture(e.target.files?.[0]); e.target.value = ''; }
     });
     document.addEventListener('keydown', e => {
@@ -429,7 +456,7 @@
       if (start.look) {
         // While a choice is on its way (the slider held, a row dragged), what Vireo kept a moment ago does not undo it.
         const dragging = sp?.querySelector('.cards.dragging');
-        if (!dragging) L = { ...DEF, ...start.look };
+        if (!dragging) L = { ...DEF, ...start.look, ...(sliding ? { dim: L.dim } : {}) };
         hasPicture = !!start.look.hasPicture;
         if (!hasPicture) picture = '';
       }

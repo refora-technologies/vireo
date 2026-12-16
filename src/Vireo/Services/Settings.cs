@@ -334,6 +334,15 @@ public sealed class Settings
             s.AppsNowPlaying = "island";
             s.Version = 8;
         }
+        if (s.Version < 9)
+        {
+            // Recent downloads on the start page became off by default: once, it goes off for everyone; turning it back
+            // on in Customize after this is kept.
+            s.StartPage ??= new();
+            s.StartPage.Off ??= [];
+            if (!s.StartPage.Off.Contains("dl")) s.StartPage.Off.Add("dl");
+            s.Version = 9;
+        }
         if (s.TabSleep is not ("auto" or "more" or "off")) s.TabSleep = "auto";
         s.KeepAwakeSites ??= [];
         if (!s.SearchTemplate.Contains("{0}")) s.SearchTemplate = UrlInput.DefaultSearch;
@@ -472,8 +481,8 @@ public sealed class StartLook
     public bool NowPlaying { get; set; } = true;
     /// <summary>The sections in their order.</summary>
     public List<string> Sections { get; set; } = [.. AllSections];
-    /// <summary>The sections switched off.</summary>
-    public List<string> Off { get; set; } = [];
+    /// <summary>The sections switched off (Recent downloads starts off: you turn it on in Customize).</summary>
+    public List<string> Off { get; set; } = ["dl"];
 
     /// <summary>The same, made sound (anything unknown back to its default; every section once, in a known order).</summary>
     public StartLook Clean()

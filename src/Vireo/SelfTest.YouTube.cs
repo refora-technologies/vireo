@@ -37,12 +37,13 @@ internal sealed partial class SelfTest
         for (var i = 0; i < 20; i++)
         {
             await Task.Delay(500);
-            fit = await w.EvalAsync(tab, "(() => { const c = document.getElementById('cinematics'); const k = c && c.querySelector('canvas'); if (!k) return 'no glow'; const cs = getComputedStyle(k); return JSON.stringify({ fit: window.__vireoGlowFit ? window.__vireoGlowFit() : '', filter: cs.filter, mask: (cs.webkitMaskImage || cs.maskImage || '').slice(0, 40), grain: (cs.webkitMaskImage || cs.maskImage || '').includes('data:'), overflow: getComputedStyle(c).overflow, hostFilter: getComputedStyle(c).filter, layers: c.querySelectorAll('canvas.vireo-grain').length }); })()");
+            fit = await w.EvalAsync(tab, "(() => { const c = document.getElementById('cinematics'); const k = c && c.querySelector('canvas'); if (!k) return 'no glow'; const cs = getComputedStyle(k); return JSON.stringify({ fit: window.__vireoGlowFit ? window.__vireoGlowFit() : '', filter: cs.filter, mask: (cs.webkitMaskImage || cs.maskImage || '').slice(0, 40), grain: (cs.webkitMaskImage || cs.maskImage || '').includes('data:'), overflow: getComputedStyle(c).overflow, hostFilter: getComputedStyle(c).filter, layers: c.querySelectorAll('canvas.vireo-grain').length, own: k.id, small: k.width * k.height < 200000, pageFilters: [...c.querySelectorAll('canvas')].filter(x => getComputedStyle(x).filter !== 'none').length }); })()");
             if (fit.Contains("blur(")) break;
         }
         var colourThenBlur = fit.IndexOf("saturate", StringComparison.Ordinal) is var sat and >= 0 && fit.IndexOf("blur(", StringComparison.Ordinal) > sat;
         Check("the glow's colours are made stronger first, then blurred (no lines across the page)", colourThenBlur && fit.Contains("\\\"hostFilter\\\":\\\"none"), fit);
         Check("the glow fades as YouTube draws it, with no mask, no grain and no grey layer, and is not cut off", !fit.Contains("linear-gradient") && fit.Contains("\\\"grain\\\":false") && fit.Contains("\\\"layers\\\":0") && fit.Contains("visible") && !fit.Contains("\\\"fit\\\":\\\"\\\""), fit);
+        Check("the glow is drawn on a small picture, never blurred by the page over the whole player (videos stuttered)", fit.Contains("\\\"own\\\":\\\"vireo-glow") && fit.Contains("\\\"small\\\":true") && fit.Contains("\\\"pageFilters\\\":0"), fit);
         await Task.Delay(1500);
         await Shot("29-youtube-glow");
         await w.EvalAsync(tab, "(() => { const v = document.querySelector('video'); if (v) v.pause(); })()");

@@ -269,13 +269,13 @@ public sealed class AddTorrentSheet : DownloadSheet
     private async Task ReadAsync()
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
-        limit.CancelAfter(TimeSpan.FromSeconds(45));
+        limit.CancelAfter(TimeSpan.FromSeconds(120)); // the first torrent after Vireo starts can take a while to reach people
         _preview = await _engine.PreviewTorrentAsync(_source, limit.Token);
         if (_cts.IsCancellationRequested) return;
         if (_preview is null)
         {
             if (!_source.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase)) { _sub.Text = DownloadEngine.NotATorrent; _sub.Foreground = UiKit.Brush("Danger"); Main.IsEnabled = false; }
-            else _sub.Text = "Nobody has answered yet. Start it anyway: it carries on looking.";
+            else _sub.Text = "The file list has not come yet (few people may have it right now). Download starts it anyway: it carries on looking, and you can choose files once they show.";
             return;
         }
         _name.Text = _preview.Name;

@@ -82,8 +82,19 @@ public sealed partial class DownloadEngine
             Torrent torrent;
             if (MagnetLink.TryParse(source.Trim(), out var magnet))
             {
-                var data = await TorrentHost.Engine(this).DownloadMetadataAsync(magnet, ct);
+                var engine = TorrentHost.Engine(this);
+                var data = await engine.DownloadMetadataAsync(magnet, ct);
                 torrent = Torrent.Load(data.Span);
+                // Kept where the torrent engine looks first (AutoSaveLoadMagnetLinkMetadata): adding the magnet link next
+                // starts with its files known, without asking everyone for them again.
+                try
+                {
+                    // The engine's own place for it: <cache>\metadata\<info hash>.torrent.
+                    var path = Path.Combine(engine.Settings.CacheDirectory, "metadata", magnet.InfoHashes.V1OrV2.ToHex() + ".torrent");
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    await File.WriteAllBytesAsync(path, data.ToArray(), CancellationToken.None);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* asked again when it starts */ }
             }
             else torrent = await Torrent.LoadAsync(source);
             return new TorrentPreview(torrent.Name, torrent.Files.Sum(f => f.Length), torrent.Files.Select(f => (f.Path, f.Length)).ToList(), torrent.InfoHashes.V1OrV2.ToHex());
@@ -180,8 +191,7 @@ public sealed partial class DownloadEngine
                 {
                     var existing = engine.Torrents.FirstOrDefault(m => string.Equals(m.InfoHashes.V1OrV2.ToHex(), t.InfoHash, StringComparison.OrdinalIgnoreCase));
                     if (existing is not null) t.Manager = existing;
-                    else if (MagnetLink.TryParse(t.Source, out var magnet)) t.Manager = await engine.AddAsync(magnet, item.Folder, settings);
-                    else t.Manager = await engine.AddAsync(t.Source, item.Folder, settings);
+                    else t.Manager = await AddWhenFreeAsync(engine, t.Source, item.Folder, settings, item.Cts?.Token ?? CancellationToken.None);
                 }
                 var m = t.Manager;
                 t.UploadedBefore = t.Uploaded - m.Monitor.DataBytesSent;
@@ -203,6 +213,26 @@ public sealed partial class DownloadEngine
                 Changed(item, save: true);
             }
         });
+    }
+
+    /// <summary>
+    /// Adds the torrent to the torrent engine. While the Add torrent sheet is still asking for the file list, the engine holds
+    /// that torrent for the question and refuses to take it twice ("A manager for this torrent has already been registered"):
+    /// the question is let go of as the sheet closes, so the add waits for it (up to 15 seconds) instead of failing.
+    /// </summary>
+    private static async Task<TorrentManager> AddWhenFreeAsync(ClientEngine engine, string source, string folder, TorrentSettings settings, CancellationToken ct)
+    {
+        for (var tries = 0; ; tries++)
+        {
+            try
+            {
+                return MagnetLink.TryParse(source, out var magnet) ? await engine.AddAsync(magnet, folder, settings) : await engine.AddAsync(source, folder, settings);
+            }
+            catch (Exception e) when (tries < 30 && e is not OutOfMemoryException && e.Message.Contains("already been registered", StringComparison.OrdinalIgnoreCase))
+            {
+                await Task.Delay(500, ct);
+            }
+        }
     }
 
     /// <summary>The chosen files: the others are not downloaded at all (their pieces at the edges may still come).</summary>

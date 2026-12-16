@@ -10,10 +10,20 @@ const interactiveIn = '[data-hit=caption] :is(button, [role=tab], input, a, [dat
 
 let last = '';
 let queued = false;
+let paused = false;
+
+/** While the side list folds or opens, the window keeps the page as it is (it slides it along at its old size): nothing is
+ *  reported until the movement is over, then once, so the page is laid out once and not at every frame. */
+export function pause(on) {
+  if (paused === on) return;
+  paused = on;
+  if (!on) { last = ''; report(); } // always said, even when all is back where it was: the window waits for it
+}
 
 /** The layout as it is now, sent if it changed. */
 export function report() {
   queued = false;
+  if (paused) return;
   const page = $('#page');
   const over = $$('[data-over]').filter(e => shown(e) && e.getClientRects().length).map(box).filter(r => r[2] > 0 && r[3] > 0);
   const modal = $$('[data-modal]').some(shown);

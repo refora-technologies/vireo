@@ -5,7 +5,7 @@
 
 import { send, $ } from './bridge.js';
 import { filter as filterTabs } from './tabs.js';
-import { soon } from './layout.js';
+import { pause, report, soon } from './layout.js';
 
 const root = document.documentElement;
 const side = $('#side-tabs');
@@ -66,31 +66,157 @@ q.addEventListener('keydown', e => {
   }
 });
 
+// ---- Folding and opening ----
+// The list's place in the layout changes once. What is seen moving is only drawn: the list is uncovered or covered from its
+// inner edge (and slid, on the right), and the window slides the page beside it at its old size, in step. When the movement
+// is over the page takes its new place, and is laid out, once.
+
+const RAIL = 56, OPEN_MS = 220, CLOSE_MS = 170, EASE = [.23, 1, .32, 1];
+const foot = side.querySelector('.side-foot');
+const strip = $('#tabs');
+const onRight = () => root.classList.contains('tabs-right');
+const still = () => root.classList.contains('reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const hiddenPart = () => (parseFloat(getComputedStyle(root).getPropertyValue('--side-w')) || 248) - RAIL;
+/** All of it seen: over the page its shadow too (it falls past the inner edge). */
+const allSeen = over => over && !onRight() ? -60 : 0;
+
+let railed = false; // folded, or on its way there
+let turn = null;    // what moves now: { from, to, anims, timer, done, page }
+
+/** How the list looks with k px of its inner side covered. */
+function look(k, over) {
+  if (onRight()) return { transform: `translateX(${k}px)`, clipPath: `inset(0px ${k}px 0px ${over ? -60 : 0}px round 0px)` };
+  return { clipPath: `inset(0px ${k}px 0px 0px round ${over ? '0px 12px 12px 0px' : '0px'})` };
+}
+
+/** How much is covered at this moment (a movement turned round goes on from there). */
+function covered() {
+  const p = turn.anims[0].effect.getComputedTiming().progress ?? 1;
+  return turn.from + (turn.to - turn.from) * p;
+}
+
+function run(from, to, { over = false, ms = OPEN_MS, page = false, done }) {
+  const all = hiddenPart();
+  const nudge = k => ({ transform: `translateX(${(4 * Math.max(0, Math.min(1, k / all))).toFixed(2)}px)` }); // a rail's icons stand 4 px further in
+  const timing = { duration: ms, easing: `cubic-bezier(${EASE.join(',')})`, fill: 'both' };
+  const anims = [side.animate([look(from, over), look(to, over)], timing), strip.animate([nudge(from), nudge(to)], timing)];
+  const mine = turn = { from, to, anims, done, page };
+  const end = () => { if (turn === mine) settle(); };
+  anims[0].finished.then(end, () => {});
+  mine.timer = setTimeout(end, ms + 120); // a window that draws nothing (minimized) ends it too
+}
+
+/** Takes the movement off; its end (done) comes when it ran out, not when another takes over. */
+function settle(finish = true) {
+  if (!turn) return;
+  const t = turn;
+  turn = null;
+  clearTimeout(t.timer);
+  if (finish) t.done?.();
+  for (const a of t.anims) a.cancel();
+  if (finish && t.page) pause(false);
+}
+
+function dropPeek() {
+  closing = false;
+  root.classList.remove('side-peek');
+  side.removeAttribute('data-over');
+  if (q.value && folded()) { q.value = ''; search(); } // the rail shows every tab again
+}
+
+const footIn = () => { if (!still()) foot.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' }); };
+
+/** The page's place once the list has d px less (or more) beside it. */
+function pageWith(d) {
+  const r = $('#page').getBoundingClientRect();
+  return onRight() ? [r.left, r.top, r.width + d, r.height] : [r.left - d, r.top, r.width + d, r.height];
+}
+
+/** Folds the list to a rail of icons, or opens it; moves: show the movement (the person asked for it, the list stays where it is). */
+export function setFolded(on, moves) {
+  if (!moves) { settle(); dropPeek(); railed = on; root.classList.toggle('compact', on); return; }
+  if (on === railed) return;
+  railed = on;
+  clearTimeout(peekTimer);
+  if (still() || !side.offsetWidth) { settle(); dropPeek(); root.classList.toggle('compact', on); soon(); return; } // (not on screen: nothing to see move)
+  const all = hiddenPart();
+  const tell = page => send('fold', { page, dpr: devicePixelRatio, ms: OPEN_MS, ease: EASE });
+  if (!on && root.classList.contains('side-peek')) {
+    // Open over the page already: it stays as it is while the page moves out from under it, then takes its own room.
+    const from = turn ? covered() : allSeen(true);
+    settle(false);
+    closing = false;
+    pause(true);
+    tell(pageWith(-all));
+    run(from, allSeen(true), { over: true, page: true, done: () => { root.classList.remove('compact'); dropPeek(); } });
+    return;
+  }
+  if (turn && root.classList.contains('side-peek')) settle(); // it was taking its room: that ends first
+  const from = turn ? covered() : on ? 0 : all;
+  settle(false);
+  pause(true);
+  root.classList.remove('compact'); // it moves as the open list, both ways
+  if (on) {
+    tell(pageWith(all));
+    run(from, all, { page: true, done: () => { root.classList.add('compact'); footIn(); } });
+  } else {
+    tell(pageWith(0));
+    run(from, 0, { page: true });
+  }
+}
+// The window resized meanwhile: the movement ends at once, where it was going.
+addEventListener('resize', () => settle());
+
 // ---- Folded: resting on the rail opens it over the page ----
 
-let peekTimer = 0, leaveTimer = 0;
+let peekTimer = 0, leaveTimer = 0, inside = false, closing = false;
+const peeking = () => root.classList.contains('side-peek');
+
 function peek(on) {
-  root.classList.toggle('side-peek', on);
-  if (on) side.setAttribute('data-over', ''); else side.removeAttribute('data-over'); // over the page: the window lets it have the pointer
-  soon();
+  if (turn?.page || (on ? peeking() && !closing : !peeking() || closing)) return;
+  const all = hiddenPart();
+  const from = turn ? covered() : on ? all : allSeen(true);
+  settle(false);
+  closing = !on;
+  if (on) {
+    root.classList.add('side-peek');
+    side.setAttribute('data-over', ''); // over the page: the window lets it have the pointer
+    report();
+  }
+  const done = () => { if (!on) { dropPeek(); footIn(); } report(); };
+  if (still()) { done(); return; }
+  run(from, on ? allSeen(true) : all, { over: true, ms: on ? OPEN_MS : CLOSE_MS, done });
+}
+
+/** Being used with the keyboard (the search box, a row walked to with Tab). Not a button that was only clicked: that keeps the
+ *  focus long after the pointer has gone, and the list stayed open for good. */
+const inUse = () => document.hasFocus() && !!side.querySelector(':focus-visible');
+
+function left() {
+  inside = false;
+  clearTimeout(peekTimer);
+  if (!peeking()) return;
+  clearTimeout(leaveTimer);
+  leaveTimer = setTimeout(() => { if (!inside && !inUse()) peek(false); }, 180);
 }
 side.addEventListener('pointerenter', () => {
+  inside = true;
   clearTimeout(leaveTimer);
-  if (isSide() && folded() && !root.classList.contains('side-peek')) peekTimer = setTimeout(() => peek(true), 400);
-});
-side.addEventListener('pointerleave', () => {
   clearTimeout(peekTimer);
-  if (!root.classList.contains('side-peek')) return;
-  leaveTimer = setTimeout(() => { if (!side.contains(document.activeElement) || document.activeElement === document.body) peek(false); }, 300);
+  if (!isSide() || !railed) return;
+  if (closing) peek(true); // back before it had gone
+  else if (!peeking()) peekTimer = setTimeout(() => { if (inside && railed && isSide()) peek(true); }, 220);
 });
-side.addEventListener('focusout', () => {
-  if (!root.classList.contains('side-peek')) return;
-  setTimeout(() => { if (!side.contains(document.activeElement) && !side.matches(':hover')) peek(false); }, 0);
-});
+side.addEventListener('pointerleave', left);
+// The pointer seen anywhere else, or gone from the window's interface (onto the page): it has left, whatever was missed.
+document.addEventListener('pointermove', e => { if (inside && peeking() && !side.contains(e.target)) left(); }, { passive: true });
+root.addEventListener('pointerleave', () => { if (inside) left(); });
+side.addEventListener('focusout', () => setTimeout(() => { if (peeking() && !inside && !inUse()) peek(false); }, 0));
+addEventListener('blur', () => setTimeout(() => { if (peeking() && !inside) peek(false); }, 0));
 
-/** The list's place changed (folded, opened, moved): no peek is left over. */
+/** The list's place changed (folded, opened, moved). */
 export function arranged() {
-  if (!isSide() || !folded()) { clearTimeout(peekTimer); if (root.classList.contains('side-peek')) peek(false); }
+  if (!isSide() || !railed) clearTimeout(peekTimer);
   if (!isSide() && q.value) { q.value = ''; search(); }
   mark();
 }

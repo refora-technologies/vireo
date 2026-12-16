@@ -389,16 +389,29 @@ public partial class MainWindow
             case "palette": OnShellPalette(Str(m, "a"), m); break;
             case "push":
             {
-                var e = m.TryGetProperty("ease", out var ez) && ez.ValueKind == JsonValueKind.Array && ez.GetArrayLength() == 4
-                    ? new System.Numerics.Vector4((float)ez[0].GetDouble(), (float)ez[1].GetDouble(), (float)ez[2].GetDouble(), (float)ez[3].GetDouble())
-                    : new System.Numerics.Vector4(0.215f, 0.61f, 0.355f, 1f);
-                _frame.Push(Flag(m, "down"), (float)(Num(m, "dy") * Scale), TimeSpan.FromMilliseconds(Num(m, "ms")), e, Flag(m, "cancel"));
+                _frame.Push(Flag(m, "down"), (float)(Num(m, "dy") * Scale), TimeSpan.FromMilliseconds(Num(m, "ms")), Ease(m), Flag(m, "cancel"));
+                break;
+            }
+            case "fold":
+            {
+                // The side list folds or opens: the page slides beside it and is resized once, at the end (Host/BrowserFrame).
+                if (!m.TryGetProperty("page", out var fp) || fp.ValueKind != JsonValueKind.Array || fp.GetArrayLength() != 4) break;
+                var r = fp.EnumerateArray().Select(v => v.TryGetDouble(out var d) ? d : 0).ToArray();
+                var dpr = Num(m, "dpr") is > 0 and var said ? said : Scale;
+                int At(double v) => (int)Math.Round(v * dpr); // rounded as the layout is, so the page ends where it will be put
+                _frame.Fold(new Host.Win32.RECT(At(r[0]), At(r[1]), At(r[0] + r[2]), At(r[1] + r[3])), TimeSpan.FromMilliseconds(Math.Clamp(Num(m, "ms"), 0, 1000)), Ease(m));
                 break;
             }
             case "key": if (Str(m, "k") == "Escape") HandleShortcut(System.Windows.Input.Key.Escape, System.Windows.Input.ModifierKeys.None); break;
             case "toast": OnShellToast(Str(m, "a"), Index(m, "id") ?? 0, Index(m, "i") ?? -1); break;
         }
     }
+
+    /// <summary>The curve a movement of the interface goes by (four numbers, as in CSS).</summary>
+    private static System.Numerics.Vector4 Ease(JsonElement m) =>
+        m.TryGetProperty("ease", out var ez) && ez.ValueKind == JsonValueKind.Array && ez.GetArrayLength() == 4
+            ? new System.Numerics.Vector4((float)ez[0].GetDouble(), (float)ez[1].GetDouble(), (float)ez[2].GetDouble(), (float)ez[3].GetDouble())
+            : new System.Numerics.Vector4(0.215f, 0.61f, 0.355f, 1f);
 
     private void OnShellCommand(string id, JsonElement m)
     {

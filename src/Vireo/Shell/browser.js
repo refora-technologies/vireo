@@ -56,25 +56,29 @@ on('window', d => {
 /** The tab strip goes where the person chose: on top (its own row), below the page, or beside it. */
 function arrange(side, compact) {
   const was = root.dataset.side;
-  root.classList.remove('tabs-top', 'tabs-bottom', 'tabs-left', 'tabs-right', 'tabs-side', 'tabs-app', 'compact');
+  const same = was === side;
+  if (!same) sideList.setFolded(false, false); // it goes somewhere else: whatever moved there has ended
+  root.classList.remove('tabs-top', 'tabs-bottom', 'tabs-left', 'tabs-right', 'tabs-side', 'tabs-app');
   root.classList.add(`tabs-${side}`);
   if (side === 'left' || side === 'right') root.classList.add('tabs-side');
-  root.classList.toggle('compact', compact && (side === 'left' || side === 'right'));
   root.dataset.side = side;
   const row = $('#tabrow'), toolbarEl = $('#toolbar'), captions = $('#captions');
+  // Only what is not there yet is moved (moved again, the row is laid out again and the address box loses the keyboard).
+  const put = (parent, node, before = null) => { if (node.parentElement !== parent || node.nextSibling !== before) parent.insertBefore(node, before); };
   // With tabs on top the toolbar has its own row; anywhere else it moves up into the row with the window buttons.
   if (side === 'top') {
-    row.insertBefore(strip, captions);
-    bar.insertBefore(toolbarEl, $('#bookmarks-bar'));
+    put(row, strip, captions);
+    put(bar, toolbarEl, $('#bookmarks-bar'));
   } else {
-    row.insertBefore(toolbarEl, captions);
-    if (side === 'bottom') $('#bottom-tabs').append(strip);
-    else if (side === 'left' || side === 'right') $('#side-list').append(strip);
-    else $('#bottom-tabs').append(strip); // an app's window shows no tabs (the strip waits, hidden)
+    put(row, toolbarEl, captions);
+    if (side === 'bottom') put($('#bottom-tabs'), strip);
+    else if (side === 'left' || side === 'right') put($('#side-list'), strip);
+    else put($('#bottom-tabs'), strip); // an app's window shows no tabs (the strip waits, hidden)
   }
   strip.setAttribute('aria-orientation', side === 'left' || side === 'right' ? 'vertical' : 'horizontal');
   $('#bottom-tabs').hidden = side !== 'bottom';
   $('#side-tabs').hidden = !(side === 'left' || side === 'right');
+  sideList.setFolded(compact && (side === 'left' || side === 'right'), same);
   $('#side-title').hidden = compact;
   $('#collapse').setAttribute('aria-label', compact ? 'Expand the tab panel' : 'Collapse the tab panel');
   if (was && was !== side && !root.classList.contains('reduced')) {

@@ -126,6 +126,7 @@ public sealed class BrowserFrame
     /// </summary>
     public void Push(bool down, float dy, TimeSpan time, System.Numerics.Vector4 ease, bool cancel = false)
     {
+        SettleFold();
         if (cancel)
         {
             // The bar went back before it arrived: the page was never resized, so its layer just goes home from where it is.
@@ -158,6 +159,48 @@ public sealed class BrowserFrame
         _pages.Offset = System.Numerics.Vector3.Zero;
     }
 
+    // ---- The page beside a side list that folds or opens ----
+
+    private bool _folding;
+
+    /// <summary>
+    /// The side tab list folds or opens: the pages' layer slides to its new place on the compositor, in step with the list,
+    /// at its old size (cut at the far edge where its new place is narrower). The page itself is told nothing until the
+    /// interface says the movement is over (its next layout): it is then resized, and laid out, once.
+    /// </summary>
+    /// <param name="to">Where the page will be, in the window's pixels.</param>
+    public void Fold(RECT to, TimeSpan time, System.Numerics.Vector4 ease)
+    {
+        if (time <= TimeSpan.Zero || _push is not null || _pageArea.Width <= 0 || to.Width <= 0) return;
+        try
+        {
+            var c = Window.Compositor;
+            var curve = c.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(ease.X, ease.Y), new System.Numerics.Vector2(ease.Z, ease.W));
+            // From wherever it is now: the list can be turned round half way.
+            var move = c.CreateVector3KeyFrameAnimation();
+            move.InsertKeyFrame(1, new System.Numerics.Vector3(to.Left - _pageArea.Left, 0, 0), curve);
+            move.Duration = time;
+            _folding = true;
+            _pages.StartAnimation("Offset", move);
+            if (_corner > 0 && _clipShape is { } shape)
+            {
+                var cut = c.CreateVector2KeyFrameAnimation();
+                cut.InsertKeyFrame(1, new System.Numerics.Vector2(Math.Min(to.Width, _pageArea.Width), _pageArea.Height), curve);
+                cut.Duration = time;
+                shape.StartAnimation("Size", cut);
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.Runtime.InteropServices.COMException) { SettleFold(); /* it takes its place at the end, then */ }
+    }
+
+    private void SettleFold()
+    {
+        if (!_folding) return;
+        _folding = false;
+        SettlePush();
+        _clipShape?.StopAnimation("Size"); // ClipPages gives it its size again
+    }
+
     // ---- Layout ----
 
     private void Fit()
@@ -171,6 +214,7 @@ public sealed class BrowserFrame
 
     private void OnLayout()
     {
+        SettleFold(); // the interface is silent while the side list moves: this is its end (or the window was resized)
         var c = Window.ClientPixels;
         var l = Shell.Layout;
         var page = l.Page;

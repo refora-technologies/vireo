@@ -180,9 +180,10 @@
   .hello.in > :not(canvas) { opacity: 1; transform: none; }
   /* The colour question, in place of the first button. */
   .pick { display: flex; gap: 14px; justify-content: center; }
-  .pick[hidden], .pick-q[hidden], .hello .next[hidden] { display: none; }
+  .pick[hidden], .pick-q[hidden], .hello .next[hidden], #hello[hidden] { display: none; }
   .pick button { width: 156px; padding: 14px 14px 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--s1); color: var(--text);
-    cursor: pointer; text-align: left; font: 500 14px Geist; transition: border-color .2s, transform .25s var(--ease); }
+    cursor: pointer; text-align: left; font: 500 14px Geist; transition: border-color .2s, transform .25s var(--ease);
+    display: flex; flex-direction: column; align-items: flex-start; }
   .pick button:hover { border-color: var(--outline); transform: translateY(-2px); }
   .pick button small { display: block; margin-top: 2px; font: 400 12px/1.35 Geist; color: var(--muted); }
   .pick .sw8 { display: flex; gap: 6px; margin-bottom: 12px; }
@@ -193,7 +194,10 @@
   #pickGo { margin-top: 18px; }
   .pick-note[hidden], #pickGo[hidden] { display: none; }
   .pick-q[hidden] { display: none; }
-  .hello.in p { transition-delay: 1.6s; } .hello.in .next { transition-delay: 2s; }
+  .hello.in #hello { transition-delay: 1.6s; } .hello.in #show { transition-delay: 2s; }
+  /* a colour chosen: the page takes it on from the card that was pressed, in a growing circle */
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  ::view-transition-new(root) { z-index: 2; }
 
   /* The look: the screen split down the middle; the side you pick fills it */
   .sec.look { display: block; padding: 0; max-width: none; overflow: hidden; }
@@ -245,8 +249,8 @@
   .sec.prog .opt { padding: 11px 2px; }
   .opt > span:first-child { min-width: 0; }
   .opt .path { font: 400 12px/1.4 GeistMono; color: var(--muted); display: block; margin-top: 3px; max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .small { height: 32px; padding: 0 13px; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--text); font: 500 12.5px Geist; cursor: pointer; flex: none; transition: background .15s; }
-  @media (hover: hover) { .small:hover { background: var(--s2); } }
+  .mini { height: 32px; padding: 0 13px; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--text); font: 500 12.5px Geist; cursor: pointer; flex: none; transition: background .15s; }
+  @media (hover: hover) { .mini:hover { background: var(--s2); } }
   .go.two { display: flex; gap: 10px; flex-wrap: wrap; }
   .next.quiet { border-color: transparent; color: var(--muted); padding: 0 14px; }
   @media (hover: hover) { .next.quiet:hover { color: var(--text); } }
@@ -261,10 +265,10 @@
   .tbar .dlico { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 5px; transition: opacity .3s, transform .4s var(--ease), background .3s; }
   .tbar .dlico.off { opacity: 0; transform: translateY(8px); }
   .tbar .dlico.hit { background: rgba(255,255,255,.16); }
-  .win { position: absolute; background: #101413; color: #EEF3F1; border-radius: 12px; box-shadow: 0 24px 60px -18px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.08); overflow: hidden; }
-  .win.dlwin { left: 22px; right: 22px; top: 26px; height: 372px; display: grid; grid-template: 36px 1fr / 128px 1fr; }
-  .win .cap { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 12px; font: 500 12px Geist; color: #C9D2CE; border-bottom: 1px solid #1F2523; }
-  .win .cap svg:last-child { margin-left: auto; color: #7C8783; }
+  .wnd { position: absolute; background: #101413; color: #EEF3F1; border-radius: 12px; box-shadow: 0 24px 60px -18px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.08); overflow: hidden; }
+  .wnd.dlwin { left: 22px; right: 22px; top: 26px; height: 372px; display: grid; grid-template: 36px 1fr / 128px 1fr; }
+  .wnd .cap { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 12px; font: 500 12px Geist; color: #C9D2CE; border-bottom: 1px solid #1F2523; }
+  .wnd .cap svg:last-child { margin-left: auto; color: #7C8783; }
   .rail { padding: 10px 8px; border-right: 1px solid #1F2523; display: flex; flex-direction: column; gap: 2px; font: 400 12px Geist; color: #AAB4B0; }
   .rail .add { height: 30px; border-radius: 8px; background: var(--sig); color: var(--ink); font: 600 12px Geist; display: grid; place-items: center; margin-bottom: 8px; }
   .rail span { height: 28px; border-radius: 7px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px; }
@@ -287,8 +291,8 @@
   .copied { position: absolute; left: 22px; bottom: 52px; font: 500 12px Geist; background: #EEF3F1; color: #101614; border-radius: 8px; padding: 7px 11px; z-index: 5; opacity: 0; transform: translateY(6px); transition: opacity .25s, transform .35s var(--ease); }
   .copied.on { opacity: 1; transform: none; }
   /* Apps: the small window, its island, its grid */
-  .win.aw { left: 50%; top: 20px; width: 306px; height: 424px; margin-left: -153px; border-radius: 16px; padding: 14px 14px 0; background: #14191B; transition: opacity .26s, transform .42s var(--ease); transform-origin: 50% 100%; }
-  .win.aw.off { opacity: 0; transform: translateY(26px) scale(.96); }
+  .wnd.aw { left: 50%; top: 20px; width: 306px; height: 424px; margin-left: -153px; border-radius: 16px; padding: 14px 14px 0; background: #14191B; transition: opacity .26s, transform .42s var(--ease); transform-origin: 50% 100%; }
+  .wnd.aw.off { opacity: 0; transform: translateY(26px) scale(.96); }
   .aw .find { height: 34px; border-radius: 17px; background: rgba(255,255,255,.07); color: #8F9A96; font: 400 12px Geist; display: flex; align-items: center; gap: 8px; padding: 0 13px; }
   .isl { position: relative; height: 34px; margin: 10px 0 0; transition: height .5s var(--ease); z-index: 2; }
   .isl .body { position: absolute; top: 0; left: 50%; width: 190px; height: 34px; margin-left: -95px; border-radius: 17px; background: #000; overflow: hidden; box-shadow: 0 10px 26px -10px rgba(0,0,0,.8);
@@ -329,8 +333,8 @@
     .sec.prog { justify-content: flex-start; }
     .sec.prog h2 { font-size: 34px; }
     .desk { height: 440px; flex: none; }
-    .win.dlwin { left: 10px; right: 10px; top: 14px; height: 352px; grid-template-columns: 104px 1fr; }
-    .win.aw { top: 8px; height: 384px; }
+    .wnd.dlwin { left: 10px; right: 10px; top: 14px; height: 352px; grid-template-columns: 104px 1fr; }
+    .wnd.aw { top: 8px; height: 384px; }
     .kick { margin-bottom: 12px; }
     h2 { font-size: 34px; line-height: 1.04; }
     p { font-size: 15px; line-height: 22px; margin: 12px 0 18px; }
@@ -425,14 +429,14 @@
     <div class="text"><div class="kick">Vireo Downloads</div><h2>Big files, <em>finished.</em></h2>
       <p>A download manager with a window of its own. Big files come over several connections at once, and carry on after a dropped line or a restart. Torrents too.</p>
       <div class="setup">
-        <div class="opt"><span><b>Save to</b><span class="path" id="dlPath">Downloads</span></span><button class="small" id="dlFolder">Change</button></div>
+        <div class="opt"><span><b>Save to</b><span class="path" id="dlPath">Downloads</span></span><button class="mini" id="dlFolder">Change</button></div>
         <div class="opt"><span><b>Keep it by the clock</b><small>Downloads go on when the browser is closed</small></span><button class="tog" data-opt="manager" role="switch" aria-checked="false" aria-label="Keep it by the clock"><i></i></button></div>
         <div class="opt"><span><b>Offer links you copy</b><small>Copy a link to a file anywhere, and Vireo asks</small></span><button class="tog" data-opt="offer" role="switch" aria-checked="false" aria-label="Offer links you copy"><i></i></button></div>
         <div class="opt"><span><b>Torrents and magnet links</b><small>Off leaves them to your other programs</small></span><button class="tog" data-opt="torrents" role="switch" aria-checked="true" aria-label="Torrents and magnet links"><i></i></button></div>
       </div>
       <div class="go two"><button class="next">Next <span aria-hidden="true">→</span></button><button class="next quiet" data-open="downloads">Open it now</button></div></div>
     <div class="desk" aria-hidden="true">
-      <div class="win dlwin"><div class="cap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>Vireo Downloads<svg width="46" height="10" viewBox="0 0 46 10" fill="none" stroke="currentColor"><path d="M0 5h8M19.5 1.5h7v7h-7zM38 1l8 8M46 1l-8 8"/></svg></div>
+      <div class="wnd dlwin"><div class="cap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>Vireo Downloads<svg width="46" height="10" viewBox="0 0 46 10" fill="none" stroke="currentColor"><path d="M0 5h8M19.5 1.5h7v7h-7zM38 1l8 8M46 1l-8 8"/></svg></div>
         <div class="rail"><div class="add">Add</div><span class="on">All <b class="n">3</b></span><span>Downloading <b class="n2">2</b></span><span>Finished <b>1</b></span></div>
         <div class="dmain"><div class="nsp"><span class="spd">0</span><small class="unit">KB/s</small></div>
           <svg class="spark idle" viewBox="0 0 300 32" preserveAspectRatio="none"><path class="sl" d="M0 31 L300 31"/><circle class="sd" cx="300" cy="31" r="3"/></svg>
@@ -458,7 +462,7 @@
       </div>
       <div class="go two"><button class="next">Next <span aria-hidden="true">→</span></button><button class="next quiet" data-open="apps">Open it now</button></div></div>
     <div class="desk" aria-hidden="true">
-      <div class="win aw off"><div class="find"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>Search apps or the web</div>
+      <div class="wnd aw off"><div class="find"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>Search apps or the web</div>
         <div class="isl"><div class="body"><div class="cov"></div><div class="ti">Evening Tide</div><div class="ar">Harbour Lights</div><div class="eq"><i></i><i></i><i></i><i></i><i></i></div><div class="sk"></div>
           <div class="ct"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5h2.4v14H5zM19 5v14L8.8 12z"/></svg><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.4" height="16" rx="1"/><rect x="13.6" y="4" width="4.4" height="16" rx="1"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M16.6 5H19v14h-2.4zM5 5v14l10.2-7z"/></svg></div></div></div>
         <div class="agrid"></div></div>
@@ -820,22 +824,61 @@
   for (const k of ['--sig', '--sigtext', '--ink', '--charttoday', '--accent', '--accent-strong']) root.style.removeProperty(k);
   $('#show').addEventListener('click', () => {
     if (phone) { go(1); return; }
-    $('#show').hidden = true; $('#pickQ').hidden = false; $('#pick').hidden = false; $('#pickNote').hidden = false; // with the choices, not before
+    toColours();
   });
+  // From the bird to the colours: the words go, the bird takes off and lands a little higher, and the two cards rise under it.
+  let leaving = false;
+  async function toColours() {
+    if (leaving) return;
+    leaving = true;
+    const words = [$('#hello'), $('#show')], parts = [$('#pickQ'), $('#pick'), $('#pickNote')];
+    if (birdT < BIRD_END) { sc.clear(); birdT = BIRD_END; drawBird(BIRD_END); } // pressed early: it is drawn at once
+    if (!still) await Promise.all(words.map((e, i) => e.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: 220, delay: i ? 0 : 40, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).finished));
+    const from = cv.getBoundingClientRect().top;
+    words.forEach(e => { e.hidden = true; e.getAnimations().forEach(a => a.cancel()); });
+    parts.forEach(e => { e.hidden = false; }); // with the choices, not before
+    if (still) return;
+    const dy = from - cv.getBoundingClientRect().top;
+    cv.animate([{ transform: `translateY(${dy}px)` }, { transform: `translateY(${dy * .3 - 26}px) rotate(-5deg)`, offset: .5, easing: 'cubic-bezier(.5,0,.6,1)' }, { transform: 'none' }], { duration: 780, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'backwards' });
+    flap();
+    const rise = (e, delay, by = 18) => e.animate([{ opacity: 0, transform: `translateY(${by}px) scale(.97)` }, { opacity: 1, transform: 'none' }], { duration: 620, delay, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+    rise($('#pickQ'), 180, 10);
+    $$('#pick button').forEach((b, i) => {
+      rise(b, 290 + i * 110, 30);
+      $$('.sw8 i', b).forEach((d, j) => d.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.18)', offset: .65 }, { transform: 'none' }], { duration: 420, delay: 520 + i * 110 + j * 70, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+    });
+    rise($('#pickNote'), 620, 8);
+  }
+  // The bird's little hop again (the end of its drawing): as it takes off, and when it changes its colours.
+  let flapping = null;
+  function flap() {
+    if (still) return;
+    if (flapping) flapping.alive = false;
+    const t0 = performance.now();
+    flapping = sc.frame(() => { const t = 2.4 + (performance.now() - t0) / 1000; drawBird(Math.min(t, BIRD_END)); return t < BIRD_END; });
+  }
   // A pick shows the colours and the bird at once (the page here, and Vireo's own bird everywhere); Continue keeps it.
   let picked = null;
   $$('#pick button').forEach(b => b.addEventListener('click', () => {
     picked = b.dataset.c;
     $$('#pick button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
     const swap = () => { root.classList.toggle('grey', picked === 'windows'); drawBird(BIRD_END); };
-    if (still) swap();
-    else cv.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).onfinish = () => {
-      swap(); cv.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, fill: 'forwards' });
-    };
+    if (still || !document.startViewTransition) swap();
+    else {
+      const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      root.style.setProperty('transition', 'none');
+      document.body.style.transition = 'none'; // (the circle is the change: nothing fades under it)
+      const vt = document.startViewTransition(swap);
+      vt.ready.then(() => root.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] }, { duration: 640, easing: 'cubic-bezier(.4,0,.2,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+      vt.finished.finally(() => { document.body.style.transition = ''; flap(); });
+    }
     send({ t: 'welcome-color-preview', theme: picked });
     const go1 = $('#pickGo');
     $('.t', go1).textContent = picked === 'windows' ? 'Continue with Grey' : 'Continue with Teal';
-    go1.hidden = false;
+    if (go1.hidden) {
+      go1.hidden = false;
+      if (!still) go1.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 160, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+    }
   }));
   $('#pickGo').addEventListener('click', () => {
     if (!picked) return;

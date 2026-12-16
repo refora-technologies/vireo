@@ -211,6 +211,8 @@ public partial class MainWindow : Vireo.Host.Surface
             // ones. In front, unless a link was being opened or Windows started Vireo quietly: then it waits as the next tab
             // (it comes back with the session until it is closed).
             if (WelcomeDue) await OpenWelcomeAsync(inFront: first is null && !QuietStart);
+            // An update: what is new in it, once, the same way.
+            else if (!selfTest && WhatsNewPageDue) await OpenWhatsNewAsync(inFront: first is null && !QuietStart);
             if (crashed && restored) ShowToast("Vireo closed unexpectedly", "Your tabs are back.");
             else if (crashed && !resume && realStart && !_private && last is not null) OfferCrashedSession(last);
         }

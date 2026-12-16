@@ -286,13 +286,14 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// "What's new", once after an update: this version's three biggest points (from its notes, built into Vireo). A fresh
-    /// install has nothing to tell; private windows never show it.
+    /// "What's new", once after an update that has no page of its own (a patch; see MainWindow.WhatsNew.cs): this version's
+    /// three biggest points, from its notes, built into Vireo. A fresh install has nothing to tell; private windows never show it.
     /// </summary>
     private object? WhatsNew()
     {
         var version = Updater.Label(Updater.Current);
         if (_private || _settings.WhatsNewSeen == version) return null;
+        if (WhatsNewPageDue) return null; // the page tells it (and marks it seen)
         var updatedInTest = SelfTesting && _settings.WhatsNewSeen.Length > 0; // the self-test plays an update by naming an older version
         if (!updatedInTest && (_settings.IsNew || _settings.WhatsNewSeen.Length == 0 && WelcomeIsDue)) { _settings.WhatsNewSeen = version; _settings.Commit(); return null; }
         // This computer's part of the notes only (the phone's is on the phone; GitHub's release page has both).

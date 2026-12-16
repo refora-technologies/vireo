@@ -347,6 +347,8 @@ public partial class MainWindow
         var about = ui.Card(
             ui.Slot("updates", UpdatesCard),
             ui.Row("Update by itself", "Checks once a day; new versions download quietly and install when you close Vireo. Never asks for administrator rights.", ui.Switch(s.AutoUpdate, on => { s.AutoUpdate = on; Save(); if (on) CheckForUpdatesNow(); })),
+            HasWhatsNewPage ? ui.Row("What's new", $"The bigger things in Vireo {WhatsNewPageFor}, shown at work.", ui.Button("Show", () => _ = OpenWhatsNewAsync())) : null,
+            ui.Row("The welcome tour", "What Vireo does, with the choices from the first start.", ui.Button("Show", () => _ = OpenWelcomeAsync())),
             ui.Row("Release notes", "Everything that changed, version by version.", ui.Button("Open", () => (Updates ?? new Updater()).OpenReleasePage())),
             ui.Row("Your data", _dataFolder, ui.Muted("")));
 

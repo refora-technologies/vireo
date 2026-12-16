@@ -84,7 +84,7 @@ public partial class MainWindow
                 if (look is "system" or "light" or "dark" or "black") { _settings.Look = look; _settings.Commit(); App.ChangeLook(look, _settings.ColorTheme); }
                 break;
             case "welcome-done":
-                core.Navigate(StartPageUrl);
+                AfterWelcome(core);
                 break;
         }
         return true;

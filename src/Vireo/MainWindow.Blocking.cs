@@ -405,6 +405,12 @@ public partial class MainWindow
                 if (frame is null && IsWelcomeAddress(e.Source)) HandleWelcomeMessage(tab, core, root, type);
                 return;
             }
+            // "What's new": likewise only Vireo's own page.
+            if (type.StartsWith("new-", StringComparison.Ordinal))
+            {
+                if (frame is null && IsWhatsNewAddress(e.Source)) HandleWhatsNewMessage(core, root, type);
+                return;
+            }
             if (OnSettingsMessage(tab, core, frame, e.Source, root, type)) return;
             // The start page's messages: only from the start page itself (its own document, in the top frame, as the message
             // says, not as the tab's address says), and only in a tab Vireo opened (not one a website opened).

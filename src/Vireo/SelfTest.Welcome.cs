@@ -131,6 +131,15 @@ internal sealed partial class SelfTest
         App.ChangeLook(look, w.Settings.ColorTheme);
         Check("the look goes back live as well", App.CurrentLook == App.LookFor(look), App.CurrentLook);
         await w.EvalAsync(tab, "document.getElementById('done').click()");
+        // Someone new gets this version's news after the welcome (when it has a page), then the start page.
+        if (MainWindow.HasWhatsNewPage)
+        {
+            await WaitFor(() => MainWindow.IsWhatsNewAddress(tab.View?.CoreWebView2?.Source), 5000);
+            await Task.Delay(2200);
+            Check("after the welcome comes what is new in this version", await w.EvalAsync(tab, "document.querySelector('.hello').classList.contains('in') && document.getElementById('lead').textContent.startsWith('You are set')") == "true");
+            await Shot("73b-whats-new-after-welcome");
+            await w.EvalAsync(tab, "document.querySelector('[data-done]').click()");
+        }
         await WaitFor(() => tab.IsStartPage && tab.View?.CoreWebView2?.Source.Split('#')[0].EndsWith("/newtab.html") == true, 5000);
         Check("\"Start browsing\" goes to the start page", tab.View?.CoreWebView2?.Source.Split('#')[0].EndsWith("/newtab.html") == true, tab.View?.CoreWebView2?.Source);
     }

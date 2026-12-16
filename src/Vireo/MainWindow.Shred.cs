@@ -139,7 +139,7 @@ public partial class MainWindow
                 var domain = c.Domain.TrimStart('.');
                 if (domain.Equals(site, StringComparison.OrdinalIgnoreCase) || domain.EndsWith("." + site, StringComparison.OrdinalIgnoreCase)) core.CookieManager.DeleteCookie(c);
             }
-            var hosts = doomed.Select(t => HostOf(t.Url)).Append(site).Append("www." + site).Where(h => h.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
+            var hosts = doomed.Select(t => HostOf(t.Url)).Append(site).Append(Uri.CheckHostName(site) == UriHostNameType.Dns ? "www." + site : "").Where(h => h.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
             foreach (var host in hosts)
                 foreach (var scheme in new[] { "https", "http" })
                     await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin", System.Text.Json.JsonSerializer.Serialize(new { origin = $"{scheme}://{host}", storageTypes = "all" }));

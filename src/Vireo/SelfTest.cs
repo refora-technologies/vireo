@@ -298,6 +298,8 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         }
         await w.ShellQueryAsync<string>("(() => { document.getElementById('tabs').scrollLeft = 0; return ''; })()");
         // The wheel over a full row glides it along: one notch about a tab (120 px), in many small steps, settled quickly.
+        // Pages still loading behind it can bring the shown tab back into view half way (as they should): measured again then.
+        for (var attempt = 1; ; attempt++)
         {
             await Task.Delay(300);
             // The row may still be gliding to keep the shown tab in view (a tab that finished loading late): a notch then adds
@@ -325,8 +327,11 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
             var gend = gd.RootElement.TryGetProperty("end", out var ge) ? ge.GetInt32() : 0;
             var gmax = gd.RootElement.TryGetProperty("max", out var gm) ? gm.GetInt32() : 0;
             var gsteps = gd.RootElement.TryGetProperty("steps", out var gs) ? gs.GetInt32() : 0;
-            Check("a wheel notch glides the full tab row along about one tab, in many small steps", gend >= Math.Min(110, gmax - 1) && gend <= 130 && gsteps >= 6, glide);
+            var glides = gend >= Math.Min(110, gmax - 1) && gend <= 130 && gsteps >= 6;
+            if (!glides && attempt < 3) continue;
+            Check("a wheel notch glides the full tab row along about one tab, in many small steps", glides, glide);
             await w.ShellQueryAsync<string>("(() => { document.getElementById('tabs').scrollLeft = 0; return ''; })()");
+            break;
         }
 
         // A window that starts with many tabs at once (Vireo opening with the last session): the interface learns all of them

@@ -38,6 +38,7 @@ internal sealed partial class SelfTest
             var news = w.Active!;
             await WaitFor(() => w.Settings.WhatsNewSeen == Updater.Label(Updater.Current), 8000);
             Check("the What's new page opens, and is then seen", w.Settings.WhatsNewSeen == Updater.Label(Updater.Current), w.Settings.WhatsNewSeen);
+            for (var t = 0; t < 50 && await w.EvalAsync(news, "document.querySelectorAll('#notes li').length > 5") != "true"; t++) await Task.Delay(100);
             Check("it says which version, and has all the notes", await w.EvalAsync(news, "document.getElementById('ver').textContent") == $"\"{Updater.Label(Updater.Current)}\""
                 && await w.EvalAsync(news, "document.querySelectorAll('#notes li').length > 5") == "true");
             await Task.Delay(1500);

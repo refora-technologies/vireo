@@ -64,12 +64,15 @@ public sealed class InputRouter(Surface surface)
     {
         try { if (surface.Handle != IntPtr.Zero) RevokeDragDrop(surface.Handle); } catch { /* the window is going */ }
         _hover = _captured = _focused = null;
+        _rest?.Stop();
+        _restOver = _pageHid = null;
     }
 
     /// <summary>A web view is going away: nothing is sent to it any more.</summary>
     public void Forget(IInputTarget target)
     {
         if (_hover == target) _hover = null;
+        if (_restOver == target) { _rest?.Stop(); _restOver = _pageHid = null; }
         if (_captured == target) { _captured = null; ReleaseCapture(); }
         if (_focused == target) _focused = null;
     }
@@ -145,6 +148,8 @@ public sealed class InputRouter(Surface surface)
     private void WakePointer(IInputTarget target, CoreWebView2MouseEventVirtualKeys keys, POINT p)
     {
         if (target.Composition is not { } c) return;
+        _pageHid = null; // it moved: what the engine says counts again
+        RestSoon(target, p);
         IntPtr engine;
         try { engine = c.Cursor; } catch { return; }
         if (engine != IntPtr.Zero) { _pageSaidFor = null; return; }
@@ -153,6 +158,45 @@ public sealed class InputRouter(Surface surface)
         _asking = true;
         _askedAt = t;
         _ = AskPageAsync(target, c, p.X - target.Bounds.Left, p.Y - target.Bounds.Top);
+    }
+
+    // The other way round: started under a pointer already resting there, the engine never says that a page hid it (a video
+    // kept the pointer over its picture). While the pointer rests over a page, the page is asked now and then for a few
+    // seconds, and a spot that wants no pointer gets none until it moves.
+    private IInputTarget? _pageHid;
+    private System.Windows.Threading.DispatcherTimer? _rest;
+    private IInputTarget? _restOver;
+    private POINT _restAt;
+    private int _restAsks;
+
+    private void RestSoon(IInputTarget target, POINT p)
+    {
+        if (target is not PageView) return;
+        (_restOver, _restAt, _restAsks) = (target, p, 0);
+        if (_rest is null)
+        {
+            _rest = new() { Interval = TimeSpan.FromMilliseconds(900) };
+            _rest.Tick += (_, _) => _ = RestAskAsync();
+        }
+        _rest.Stop();
+        _rest.Start();
+    }
+
+    private async Task RestAskAsync()
+    {
+        var (target, at) = (_restOver, _restAt);
+        if (target?.Composition is not { } c || _hover != target || ++_restAsks > 7) { _rest?.Stop(); return; }
+        try
+        {
+            if (c.Cursor == IntPtr.Zero || _captured is not null) return; // the engine hid it itself, or something is dragged
+            var (x, y) = (at.X - target.Bounds.Left, at.Y - target.Bounds.Top);
+            var said = await MainWindow.EvaluateQuietlyAsync(c.CoreWebView2,
+                $"(()=>{{const e=document.elementFromPoint({x}/devicePixelRatio,{y}/devicePixelRatio);return !!e&&getComputedStyle(e).cursor==='none'}})()");
+            if (_hover != target || _restAt.X != at.X || _restAt.Y != at.Y) return; // moved on meanwhile
+            _pageHid = said == "true" ? target : null;
+            SetCursor();
+        }
+        catch { /* the page is going away */ }
     }
 
     private async Task AskPageAsync(IInputTarget target, CoreWebView2CompositionController c, int x, int y)
@@ -229,6 +273,7 @@ public sealed class InputRouter(Surface surface)
         if (t?.Composition is not { } c) return false;
         try
         {
+            if (_pageHid == t) { Win32.SetCursor(IntPtr.Zero); return true; }
             var engine = c.Cursor;
             Win32.SetCursor(engine == IntPtr.Zero && _pageSaidFor == t ? _pageSaid : engine);
             return true;
@@ -241,6 +286,7 @@ public sealed class InputRouter(Surface surface)
     {
         // A new word from the engine (the page hid the pointer again, or it is working again): the page's own answer is done.
         if (target == _pageSaidFor) _pageSaidFor = null;
+        if (target == _pageHid) _pageHid = null;
         if (target == (_captured ?? _hover)) SetCursor();
     }
 

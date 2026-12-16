@@ -188,21 +188,13 @@ public class PicksControlTests
     }
 
     [Fact]
-    public void Apps_options_give_every_player_its_size_look_contents_bars_and_controls()
+    public void Apps_options_tiles_show_each_real_player_made_small()
     {
         var js = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "nowplaying.js"));
-        var start = js.IndexOf("const INFO = {", StringComparison.Ordinal);
-        Assert.True(start > 0);
-        var info = js[start..js.IndexOf("  };", start, StringComparison.Ordinal)];
-        foreach (var st in NowPlayingStyles.All)
-        {
-            var at = info.IndexOf($"    {st.Key}: {{ size:", StringComparison.Ordinal);
-            Assert.True(at >= 0, st.Key);
-            var line = info[at..info.IndexOf("},", at, StringComparison.Ordinal)];
-            foreach (var fact in new[] { "size:", "look:", "shows:", "bars:", "controls:" }) Assert.Contains(fact, line);
-            // A player with bars says how many; one without says None (NowPlayingStyles.ShowsBars is the same list).
-            Assert.Equal(NowPlayingStyles.ShowsBars(st.Key, "open"), !line.Contains("bars: 'None") && !line.Contains("bars: \"None"));
-        }
-        Assert.Contains("describe(b.dataset.s, true)", js); // resting on a tile shows its details
+        Assert.Contains("append(mini(b.dataset.s))", js); // each tile holds a copy of its player
+        Assert.Contains("<div class=\"npx-card\">${STYLES[k].html}</div>", js); // built from the same markup as the real one
+        Assert.Contains("m.inert = true", js); // only a picture: nothing in it can be clicked or focused
+        var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "widget.css"));
+        Assert.DoesNotContain(".np-styles span", css); // no tile rule reaches into the players' own parts
     }
 }

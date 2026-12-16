@@ -78,23 +78,6 @@
         <div class="lyw">${I.lyric}<div class="ly"><div class="lyl" data-lyl></div></div></div>
         <div class="wv" data-timeline><span data-cur></span><div class="wave" data-seek data-wave><span class="ph"></span></div><span data-dur></span></div></div>${MUTE}</div>` },
   };
-  // What each player is like, from what its card really holds (heights measured with Apps 380 px wide, opened).
-  const INFO = {
-    A: { size: 'Small, about 170 px', look: "Black, with a glow of the cover's colour", shows: 'Cover, title, artist', bars: '5, follow the sound',
-      controls: 'Previous, play, next; seek line with time played and time left' },
-    F: { size: 'Medium, about 240 px', look: "Milky glass over the cover's own colours", shows: 'Large cover (or the site icon), title', bars: 'None',
-      controls: 'Round glass previous, play, next; seek line with time played and time left' },
-    C: { size: 'Small, about 170 px', look: 'The cover fills it, darkened at the edges, film grain', shows: 'Cover, title, artist', bars: '5 thin, follow the sound',
-      controls: 'Round play button; previous and next beside a hairline seek line; no times' },
-    D: { size: 'Large, about 370 px, the tallest', look: 'Dark, the cover as a tall photo with soft corners', shows: 'Tall cover, artist, title', bars: 'A wave of 20, follows the sound',
-      controls: 'Previous, a frosted Play or Pause button with its word, next; seek line with time played and length' },
-    E: { size: 'Small, about 180 px', look: 'Blue-grey glass over the blurred cover', shows: 'Large cover, title, artist, album', bars: '7 thin, by "Now Listening"',
-      controls: 'Previous, play, next; seek line with time played and length' },
-    I: { size: 'Small, about 170 px', look: 'Light grey panel, white buttons', shows: 'Cover, title, artist', bars: 'None',
-      controls: 'Previous, play, next joined in one white bar; seek line with time played and length' },
-    B: { size: 'Small, about 180 px', look: 'Black, with raised keys that press in', shows: 'Cover, title, artist, album and site', bars: "None (the seek line is drawn as a wave, the same for each song)",
-      controls: 'Next, play, previous as three keys; the wave is the seek line, with time played and length' },
-  };
   // The two ways it shows (Services/NowPlayingStyles.cs, Looks).
   const LOOKS = {
     island: 'A small pill above your apps while something plays; rest the pointer on it and it opens into the player.',
@@ -157,22 +140,10 @@
       if (was !== look) refit();
       run();
     };
-    // Under the tiles: the chosen player's line and what it is like (resting on another tile shows that one's).
-    const FACTS = [['size', 'Size'], ['look', 'Look'], ['shows', 'Shows'], ['bars', 'Bars'], ['controls', 'Controls']];
-    function describe(k, resting = false) {
-      const sa = document.getElementById('npStyleAbout');
-      if (!sa) return;
-      const v = STYLES[k], f = INFO[k];
-      sa.innerHTML = `<b></b><p></p><dl>${FACTS.map(() => '<dt></dt><dd></dd>').join('')}</dl>`;
-      sa.querySelector('b').textContent = resting && k !== style ? `${v.name}, if you pick it` : v.name;
-      sa.querySelector('p').textContent = v.about;
-      const cells = sa.querySelectorAll('dt, dd');
-      FACTS.forEach(([key, label], i) => { cells[i * 2].textContent = label; cells[i * 2 + 1].textContent = f[key]; });
-    }
     const useStyle = (k) => {
       k = STYLES[k] ? k : 'A';
       document.querySelectorAll('#npStyles button').forEach((b) => { const on = b.dataset.s === k; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
-      describe(k);
+      const sa = document.getElementById('npStyleAbout'); if (sa) sa.textContent = STYLES[k].about;
       if (k === style && card.childElementCount) return;
       build(k);
       still();
@@ -365,9 +336,10 @@
       const g = c.getContext('2d');
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
       const gr = z.thin ? 1.9 : z.alt ? .78 : z.solid ? 1 : .62, w = W / (n + (n - 1) * gr), gap = w * gr;
+      const cv = (v) => getComputedStyle(z.host || box).getPropertyValue(v).trim();
       if (z.white) g.fillStyle = '#fff';
-      else if (z.solid) g.fillStyle = `rgb(${cssVar('--glow').replace(/ /g, ',')})`;
-      else { const grad = g.createLinearGradient(0, 0, W, 0); grad.addColorStop(0, cssVar('--vz1') || '#9fd8ff'); grad.addColorStop(1, cssVar('--vz2') || '#ffe2b0'); g.fillStyle = grad; }
+      else if (z.solid) g.fillStyle = `rgb(${cv('--glow').replace(/ /g, ',')})`;
+      else { const grad = g.createLinearGradient(0, 0, W, 0); grad.addColorStop(0, cv('--vz1') || '#9fd8ff'); grad.addColorStop(1, cv('--vz2') || '#ffe2b0'); g.fillStyle = grad; }
       for (let i = 0; i < n; i++) {
         // Every player's bars rise in the middle and stay small at the ends: a soft bell over the row. The middle bars take
         // the low and middle of the sound (where most of it is), the ends the highs; the two halves take neighbouring bands,
@@ -409,13 +381,13 @@
     // ---- what plays ----
     const clean = (t, host) => String(t || '').replace(/^\(\d+\)\s*/, '').replace(/\s+[-|·]\s+(YouTube|YouTube Music|Spotify|SoundCloud)$/i, '').trim() || host;
     // B's wave: the song's own shape, from its title, so the same song always looks the same.
-    function waveFor(title) {
-      if (!K.wave) return;
+    function waveFor(title, wave = K.wave) {
+      if (!wave) return;
       let s = 7; for (const ch of title) s = (s * 31 + ch.charCodeAt(0)) % 233280;
       const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-      K.wave.querySelectorAll('i').forEach((i) => i.remove());
-      const ph = K.wave.querySelector('.ph');
-      for (let i = 0; i < 50; i++) { const el = document.createElement('i'); el.style.height = (22 + 78 * Math.pow(r(), .8)).toFixed(0) + '%'; K.wave.insertBefore(el, ph); }
+      wave.querySelectorAll('i').forEach((i) => i.remove());
+      const ph = wave.querySelector('.ph');
+      for (let i = 0; i < 50; i++) { const el = document.createElement('i'); el.style.height = (22 + 78 * Math.pow(r(), .8)).toFixed(0) + '%'; wave.insertBefore(el, ph); }
     }
     let lastKey = '', lastTitle = '';
     function show(d) {
@@ -496,6 +468,8 @@
 
     // ---- Apps' options: a "Now playing" section with the player's style and how it shows (the same settings as in Vireo's
     // Settings, Look) ----
+    const minis = []; // the tiles' bar canvases (see mini)
+    let sampleArt = '';
     const sec = document.getElementById('secNp');
     if (sec) {
       const pick = document.createElement('div');
@@ -503,20 +477,16 @@
       pick.id = 'npStyles';
       pick.setAttribute('role', 'radiogroup');
       pick.setAttribute('aria-label', 'Player style');
-      pick.innerHTML = Object.entries(STYLES).map(([k, v]) => `<button role="radio" aria-checked="false" data-s="${k}" title="${v.name}: ${v.about.replace(/"/g, '&quot;')}"><span class="sw-${k}" aria-hidden="true"><i></i><b></b></span><em>${v.name}</em></button>`).join('');
+      pick.innerHTML = Object.entries(STYLES).map(([k, v]) => `<button role="radio" aria-checked="false" data-s="${k}" title="${v.name}: ${v.about.replace(/"/g, '&quot;')}"><span class="np-thumb" aria-hidden="true"></span><em>${v.name}</em></button>`).join('');
       sec.append(pick);
+      pick.querySelectorAll('button').forEach((b) => b.querySelector('.np-thumb').append(mini(b.dataset.s)));
+      new ResizeObserver(() => paintMinis()).observe(pick); // the window made narrower or wider: the tiles fit again
       const about = document.createElement('p');
-      about.className = 'np-detail';
+      about.className = 'np-about';
       about.id = 'npStyleAbout';
       about.setAttribute('aria-live', 'polite');
       sec.append(about);
-      pick.querySelectorAll('button').forEach((b) => {
-        b.addEventListener('click', (e) => { e.stopPropagation(); useStyle(b.dataset.s); describe(style); api.savePrefs({ nowPlayingStyle: style }); });
-        b.addEventListener('pointerenter', () => describe(b.dataset.s, true));
-        b.addEventListener('focus', () => describe(b.dataset.s, true));
-      });
-      pick.addEventListener('pointerleave', () => describe(style));
-      pick.addEventListener('focusout', (e) => { if (!pick.contains(e.relatedTarget)) describe(style); });
+      pick.querySelectorAll('button').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); useStyle(b.dataset.s); api.savePrefs({ nowPlayingStyle: style }); }));
       const row = document.createElement('div');
       row.className = 'row';
       row.title = 'Island: a small pill that opens into the player when you rest the pointer on it. Always open: the player always sits above your apps.';
@@ -527,7 +497,50 @@
       lookAbout.id = 'npLookAbout';
       sec.append(lookAbout);
       row.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { useLook(b.dataset.v); api.savePrefs({ nowPlayingLook: look }); }));
-      document.getElementById('btnPrefs')?.addEventListener('click', () => requestAnimationFrame(placeNpThumb));
+      document.getElementById('btnPrefs')?.addEventListener('click', () => requestAnimationFrame(() => { placeNpThumb(); paintMinis(); }));
+    }
+    // A tile's picture is the real player, as it looks in Apps (356 px wide), playing a sample song, made small: what
+    // you see in the tile is what you get. Not live and not clickable.
+    function mini(k) {
+      if (!sampleArt) {
+        const c = document.createElement('canvas'); c.width = c.height = 120; const g = c.getContext('2d');
+        const gr = g.createLinearGradient(0, 0, 120, 120); gr.addColorStop(0, '#e0915c'); gr.addColorStop(.55, '#9a5a6e'); gr.addColorStop(1, '#2b5f6e');
+        g.fillStyle = gr; g.fillRect(0, 0, 120, 120);
+        g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(84, 34, 12, 0, 7); g.fill();
+        g.fillStyle = 'rgba(20,30,40,.55)'; g.beginPath(); g.moveTo(0, 120); g.lineTo(46, 70); g.lineTo(78, 96); g.lineTo(120, 62); g.lineTo(120, 120); g.fill();
+        sampleArt = c.toDataURL();
+      }
+      const m = document.createElement('div');
+      m.className = `npx s-${k} open-look still playing npx-mini`;
+      m.inert = true;
+      m.innerHTML = `<div class="npx-card">${STYLES[k].html}</div>`;
+      for (const [v, val] of Object.entries(colours(150, 100, 100))) m.style.setProperty('--' + v, val);
+      const q = (sel, f) => m.querySelectorAll(sel).forEach(f);
+      q('[data-t]', (e) => { e.textContent = 'Evening Tide'; });
+      q('[data-a]', (e) => { e.textContent = 'Harbour Lights'; });
+      q('[data-al]', (e) => { e.textContent = 'Low Water'; });
+      q('[data-art], [data-wash]', (e) => { e.src = sampleArt; });
+      q('[data-cur]', (e) => { e.textContent = '1:04'; });
+      q('[data-cur0]', (e) => { e.textContent = '01:04'; });
+      q('[data-left]', (e) => { e.textContent = '-2:29'; });
+      q('[data-dur]', (e) => { e.textContent = '3:33'; });
+      q('[data-lbl]', (e) => { e.textContent = 'Pause'; });
+      q('[data-seek]', (e) => e.style.setProperty('--f', '30%'));
+      q('[data-lyl]', (e) => { e.innerHTML = '<div class="now">Low Water</div><div>music.example</div>'; });
+      waveFor('Evening Tide', m.querySelector('[data-wave]'));
+      m.querySelectorAll('[data-viz]').forEach((c) => minis.push({ c, host: m, n: +c.dataset.n, white: c.hasAttribute('data-white'), thin: c.hasAttribute('data-thin'),
+        solid: c.hasAttribute('data-solid'), alt: c.hasAttribute('data-alt'), x: new Float32Array(+c.dataset.n).fill(.12), v: new Float32Array(+c.dataset.n) }));
+      return m;
+    }
+    // The tiles' bars are drawn once the options page shows (a hidden canvas has no size): still bars in their bell.
+    function paintMinis() {
+      document.querySelectorAll('.np-thumb').forEach((t) => {
+        const m = t.firstElementChild, tw = t.clientWidth, th = t.clientHeight, h = m?.querySelector('.npx-card')?.offsetHeight;
+        if (!m || !tw || !h) return;
+        const sc = Math.min((tw - 8) / 356, (th - 8) / h);
+        m.style.transform = `translate(${((tw - 356 * sc) / 2).toFixed(1)}px, ${((th - h * sc) / 2).toFixed(1)}px) scale(${sc.toFixed(4)})`;
+      });
+      for (const z of minis) for (let i = 0; i < 40; i++) draw(z, false, 0);
     }
     function placeNpThumb() {
       const seg = document.getElementById('segNp');

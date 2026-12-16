@@ -160,7 +160,7 @@ public partial class MainWindow
         // A navigation cut short (a site moving on, a link that became a download) ends with an error too, but leaves the
         // page as it was: only when the engine really shows its own error page does Vireo's take its place.
         string where;
-        try { where = await core.ExecuteScriptAsync("location.href"); } catch { return; }
+        try { where = await EvaluateQuietlyAsync(core, "location.href"); } catch { return; }
         if (!where.Contains("chrome-error://", StringComparison.Ordinal) || tab.LastNavigationId != e.NavigationId || core.Source != asked) return;
         var host = WebUtility.HtmlEncode(u.IsDefaultPort ? u.Host : $"{u.Host}:{u.Port}");
         var (title, heading, text) = status switch

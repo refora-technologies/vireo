@@ -17,13 +17,14 @@ public class WhatsNewPageTests
     }
 
     [Theory]
-    [InlineData("1.4.0", "1.3.0", false, true)]   // the update it is about
-    [InlineData("1.4.1", "1.3.0", false, true)]   // straight to a patch of it
-    [InlineData("1.4.0", "", false, true)]        // from before any news was kept
-    [InlineData("1.4.0", "1.4.0", false, false)]  // seen
-    [InlineData("1.4.1", "1.4.0", false, false)]  // a patch after it: the small card
-    [InlineData("1.5.0", "1.4.0", false, false)]  // a later version it is not about
-    [InlineData("1.4.0", "", true, false)]        // someone new: after the welcome, not at the start
+    [InlineData("1.3.0", "", false, true)]     // no page was ever shown (an update, or a 1.3.0 from before the page)
+    [InlineData("1.3.0", "1.2", false, true)]  // the page of the version before
+    [InlineData("1.3.1", "1.2", false, true)]  // straight to a patch of it
+    [InlineData("1.3.0", "1.3", false, false)] // seen
+    [InlineData("1.3.1", "1.3", false, false)] // a patch after it: the small card
+    [InlineData("1.4.0", "1.3", false, false)] // a later version it is not about
+    [InlineData("1.4.0", "", false, false)]
+    [InlineData("1.3.0", "", true, false)]     // someone new: after the welcome, not at the start
     public void It_comes_once_for_its_own_version(string current, string seen, bool someoneNew, bool due) =>
         Assert.Equal(due, MainWindow.WhatsNewPageIsDue(current, seen, someoneNew));
 

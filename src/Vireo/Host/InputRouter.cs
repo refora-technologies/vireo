@@ -159,7 +159,8 @@ public sealed class InputRouter(Surface surface)
     {
         try
         {
-            var said = await c.CoreWebView2.ExecuteScriptAsync(
+            // Quietly: asked the plain way it counted as a click, and a page that hides the pointer could then open windows.
+            var said = await MainWindow.EvaluateQuietlyAsync(c.CoreWebView2,
                 $"(()=>{{const e=document.elementFromPoint({x}/devicePixelRatio,{y}/devicePixelRatio);if(!e)return'';const k=getComputedStyle(e).cursor;" +
                 "if(k!=='auto')return k;return e.closest('a[href],button,[role=button]')?'pointer':e.closest('input,textarea,[contenteditable]')?'text':'default';})()");
             if (_hover != target || c.Cursor != IntPtr.Zero) return;

@@ -143,4 +143,5 @@ public partial class MainWindow
     }
 
     internal bool HasSpareForTest => _spare is not null;
+    internal bool SpareMakingForTest => _spareMaking;
 }

@@ -660,7 +660,9 @@ public partial class MainWindow : Vireo.Host.Surface
 
     private async Task EnsureViewAsync(BrowserTab tab, bool quiet = false)
     {
-        if (tab.View is not null || _env is null) return;
+        // A window that closed meanwhile gets no page: one made now would run on, unseen, until Vireo quits (an app window
+        // closed the moment it opened; its opening went on and made the page again).
+        if (tab.View is not null || _env is null || IsClosed) return;
         CoreWebView2ControllerOptions? controllerOptions = null;
         if (_private)
         {
@@ -690,7 +692,7 @@ public partial class MainWindow : Vireo.Host.Surface
             }
         }
         // The window (or the tab) was closed while its page was being made: the view is gone, and there is nothing to set up.
-        if (view.CoreWebView2 is not { } core || tab.View != view)
+        if (view.CoreWebView2 is not { } core || tab.View != view || IsClosed)
         {
             _frame.Detach(view);
             if (tab.View == view) tab.View = null;
@@ -1352,7 +1354,7 @@ public partial class MainWindow : Vireo.Host.Surface
         else if (Active?.View?.CoreWebView2 is { ContainsFullScreenElement: true } core)
         {
             // Leaving by F11, Esc or the bar's button while a page (a video) is full screen: the page leaves it too.
-            _ = core.ExecuteScriptAsync("document.fullscreenElement && document.exitFullscreen()");
+            RunQuietly(core, "document.fullscreenElement && document.exitFullscreen()");
         }
         Fullscreen = on;
         QueueWindow();

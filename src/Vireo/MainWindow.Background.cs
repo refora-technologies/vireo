@@ -606,6 +606,21 @@ public partial class MainWindow
     }
 
     /// <summary>For tests: the page engine's processes for this profile.</summary>
+    /// <summary>For tests: the pages an engine still holds (asked again later, also after its windows have closed).</summary>
+    internal async Task<Func<Task<string>>> EnginePagesAsync()
+    {
+        if (Profile.Env is not { } running) return () => Task.FromResult("no engine");
+        var env = await running;
+        return async () =>
+        {
+            try
+            {
+                var infos = await env.GetProcessExtendedInfosAsync();
+                return string.Join("; ", infos.Select(i => i.ProcessInfo.Kind + string.Concat(i.AssociatedFrameInfos.Select(f => " " + f.Source))));
+            }
+            catch (Exception e) { return e.GetType().Name; }
+        };
+    }
     internal async Task<List<int>> EngineProcessIdsAsync()
     {
         if (Profile.Env is not { } running) return [];

@@ -37,6 +37,7 @@ internal sealed partial class SelfTest
         var workItem = workWin.Downloads.Add(new DownloadRequest(baseUrl + "/generated/8000000.bin?throttle=150", "background-work.bin", Folder: folder));
         await WaitFor(() => workItem.State == DownloadState.Downloading && workItem.Downloaded > 0, 15000);
         engineProcesses = [.. engineProcesses, .. await workWin.EngineProcessIdsAsync()];
+        var pages = await w.EnginePagesAsync();
 
         var asked = 0;
         MainWindow.AnswerCloseQuestion = () => { asked++; return CloseChoice.Background; };
@@ -57,7 +58,7 @@ internal sealed partial class SelfTest
         bool Alive(int id) { try { using var p = Process.GetProcessById(id); return !p.HasExited; } catch { return false; } }
         await WaitFor(() => engineProcesses.All(id => !Alive(id)), 20000);
         Check("the page engine's processes have all ended", engineProcesses.Count > 0 && engineProcesses.All(id => !Alive(id)),
-            $"{engineProcesses.Count(Alive)} of {engineProcesses.Count} still running");
+            $"{engineProcesses.Count(Alive)} of {engineProcesses.Count} still running{(engineProcesses.Any(Alive) ? ": " + await pages() : "")}");
         await Task.Delay(6000); // the memory is given back a few seconds after the windows close
         var gc = GC.GetGCMemoryInfo();
         Console.WriteLine($"MEMORY  .NET objects alive {GC.GetTotalMemory(true) / 1048576} MB, .NET heap holds {gc.HeapSizeBytes / 1048576} MB, committed {gc.TotalCommittedBytes / 1048576} MB, working set {Process.GetCurrentProcess().WorkingSet64 / 1048576} MB");

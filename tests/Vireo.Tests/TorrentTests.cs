@@ -257,4 +257,23 @@ public sealed class TorrentTests : IDisposable
         engine.Cancel(item);
         Assert.Equal(DownloadState.Cancelled, item.State);
     }
+
+    [Fact]
+    public async Task Download_pressed_while_the_file_list_is_still_looked_for_does_not_fail()
+    {
+        // The sheet's question holds the torrent in the engine; adding it then said "A manager for this torrent has already
+        // been registered" and the download failed.
+        const string magnet = "magnet:?xt=urn:btih:1123456789abcdef0123456789abcdef01234567&dn=Fernhill";
+        using var engine = new DownloadEngine(Path.Combine(_root, "state"), new DownloadOptions { Folder = Path.Combine(_root, "dl") });
+        using var sheet = new CancellationTokenSource();
+        var asking = engine.PreviewTorrentAsync(magnet, sheet.Token);
+        await Task.Delay(1500); // nobody answers here: it is still asking
+        Assert.False(asking.IsCompleted);
+        var item = engine.AddTorrent(magnet)!;
+        sheet.Cancel(); // the sheet closes as Download is pressed
+        await WaitFor(() => item.Torrent!.Manager is not null || item.State == DownloadState.Failed, 20, "the torrent to be taken");
+        Assert.True(item.State == DownloadState.Downloading, $"{item.State} {item.Error}");
+        Assert.Null(await asking);
+        engine.Cancel(item);
+    }
 }

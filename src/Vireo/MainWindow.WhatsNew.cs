@@ -13,7 +13,7 @@ namespace Vireo;
 public partial class MainWindow
 {
     /// <summary>The version the page is about (major.minor), the same as the page's own vireo-version mark.</summary>
-    internal const string WhatsNewPageFor = "1.4";
+    internal const string WhatsNewPageFor = "1.3";
     internal const string WhatsNewPath = "/whatsnew.html";
 
     private string WhatsNewUrl => $"https://{StartHost}{WhatsNewPath}" + (App.LightLook ? "#light" : App.BlackLook ? "#black" : "");
@@ -24,18 +24,18 @@ public partial class MainWindow
     /// <summary>Is the page about this Vireo?</summary>
     internal static bool HasWhatsNewPage => MinorOf(Updater.Label(Updater.Current)) == WhatsNewPageFor;
 
-    /// <summary>"1.4" of "1.4.2".</summary>
+    /// <summary>"1.3" of "1.3.2".</summary>
     internal static string MinorOf(string version) => string.Join('.', version.Split('.').Take(2));
 
     /// <summary>
-    /// Was Vireo just updated to the version the page is about? <paramref name="seen"/>: the version whose news was shown last
-    /// (empty: none yet, an update from before there was any). Someone new has no update to hear of; they get it after the
-    /// welcome. From 1.4.0 to 1.4.1 it does not come again.
+    /// Is the page to be shown at this start? <paramref name="seen"/>: the version (major.minor) whose page was shown last, kept
+    /// apart from the small card's (<see cref="Settings.WhatsNewSeen"/>), so a Vireo that had this version before the page
+    /// was made shows it too. Someone new gets it after the welcome instead. A patch of the same version does not bring it again.
     /// </summary>
     internal static bool WhatsNewPageIsDue(string current, string seen, bool someoneNew) =>
-        !someoneNew && MinorOf(current) == WhatsNewPageFor && MinorOf(seen) != WhatsNewPageFor;
+        !someoneNew && MinorOf(current) == WhatsNewPageFor && seen != WhatsNewPageFor;
 
-    private bool WhatsNewPageDue => !_private && WhatsNewPageIsDue(Updater.Label(Updater.Current), _settings.WhatsNewSeen, _settings.IsNew || WelcomeIsDue);
+    private bool WhatsNewPageDue => !_private && WhatsNewPageIsDue(Updater.Label(Updater.Current), _settings.WhatsNewPageSeen, _settings.IsNew || WelcomeIsDue);
 
     /// <summary>The page as the tab in front (or the next one, when a link was being opened or Windows started Vireo).</summary>
     internal async Task OpenWhatsNewAsync(bool inFront = true)
@@ -64,7 +64,11 @@ public partial class MainWindow
             case "new-hello":
                 // Seen: it does not come again, even if the tab is simply closed.
                 var version = Updater.Label(Updater.Current);
-                if (_settings.WhatsNewSeen != version) { _settings.WhatsNewSeen = version; _settings.Commit(); }
+                if (_settings.WhatsNewSeen != version || _settings.WhatsNewPageSeen != WhatsNewPageFor)
+                {
+                    (_settings.WhatsNewSeen, _settings.WhatsNewPageSeen) = (version, WhatsNewPageFor);
+                    _settings.Commit();
+                }
                 var notes = ReleaseNotes.Parse(ReleaseNotes.Bundled(), ReleaseNotes.Platform.Desktop);
                 try
                 {

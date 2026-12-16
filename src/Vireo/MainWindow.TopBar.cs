@@ -235,7 +235,7 @@ public partial class MainWindow
     {
         try
         {
-            var gap = BarIntent.ReadGap(await core.ExecuteScriptAsync(BarIntent.GapScript));
+            var gap = BarIntent.ReadGap(await EvaluateQuietlyAsync(core, BarIntent.GapScript));
             _gap = gap;
             _gapFor = tab;
         }

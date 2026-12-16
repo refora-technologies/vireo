@@ -33,13 +33,15 @@ internal sealed partial class SelfTest
         // The version's own page first (an update from an older minor version), then the small card a patch gets.
         if (MainWindow.HasWhatsNewPage)
         {
-            w.Settings.WhatsNewSeen = "1.0.0";
+            (w.Settings.WhatsNewSeen, w.Settings.WhatsNewPageSeen) = ("1.0.0", "");
             await w.OpenWhatsNewAsync();
             var news = w.Active!;
             await WaitFor(() => w.Settings.WhatsNewSeen == Updater.Label(Updater.Current), 8000);
             Check("the What's new page opens, and is then seen", w.Settings.WhatsNewSeen == Updater.Label(Updater.Current), w.Settings.WhatsNewSeen);
             Check("it says which version, and has all the notes", await w.EvalAsync(news, "document.getElementById('ver').textContent") == $"\"{Updater.Label(Updater.Current)}\""
                 && await w.EvalAsync(news, "document.querySelectorAll('#notes li').length > 5") == "true");
+            await Task.Delay(1500);
+            Check("no Reader button on Vireo's own page", !w.ReaderButtonShown);
             foreach (var part in new[] { "downloads", "playing", "start", "tabs", "extensions", "profiles", "more" })
             {
                 await w.EvalAsync(news, $"document.querySelector('.sec[data-k=\"{part}\"]').scrollIntoView({{ behavior: 'instant' }})");
@@ -49,7 +51,7 @@ internal sealed partial class SelfTest
             }
             await w.CloseTabAsync(news);
         }
-        w.Settings.WhatsNewSeen = MainWindow.HasWhatsNewPage ? MainWindow.WhatsNewPageFor + ".99" : "0.0.1";
+        w.Settings.WhatsNewSeen = "0.0.1"; // (the page was seen just now: the card is what a patch gets)
         var tab = await w.OpenTabAsync(null);
         await Task.Delay(1500);
         var shown = await w.EvalAsync(tab, "!document.getElementById('whatsNew').hidden && document.querySelectorAll('#whatsNew li').length");

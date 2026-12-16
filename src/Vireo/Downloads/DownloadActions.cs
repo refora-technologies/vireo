@@ -91,9 +91,12 @@ public static class DownloadActions
     [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     private static extern int SHFileOperation(ref SHFILEOPSTRUCT op);
 
+    private static readonly bool s_selfTest = Environment.GetCommandLineArgs().Contains("--selftest");
+
     /// <summary>A link on the clipboard, if it looks like something to download (offered in the paste field).</summary>
     public static string? LinkOnClipboard()
     {
+        if (s_selfTest) return null; // a test never shows what is on this computer's clipboard
         try
         {
             if (!System.Windows.Clipboard.ContainsText()) return null;

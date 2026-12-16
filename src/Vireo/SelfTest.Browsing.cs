@@ -91,6 +91,10 @@ internal sealed partial class SelfTest
                 <script>setTimeout(() => window.open('/target.html?uninvited', '_blank'), 400);</script>
                 </body></html>
                 """)
+            .Html("/hides-pointer.html", """
+                <!doctype html><html><head><title>Hides</title><style>html,body{height:100%;margin:0;cursor:none;background:#123}</style></head><body>
+                <script>setTimeout(() => window.open('/target.html?moved', '_blank'), 2500);</script></body></html>
+                """)
             .Html("/target.html", "<!doctype html><title>pending</title><script>document.title = window.opener ? 'has-opener' : 'no-opener';</script>")
             .Html("/plain.html", "<!doctype html><title>Plain</title><body><p>hello</p></body>")
             .Html("/article.html", "<!doctype html><html lang=en><head><title>The red-eyed vireo</title></head><body><nav>Home | Birds | About</nav><article><h1>The red-eyed vireo</h1>"
@@ -180,7 +184,7 @@ internal sealed partial class SelfTest
         // A tab after it, so "beside the page" and "at the end of the row" are told apart below.
         var later = await w.OpenTabAsync(null, activate: false);
         var before = w.AllTabs.Count;
-        var blockedBefore = host.Blocked;
+        const int blockedBefore = 0; // a new tab: its page may have tried already by now
         await Task.Delay(1500); // the page tries to open a window by itself after 400 ms
         Check("a window the page opens by itself is blocked", w.AllTabs.Count == before && w.AllTabs.All(t => !t.Url.Contains("uninvited")), $"{before} -> {w.AllTabs.Count}");
         Check("and counted on the shield", host.Blocked > blockedBefore, $"{blockedBefore} -> {host.Blocked}");
@@ -207,6 +211,16 @@ internal sealed partial class SelfTest
         await RealClickAsync(host, "#blank");
         await WaitFor(() => w.AllTabs.Any(t => t.Url.Contains("?link")), 8000);
         Check("a link that opens a new tab works", w.AllTabs.Count == withLink + 1 && w.AllTabs.Any(t => t.Url.Contains("?link")), $"{withLink} -> {w.AllTabs.Count}");
+        // A page that hides the pointer (a video player does): moving it there is not a click, so no window of its own accord.
+        // (Vireo asked the page what is under the pointer in a way that counted as one.)
+        var hides = await w.OpenTabAsync(site.Base + "/hides-pointer.html");
+        await WaitFor(() => !hides.IsLoading && hides.Title == "Hides");
+        var withHides = w.AllTabs.Count;
+        var over = w.PointToScreen(new System.Windows.Point(w.ActualWidth / 3, w.ActualHeight / 2));
+        for (var i = 0; i < 44; i++) { PointerTo(over.X + i % 8 * 3, over.Y + i % 5 * 3); await Task.Delay(75); }
+        await Task.Delay(700);
+        Check("moving the pointer over a page that hides it does not let the page open a window", w.AllTabs.Count == withHides && hides.Blocked > 0, $"{withHides} -> {w.AllTabs.Count}, blocked {hides.Blocked}");
+        await w.CloseTabAsync(hides, remember: false);
         foreach (var t in w.AllTabs.Where(t => t.Url.Contains("/target.html")).ToList()) await w.CloseTabAsync(t);
     }
 

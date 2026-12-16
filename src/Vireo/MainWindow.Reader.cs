@@ -57,7 +57,8 @@ public partial class MainWindow
     /// <summary>The page said whether it is an article (its top frame only).</summary>
     internal void OnReaderable(BrowserTab tab, bool ok)
     {
-        tab.Readable = ok;
+        // Vireo's own pages are not articles (What's new has enough text to look like one).
+        tab.Readable = ok && !(Uri.TryCreate(tab.View?.CoreWebView2?.Source ?? tab.Url, UriKind.Absolute, out var u) && u.Host.Equals(StartHost, StringComparison.OrdinalIgnoreCase));
         if (tab == Active) UpdateReaderButton();
     }
 

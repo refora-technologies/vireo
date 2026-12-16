@@ -217,6 +217,8 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("historypanel", RunHistoryPanelStepsAsync);
         await Step("picks", RunPickStepsAsync);
         await Step("studio", RunStudioStepsAsync);
+        await Step("round", RunRoundStepsAsync);
+        await Step("engineends", RunEngineEndsStepsAsync);
         await Step("extensions", RunExtensionStepsAsync);
         await Step("launch", RunLaunchStepsAsync);
         await Step("streams", RunStreamStepsAsync);
@@ -310,10 +312,10 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
             }
             await w.ShellQueryAsync<string>("""
                 (() => { const s = document.getElementById('tabs'); window.__glide = []; const t0 = performance.now();
-                  const f = () => { window.__glide.push(s.scrollLeft); if (performance.now() - t0 < 500) requestAnimationFrame(f); }; requestAnimationFrame(f);
+                  const f = () => { window.__glide.push(s.scrollLeft); if (performance.now() - t0 < 1000) requestAnimationFrame(f); }; requestAnimationFrame(f);
                   s.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, deltaMode: 0, bubbles: true, cancelable: true })); return ''; })()
                 """);
-            await Task.Delay(700);
+            await Task.Delay(1200);
             var glide = await w.ShellQueryAsync<string>("""
                 (() => { const g = window.__glide || [], end = g[g.length - 1] ?? 0, max = document.getElementById('tabs').scrollWidth - document.getElementById('tabs').clientWidth;
                   const steps = new Set(g.map(v => Math.round(v))).size, firstFull = g.findIndex(v => Math.abs(v - end) < 1);

@@ -42,7 +42,8 @@ public class AppLinkTests
 
     [Theory]
     [InlineData("https://m.video.example/watch?v=abc", "video")] // a phone's link: the mobile site is the same site
-    [InlineData("https://m.mail.example.com/mail/u/0/x", null)]  // "m." of a subdomain is another site
+    [InlineData("https://m.mail.example.com/mail/u/0/x", "mail")] // also of a subdomain
+    [InlineData("https://m.example/", null)]                     // a site that is itself called m
     public void A_mobile_address_is_the_same_site(string link, string? app) => Assert.Equal(app, Id(link));
 
     [Theory]

@@ -14,7 +14,7 @@ published by hand. Installed copies of Vireo only ever see published releases.
    `<!-- for: phone -->` or `<!-- for: both -->` (hidden on GitHub) says whose the text after it is, until the next
    such line; with none, text is for both. A section headed `### On the phone` is always the phone's alone. Give
    each app an opening paragraph of its own, as `release-notes/1.3.0.md` does.
-   A minor version (1.4) also gets a page that shows its bigger changes at work, once after the update and after the welcome:
+   A minor version (1.3) also gets a page that shows its bigger changes at work, once after the update and after the welcome:
    `src/Vireo/Assets/whatsnew.html`. Replace its sections with the new version's, set its `vireo-version` mark and
    `WhatsNewPageFor` in `src/Vireo/MainWindow.WhatsNew.cs` to the new version (a test checks they agree). Until both are
    changed, and for patches, the start page's small card shows the first points of the notes instead.

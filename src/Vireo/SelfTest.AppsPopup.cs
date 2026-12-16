@@ -54,7 +54,7 @@ internal sealed partial class SelfTest
                   const p = document.getElementById('prefs'); if (!p || p.hidden) return 'no panel';
                   const box = p.getBoundingClientRect(), bad = [];
                   p.querySelectorAll('span, button, b, div').forEach(e => {
-                    if (e.closest('.op-head')) return; // the page's own header runs edge to edge
+                    if (e.closest('.op-head, [inert]')) return; // the page's own header runs edge to edge; a style's small player is a picture
                     const r = e.getBoundingClientRect();
                     if (!r.width) return;
                     const label = (e.id || e.className || e.tagName) + ' "' + (e.textContent || '').trim().slice(0, 24) + '"';

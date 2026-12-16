@@ -48,7 +48,7 @@ public class WebLayer : IInputTarget, IDisposable
     /// </summary>
     public async Task EnsureCoreWebView2Async(CoreWebView2Environment env, CoreWebView2ControllerOptions? options = null)
     {
-        if (Composition is not null) return;
+        if (Composition is not null || Owner.IsClosed) return; // (a closed window would be made again, for nobody)
         Owner.EnsureHandle();
         var c = options is null
             ? await env.CreateCoreWebView2CompositionControllerAsync(Owner.Handle)

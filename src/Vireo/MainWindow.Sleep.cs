@@ -96,7 +96,7 @@ public partial class MainWindow
         if (tab.View?.CoreWebView2 is not { } core) return false;
         try
         {
-            var answer = await core.ExecuteScriptAsync(
+            var answer = await EvaluateQuietlyAsync(core,
                 "(()=>{for(const e of document.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=search],input[type=email],input[type=url]'))" +
                 "if(e.value&&e.value!==e.defaultValue)return true;" +
                 "for(const e of document.querySelectorAll('[contenteditable=\"\"],[contenteditable=true]'))if(e===document.activeElement&&e.textContent.trim())return true;return false})()");

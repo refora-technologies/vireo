@@ -162,6 +162,8 @@ public sealed class Settings
     public string ShredMotion { get; set; } = "splash";
     /// <summary>The version whose "What's new" has been shown (or was installed fresh, with nothing to tell).</summary>
     public string WhatsNewSeen { get; set; } = "";
+    /// <summary>The version (major.minor) whose What's new page was shown last.</summary>
+    public string WhatsNewPageSeen { get; set; } = "";
 
     // Welcome
     /// <summary>The welcome this person has seen (0: none yet); a new welcome for an update raises the number.</summary>
@@ -400,7 +402,7 @@ public sealed class Settings
     /// </summary>
     public static readonly string[] AppWide =
     [
-        nameof(Look), nameof(ColorTheme), nameof(ShortcutKeys), nameof(GlobalShortcuts), nameof(AutoUpdate), nameof(WhatsNewSeen),
+        nameof(Look), nameof(ColorTheme), nameof(ShortcutKeys), nameof(GlobalShortcuts), nameof(AutoUpdate), nameof(WhatsNewSeen), nameof(WhatsNewPageSeen),
         nameof(CloseAction), nameof(PlayingWhenClosing), nameof(AppsCloseAction), nameof(KeepAppsReadyAtSignIn), nameof(CloseToTrayHintShown),
         nameof(TrayHintShown), nameof(CloseWithDownloads), nameof(StartMinimized), nameof(StartupDecided), nameof(SaveRamInMini),
         nameof(WelcomeSeen), nameof(PaletteHintShown), nameof(ShowScrollbars), nameof(HideTopBar), nameof(HideTopBarInApps),
@@ -413,7 +415,7 @@ public sealed class Settings
     public void TakeAppWideFrom(Settings s)
     {
         Look = s.Look; ColorTheme = s.ColorTheme; ShortcutKeys = new(s.ShortcutKeys); GlobalShortcuts = s.GlobalShortcuts;
-        AutoUpdate = s.AutoUpdate; WhatsNewSeen = s.WhatsNewSeen; CloseAction = s.CloseAction; PlayingWhenClosing = s.PlayingWhenClosing;
+        AutoUpdate = s.AutoUpdate; WhatsNewSeen = s.WhatsNewSeen; WhatsNewPageSeen = s.WhatsNewPageSeen; CloseAction = s.CloseAction; PlayingWhenClosing = s.PlayingWhenClosing;
         AppsCloseAction = s.AppsCloseAction; KeepAppsReadyAtSignIn = s.KeepAppsReadyAtSignIn; CloseToTrayHintShown = s.CloseToTrayHintShown;
         TrayHintShown = s.TrayHintShown; CloseWithDownloads = s.CloseWithDownloads; StartMinimized = s.StartMinimized;
         StartupDecided = s.StartupDecided; SaveRamInMini = s.SaveRamInMini; WelcomeSeen = s.WelcomeSeen; PaletteHintShown = s.PaletteHintShown;
@@ -427,7 +429,7 @@ public sealed class Settings
     /// <summary>Whether any app-wide setting differs from <paramref name="s"/>'s.</summary>
     public bool DiffersAppWide(Settings s) =>
         Look != s.Look || ColorTheme != s.ColorTheme || GlobalShortcuts != s.GlobalShortcuts || AutoUpdate != s.AutoUpdate
-        || WhatsNewSeen != s.WhatsNewSeen || CloseAction != s.CloseAction || PlayingWhenClosing != s.PlayingWhenClosing
+        || WhatsNewSeen != s.WhatsNewSeen || WhatsNewPageSeen != s.WhatsNewPageSeen || CloseAction != s.CloseAction || PlayingWhenClosing != s.PlayingWhenClosing
         || AppsCloseAction != s.AppsCloseAction || KeepAppsReadyAtSignIn != s.KeepAppsReadyAtSignIn || CloseToTrayHintShown != s.CloseToTrayHintShown
         || TrayHintShown != s.TrayHintShown || CloseWithDownloads != s.CloseWithDownloads || StartMinimized != s.StartMinimized
         || StartupDecided != s.StartupDecided || SaveRamInMini != s.SaveRamInMini || WelcomeSeen != s.WelcomeSeen || PaletteHintShown != s.PaletteHintShown

@@ -139,7 +139,7 @@ public class NowPlayingFitTests
     public void The_style_tiles_wrap_on_a_narrow_window()
     {
         var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "widget.css"));
-        Assert.Contains(".np-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));", css);
+        Assert.Contains(".np-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));", css);
     }
 }
 

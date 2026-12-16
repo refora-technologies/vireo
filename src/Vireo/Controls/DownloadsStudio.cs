@@ -722,6 +722,7 @@ public sealed class DownloadsStudio : Window
 
     internal bool SettingsShownForTest => _settingsShown;
     internal bool DetailsOpenForTest => _detailsOpen;
+    internal double DetailsWidthForTest => _rightPane is { Visibility: Visibility.Visible } pane ? pane.ActualWidth : 0;
 
     /// <summary>Something new in a place settles in: it fades up from a few pixels lower (still when animations are off).</summary>
     private static void Rise(UIElement element, double by, double ms = 220)
@@ -879,6 +880,8 @@ public sealed class DownloadsStudio : Window
     // ---- For tests ----
 
     internal string NavForTest { get => _nav; set { _nav = value; _rebuild = true; NavLook(); Tick(); } }
+    /// <summary>Presses a place on the rail, as the pointer does.</summary>
+    internal void PressNavForTest(string key) => _navs[key].Button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     internal string SearchForTest { set => _search.Text = value; }
     internal IReadOnlyList<string> ShownForTest => _list.Children.OfType<StudioRow>().Select(r => r.Item.Id).ToList();
     internal string? SelectedForTest => _selected;

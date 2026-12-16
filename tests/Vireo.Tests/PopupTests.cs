@@ -55,4 +55,29 @@ public class PopupTests
         Assert.Equal(PopupVerdict.Open, policy.Decide(Click(frame: true, other: false), true, true));
         Assert.Equal(PopupVerdict.Open, policy.Decide(Click(frame: true, other: false), true, true));
     }
+
+    /// <summary>
+    /// A script run with ExecuteScriptAsync counts as a click in the page, which may then open windows. What Vireo looks at by
+    /// itself goes through EvaluateQuietlyAsync; only these files may use the other one (Vireo's own pages, what the person
+    /// asked for, and the self-test's helpers).
+    /// </summary>
+    [Fact]
+    public void Nothing_Vireo_does_by_itself_counts_as_a_click_in_a_page()
+    {
+        string[] allowed =
+        [
+            "PrismWidget.cs", "FrameCheck.cs", "PageView.cs", "MainWindow.EngineCalls.cs", "MainWindow.Grabber.cs", "MainWindow.Hooks.cs", "MainWindow.Layout.cs",
+            "MainWindow.Look.cs", "MainWindow.Reader.cs", "MainWindow.SettingsPage.cs", "MainWindow.TestHooks.cs", "MainWindow.xaml.cs",
+        ];
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir, "src", "Vireo"))) dir = System.IO.Path.GetDirectoryName(dir);
+        var source = System.IO.Path.Combine(dir!, "src", "Vireo");
+        var users = System.IO.Directory.EnumerateFiles(source, "*.cs", System.IO.SearchOption.AllDirectories)
+            .Where(f => !f.Contains(System.IO.Path.DirectorySeparatorChar + "obj" + System.IO.Path.DirectorySeparatorChar) && !System.IO.Path.GetFileName(f).StartsWith("SelfTest", StringComparison.Ordinal))
+            .Where(f => System.IO.File.ReadAllText(f).Contains(".ExecuteScriptAsync(", StringComparison.Ordinal))
+            .Select(f => System.IO.Path.GetFileName(f)).Except(allowed).ToList();
+        Assert.Empty(users);
+        // Going Back past a restart is the only one in the window's main file.
+        Assert.Equal(1, System.IO.File.ReadAllText(System.IO.Path.Combine(source, "MainWindow.xaml.cs")).Split(".ExecuteScriptAsync(").Length - 1);
+    }
 }

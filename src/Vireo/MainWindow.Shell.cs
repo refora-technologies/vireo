@@ -319,6 +319,9 @@ public partial class MainWindow
             readOnly = Address.IsReadOnly,
             tips = new { reload = b.ReloadTip, bookmark = b.BookmarkTip, shield = b.ShieldTip, media = b.MediaTip, downloads = b.DownloadsTip, install = b.InstallTip, sound = b.SoundTip, capture = b.CaptureTip, profile = b.ProfileTip },
         });
+        // "Found" is said once: the Save button lands like a droplet when more is found. Left on, every later update of the
+        // toolbar (a running download sends many) played the landing again, and the button flashed the whole time.
+        b.MediaFound = false;
     }
 
     private static string Css(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}{c.A:X2}";

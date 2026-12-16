@@ -458,7 +458,7 @@ public partial class MainWindow
         // Save video stays in the top bar (one of Vireo's headline features), lighting up when a page plays something; it
         // lands like a droplet when more is found (the interface's own).
         b.MediaHidden = count == 0;
-        b.MediaFound = count > _mediaShown;
+        b.MediaFound = count > 0 && (count > _mediaShown || b.MediaFound); // until the interface has been told (PushToolbar)
         b.MediaTip = count == 0 ? "Videos and audio on this page" : torrentsOnly ? $"{count} {(count == 1 ? "torrent" : "torrents")} on this page" : $"{count} to save found on this page";
         _mediaShown = count;
         QueueToolbar();

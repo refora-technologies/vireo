@@ -46,4 +46,13 @@ public class DownloadsWindowTests
         var opened = Src("MainWindow.xaml.cs");
         Assert.Contains("e.Uri.StartsWith(\"magnet:?\", StringComparison.OrdinalIgnoreCase) && TorrentHost.Enabled", opened);
     }
+
+    [Fact]
+    public void The_save_button_lands_once_for_a_find_not_on_every_toolbar_update()
+    {
+        var shell = Src("MainWindow.Shell.cs");
+        var sent = shell.IndexOf("found = b.MediaFound", StringComparison.Ordinal);
+        var cleared = shell.IndexOf("b.MediaFound = false;", StringComparison.Ordinal);
+        Assert.True(sent > 0 && cleared > sent); // said, then taken back
+    }
 }

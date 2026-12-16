@@ -37,6 +37,9 @@ public partial class MainWindow
     internal static async Task<MainWindow> OpenAppAsync(WebApp app, bool forceNew = false, Point? at = null, BrowserTab? adopt = null, MainWindow? from = null, bool learn = true, bool behind = false, string? link = null)
     {
         if (learn) NoteAppUse(app.Id); // one more use, for "Order by use" (not when Vireo reopens the apps that were open)
+        // A link for an app whose window is playing something (a video, music): a second window of the app takes the link,
+        // so what plays is not replaced.
+        if (link is not null && !forceNew && AppWindowFor(app.Id, app.Profile) is { Active.IsPlayingAudio: true }) forceNew = true;
         if (!forceNew && adopt is null && AppWindowFor(app.Id, app.Profile) is { } open)
         {
             open.OpenFromOutside("");
@@ -78,8 +81,20 @@ public partial class MainWindow
     internal static bool OpenInApp(string link)
     {
         if (string.IsNullOrWhiteSpace(link) || AppForLink(link) is not { } app) return false;
-        _ = OpenAppAsync(app, link: link.Trim().Trim('"'));
+        _ = OpenAppAsync(app, link: WebApps.Canonical(link));
         return true;
+    }
+
+    /// <summary>
+    /// A link a page opens in a new tab or window (you clicked it), in the browser or in an app's window: when it belongs to
+    /// one of your apps (this window's profile first), that app takes it, as a link from another program does. Not in a
+    /// private window, and not for the app this window already is (its own links stay in it).
+    /// </summary>
+    private WebApp? AppForClickedLink(string link)
+    {
+        if (_private || string.IsNullOrWhiteSpace(link)) return null;
+        var app = Profile.Apps.ForLink(link) ?? AppForLink(link);
+        return app is null || (app.Id == _app?.Id && app.Profile == Profile.Id) ? null : app;
     }
 
     /// <summary>The app, in any profile, a link from another program belongs to (the first profile first).</summary>

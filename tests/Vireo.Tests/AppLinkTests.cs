@@ -39,4 +39,26 @@ public class AppLinkTests
     [InlineData("not a link")]
     [InlineData("")]
     public void Stays_in_the_browser(string link) => Assert.Null(Id(link));
+
+    [Theory]
+    [InlineData("https://m.video.example/watch?v=abc", "video")] // a phone's link: the mobile site is the same site
+    [InlineData("https://m.mail.example.com/mail/u/0/x", null)]  // "m." of a subdomain is another site
+    public void A_mobile_address_is_the_same_site(string link, string? app) => Assert.Equal(app, Id(link));
+
+    [Theory]
+    [InlineData("https://youtu.be/abc_DEF-12", "https://www.youtube.com/watch?v=abc_DEF-12")]
+    [InlineData("https://youtu.be/abc?t=42", "https://www.youtube.com/watch?v=abc&t=42")]
+    [InlineData("https://m.youtube.com/watch?v=abc", "https://www.youtube.com/watch?v=abc")]
+    [InlineData("\"https://www.youtube.com/watch?v=abc\"", "https://www.youtube.com/watch?v=abc")]
+    [InlineData("https://youtu.be/", "https://youtu.be/")]          // no video: left as it is
+    [InlineData("https://example.com/a", "https://example.com/a")]
+    public void Short_and_mobile_video_links_become_the_usual_address(string link, string expected) => Assert.Equal(expected, WebApps.Canonical(link));
+
+    [Fact]
+    public void A_short_video_link_opens_in_the_video_app()
+    {
+        WebApp[] apps = [new("youtube", "YouTube", "https://www.youtube.com")];
+        Assert.Equal("youtube", WebApps.ForLink("https://youtu.be/abc", apps)?.Id);
+        Assert.Equal("youtube", WebApps.ForLink("https://m.youtube.com/watch?v=abc", apps)?.Id);
+    }
 }

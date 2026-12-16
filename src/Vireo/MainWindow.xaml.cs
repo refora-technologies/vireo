@@ -371,9 +371,20 @@ public partial class MainWindow : Vireo.Host.Surface
             return;
         }
 
+        // Ctrl+click and middle click open behind, in a tab (asked once: asking takes the click's mark).
+        var behind = OpensInBackground(e.IsUserInitiated);
+        // A link you clicked that belongs to one of your apps (YouTube, Gmail, a site you installed): it opens in that app.
+        if (userInitiated && !behind && AppForClickedLink(e.Uri) is { } app)
+        {
+            e.Handled = true;
+            held?.Complete();
+            _ = OpenAppAsync(app, link: WebApps.Canonical(e.Uri));
+            return;
+        }
+
         // Open it as a tab, in front when the person clicked for it, and keep the link to the page that asked.
         // Ctrl+click and middle click: behind, as every browser does.
-        var inFront = e.IsUserInitiated && !OpensInBackground(e.IsUserInitiated);
+        var inFront = e.IsUserInitiated && !behind;
         var deferral = held ?? e.GetDeferral();
         _ = Dispatcher.InvokeAsync(async () =>
         {

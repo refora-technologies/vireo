@@ -80,7 +80,7 @@ public static class WebApps
     /// </summary>
     public static WebApp? ForLink(string link, IEnumerable<WebApp> apps)
     {
-        if (!Uri.TryCreate(link.Trim().Trim('"'), UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) return null;
+        if (!Uri.TryCreate(Canonical(link), UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) return null;
         WebApp? best = null;
         var bestDepth = -1;
         foreach (var app in apps)
@@ -98,7 +98,29 @@ public static class WebApps
 
         static bool SameSite(Uri a, Uri b) =>
             Bare(a.Host).Equals(Bare(b.Host), StringComparison.OrdinalIgnoreCase) && (a.IsDefaultPort && b.IsDefaultPort || a.Port == b.Port);
-        static string Bare(string host) => host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host;
+        // "www." and a mobile "m." are the same site (m.youtube.com, m.facebook.com).
+        static string Bare(string host) =>
+            host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host.StartsWith("m.", StringComparison.OrdinalIgnoreCase) && host.Count(c => c == '.') >= 2 ? host[2..] : host;
+    }
+
+    /// <summary>
+    /// A link as its app should open it: YouTube's short links (youtu.be/ID) and its mobile site become the usual
+    /// www.youtube.com address (a link shared from a phone or a chat app is usually one of those), the rest unchanged.
+    /// </summary>
+    public static string Canonical(string link)
+    {
+        var text = link.Trim().Trim('"');
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) return text;
+        var host = u.Host.ToLowerInvariant();
+        if (host is "youtu.be" or "www.youtu.be")
+        {
+            var id = u.AbsolutePath.Trim('/');
+            if (id.Length is > 0 and < 64 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+                return "https://www.youtube.com/watch?v=" + id + (u.Query.Length > 1 ? "&" + u.Query[1..] : "") + u.Fragment;
+            return text;
+        }
+        if (host == "m.youtube.com") return new UriBuilder(u) { Host = "www.youtube.com" }.Uri.AbsoluteUri;
+        return text;
     }
 
     /// <summary>

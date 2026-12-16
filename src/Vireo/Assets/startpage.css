@@ -229,6 +229,8 @@
 .sp-panel .done:active { transform: scale(.97); }
 :root.light .sp-panel { box-shadow: 0 0 0 1px var(--line), 0 20px 50px -12px rgba(0, 0, 0, .25); }
 #sp :focus-visible { outline: 2px solid var(--sig, #3DDBB9); outline-offset: 2px; }
+/* Text fields: their box shows they are active (the search box rings itself); no outline inside it. */
+#sp :is(input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=submit], [type=color], [type=file]), textarea, [contenteditable]):focus-visible { outline: none; }
 
 @media (max-height: 760px) { .sp-clock time { font-size: 84px; } .sp-main .sbox { margin-top: 22px; } .sp-short { margin-top: 16px; } }
 @media (max-width: 720px) { .sp-np { display: none !important; } .sp-credit { display: none; } }

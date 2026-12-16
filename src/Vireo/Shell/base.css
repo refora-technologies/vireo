@@ -42,6 +42,8 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; -webkit-user-select: none; cursor: default; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; outline: none; }
 button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--AccentColor); outline-offset: -2px; border-radius: 8px; }
+/* Text fields show they are active through their own box (its border, ring or background), never a second outline inside it. */
+:is(input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=submit], [type=color], [type=file]), textarea, [contenteditable]):focus-visible { outline: none; }
 img { -webkit-user-drag: none; }
 [hidden] { display: none !important; }
 

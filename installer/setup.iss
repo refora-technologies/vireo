@@ -103,7 +103,9 @@ Name: "{autodesktop}\Vireo"; Filename: "{app}\Vireo.exe"; IconFilename: "{app}\V
 Filename: "{app}\Vireo.exe"; Parameters: "--register"; Flags: runhidden waituntilterminated; StatusMsg: "Adding Vireo to Windows' list of browsers..."
 ; Windows keeps shortcut and taskbar icons in a cache; this refreshes it so a new icon shows at once.
 Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden waituntilterminated skipifdoesntexist
-Filename: "{app}\Vireo.exe"; Description: "Open Vireo"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Vireo.exe"; Description: "Open Vireo"; Flags: nowait postinstall skipifsilent; Check: FirstInstall
+; An update started by hand (Setup run while Vireo is installed): no pages, and Vireo opens again by itself, with what was open.
+Filename: "{app}\Vireo.exe"; Flags: nowait; Check: ReopenAfterHandUpdate
 ; An update chosen with "Restart to update": Vireo opens again, with the same tabs.
 Filename: "{app}\Vireo.exe"; Parameters: "{param:REOPENARGS}"; Flags: nowait; Check: ReopenAfterUpdate
 
@@ -126,9 +128,61 @@ const
   WebView2Client = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
   WebView2Bootstrapper = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703';
 
+var
+  WasInstalled: Boolean;
+
+{ Is Vireo already installed for this user (so this is an update)? Asked once, before anything is copied. }
+function InstalledBefore: Boolean;
+var
+  Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{3839B579-E5B8-4ED1-AA71-D4EDB0FCB2E2}_is1';
+  Result := RegKeyExists(HKCU, Key) or RegKeyExists(HKLM, Key);
+end;
+
+{ An update run by hand starts this same Setup again in its quiet mode (only a progress window, as the in-app updater
+  does): Vireo is then closed through the Restart Manager without the "close these programs?" page (it saves its tabs
+  first) and opened again afterwards (ReopenAfterUpdate). If that cannot start, this one carries on, without its pages. }
+function InitializeSetup: Boolean;
+var
+  Code: Integer;
+begin
+  WasInstalled := InstalledBefore;
+  Result := True;
+  if WasInstalled and not WizardSilent then
+    if Exec(ExpandConstant('{srcexe}'), '/SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLOSEAPPLICATIONS /REOPEN=1', '', SW_SHOW, ewNoWait, Code) then
+      Result := False;
+end;
+
+function FirstInstall: Boolean;
+begin
+  Result := not WasInstalled;
+end;
+
 function ReopenAfterUpdate: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:REOPEN|0}') = '1');
+end;
+
+function ReopenAfterHandUpdate: Boolean;
+begin
+  Result := WasInstalled and not WizardSilent;
+end;
+
+{ An update goes straight to installing: no welcome, licence, choices or last page (the choices made the first time are
+  kept). The first install shows every step. }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := WasInstalled and ((PageID = wpWelcome) or (PageID = wpLicense) or (PageID = wpSelectTasks) or (PageID = wpReady) or (PageID = wpFinished));
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if WasInstalled and (CurPageID = wpInstalling) then
+  begin
+    WizardForm.PageNameLabel.Caption := 'Updating Vireo';
+    WizardForm.PageDescriptionLabel.Caption := 'Vireo closes, updates, and opens again with what you had open.';
+  end;
 end;
 
 { Windows' WebView2 Runtime (Evergreen), wherever Microsoft's installer put it (for the machine, or for this user). }

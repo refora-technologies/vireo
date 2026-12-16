@@ -197,4 +197,15 @@ public class PicksControlTests
         var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "widget.css"));
         Assert.DoesNotContain(".np-styles span", css); // no tile rule reaches into the players' own parts
     }
+
+    [Fact]
+    public void The_islands_card_is_made_ready_before_it_is_first_opened()
+    {
+        var js = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "nowplaying.js"));
+        Assert.Contains("if (on && !now) warm();", js); // at the latest while the pointer rests
+        Assert.Contains("im.decode()", js);             // the picture is not decoded in the first frames of the opening
+        var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "prism", "nowplaying.css"));
+        Assert.Contains(".npx:not(.open-look) .npx-card { will-change: clip-path, opacity; }", css);
+        Assert.Contains(".npx.warm:not(.on) .npx-card", css); // prepared only while it is closed
+    }
 }

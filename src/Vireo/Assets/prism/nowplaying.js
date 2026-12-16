@@ -162,13 +162,56 @@
       const go = () => {
         if (on === open) return;
         open = on;
+        cool(); // (still being made ready: it opens from the pill all the same)
         box.classList.remove('still');
         box.classList.toggle('on', on);
         tickTimes();
         run();
       };
+      if (on && !now) warm(); // not ready yet: the rest before it opens is the time for it
       if (now) go(); else timer = setTimeout(go, on ? 150 : 300);
     }
+
+    // ---- the card made ready before it is first seen ----
+    // Behind the pill the card is fully transparent, and the engine draws nothing of what cannot be seen: the first opening
+    // had to decode the picture, draw every letter and button, and set up the blur, the glow and the bars in its first
+    // frames, and it stuttered; later ones found it all done. So it is drawn once beforehand, at 1% (not seen), for a few
+    // frames, whenever its look or its picture is new; the styles keep it as layers of its own after that (will-change).
+    let warmFor = '', warmRun = 0, warmTimer = 0;
+    const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
+    async function warm() {
+      clearTimeout(warmTimer);
+      const ready = () => look === 'island' && !open && !box.hidden && document.visibilityState === 'visible';
+      if (!ready()) return;
+      const pics = [...K.art, ...K.wash].filter((im) => im.getAttribute('src'));
+      const key = [style, ...pics.map((im) => im.src)].join('|');
+      if (key === warmFor) return;
+      warmFor = key;
+      const mine = ++warmRun;
+      const given = () => { if (mine === warmRun && ready()) return false; if (!open && warmFor === key) warmFor = ''; return true; }; // (opened meanwhile: that made it ready)
+      // The picture decoded (a slow one is not waited for longer than this: the rest is made ready without it).
+      await Promise.race([Promise.all(pics.map((im) => im.decode().catch(() => {}))), new Promise((r) => setTimeout(r, 1500))]);
+      if (given()) return;
+      box.classList.add('still', 'warm', 'warm-blur');
+      for (const z of K.viz) draw(z, false, 0);
+      await frames(2); // as it looks on its way in (blurred)...
+      if (given()) return;
+      box.classList.remove('warm-blur');
+      await frames(2); // ...and arrived
+      if (given()) return;
+      cool();
+      still();
+    }
+    /** Takes the preparing off at once, without any of it being seen to move. */
+    function cool() {
+      warmRun++;
+      if (!box.classList.contains('warm')) return;
+      box.classList.add('still');
+      box.classList.remove('warm', 'warm-blur');
+      void card.offsetWidth; // the card is behind the pill again before anything else happens
+    }
+    /** Soon, when nothing else is going on. */
+    function warmSoon() { clearTimeout(warmTimer); warmTimer = setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 400 }) : warm()), 120); }
     box.addEventListener('pointerenter', () => setOpen(true));
     box.addEventListener('pointerleave', () => setOpen(false));
     box.addEventListener('focusin', () => setOpen(true, true));
@@ -376,7 +419,7 @@
       keepTime();
       if ((pillShown() || cardBars()) && !raf) raf = requestAnimationFrame(frame);
     }
-    document.addEventListener('visibilitychange', run);
+    document.addEventListener('visibilitychange', () => { run(); if (document.visibilityState === 'visible') warmSoon(); else { cool(); warmFor = ''; } }); // hidden, the engine lets its drawings go
 
     // ---- what plays ----
     const clean = (t, host) => String(t || '').replace(/^\(\d+\)\s*/, '').replace(/\s+[-|·]\s+(YouTube|YouTube Music|Spotify|SoundCloud)$/i, '').trim() || host;
@@ -450,6 +493,7 @@
       }
       tickTimes();
       run();
+      warmSoon();
     }
     api.onNowPlaying((d) => {
       const was = !box.hidden;
@@ -457,6 +501,7 @@
       last = d || null;
       if (!d) {
         lastKey = '';
+        cool(); warmFor = '';
         open = false; want = null; clearTimeout(timer); box.classList.remove('on');
         pos = null; keepTime();
         if (was) refit();

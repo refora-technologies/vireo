@@ -43,6 +43,16 @@
 .npx.on .npx-card, .npx.open-look .npx-card { clip-path: inset(0 0 0 0 round var(--r, 30px)); opacity: 1; pointer-events: auto;
   transition: clip-path var(--npx-spring-ms, 450ms) var(--npx-spring, cubic-bezier(.23, 1, .32, 1)), opacity 60ms linear; }
 .npx.still .npx-card, .npx.still .npx-in { transition: none !important; }
+/* The Island's card, made ready before it is first opened (nowplaying.js, warm): drawn whole at 1%, not seen, for a few frames;
+   and kept as layers of its own, so opening moves them and draws nothing anew. (Not the insides of the glass players: glass
+   only sees what is behind it while it shares the card's layer.) */
+.npx:not(.open-look) .npx-card { will-change: clip-path, opacity; }
+.npx.s-A:not(.open-look) .npx-in { will-change: opacity, filter, transform; }
+.npx.s-A:not(.open-look) .npx-halo { will-change: opacity; }
+.npx.warm:not(.on) .npx-card { clip-path: inset(0 0 0 0 round var(--r, 30px)); opacity: .01; }
+.npx.warm:not(.on) .npx-in { opacity: 1; filter: none; transform: none; }
+.npx.warm.warm-blur:not(.on) .npx-in { filter: blur(2.5px); }
+.npx.s-A.warm:not(.on) .npx-halo { opacity: .01; transition: none; }
 .npx-wash { position: absolute; left: -50px; top: -50px; width: calc(100% + 100px); height: calc(100% + 100px); object-fit: cover; z-index: -2;
   filter: blur(34px) saturate(1.2) brightness(1.9) contrast(.8); }
 .npx-wash:not([src]) { display: none; }

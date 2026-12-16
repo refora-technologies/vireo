@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using Vireo.Controls;
 using Vireo.Downloads;
+using Vireo.Services;
 
 namespace Vireo;
 
@@ -40,7 +41,6 @@ public partial class MainWindow
                 s.Commit(); // every profile's downloads follow it (SharedDownloads listens)
             }, settings.DownloadsWindowPlace);
             s_studio.PlaceChanged += place => s_studioPlace = place;
-            s_studio.SettingsRequested += OpenDownloadSettings;
             s_studio.Closed += (_, _) =>
             {
                 if (s_studioPlace is { } place && SettingsNow is { } s && s.DownloadsWindowPlace != place) { s.DownloadsWindowPlace = place; s.Commit(); }
@@ -64,6 +64,15 @@ public partial class MainWindow
     /// <summary>Settings > Downloads, in a browser window (one opens if Vireo is only by the clock).</summary>
     internal static void OpenDownloadSettings()
     {
+        // In the Downloads window itself (his ask, 2026-12-16): no browser window has to open for it.
+        s_trayWindow?.Hide();
+        HookStudio();
+        ShowStudio().ShowSettingsPage();
+    }
+
+    /// <summary>Settings > Downloads in a browser window (the rest of Vireo's settings, and private window downloads).</summary>
+    internal static void OpenBrowserDownloadSettings()
+    {
         s_trayWindow?.Hide();
         if (s_background) OpenBrowserFromBackground(null);
         if (LastActive is { } w) { w._settings.SettingsSection = "Downloads"; w.BringForward(); w.ShowSettings(); }
@@ -78,6 +87,17 @@ public partial class MainWindow
         DownloadsStudio.TorrentsOn = () => TorrentHost.Enabled;
         DownloadActions.TorrentOpener = OpenTorrentFromOutside;
         DownloadsStudio.TorrentsOff += SayTorrentsOff;
+        // Download settings inside the Downloads window: the shared settings, and what only the browser side can do.
+        DownloadSettingsView.Source = () => SettingsNow;
+        DownloadSettingsView.ApplyManager = ApplyDownloadManagerChoices;
+        DownloadSettingsView.StartsWithWindows = () => AutoStart.IsOn("", AutoStartKey);
+        DownloadSettingsView.SetStartsWithWindows = on => Environment.ProcessPath is { } exe && AutoStart.Set(on, exe, "", AutoStartKey);
+        DownloadSettingsView.ChooseMagnetApp = () =>
+        {
+            try { DefaultBrowser.Register(Environment.ProcessPath!); } catch { /* the registry is locked down: Windows may still list it */ }
+            DefaultBrowser.OpenSettings();
+        };
+        DownloadSettingsView.MoreSettings = OpenBrowserDownloadSettings;
     }
 
     /// <summary>A torrent offered while torrents are off: where to turn them on (a note in the browser, or by the clock).</summary>

@@ -2,7 +2,8 @@ using System.IO;
 
 namespace Vireo.Media;
 
-public enum MediaKind { File, Hls, Dash, YouTube }
+/// <summary>Torrent: a magnet link written in the page (offered like a video; it opens Vireo Downloads' torrent sheet).</summary>
+public enum MediaKind { File, Hls, Dash, YouTube, Torrent }
 
 public sealed record Classified(MediaKind Kind, string? Mime, string Container, long? Size);
 

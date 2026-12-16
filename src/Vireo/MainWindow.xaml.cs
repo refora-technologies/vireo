@@ -311,6 +311,13 @@ public partial class MainWindow : Vireo.Host.Surface
     private void OnNewWindowRequested(BrowserTab tab, CoreWebView2 core, CoreWebView2NewWindowRequestedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(e.Uri)) { e.Handled = true; return; }
+        // A magnet link opened in a new tab (many torrent sites do): the torrent sheet in Vireo Downloads, never a blank tab.
+        if (e.Uri.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase) && TorrentHost.Enabled)
+        {
+            e.Handled = true;
+            if (e.IsUserInitiated && !_private) Dispatcher.BeginInvoke(() => OpenTorrentFromOutside(e.Uri));
+            return;
+        }
         // A blank window may be the page's own picture in picture (Meet's call while you present). The page's word on it
         // (capture.js) can arrive just after the request when the page is busy, so it is waited for briefly before deciding.
         if (e.Uri == "about:blank" && !PipJustAsked(tab) && _env is not null)

@@ -139,7 +139,7 @@ public partial class MainWindow
         var picture = !string.IsNullOrEmpty(m.Poster) ? m.Poster : _mediaTab?.PageImage;
         if (picture is not null && !(Uri.TryCreate(picture, UriKind.Absolute, out var pu) && pu.Scheme is "http" or "https")) picture = null;
         var top = ui.Columns("auto minmax(0, 1fr)",
-            ui.Thumb(picture, m.IsAudio ? 0xE8D6 : 0xE714, 104, 58).Margin(0, 0, 12, 0).With("self", "start"),
+            ui.Thumb(m.Kind == MediaKind.Torrent ? null : picture, m.Kind == MediaKind.Torrent ? 0xE896 : m.IsAudio ? 0xE8D6 : 0xE714, 104, 58).Margin(0, 0, 12, 0).With("self", "start"),
             ui.Stack(
                 ui.Text(string.IsNullOrWhiteSpace(m.Title) ? m.Url : m.Title, 13, 500, lineHeight: 18).With("maxh", 36).With("clamp", 2),
                 ui.Runs(11.5, true, [.. (m.Live ? new[] { ("● LIVE  ", (string?)"Danger") } : []), (string.Join(" · ", facts), "Text3")]).Margin(0, 5, 0, 0))

@@ -43,7 +43,7 @@ public sealed class DetectedMedia
     /// <summary>For YouTube: the video's id, so a page that changes video without reloading gets a fresh list.</summary>
     public string? VideoKey { get; init; }
 
-    public string KindLabel => IsAudio ? "Audio" : Kind switch { MediaKind.Hls => "Stream", MediaKind.Dash => "Stream", MediaKind.YouTube => "YouTube", _ => "Video file" };
+    public string KindLabel => IsAudio ? "Audio" : Kind switch { MediaKind.Hls => "Stream", MediaKind.Dash => "Stream", MediaKind.YouTube => "YouTube", MediaKind.Torrent => "Torrent", _ => "Video file" };
 }
 
 /// <summary>Reads what a detected stream offers: its qualities, length and whether it is live or protected.</summary>

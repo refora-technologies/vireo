@@ -96,6 +96,7 @@ public partial class MainWindow
         core.FrameCreated += (_, e) => RegisterFrame(e.Frame);
         core.SourceChanged += (_, _) => O().CheckYouTube(tab, core);
         core.NavigationCompleted += (_, _) => O().CheckYouTube(tab, core);
+        core.NavigationCompleted += (_, _) => O().ScanMagnets(tab, core);
         core.NavigationCompleted += (_, _) => _ = O().CheckSitesAsync(tab, core);
         // A small picture of the page for the start page's "Jump back in" (taken once it has loaded, never on a tab switch).
         core.NavigationCompleted += (_, e) => { if (e.IsSuccess) _ = O().KeepPictureAsync(tab, core); };
@@ -380,6 +381,48 @@ public partial class MainWindow
         catch { return null; }
     }
 
+    /// <summary>
+    /// Magnet links written in the page are offered as the page's videos are (the same list on the toolbar): choosing one
+    /// opens Vireo Downloads' torrent sheet, to pick its files. Read when the page has loaded and once more a little later
+    /// (pages that list torrents often fill in after loading). Not in private windows, and not with torrents off.
+    /// </summary>
+    private void ScanMagnets(BrowserTab tab, CoreWebView2 core)
+    {
+        if (_private || !TorrentHost.Enabled) return;
+        _ = Scan(0);
+        _ = Scan(2500);
+        async Task Scan(int after)
+        {
+            if (after > 0) await Task.Delay(after);
+            if (!_tabs.Contains(tab) || tab.View?.CoreWebView2 != core) return;
+            string json;
+            try { json = await EvaluateQuietlyAsync(core, MagnetScript); } catch { return; /* the page went away */ }
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array) return;
+                foreach (var a in doc.RootElement.EnumerateArray())
+                {
+                    if (a.ValueKind != JsonValueKind.Array || a.GetArrayLength() < 2) continue;
+                    var href = a[0].GetString() ?? "";
+                    if (!href.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase) || href.Length > 4096) continue;
+                    var text = a[1].GetString() ?? "";
+                    var name = Controls.AddLinksSheet.MagnetName(href) is { Length: > 0 } n ? n : text.Length is > 2 and < 120 ? text : tab.DisplayTitle;
+                    AddMedia(tab, core, new DetectedMedia
+                    {
+                        Url = href, Kind = MediaKind.Torrent, Container = "torrent", Title = name, Status = MediaStatus.Ready,
+                        Choices = [new MediaChoice("torrent", "Choose its files", "Torrent, opens in Vireo Downloads", null, href, null)],
+                    });
+                }
+            }
+            catch (JsonException) { /* nothing readable */ }
+        }
+    }
+
+    /// <summary>The page's magnet links (up to 30) with the words on them.</summary>
+    private const string MagnetScript =
+        "JSON.parse(JSON.stringify([...document.querySelectorAll('a[href^=\"magnet:\" i]')].slice(0,30).map(a=>[a.href,(a.textContent||'').trim().slice(0,120)])))";
+
     /// <summary>YouTube plays through its own player, so its videos are found by the page address, not the network.</summary>
     private void CheckYouTube(BrowserTab tab, CoreWebView2 core)
     {
@@ -404,7 +447,8 @@ public partial class MainWindow
         b.MediaCount = count; // the pill says it in words
         b.MediaGlyph = ""; // the download icon, as the phone's Save chip
         var audioOnly = count > 0 && Active!.Media.Where(m => m.Showable).All(m => m.IsAudio);
-        b.MediaText = count switch { 0 => "", 1 => audioOnly ? "Save audio" : "Save video", _ => $"{count} to save" };
+        var torrentsOnly = count > 0 && Active!.Media.Where(m => m.Showable).All(m => m.Kind == MediaKind.Torrent);
+        b.MediaText = count switch { 0 => "", 1 => torrentsOnly ? "Save torrent" : audioOnly ? "Save audio" : "Save video", _ => $"{count} to save" };
         // The best quality on offer, as a small label beside the words: "4K", "1080p".
         var best = count == 0 ? 0 : Active!.Media.Where(m => m.Showable).SelectMany(m => m.Choices.Select(c => QualityOf(c.Label)).Append(m.Height ?? 0)).DefaultIfEmpty(0).Max();
         var quality = best >= 2160 ? "4K" : best >= 1440 ? "2K" : best > 0 ? $"{best}p" : "";
@@ -415,7 +459,7 @@ public partial class MainWindow
         // lands like a droplet when more is found (the interface's own).
         b.MediaHidden = count == 0;
         b.MediaFound = count > _mediaShown;
-        b.MediaTip = count > 0 ? $"{count} video or audio found on this page" : "Videos and audio on this page";
+        b.MediaTip = count == 0 ? "Videos and audio on this page" : torrentsOnly ? $"{count} {(count == 1 ? "torrent" : "torrents")} on this page" : $"{count} to save found on this page";
         _mediaShown = count;
         QueueToolbar();
     }
@@ -432,6 +476,9 @@ public partial class MainWindow
         var title = NiceTitle(string.IsNullOrWhiteSpace(item.Title) ? tab.DisplayTitle : item.Title, choice.Url);
         var stem = FileNaming.Sanitize(title);
         var quality = choice.AudioOnly ? "" : item.Kind == MediaKind.File ? "" : $" ({choice.Label})";
+
+        // A torrent: its sheet in Vireo Downloads (its name, size and files), where it is started.
+        if (item.Kind == MediaKind.Torrent) { OpenTorrentFromOutside(item.Url); return; }
 
         if (item.Kind == MediaKind.YouTube)
         {

@@ -27,8 +27,6 @@ public sealed class DownloadsStudio : Window
 {
     internal const string AppId = "Vireo.Downloads";
 
-    /// <summary>Settings, at Downloads (in the browser).</summary>
-    public event Action? SettingsRequested;
     /// <summary>The window's place changed (kept in the settings as "x,y,w,h,max").</summary>
     public event Action<string>? PlaceChanged;
 
@@ -48,7 +46,7 @@ public sealed class DownloadsStudio : Window
 
     // The parts that change.
     private readonly StackPanel _rail = new();
-    private readonly StackPanel _list = new() { Margin = new Thickness(12, 0, 12, 16) };
+    private readonly StackPanel _list = new() { Margin = new Thickness(14, 0, 16, 24) };
     private readonly ScrollViewer _scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
     private readonly TextBlock _num = new() { FontSize = 34, FontWeight = FontWeights.SemiBold, LineHeight = 38 };
     private readonly TextBlock _unit = new() { FontSize = 12, FontWeight = FontWeights.Medium, Margin = new Thickness(6, 0, 0, 6), VerticalAlignment = VerticalAlignment.Bottom };
@@ -58,9 +56,19 @@ public sealed class DownloadsStudio : Window
     private readonly TextBlock _title = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _sortButton;
     private readonly TextBox _search = new();
-    private readonly Border _details = new() { Padding = new Thickness(20, 16, 20, 16) };
+    private readonly Border _details = new() { Padding = new Thickness(24, 4, 24, 24) };
     private DetailsPane? _pane;
     private readonly Border _limitTrack = new();
+    // The page and the panels that come and go: the list (or Download settings in its place) and the details on the right.
+    private Grid? _body;
+    private Grid? _mainGrid;
+    private Border? _rightPane;
+    private DownloadSettingsView? _settingsView;
+    private bool _settingsShown;
+    private Button? _settingsButton;
+    private bool _detailsOpen = true;
+    private Button? _detailsToggle;
+    private const double DetailsWidth = 348;
     private readonly List<double> _speeds = [];
 
     public DownloadsStudio(Func<IReadOnlyList<(DownloadEngine Engine, ProfileTag? Tag)>> sources, Func<int> speedLimitKBps, Action<int> setSpeedLimitKBps, string place)
@@ -96,14 +104,29 @@ public sealed class DownloadsStudio : Window
         Grid.SetRow(body, 1);
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(224) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 380 });
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(348) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         body.Children.Add(Rail());
         var main = Main();
         Grid.SetColumn(main, 1);
         body.Children.Add(main);
-        var right = new Border { Background = UiKit.Brush("Surface1"), BorderBrush = UiKit.Brush("Line"), BorderThickness = new Thickness(1, 0, 0, 0), Child = new ScrollViewer { Content = _details, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } };
+        // The details: a slim bar with a way to close them (the list then has the room), and the chosen download under it.
+        var paneBar = new DockPanel { Height = 40, Margin = new Thickness(24, 6, 10, 0) };
+        var closeDetails = new Button { Style = (Style)UiKit.Find("IconButton"), Content = "\uE711", Width = 30, Height = 30, FontSize = 12, ToolTip = "Close the details (Details above the list brings them back)" };
+        System.Windows.Automation.AutomationProperties.SetName(closeDetails, "Close the details");
+        closeDetails.Click += (_, _) => SetDetails(false);
+        DockPanel.SetDock(closeDetails, Dock.Right);
+        paneBar.Children.Add(closeDetails);
+        paneBar.Children.Add(new TextBlock { Text = "Details", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = UiKit.Brush("Text3"), VerticalAlignment = VerticalAlignment.Center });
+        var paneStack = new DockPanel();
+        DockPanel.SetDock(paneBar, Dock.Top);
+        paneStack.Children.Add(paneBar);
+        paneStack.Children.Add(new ScrollViewer { Content = _details, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+        var right = new Border { Width = DetailsWidth, ClipToBounds = true, Background = UiKit.Brush("Surface1"), BorderBrush = UiKit.Brush("Line"), BorderThickness = new Thickness(1, 0, 0, 0), Child = new Border { Width = DetailsWidth, HorizontalAlignment = HorizontalAlignment.Left, Child = paneStack } };
         Grid.SetColumn(right, 2);
         body.Children.Add(right);
+        _body = body;
+        _mainGrid = main;
+        _rightPane = right;
         root.Children.Add(body);
         Content = root;
 
@@ -225,7 +248,7 @@ public sealed class DownloadsStudio : Window
             Select(sel.Item.Id, picked: false);
         }
         if (sel.Item is null) { if (_pane is not null || _details.Child is null) { _pane = null; _details.Child = EmptyDetails(); } }
-        else if (_pane is null || _pane.Item != sel.Item) { _pane = new DetailsPane(this, sel.Item, sel.Engine, sel.Tag); _details.Child = _pane; }
+        else if (_pane is null || _pane.Item != sel.Item) { var first = _pane is null; _pane = new DetailsPane(this, sel.Item, sel.Engine, sel.Tag); _details.Child = _pane; if (!first) Rise(_pane, 4, 160); }
         else _pane.Update();
     }
 
@@ -372,7 +395,8 @@ public sealed class DownloadsStudio : Window
         limitBox.Children.Add(_limitTrack);
         foot.Children.Add(new Border { Background = UiKit.Brush("Surface2"), CornerRadius = new CornerRadius(10), Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 8), Child = limitBox });
         var settings = NavButton("Download settings", '');
-        settings.Click += (_, _) => SettingsRequested?.Invoke();
+        settings.Click += (_, _) => ShowSettingsPage();
+        _settingsButton = settings;
         foot.Children.Add(settings);
 
         var grid = new Grid { Margin = new Thickness(12, 8, 12, 12) };
@@ -398,7 +422,16 @@ public sealed class DownloadsStudio : Window
     private Button Nav(string id, string label, char glyph)
     {
         var b = NavButton(label, glyph, out var count);
-        b.Click += (_, _) => { _nav = id; _rebuild = true; NavLook(); Tick(); };
+        b.Click += (_, _) =>
+        {
+            var was = _nav;
+            _nav = id;
+            _rebuild = true;
+            if (_settingsShown) HideSettingsPage();
+            NavLook();
+            Tick();
+            if (was != id) Rise(_scroll, 6); // the new list settles in
+        };
         _navs[id] = (b, count);
         return b;
     }
@@ -428,9 +461,15 @@ public sealed class DownloadsStudio : Window
 
     private void NavLook()
     {
+        if (_settingsButton?.Content is Border sf)
+        {
+            _settingsButton.Tag = _settingsShown ? "on" : null;
+            sf.Background = _settingsShown ? UiKit.Brush("Surface3") : Brushes.Transparent;
+            if (sf.Child is DockPanel sd && sd.Children.OfType<TextBlock>().LastOrDefault() is { } sl) { sl.Foreground = UiKit.Brush(_settingsShown ? "Text" : "Text2"); sl.FontWeight = _settingsShown ? FontWeights.SemiBold : FontWeights.Normal; }
+        }
         foreach (var (id, (b, _)) in _navs)
         {
-            var on = id == _nav;
+            var on = !_settingsShown && id == _nav;
             b.Tag = on ? "on" : null;
             if (b.Content is not Border face) continue;
             face.Background = on ? UiKit.Brush("Surface3") : Brushes.Transparent;
@@ -484,17 +523,20 @@ public sealed class DownloadsStudio : Window
         DockPanel.SetDock(side, Dock.Right);
         top.Children.Add(side);
         top.Children.Add(figure);
-        var head = new StackPanel { Margin = new Thickness(24, 12, 24, 4) };
+        var head = new StackPanel { Margin = new Thickness(24, 16, 24, 6) };
         head.Children.Add(top);
         _graph.Margin = new Thickness(0, 6, 0, 0);
         head.Children.Add(_graph);
         grid.Children.Add(head);
 
-        var tools = new DockPanel { Margin = new Thickness(24, 10, 18, 6), Height = 34 };
+        var tools = new DockPanel { Margin = new Thickness(24, 14, 20, 8), Height = 34 };
         var right = new StackPanel { Orientation = Orientation.Horizontal };
+        _detailsToggle = Ghost("Details", '\uE8A0', () => SetDetails(true));
+        _detailsToggle.Visibility = Visibility.Collapsed;
         right.Children.Add(Ghost("Pause all", '', PauseAll));
         right.Children.Add(Ghost("Resume all", '', () => DownloadActions.ResumeAll(_sources().Select(s => s.Engine))));
         right.Children.Add(_sortButton);
+        right.Children.Add(_detailsToggle);
         DockPanel.SetDock(right, Dock.Right);
         tools.Children.Add(right);
         tools.Children.Add(_title);
@@ -586,7 +628,7 @@ public sealed class DownloadsStudio : Window
             if (_sort == "new" && view.Group != group)
             {
                 group = view.Group;
-                _list.Children.Add(new TextBlock { Text = group, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = UiKit.Brush("Text3"), Margin = new Thickness(12, 14, 0, 6) });
+                _list.Children.Add(new TextBlock { Text = group, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = UiKit.Brush("Text3"), Margin = new Thickness(12, _list.Children.Count == 0 ? 6 : 22, 0, 8) });
             }
             if (!_rows.TryGetValue(item.Id, out var row)) row = _rows[item.Id] = new StudioRow(this, item, engine);
             row.Show(view, item);
@@ -613,6 +655,84 @@ public sealed class DownloadsStudio : Window
     }
 
     private static UIElement EmptyDetails() => new TextBlock { Text = "Pick a download to see it here.", FontSize = 13, Foreground = UiKit.Brush("Text3"), Margin = new Thickness(0, 24, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
+
+    // ---- The details panel and the settings page ----
+
+    /// <summary>Opens or closes the details on the right (the list widens into the room); Details above the list brings them back.</summary>
+    internal void SetDetails(bool open)
+    {
+        if (_rightPane is null || _detailsOpen == open) return;
+        _detailsOpen = open;
+        if (_detailsToggle is not null) _detailsToggle.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        if (_settingsShown) return; // shown again with the list
+        Slide(open);
+    }
+
+    private void Slide(bool open)
+    {
+        if (_rightPane is not { } pane) return;
+        var from = pane.Visibility == Visibility.Visible ? pane.ActualWidth : 0;
+        pane.BeginAnimation(WidthProperty, null);
+        pane.Visibility = Visibility.Visible;
+        pane.Width = open ? DetailsWidth : 0;
+        if (Motion.Reduced) { if (!open) pane.Visibility = Visibility.Collapsed; return; }
+        var anim = new System.Windows.Media.Animation.DoubleAnimation(from, open ? DetailsWidth : 0, TimeSpan.FromMilliseconds(open ? 240 : 200))
+        {
+            EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut },
+            FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop,
+        };
+        anim.Completed += (_, _) => { if (!_detailsOpen && !_settingsShown) pane.Visibility = Visibility.Collapsed; };
+        pane.BeginAnimation(WidthProperty, anim);
+    }
+
+    /// <summary>Download settings, in this window (in the list's place); any place on the rail goes back to the list.</summary>
+    internal void ShowSettingsPage()
+    {
+        if (_body is null || _mainGrid is null || _rightPane is null) return;
+        if (_settingsView is null)
+        {
+            _settingsView = new DownloadSettingsView(this) { Background = UiKit.Brush("Bg") };
+            Grid.SetColumn(_settingsView, 1);
+            Grid.SetColumnSpan(_settingsView, 2);
+            _body.Children.Add(_settingsView);
+        }
+        _settingsView.Build();
+        if (!_settingsShown)
+        {
+            _settingsShown = true;
+            _settingsView.Visibility = Visibility.Visible;
+            _mainGrid.Visibility = Visibility.Collapsed;
+            _rightPane.Visibility = Visibility.Collapsed;
+            Rise(_settingsView, 10);
+        }
+        NavLook();
+    }
+
+    private void HideSettingsPage()
+    {
+        if (!_settingsShown || _settingsView is null || _mainGrid is null || _rightPane is null) return;
+        _settingsShown = false;
+        _settingsView.Visibility = Visibility.Collapsed;
+        _mainGrid.Visibility = Visibility.Visible;
+        _rightPane.BeginAnimation(WidthProperty, null);
+        _rightPane.Width = _detailsOpen ? DetailsWidth : 0;
+        _rightPane.Visibility = _detailsOpen ? Visibility.Visible : Visibility.Collapsed;
+        Rise(_mainGrid, 8);
+    }
+
+    internal bool SettingsShownForTest => _settingsShown;
+    internal bool DetailsOpenForTest => _detailsOpen;
+
+    /// <summary>Something new in a place settles in: it fades up from a few pixels lower (still when animations are off).</summary>
+    private static void Rise(UIElement element, double by, double ms = 220)
+    {
+        if (Motion.Reduced) return;
+        var move = element.RenderTransform as TranslateTransform ?? new TranslateTransform();
+        element.RenderTransform = move;
+        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+        element.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(ms * 0.8)) { EasingFunction = ease });
+        move.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(by, 0, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease });
+    }
 
     internal void Select(string id, bool picked = true)
     {
@@ -783,6 +903,7 @@ public sealed class DownloadsStudio : Window
         private readonly TextBlock _meta = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = UiKit.Brush("Text2") };
         private bool _chosen;
         private string _kind = "";
+        private DockPanel? _nameCell;
 
         private static TextBlock Col() => new() { FontSize = 12, FontFamily = UiKit.Mono, Foreground = UiKit.Brush("Text2"), TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
 
@@ -792,8 +913,8 @@ public sealed class DownloadsStudio : Window
             Item = item;
             _engine = engine;
             CornerRadius = new CornerRadius(10);
-            Padding = new Thickness(10, 8, 12, 8);
-            Margin = new Thickness(0, 1, 0, 1);
+            Padding = new Thickness(12, 10, 14, 10);
+            Margin = new Thickness(0, 2, 0, 2);
             BorderThickness = new Thickness(1);
             BorderBrush = Brushes.Transparent;
             Background = Brushes.Transparent;
@@ -811,6 +932,7 @@ public sealed class DownloadsStudio : Window
             name.Children.Add(_tag);
             name.Children.Add(_name);
             line.Children.Add(name);
+            _nameCell = name;
             Grid.SetColumn(_size, 1); line.Children.Add(_size);
             Grid.SetColumn(_speed, 2); line.Children.Add(_speed);
             Grid.SetColumn(_left, 3); line.Children.Add(_left);
@@ -931,6 +1053,10 @@ public sealed class DownloadsStudio : Window
             _size.Text = i.Total > 0 ? Format.Bytes(i.Total) : running ? "?" : "";
             _speed.Text = v.Kind == "live" && i.Speed > 1 ? Format.Speed(i.Speed) : "";
             _left.Text = v.Right;
+            // Nothing moving (finished, failed): no speed or time left, so the name takes their room and the size sits at the end.
+            var still = _speed.Text.Length == 0 && _left.Text.Length == 0;
+            if (_nameCell is not null) Grid.SetColumnSpan(_nameCell, still ? 3 : 1);
+            Grid.SetColumn(_size, still ? 3 : 1);
             _bar.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
             _fill.Background = UiKit.Brush(v.Kind == "live" ? "Accent" : "Text3");
             _share = Math.Max(0, v.Share);

@@ -385,7 +385,6 @@ public partial class MainWindow
             s_dlTray = new TrayIcon("Vireo Downloads", px => TrayMarks.Downloads(px, s_dlProgress, s_dlCount), SelfTesting ? null : DownloadsTrayId);
             s_dlTray.Clicked += () => Application.Current.Dispatcher.BeginInvoke(ShowTrayWindow);
             s_dlTray.RightClicked += () => Application.Current.Dispatcher.BeginInvoke(ShowDownloadsTrayMenu);
-            AskToKeepTrayIcons();
             KeepNewTrayIconInView(DownloadsTrayId);
             return;
         }
@@ -428,19 +427,6 @@ public partial class MainWindow
         return items;
     }
 
-    /// <summary>
-    /// Windows puts new icons in the overflow (the ^ by the clock). Vireo asks once, by a notification, whether to keep its
-    /// icons in view; only a click on it changes anything, never silently, and never in a self-test (that is Windows' own
-    /// list, outside the test's folder). Windows 11 keeps the choice per icon under NotifyIconSettings (IsPromoted).
-    /// </summary>
-    private static void AskToKeepTrayIcons()
-    {
-        if (SelfTesting || SettingsNow is not { TrayKeepAsked: false, TrayKeepInView: false } s || s_dlTray is not { } tray) return;
-        s.TrayKeepAsked = true;
-        s.Commit();
-        tray.Balloon("Keep Vireo's icons by the clock?", "Click here to keep Downloads and Apps in view, next to the clock.", KeepTrayIconsInView);
-    }
-
     /// <summary>The words of the tray menus' "keep in view" line; shown only while that icon is in the ^ on Windows 11.</summary>
     private const string KeepInViewLabel = "Keep next to the clock";
 
@@ -450,28 +436,24 @@ public partial class MainWindow
     private static (string Text, Action Do)? KeepInViewItem(Guid id) =>
         !SelfTesting && TrayPromotion.IsShown(Environment.ProcessPath, id) == false ? (KeepInViewLabel, KeepTrayIconsInView) : null;
 
-    /// <summary>
-    /// The person chose it (the notification or a tray menu): both icons go next to the clock now, and an icon Windows has
-    /// not listed yet follows once it has been shown (<see cref="KeepNewTrayIconInView"/>).
-    /// </summary>
+    /// <summary>"Keep next to the clock" in a tray menu (an icon was moved into the ^): both icons go next to the clock again.</summary>
     private static void KeepTrayIconsInView()
     {
         if (SelfTesting || SettingsNow is not { } s) return;
-        s.TrayKeepInView = true;
-        s.TrayKeepAsked = true;
         foreach (var id in TrayPromotion.Promote(Environment.ProcessPath, OwnTrayIds))
             if (!s.TrayPromoted.Contains(id.ToString())) s.TrayPromoted.Add(id.ToString());
         s.Commit();
     }
 
     /// <summary>
-    /// After an icon is added: when the person chose to keep the icons in view and this one was never put there, it goes
-    /// next to the clock. Windows lists an icon a moment after it appears, so this waits a little and tries a few times.
-    /// Each icon only once, so one moved back into the ^ in Windows' settings stays there.
+    /// Vireo's icons are next to the clock, not in the ^ where Windows 11 puts new icons (it keeps the place per icon under
+    /// NotifyIconSettings, IsPromoted). After an icon is added for the first time it goes there; Windows lists an icon a
+    /// moment after it appears, so this waits a little and tries a few times. Each icon only once, so one moved back into
+    /// the ^ in Windows' settings stays there. Never in a self-test: that list is Windows' own, outside the test's folder.
     /// </summary>
     private static void KeepNewTrayIconInView(Guid id)
     {
-        if (SelfTesting || SettingsNow is not { TrayKeepInView: true } s || s.TrayPromoted.Contains(id.ToString())) return;
+        if (SelfTesting || SettingsNow is not { } s || s.TrayPromoted.Contains(id.ToString())) return;
         var tries = 0;
         var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
         timer.Tick += (_, _) =>

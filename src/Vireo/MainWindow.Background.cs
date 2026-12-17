@@ -231,12 +231,15 @@ public partial class MainWindow
         UpdateClipboardWatch();
     }
 
-    /// <summary>Called when the download-manager choices change: the icon and the clipboard watch follow them.</summary>
+    /// <summary>
+    /// A window opened, or the download-manager choices changed: Vireo's two icons (Apps and Downloads) are in the
+    /// notification area whenever Vireo runs, and the clipboard watch follows its choice.
+    /// </summary>
     internal static void ApplyDownloadManagerChoices()
     {
-        if (Core.ProfileContext.Default.Downloads is not { } engine) return;
-        if (Resident || s_background || SettingsNow is { WatchClipboard: true }) EnsureTray(engine);
-        else if (s_tray is not null) LeaveTray();
+        var engine = SharedDownloads(Core.ProfileContext.Default);
+        EnsureTray(engine);
+        UpdateTray(engine); // both icons at once, not on the next tick
         UpdateClipboardWatch();
     }
 
@@ -356,12 +359,12 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// The Downloads icon: there while downloads run or wait, for a download manager, and while only the downloader runs.
-    /// Its mark is drawn again only when what it shows changes (the ring moves in 2.5% steps).
+    /// The Downloads icon: there beside the Apps icon whenever Vireo runs. Its mark is drawn again only when what it shows
+    /// changes (the ring moves in 2.5% steps).
     /// </summary>
     private static void UpdateDownloadsIcon(List<DownloadItem> active, bool paused)
     {
-        var want = s_tray is not null && (s_background || Resident || active.Count > 0 || paused);
+        var want = s_tray is not null;
         if (!want)
         {
             if (s_dlTray is { } gone) { s_dlTray = null; gone.Dispose(); s_dlMarkKey = ""; }
@@ -583,8 +586,6 @@ public partial class MainWindow
         if (!InBackground) return;
         s_background = false;
         s_trayWindow?.Hide();
-        // A download manager keeps its icon while the browser is open; otherwise it goes.
-        if (!Resident && SettingsNow is not { WatchClipboard: true }) LeaveTray();
         App.EndWhen = ShutdownMode.OnLastWindowClose;
         var window = new MainWindow { Profile = Core.ProfileContext.Get(profile ?? LastProfileId) };
         window.Show();

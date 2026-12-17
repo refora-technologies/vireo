@@ -165,7 +165,7 @@ public partial class MainWindow : Vireo.Host.Surface
         Shortcuts.Changed += KeysChanged;
         Closed += (_, _) => Shortcuts.Changed -= KeysChanged;
         StartDownloads();
-        if (!_private) ApplyDownloadManagerChoices(); // the downloader's icon, for someone who uses Vireo as their download manager
+        if (!_private) ApplyDownloadManagerChoices(); // Vireo's Apps and Downloads icons by the clock
         StartBlocking();
         StartYouTubeRules();
         StartMedia();

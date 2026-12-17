@@ -408,11 +408,8 @@ public partial class MainWindow
         return items;
     }
 
-    /// <summary>Nothing is put away any more: the icon goes, unless Vireo is only in the notification area or is the download manager.</summary>
-    private static void HideParkTray()
-    {
-        if (!InBackground && !Resident && SettingsNow is not { WatchClipboard: true }) LeaveTray();
-    }
+    /// <summary>Nothing is put away any more: the icons stay (they are there whenever Vireo runs), with the usual tooltip.</summary>
+    private static void HideParkTray() => UpdateTrayTip();
 
     /// <summary>"Open browser" from the tray: what was put away comes back; with no browser running, one opens.</summary>
     private static void OpenBrowserFromTray()

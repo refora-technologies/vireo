@@ -154,6 +154,13 @@ internal sealed partial class SelfTest
         var folder = Path.Combine(outDir, "manager-downloads");
         if (Directory.Exists(folder)) Directory.Delete(folder, true);
         Directory.CreateDirectory(folder);
+        // Not a download manager, nothing downloading: both icons are there by the clock anyway, whenever Vireo runs.
+        w.Settings.DownloadManager = false;
+        w.Settings.WatchClipboard = false;
+        w.Settings.Commit();
+        MainWindow.ApplyDownloadManagerChoices();
+        Check("with the browser open and nothing downloading, the Apps and Downloads icons are both by the clock",
+            MainWindow.TrayShown && MainWindow.DownloadsTrayShown, $"apps {MainWindow.TrayShown}, downloads {MainWindow.DownloadsTrayShown}");
         w.Settings.DownloadFolder = folder;
         w.Settings.DownloadManager = true;
         w.Settings.Commit();

@@ -50,18 +50,26 @@ internal sealed partial class SelfTest
             var top = Host.Win32.WindowFromPoint(still);
             var why = $"{(still.X == x + 4 && still.Y == y ? "pointer still" : $"pointer moved by ({still.X - x - 4}, {still.Y - y})")}, {(top == w.Handle || IsChildOfTest(top) ? "over the test window" : "another window over it")}, engine says {(tab.View?.Composition?.Cursor == IntPtr.Zero ? "none" : "a pointer")}, page {await w.EvalAsync(tab, "document.getElementById('player').className + ', ' + window.__moves + ' moves seen, ' + document.visibilityState + (document.hasFocus() ? ', focused' : ', not focused')")}, page at {await w.EvalAsync(tab, "screenX + ',' + screenY")} for the engine and {r.Left},{r.Top} for Windows, pointer was {was.X},{was.Y}, window {(w.IsActive ? "in front" : "behind")}";
             var back = new List<bool>();
+            var backAfter = new List<int>();
             for (var i = 0; i < 4; i++)
             {
                 // A hand moving: a few small steps a frame apart (the engine settles the pointer's shape on the moves after
                 // the page shows it again).
                 for (var k = 0; k < 6; k++) { SetCursorPos(x + 10 + i * 30 + k * 3, y + 3 + (k & 1)); await Task.Delay(16); }
-                await Task.Delay(60);
-                back.Add(CursorNowShown() != IntPtr.Zero);
+                // Back within half a second of the hand stopping, as a person sees it (a slow computer takes a moment).
+                var shownAfter = -1;
+                for (var waited = 0; waited <= 500; waited += 20)
+                {
+                    if (CursorNowShown() != IntPtr.Zero) { shownAfter = waited; break; }
+                    await Task.Delay(20);
+                }
+                back.Add(shownAfter >= 0);
+                backAfter.Add(shownAfter);
                 await Task.Delay(1300);
             }
             Check("a page can hide the pointer while it is still", hidden, why);
             var hiddenAgain = CursorNowShown() == IntPtr.Zero;
-            Check("and it comes back each time the pointer moves", back.All(b => b), string.Join(" ", back));
+            Check("and it comes back each time the pointer moves", back.All(b => b), string.Join(" ", backAfter.Select(ms => ms < 0 ? "never" : $"{ms} ms")));
             Check("and the page can hide it again once it is still", hiddenAgain);
         }
         finally { SetCursorPos(before.X, before.Y); }

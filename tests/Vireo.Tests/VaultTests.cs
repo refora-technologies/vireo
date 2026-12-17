@@ -16,6 +16,81 @@ public class VaultTests
     }
 
     [Fact]
+    public void Locked_files_have_names_older_versions_never_open()
+    {
+        var vault = Vault.ForTests(RandomNumberGenerator.GetBytes(32));
+        Assert.Equal("session.vault.json", Vault.NameFor("session.json", vault));
+        Assert.Equal("visits.vault.log", Vault.NameFor("visits.log", vault));
+        Assert.Equal("session.json", Vault.NameFor("session.json", null)); // no vault: the plain name stays
+    }
+
+    [Fact]
+    public void Private_files_move_to_their_vault_names_once_with_their_step_back()
+    {
+        var folder = NewFolder();
+        Directory.CreateDirectory(Path.Combine(folder, "library"));
+        File.WriteAllText(Path.Combine(folder, "session.json"), "now");
+        File.WriteAllText(Path.Combine(folder, "session.json.bak"), "before");
+        File.WriteAllText(Path.Combine(folder, "habits.json"), "h");
+        File.WriteAllText(Path.Combine(folder, "library", "history.json"), "hist");
+        File.WriteAllText(Path.Combine(folder, "library", "visits.log"), "v");
+        File.WriteAllText(Path.Combine(folder, "settings.json"), "s"); // not private: stays
+
+        Vault.MoveToVaultNames(folder);
+
+        Assert.Equal("now", File.ReadAllText(Path.Combine(folder, "session.vault.json")));
+        Assert.Equal("before", File.ReadAllText(Path.Combine(folder, "session.vault.json.bak")));
+        Assert.Equal("h", File.ReadAllText(Path.Combine(folder, "habits.vault.json")));
+        Assert.Equal("hist", File.ReadAllText(Path.Combine(folder, "library", "history.vault.json")));
+        Assert.Equal("v", File.ReadAllText(Path.Combine(folder, "library", "visits.vault.log")));
+        Assert.False(File.Exists(Path.Combine(folder, "session.json")));
+        Assert.False(File.Exists(Path.Combine(folder, "library", "history.json")));
+        Assert.True(File.Exists(Path.Combine(folder, "settings.json")));
+
+        Vault.MoveToVaultNames(folder); // again: nothing changes
+        Assert.Equal("now", File.ReadAllText(Path.Combine(folder, "session.vault.json")));
+    }
+
+    [Fact]
+    public void After_an_older_version_was_used_in_between_its_newer_session_wins_and_nothing_is_lost()
+    {
+        var folder = NewFolder();
+        var locked = Path.Combine(folder, "session.vault.json");
+        var plain = Path.Combine(folder, "session.json");
+        File.WriteAllText(locked, "from this version");
+        File.SetLastWriteTimeUtc(locked, new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc));
+        File.WriteAllText(plain, "from the older version, later");
+        File.SetLastWriteTimeUtc(plain, new DateTime(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc));
+
+        Vault.MoveToVaultNames(folder);
+
+        Assert.Equal("from the older version, later", File.ReadAllText(locked));
+        var earlier = Assert.Single(Directory.GetFiles(Path.Combine(folder, "sessions")));
+        Assert.Equal("20261201-100000.json", Path.GetFileName(earlier)); // listed among the earlier sessions
+        Assert.Equal("from this version", File.ReadAllText(earlier));
+        Assert.False(File.Exists(plain));
+    }
+
+    [Fact]
+    public void An_older_versions_other_files_are_kept_aside_when_the_vault_has_its_own()
+    {
+        var folder = NewFolder();
+        Directory.CreateDirectory(Path.Combine(folder, "library"));
+        File.WriteAllText(Path.Combine(folder, "library", "history.vault.json"), "kept");
+        File.WriteAllText(Path.Combine(folder, "library", "history.json"), "older");
+        File.WriteAllText(Path.Combine(folder, "session.vault.json"), "newer session");
+        File.WriteAllText(Path.Combine(folder, "session.json"), "older session");
+        File.SetLastWriteTime(Path.Combine(folder, "session.json"), DateTime.Now.AddDays(-1));
+
+        Vault.MoveToVaultNames(folder);
+
+        Assert.Equal("kept", File.ReadAllText(Path.Combine(folder, "library", "history.vault.json")));
+        Assert.Single(Directory.GetFiles(Path.Combine(folder, "library"), "history.json.from-older-vireo-*"));
+        Assert.Equal("newer session", File.ReadAllText(Path.Combine(folder, "session.vault.json")));
+        Assert.Single(Directory.GetFiles(folder, "session.json.from-older-vireo-*"));
+    }
+
+    [Fact]
     public void Text_goes_in_locked_and_comes_back_the_same()
     {
         var vault = Vault.ForTests(RandomNumberGenerator.GetBytes(32));
@@ -101,7 +176,7 @@ public class VaultTests
                 Assert.Equal(1, library.HistoryCount);
                 library.Flush();
             }
-            var bytes = File.ReadAllBytes(Path.Combine(lib, "history.json"));
+            var bytes = File.ReadAllBytes(Path.Combine(lib, "history.vault.json")); // written under its vault name, the plain one read first
             Assert.True(Vault.IsLocked(bytes));
             using var back = new Library(lib, vault);
             Assert.Equal(1, back.HistoryCount);
@@ -121,7 +196,7 @@ public class VaultTests
             library.LogVisit("https://a.example/1", "A one", "you", "t1", now.AddHours(-2));
             library.LogVisit("https://b.example/", "B", "link", "t1", now.AddMinutes(-30));
             library.LogVisit("https://a.example/2", "A two", "back", "t2", now.AddMinutes(-5));
-            var path = Path.Combine(folder, "visits.log");
+            var path = Path.Combine(folder, "visits.vault.log");
             int Lines() { try { return File.Exists(path) ? File.ReadAllLines(path).Length : 0; } catch (IOException) { return 0; } } // it may be being written just then
             for (var i = 0; i < 100 && Lines() < 3; i++) Thread.Sleep(20);
             Assert.DoesNotContain("a.example", File.ReadAllText(path));

@@ -39,9 +39,9 @@ public class HardeningTests
             var other = Vault.Open(folder);
             Assert.True(other.KeyWasLost);
             using (var library = new Library(lib, other)) Assert.Equal(0, library.HistoryCount);
-            Assert.Single(Directory.GetFiles(lib, "history.json.damaged-*"));
+            Assert.Single(Directory.GetFiles(lib, "history.vault.json.damaged-*"));
             Assert.Empty(Habits.Load(folder, other).Sites);
-            Assert.Single(Directory.GetFiles(folder, "habits.json.damaged-*"));
+            Assert.Single(Directory.GetFiles(folder, "habits.vault.json.damaged-*"));
             Assert.Null(SessionStore.Load(Path.Combine(folder, "session.json"), other));
         }
         finally { Clean(folder); }
@@ -87,7 +87,7 @@ public class HardeningTests
             var vault = Vault.ForTests(RandomNumberGenerator.GetBytes(32));
             using var library = new Library(folder, vault);
             Parallel.For(0, 200, i => library.LogVisit($"https://s{i}.example/", $"Page {i}", "link", "t" + (i % 7)));
-            var path = Path.Combine(folder, "visits.log");
+            var path = Path.Combine(folder, "visits.vault.log");
             for (var i = 0; i < 200 && library.Visits(DateTime.Now.AddDays(-1)).Count < 200; i++) Thread.Sleep(25);
             Assert.Equal(200, library.Visits(DateTime.Now.AddDays(-1)).Select(v => v.Url).Distinct().Count());
             Assert.Equal(200, File.ReadAllLines(path).Length);

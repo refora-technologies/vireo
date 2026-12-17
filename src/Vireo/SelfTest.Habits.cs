@@ -81,7 +81,7 @@ internal sealed partial class SelfTest
             finally { priv.Close(); }
 
             w.Profile.Habits.Save();
-            var file = Path.Combine(w.Profile.Folder, "habits.json");
+            var file = w.Profile.PrivatePath("habits.json");
             Check("what Vireo learned is not readable on disk", File.Exists(file) && Vault.IsLockedFile(file) && !File.ReadAllText(file).Contains("dwell-"), file.Length > 0 ? "" : "no file");
         }
         finally

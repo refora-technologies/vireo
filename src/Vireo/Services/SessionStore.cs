@@ -234,6 +234,7 @@ public static class SessionStore
     /// </summary>
     public static SessionState? Load(string path, Vault? vault = null)
     {
+        if (vault is not null && !File.Exists(path + ".bak") && Vault.PlainStandIn(path) is { } plain) path = plain; // not moved yet
         if (!File.Exists(path) && !File.Exists(path + ".bak")) return null;
         try { if (ReadOne(path, vault) is { } state) return state; }
         catch { SafeFile.KeepDamaged(path); }

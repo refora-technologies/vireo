@@ -139,13 +139,17 @@ internal sealed class ProfileContext
             _vaultTried = true;
             try { _vault = Vault.Open(Folder); }
             catch { /* left plain; the browser still starts */ }
+            if (_vault is not null) Vault.MoveToVaultNames(Folder);
             return _vault;
         }
     }
 
+    /// <summary>The path of one of the profile's private files (<see cref="Vault.PrivateFiles"/>), by its plain name.</summary>
+    public string PrivatePath(string plainName) => Path.Combine(Folder, Vault.NameFor(plainName, Vault));
+
     private PlaceMemory? _places;
     /// <summary>Where you were in pages (scroll, video time).</summary>
-    public PlaceMemory Places => _places ??= new PlaceMemory(Path.Combine(Folder, "places.json"), Vault);
+    public PlaceMemory Places => _places ??= new PlaceMemory(PrivatePath("places.json"), Vault);
     public bool HasPlaces => _places is not null;
 
     private Habits? _habits;

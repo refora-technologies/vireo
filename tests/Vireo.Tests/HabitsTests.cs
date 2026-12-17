@@ -204,7 +204,7 @@ public class HabitsTests
             var h = Habits.Load(folder, vault);
             for (var d = 0; d < 3; d++) h.Record("https://mail.google.com/", "Gmail", Monday9pm.AddDays(-d - 1));
             h.Save();
-            var path = System.IO.Path.Combine(folder, "habits.json");
+            var path = System.IO.Path.Combine(folder, "habits.vault.json");
             // Written off the caller's thread: waited for (up to 5 s; a full test run keeps the machine busy).
             byte[] bytes = [];
             for (var i = 0; i < 250; i++)

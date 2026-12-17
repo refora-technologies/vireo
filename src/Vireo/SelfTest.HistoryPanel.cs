@@ -38,7 +38,7 @@ internal sealed partial class SelfTest
 
         var errorsBefore = App.Errors;
         w.ClearRecentlyClosedForTest();
-        var folder = SessionStore.SavedFolder(Path.Combine(w.DataFolderForTest, "session.json"));
+        var folder = SessionStore.SavedFolder(w.Profile.PrivatePath("session.json"));
         try { if (Directory.Exists(folder)) Directory.Delete(folder, true); } catch { }
 
         // Two pages one after the other (a sitting), a file opened straight, then closed.
@@ -96,16 +96,16 @@ internal sealed partial class SelfTest
         // Save this session: kept, and its name can be typed at once.
         await OpenHistory();
         await Click(".pbtn", "Save this session");
-        await WaitFor(() => SessionStore.SavedSessions(Path.Combine(w.DataFolderForTest, "session.json"), w.Profile.Vault).Count == 1, 3000);
+        await WaitFor(() => SessionStore.SavedSessions(w.Profile.PrivatePath("session.json"), w.Profile.Vault).Count == 1, 3000);
         await Task.Delay(500);
-        var kept = SessionStore.SavedSessions(Path.Combine(w.DataFolderForTest, "session.json"), w.Profile.Vault);
+        var kept = SessionStore.SavedSessions(w.Profile.PrivatePath("session.json"), w.Profile.Vault);
         Check("Save this session keeps it", kept.Count == 1 && kept[0].State.TabCount >= 1, $"{kept.Count} kept");
         Check("its name box has the keyboard, the name selected to type over",
             await Q<bool>("document.activeElement?.classList.contains('k-input') && document.activeElement.selectionEnd - document.activeElement.selectionStart === document.activeElement.value.length && document.activeElement.value.startsWith('Saved ')"));
         await Q<bool>("(() => { const i = document.activeElement; i.value = 'Selftest trip'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()");
-        await WaitFor(() => SessionStore.SavedSessions(Path.Combine(w.DataFolderForTest, "session.json"), w.Profile.Vault).FirstOrDefault()?.Name == "Selftest trip", 3000);
+        await WaitFor(() => SessionStore.SavedSessions(w.Profile.PrivatePath("session.json"), w.Profile.Vault).FirstOrDefault()?.Name == "Selftest trip", 3000);
         await Task.Delay(400);
-        Check("Enter gives it the name", SessionStore.SavedSessions(Path.Combine(w.DataFolderForTest, "session.json"), w.Profile.Vault).FirstOrDefault()?.Name == "Selftest trip");
+        Check("Enter gives it the name", SessionStore.SavedSessions(w.Profile.PrivatePath("session.json"), w.Profile.Vault).FirstOrDefault()?.Name == "Selftest trip");
         Check("and it is listed under Earlier sessions by its name", (await Texts(".k-text")).Contains("Selftest trip"));
         Check("the saved file is locked", kept.Count == 1 && Vault.IsLockedFile(kept[0].Path));
         await Shot("history-kept-session");

@@ -45,15 +45,15 @@ internal sealed partial class SelfTest
         await WaitFor(() => w.RecentlyClosed.FirstOrDefault()?.Window is not null, 4000);
         await Task.Delay(500);
         w.SaveSession(now: true); // what the 2-second timer would have written by now
-        var saved = SessionStore.Load(Path.Combine(w.Profile.Folder, "session.json"), w.Profile.Vault);
+        var saved = SessionStore.Load(w.Profile.PrivatePath("session.json"), w.Profile.Vault);
         Check("the session on disk has every window before the crash", saved is { WindowCount: 3 }, $"{saved?.WindowCount} windows, {saved?.TabCount} tabs");
-        Check("and it is not readable as text", Vault.IsLockedFile(Path.Combine(w.Profile.Folder, "session.json")));
+        Check("and it is not readable as text", Vault.IsLockedFile(w.Profile.PrivatePath("session.json")));
         if (QuitTest)
         {
             // Quit Vireo properly with all three windows open: the windows close one by one, and every one must come back.
             // (Quitting ends the process here: the read run checks what was kept.) The file is removed first, so what is
             // found next time can only have been written by the quit.
-            SessionStore.DeleteCurrent(Path.Combine(w.Profile.Folder, "session.json"));
+            SessionStore.DeleteCurrent(w.Profile.PrivatePath("session.json"));
             Console.WriteLine("PASS  crashwrite done: quitting now");
             Console.Out.Flush();
             MainWindow.QuitAll();
@@ -96,7 +96,7 @@ internal sealed partial class SelfTest
         if (QuitTest)
             Check("quitting put none of the open windows in Recently closed", w.RecentlyClosed.Count(c => c.Window is not null) == 1,
                 string.Join(" | ", w.RecentlyClosed.Where(c => c.Window is not null).Select(MainWindow.ClosedLabel)));
-        Check("an earlier session was kept at start", SessionStore.Backups(Path.Combine(w.Profile.Folder, "session.json"), w.Profile.Vault, count: true).Any(b => b.Tabs >= 7));
+        Check("an earlier session was kept at start", SessionStore.Backups(w.Profile.PrivatePath("session.json"), w.Profile.Vault, count: true).Any(b => b.Tabs >= 7));
         // Back works on the restored tab (past what the engine knows).
         if (walk is not null)
         {

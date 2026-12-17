@@ -13,7 +13,7 @@ public partial class MainWindow
     private string _lastSession = "";
     private bool _noSessionSave;
 
-    private string SessionPath => Path.Combine(_dataFolder, "session.json");
+    private string SessionPath => _private ? Path.Combine(_dataFolder, "session.json") : Profile.PrivatePath("session.json");
 
     /// <summary>The tabs as they are now (also used by the self-test).</summary>
     internal SessionState CurrentSession() =>

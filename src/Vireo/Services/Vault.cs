@@ -60,6 +60,74 @@ public sealed class Vault
     /// <summary>Whether the bytes are a locked file (else an older plain one).</summary>
     public static bool IsLocked(ReadOnlySpan<byte> bytes) => bytes.Length >= Magic.Length && bytes[..Magic.Length].SequenceEqual(Magic);
 
+    /// <summary>
+    /// The name a private file goes by in a profile with a vault ("session.json" is "session.vault.json"). Vireo before the
+    /// vault knows only the plain names: going back to such a version never finds these files, so it cannot write over
+    /// them, and coming forward again finds everything as it was. Without a vault (Windows' protection not working) the
+    /// plain name is kept.
+    /// </summary>
+    public static string NameFor(string plainName, Vault? vault) =>
+        vault is null ? plainName : Path.GetFileNameWithoutExtension(plainName) + ".vault" + Path.GetExtension(plainName);
+
+    /// <summary>
+    /// The plain-named file for a vault name, when only that one is there (the move at start could not be made: the file
+    /// was held by another program just then). Reading falls back to it, so nothing looks empty; the next save writes the
+    /// vault name. Null when <paramref name="path"/> is not a vault name or the vault-named file is there.
+    /// </summary>
+    public static string? PlainStandIn(string path)
+    {
+        if (File.Exists(path)) return null;
+        var name = Path.GetFileName(path);
+        var at = name.IndexOf(".vault", StringComparison.Ordinal);
+        if (at < 0) return null;
+        var plain = Path.Combine(Path.GetDirectoryName(path)!, name.Remove(at, ".vault".Length));
+        return File.Exists(plain) ? plain : null;
+    }
+
+    /// <summary>The private files of a profile, by their plain names, relative to its folder.</summary>
+    internal static readonly string[] PrivateFiles = ["session.json", "habits.json", "places.json", Path.Combine("library", "history.json"), Path.Combine("library", "visits.log")];
+
+    /// <summary>
+    /// Once, when a profile's vault opens: its private files move to their vault names (<see cref="NameFor"/>). A plain one
+    /// is still read there and written locked at its next save. When both names are there (an older Vireo was used in
+    /// between and started its own files), the vault's is kept; the older version's session goes among the earlier
+    /// sessions when it is the newer of the two, its other files are kept aside beside them. Nothing is deleted.
+    /// </summary>
+    public static void MoveToVaultNames(string folder)
+    {
+        foreach (var rel in PrivateFiles)
+        {
+            var plain = Path.Combine(folder, rel);
+            var locked = Path.Combine(Path.GetDirectoryName(plain)!, NameFor(Path.GetFileName(plain), Fake));
+            try
+            {
+                if (!File.Exists(plain)) continue;
+                if (!File.Exists(locked))
+                {
+                    File.Move(plain, locked);
+                    if (File.Exists(plain + ".bak") && !File.Exists(locked + ".bak")) File.Move(plain + ".bak", locked + ".bak");
+                    continue;
+                }
+                // Both: an older Vireo wrote the plain one after this version had moved its own.
+                var newer = File.GetLastWriteTimeUtc(plain) > File.GetLastWriteTimeUtc(locked);
+                if (rel == "session.json" && newer)
+                {
+                    // Its tabs are the newer ones: they become the session, and this version's goes among the earlier sessions.
+                    var earlier = Path.Combine(folder, "sessions");
+                    Directory.CreateDirectory(earlier);
+                    var kept = Path.Combine(earlier, File.GetLastWriteTimeUtc(locked).ToString("yyyyMMdd-HHmmss") + ".json"); // named in UTC, as the earlier sessions are
+                    if (!File.Exists(kept)) File.Move(locked, kept);
+                    if (!File.Exists(locked)) { File.Move(plain, locked); continue; }
+                }
+                File.Move(plain, $"{plain}.from-older-vireo-{DateTime.Now:yyyyMMdd-HHmmss}");
+            }
+            catch { /* locked for now: tried again at the next start */ }
+        }
+    }
+
+    /// <summary>Stands for "a vault is there" in <see cref="NameFor"/> before one is open.</summary>
+    private static readonly Vault Fake = new([], false);
+
     /// <summary>Whether a file on disk is already locked (else it is an older plain one, to be written locked next time).</summary>
     public static bool IsLockedFile(string path)
     {

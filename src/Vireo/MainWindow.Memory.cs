@@ -54,7 +54,7 @@ public partial class MainWindow
     {
         if (Profile.StartSessionRead) return Profile.StartSession;
         Profile.StartSessionRead = true;
-        var path = Path.Combine(Profile.Folder, "session.json");
+        var path = Profile.PrivatePath("session.json");
         Profile.StartSession = SessionStore.Load(path, Profile.Vault);
         // Kept among the earlier sessions before anything is saved over it.
         if (!InSelfTest || SessionTest) SessionStore.KeepAtStart(path, Profile.StartSession, Profile.Vault);

@@ -70,7 +70,7 @@ public sealed class Habits
 
     public static Habits Load(string folder, Vault? vault = null)
     {
-        var path = Path.Combine(folder, "habits.json");
+        var path = Path.Combine(folder, Vault.NameFor("habits.json", vault));
         // Habits are a convenience: a damaged file starts afresh (kept aside, never written over).
         var h = SafeFile.Read(path, t => JsonSerializer.Deserialize<Habits>(t, Json), () => new Habits(), vault);
         h._path = path;

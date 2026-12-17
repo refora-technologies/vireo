@@ -40,6 +40,7 @@ public static class SafeFile
     /// </summary>
     public static T Read<T>(string path, Func<string, T?> parse, Func<T> fallback, Vault? vault = null)
     {
+        if (vault is not null && Vault.PlainStandIn(path) is { } plain) path = plain; // not moved to its vault name yet
         try
         {
             return (vault is null ? ReadText(path) : vault.ReadText(path)) is { } text ? parse(text) ?? fallback() : fallback();

@@ -64,9 +64,9 @@ public sealed class Library : IDisposable
         if (folder is null) return;
         _bookmarks = Read("bookmarks.json", LibraryJson.Default.ListBookmark);
         _folders = Read("bookmark-folders.json", LibraryJson.Default.ListBookmarkFolder);
-        _history = Read("history.json", LibraryJson.Default.ListHistoryEntry, vault);
+        _history = Read(HistoryName, LibraryJson.Default.ListHistoryEntry, vault);
         // An older plain history is written locked from now on.
-        if (vault is not null && _history.Count > 0 && !Vault.IsLockedFile(System.IO.Path.Combine(folder, "history.json"))) { _dirty = true; _saver.Change(1000, Timeout.Infinite); }
+        if (vault is not null && _history.Count > 0 && (Vault.PlainStandIn(System.IO.Path.Combine(folder, HistoryName)) is not null || !Vault.IsLockedFile(System.IO.Path.Combine(folder, HistoryName)))) { _dirty = true; _saver.Change(1000, Timeout.Infinite); }
         // A bookmark whose folder went missing (a damaged file) shows at the top level rather than nowhere.
         var ids = _folders.Select(f => f.Id).ToHashSet();
         _folders = [.. _folders.Select(f => f.Parent.Length > 0 && !ids.Contains(f.Parent) ? f with { Parent = "" } : f)];
@@ -446,7 +446,8 @@ public sealed class Library : IDisposable
     /// <summary>How long single visits are kept here (Settings, "Keep visits for": 30 days, 90 days or a year).</summary>
     public TimeSpan KeepVisits { get; set; } = VisitsKept;
     private readonly object _visitLock = new();
-    private string? VisitsPath => _folder is null ? null : System.IO.Path.Combine(_folder, "visits.log");
+    private string? VisitsPath => _folder is null ? null : System.IO.Path.Combine(_folder, Vault.NameFor("visits.log", _vault));
+    private string HistoryName => Vault.NameFor("history.json", _vault);
 
     /// <summary>
     /// Adds a visit to the timeline: one line at the end of visits.log, each line locked on its own by the profile's vault
@@ -514,7 +515,9 @@ public sealed class Library : IDisposable
 
     private IEnumerable<VisitEntry> ReadVisits()
     {
-        if (VisitsPath is not { } path || !File.Exists(path)) yield break;
+        if (VisitsPath is not { } path) yield break;
+        if (Vault.PlainStandIn(path) is { } plain) path = plain; // not moved to its vault name yet
+        if (!File.Exists(path)) yield break;
         string[] lines;
         try { lines = File.ReadAllLines(path); } catch { yield break; }
         foreach (var line in lines)
@@ -646,7 +649,7 @@ public sealed class Library : IDisposable
             Directory.CreateDirectory(_folder);
             Write("bookmarks.json", b);
             Write("bookmark-folders.json", f);
-            Write("history.json", h, _vault);
+            Write(HistoryName, h, _vault);
         }
         catch { /* try again on the next change */ _dirty = true; }
     }

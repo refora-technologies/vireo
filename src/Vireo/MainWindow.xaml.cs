@@ -179,6 +179,7 @@ public partial class MainWindow : Vireo.Host.Surface
         var args = Environment.GetCommandLineArgs();
         var selfTest = SelfTest.TryParse(args, out var outDir, out var baseUrl);
         SelfTesting = selfTest;
+        if (selfTest) DefaultBrowser.Pretend = true; // the computer's own browser list and Settings app stay as they are
         var crashed = false;
         SessionState? restoredSession = null;
         if (_fill is not null || !IsFirstWindow)

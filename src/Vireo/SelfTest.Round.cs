@@ -83,6 +83,10 @@ internal sealed partial class SelfTest
         var (side, folded) = (w.Settings.TabSide, w.Settings.VerticalCollapsed);
         var tab = await w.OpenTabAsync(baseUrl + "/pages/news.html?fold");
         await WaitFor(() => !tab.IsLoading, 8000);
+        // The pointer is moved for real: the window must be the one under it, above any other program's window.
+        var topmost = w.Topmost;
+        w.Activate();
+        w.Topmost = true;
         try
         {
             foreach (var where in new[] { TabSide.Left, TabSide.Right })
@@ -138,6 +142,7 @@ internal sealed partial class SelfTest
         }
         finally
         {
+            w.Topmost = topmost;
             w.SetTabSide(side);
             if (w.Settings.VerticalCollapsed != folded) w.ToggleCollapse();
             await Task.Delay(600);
@@ -150,7 +155,7 @@ internal sealed partial class SelfTest
     {
         await w.EvalAsync(tab, "(() => { window.__hit = 0; addEventListener('pointerdown', () => window.__hit++, { once: true }); })()");
         var p = w.PointToScreen(new Point(x, w.ActualHeight / 2));
-        await RealClickAt(p.X, p.Y);
+        await OnTopAsync(() => RealClickAt(p.X, p.Y));
         await Task.Delay(300);
         return await w.EvalAsync(tab, "window.__hit") == "1";
     }
@@ -162,7 +167,20 @@ internal sealed partial class SelfTest
         await w.EvalAsync(tab, $"(() => {{ document.getElementById('__link')?.remove(); const a = document.createElement('a'); a.id = '__link'; a.href = '{href}'; a.target = '_blank'; a.textContent = 'Link'; a.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#222'; document.body.append(a); }})()");
         await Task.Delay(250);
         var p = w.PointToScreen(new Point(w.ActualWidth / 2, w.ActualHeight / 2));
-        await RealClickAt(p.X, p.Y);
+        await OnTopAsync(() => RealClickAt(p.X, p.Y));
+    }
+
+    /// <summary>
+    /// A real click must land on this window, not on another program's window over it (a chat app that keeps coming to
+    /// the front, say): for the click, the window is kept above the others.
+    /// </summary>
+    private async Task OnTopAsync(Func<Task> click)
+    {
+        var was = w.Topmost;
+        w.Topmost = true;
+        await Task.Delay(120);
+        try { await click(); }
+        finally { w.Topmost = was; }
     }
 
     private async Task<bool> WaitForShellAsync(string condition, int ms)

@@ -21,7 +21,10 @@ internal sealed partial class SelfTest
             await Task.Delay(1500);
         }
         finally { UiWatchdog.StuckStackGap = gap; }
-        var added = File.Exists(log) ? File.ReadAllText(log)[(int)Math.Min(before, new FileInfo(log).Length)..] : "";
+        // Reading the stuck thread's stack takes a few seconds on a slow computer: wait for it (up to 15 s).
+        string Added() => File.Exists(log) ? File.ReadAllText(log)[(int)Math.Min(before, new FileInfo(log).Length)..] : "";
+        await WaitFor(() => { try { return Added().Contains(nameof(HoldTheWindowForTest)); } catch (IOException) { return false; } }, 15000);
+        var added = Added();
         Check("a long stall writes where the window was stuck", added.Contains(nameof(HoldTheWindowForTest)), added.Length > 300 ? added[..300] : added);
     }
 

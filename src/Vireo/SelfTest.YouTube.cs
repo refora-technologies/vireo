@@ -23,6 +23,10 @@ internal sealed partial class SelfTest
         }
 
         var ffprobe = FfprobeRuns();
+        // As a person has it: ads blocked (the default; earlier steps turn it off for their own checks).
+        w.Settings.BlockAds = true;
+        w.Settings.AdAllowSites.RemoveAll(s => s.Contains("youtube", StringComparison.OrdinalIgnoreCase));
+        w.Settings.Commit();
         var tab = await w.OpenTabAsync("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
         var yt = await WaitMedia(tab, m => m.Kind == MediaKind.YouTube, 45000);
         Check("YouTube's video is found from the page address", yt is { Status: MediaStatus.Ready }, yt is null ? "not found" : $"{yt.Status} {yt.Error}");
@@ -62,6 +66,7 @@ internal sealed partial class SelfTest
         // What the YouTube ads script did on the real page (YouTube decides whether to send ads, so this is reported, not checked).
         var ads = await w.EvalAsync(tab, "JSON.stringify({ stats: window.__vireoYtStats || null, adShowing: !!document.querySelector('.html5-video-player.ad-showing') })");
         Console.WriteLine($"YOUTUBE ADS  {ads}");
+        Check("the ads script is on the real YouTube page", !ads.Contains("\\\"stats\\\":null"), ads);
         Check("YouTube's page works with its ads removed (no ad playing)", !ads.Contains("\\\"adShowing\\\":true"), ads);
         // The test does not need the video to keep playing: paused, YouTube's autoplay cannot move the tab to the next video.
         await w.EvalAsync(tab, "document.querySelector('video') && document.querySelector('video').pause()");

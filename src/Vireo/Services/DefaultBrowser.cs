@@ -19,9 +19,17 @@ public static class DefaultBrowser
     /// <summary>Files Vireo shows itself (pages, PDFs in the engine's viewer, pictures): offered under "Open with".</summary>
     public static readonly string[] FileTypes = [".htm", ".html", ".xhtml", ".xht", ".shtml", ".mhtml", ".mht", ".pdf", ".svg", ".webp", ".avif"];
 
+    /// <summary>
+    /// In a self-test the buttons that make Vireo the default only say what they would do (<see cref="Pretended"/>): the
+    /// computer's own list of browsers and its Settings app are not touched.
+    /// </summary>
+    public static bool Pretend { get; set; }
+    public static List<string> Pretended { get; } = [];
+
     /// <summary>Writes the registration under <paramref name="software"/> in the current user's registry (a test points it elsewhere).</summary>
     public static void Register(string exePath, string software = "Software")
     {
+        if (Pretend && software == "Software") { Pretended.Add("register"); return; }
         var command = $"\"{exePath}\" \"%1\"";
         var icon = $"\"{exePath}\",0";
         using var root = Registry.CurrentUser;
@@ -101,6 +109,7 @@ public static class DefaultBrowser
     /// <summary>Opens the Windows page where the choice is made.</summary>
     public static void OpenSettings()
     {
+        if (Pretend) { Pretended.Add("settings"); return; }
         try { Process.Start(new ProcessStartInfo("ms-settings:defaultapps?registeredAppUser=Vireo") { UseShellExecute = true }); }
         catch { try { Process.Start(new ProcessStartInfo("ms-settings:defaultapps") { UseShellExecute = true }); } catch { /* no Settings app */ } }
     }

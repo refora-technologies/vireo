@@ -144,6 +144,10 @@ public sealed class InputRouter(Surface surface)
     private IInputTarget? _pageSaidFor;
     private long _askedAt;
     private bool _asking;
+    // Moves that came while the page was being asked (or within the 100 ms): the page is asked once more afterwards, about
+    // where the pointer is then. On a busy computer the first answer can come from before the page saw the move ("none"),
+    // and without this the pointer stayed hidden until the mouse moved again.
+    private (IInputTarget Target, POINT At)? _movedSinceAsk;
 
     private void WakePointer(IInputTarget target, CoreWebView2MouseEventVirtualKeys keys, POINT p)
     {
@@ -154,7 +158,8 @@ public sealed class InputRouter(Surface surface)
         try { engine = c.Cursor; } catch { return; }
         if (engine != IntPtr.Zero) { _pageSaidFor = null; return; }
         var t = System.Environment.TickCount64;
-        if (_asking || t - _askedAt < 100) return;
+        if (_asking || t - _askedAt < 100) { _movedSinceAsk = (target, p); return; }
+        _movedSinceAsk = null;
         _asking = true;
         _askedAt = t;
         _ = AskPageAsync(target, c, p.X - target.Bounds.Left, p.Y - target.Bounds.Top);
@@ -215,6 +220,17 @@ public sealed class InputRouter(Surface surface)
         }
         catch { /* the page is going away */ }
         finally { _asking = false; }
+        if (_movedSinceAsk is not { } moved || moved.Target != target) return;
+        _movedSinceAsk = null;
+        await Task.Delay(100);
+        try
+        {
+            if (_hover != target || _asking || c.Cursor != IntPtr.Zero) return; // moved on, already asked, or the engine shows one
+        }
+        catch { return; }
+        _asking = true;
+        _askedAt = System.Environment.TickCount64;
+        _ = AskPageAsync(target, c, moved.At.X - target.Bounds.Left, moved.At.Y - target.Bounds.Top);
     }
 
     private static void Send(IInputTarget target, CoreWebView2MouseEventKind kind, CoreWebView2MouseEventVirtualKeys keys, uint data, POINT p)

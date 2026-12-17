@@ -160,6 +160,7 @@
       want = on;
       clearTimeout(timer);
       const go = () => {
+        stopRehearsal();
         if (on === open) return;
         open = on;
         cool(); // (still being made ready: it opens from the pill all the same)
@@ -200,6 +201,41 @@
       await frames(2); // ...and arrived
       if (given()) return;
       cool();
+      still();
+      setTimeout(rehearse, 300);
+    }
+
+    // ---- the motion rehearsed once, unseen ----
+    // Drawing the card once is not all: the first openings and closings after Vireo starts still stalled (about 200 ms
+    // each, three times) while the graphics engine set up the shape's motion, the fading blur and the glow for the first
+    // time; after that they never did. So the real opening and closing run twice beforehand with the card at 1% (not seen,
+    // not clickable) and the pill as it is. A hover meanwhile ends it at once and opens for real.
+    let rehearsed = false, rehearsing = 0;
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    async function rehearse() {
+      if (rehearsed || document.documentElement.dataset.noRehearse || reduced() || look !== 'island' || open || want === true || box.hidden || document.visibilityState !== 'visible') return;
+      rehearsed = true;
+      const mine = ++rehearsing;
+      const going = () => mine === rehearsing && !open && want !== true && document.visibilityState === 'visible';
+      box.classList.remove('still');
+      box.classList.add('rehearse');
+      for (let i = 0; i < 2 && going(); i++) {
+        box.classList.add('on');
+        await pause(520);
+        if (!going()) break;
+        box.classList.remove('on');
+        await pause(420);
+      }
+      if (mine === rehearsing) stopRehearsal();
+    }
+    /** Ends a rehearsal at once, without any of it being seen to move. */
+    function stopRehearsal() {
+      if (!box.classList.contains('rehearse')) return;
+      rehearsing++;
+      box.classList.add('still');
+      if (!open) box.classList.remove('on');
+      box.classList.remove('rehearse');
+      void card.offsetWidth;
       still();
     }
     /** Takes the preparing off at once, without any of it being seen to move. */
@@ -419,7 +455,7 @@
       keepTime();
       if ((pillShown() || cardBars()) && !raf) raf = requestAnimationFrame(frame);
     }
-    document.addEventListener('visibilitychange', () => { run(); if (document.visibilityState === 'visible') warmSoon(); else { cool(); warmFor = ''; } }); // hidden, the engine lets its drawings go
+    document.addEventListener('visibilitychange', () => { run(); if (document.visibilityState === 'visible') warmSoon(); else { stopRehearsal(); cool(); warmFor = ''; } }); // hidden, the engine lets its drawings go
 
     // ---- what plays ----
     const clean = (t, host) => String(t || '').replace(/^\(\d+\)\s*/, '').replace(/\s+[-|·]\s+(YouTube|YouTube Music|Spotify|SoundCloud)$/i, '').trim() || host;
@@ -501,7 +537,7 @@
       last = d || null;
       if (!d) {
         lastKey = '';
-        cool(); warmFor = '';
+        stopRehearsal(); cool(); warmFor = '';
         open = false; want = null; clearTimeout(timer); box.classList.remove('on');
         pos = null; keepTime();
         if (was) refit();

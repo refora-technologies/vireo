@@ -43,15 +43,19 @@
 .npx.on .npx-card, .npx.open-look .npx-card { clip-path: inset(0 0 0 0 round var(--r, 30px)); opacity: 1; pointer-events: auto;
   transition: clip-path var(--npx-spring-ms, 450ms) var(--npx-spring, cubic-bezier(.23, 1, .32, 1)), opacity 60ms linear; }
 .npx.still .npx-card, .npx.still .npx-in { transition: none !important; }
+/* The opening rehearsed once before it is first seen (nowplaying.js, rehearse): the card and its glow at 1%, not clickable,
+   the pill as it is. */
+.npx.rehearse .npx-card, .npx.rehearse .npx-halo { opacity: .01 !important; pointer-events: none !important; }
+.npx.rehearse .npx-pill { opacity: 1 !important; pointer-events: auto !important; transition: none !important; }
 /* The Island's card, made ready before it is first opened (nowplaying.js, warm): drawn whole at 1%, not seen, for a few frames;
    and kept as layers of its own, so opening moves them and draws nothing anew. (Not the insides of the glass players: glass
    only sees what is behind it while it shares the card's layer.) */
 .npx:not(.open-look) .npx-card { will-change: clip-path, opacity; }
-.npx.s-A:not(.open-look) .npx-in { will-change: opacity, filter, transform; }
+.npx.s-A:not(.open-look) .npx-in { will-change: opacity, transform; }
 .npx.s-A:not(.open-look) .npx-halo { will-change: opacity; }
 .npx.warm:not(.on) .npx-card { clip-path: inset(0 0 0 0 round var(--r, 30px)); opacity: .01; }
 .npx.warm:not(.on) .npx-in { opacity: 1; filter: none; transform: none; }
-.npx.warm.warm-blur:not(.on) .npx-in { filter: blur(2.5px); }
+
 .npx.s-A.warm:not(.on) .npx-halo { opacity: .01; transition: none; }
 .npx-wash { position: absolute; left: -50px; top: -50px; width: calc(100% + 100px); height: calc(100% + 100px); object-fit: cover; z-index: -2;
   filter: blur(34px) saturate(1.2) brightness(1.9) contrast(.8); }
@@ -78,10 +82,12 @@
 .npx-site[hidden] { display: none; }
 
 .npx-in { position: absolute; inset: 0; z-index: 2; color: #fff;
-  opacity: 0; filter: blur(5px); transform: scale(.97); transform-origin: 50% 0;
-  transition: opacity 100ms ease-out, filter 100ms ease-out, transform 160ms cubic-bezier(.23, 1, .32, 1); }
+  /* Fade and a small scale only: a blur that changes as it fades has to be drawn again every frame, and on a slow
+     computer the first openings stalled for it (measured: 190 ms, against 30 ms without). */
+  opacity: 0; transform: scale(.97); transform-origin: 50% 0;
+  transition: opacity 100ms ease-out, transform 160ms cubic-bezier(.23, 1, .32, 1); }
 .npx.on .npx-in, .npx.open-look .npx-in { opacity: 1; filter: none; transform: none;
-  transition: opacity 220ms ease-out 60ms, filter 260ms cubic-bezier(.23, 1, .32, 1) 50ms, transform var(--npx-spring-ms, 450ms) var(--npx-spring, ease-out) 30ms; }
+  transition: opacity 220ms ease-out 60ms, transform var(--npx-spring-ms, 450ms) var(--npx-spring, ease-out) 30ms; }
 .npx-ttl { position: absolute; left: 36px; top: 34px; right: 36px; font-size: 14.5px; font-weight: 600; letter-spacing: -.01em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 8px rgba(0,0,0,.12); }
 .npx.muted .npx-ttl { right: 70px; }
@@ -198,7 +204,7 @@
   .npx.s-A .npx-card { --r: 24px; height: 170px; background: #000; font-family: "Segoe UI", system-ui, sans-serif; }
   .npx.s-A .npx-card::before { content: ""; position: absolute; inset: 0; background: radial-gradient(55% 95% at 8% 0%, rgb(var(--glow) / .32), transparent 70%); }
   .npx.s-A .npx-in { position: absolute; inset: 0; color: #fff; }
-  .npx.s-A.on .npx-in, .npx.s-A.open-look .npx-in { transition: opacity 220ms ease-out 110ms, filter 240ms var(--ease-out) 100ms, transform var(--spring-ms) var(--spring) 80ms; }
+  .npx.s-A.on .npx-in, .npx.s-A.open-look .npx-in { transition: opacity 220ms ease-out 110ms, transform var(--spring-ms) var(--spring) 80ms; }
   .npx.s-A .cv { position: absolute; left: 20px; top: 17px; width: 52px; height: 52px; border-radius: 8px; }
   .npx.s-A .tx { position: absolute; left: 86px; right: 56px; top: 24px; }
   .npx.s-A .tx b { display: block; font-size: 15px; font-weight: 600; letter-spacing: .005em; }

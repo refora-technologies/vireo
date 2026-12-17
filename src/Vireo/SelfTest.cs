@@ -251,6 +251,8 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         if (Only?.Contains("scrollprobe") == true) await Step("scrollprobe", RunScrollProbeAsync);
         if (Only?.Contains("enginehang") == true) await Step("enginehang", RunEngineHangStepsAsync);
         if (Only?.Contains("animations") == true) await Step("animations", RunAnimationStepsAsync);
+        // The Island, Apps and tab switching, frame by frame as the screen shows them (in every full run).
+        await Step("smooth", RunSmoothStepsAsync);
         if (Only?.Contains("showcase") == true) await Step("showcase", RunShowcaseStepsAsync);
         if (Only?.Contains("ambientlab") == true) await Step("ambientlab", RunAmbientLabAsync);
         if (Only?.Contains("crashwrite") == true) await Step("crashwrite", RunCrashWriteAsync);

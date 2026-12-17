@@ -130,6 +130,7 @@ const
 
 var
   WasInstalled: Boolean;
+  HandedOver: Boolean;
 
 { Is Vireo already installed for this user (so this is an update)? Asked once, before anything is copied. }
 function InstalledBefore: Boolean;
@@ -140,18 +141,31 @@ begin
   Result := RegKeyExists(HKCU, Key) or RegKeyExists(HKLM, Key);
 end;
 
-{ An update run by hand starts this same Setup again in its quiet mode (only a progress window, as the in-app updater
-  does): Vireo is then closed through the Restart Manager without the "close these programs?" page (it saves its tabs
-  first) and opened again afterwards (ReopenAfterUpdate). If that cannot start, this one carries on, without its pages. }
 function InitializeSetup: Boolean;
-var
-  Code: Integer;
 begin
   WasInstalled := InstalledBefore;
   Result := True;
-  if WasInstalled and not WizardSilent then
-    if Exec(ExpandConstant('{srcexe}'), '/SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLOSEAPPLICATIONS /REOPEN=1', '', SW_SHOW, ewNoWait, Code) then
-      Result := False;
+  Log(Format('Installed before: %d, silent: %d', [Ord(WasInstalled), Ord(WizardSilent)]));
+end;
+
+{ An update run by hand hands over to this same Setup in its quiet mode (only a progress window, as the in-app updater
+  does): Vireo is then closed through the Restart Manager without the "close these programs?" page (it saves its tabs
+  first) and opened again afterwards (ReopenAfterUpdate). Setup's own process may start Windows' programs but is refused
+  ("access denied") when it starts this file itself, so Windows' command line starts it. If that fails, this window
+  installs by itself, with no page to click through. }
+function HandOverToQuietUpdate: Boolean;
+var
+  Code: Integer;
+begin
+  Result := Exec(ExpandConstant('{cmd}'), '/c start "" "' + ExpandConstant('{srcexe}') + '" /SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLOSEAPPLICATIONS /REOPEN=1',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+  Log(Format('Quiet update started: %d (code %d)', [Ord(Result), Code]));
+end;
+
+{ Leaving after handing over is not a cancel: nothing to confirm. }
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if HandedOver then Confirm := False;
 end;
 
 function FirstInstall: Boolean;
@@ -178,6 +192,19 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  { An update shows no page: Inno still shows "Ready to Install" when every page before it was skipped, so that is where
+    this one hands over (or, failing that, simply goes on installing). }
+  if WasInstalled and not WizardSilent and (CurPageID = wpReady) then
+  begin
+    if HandOverToQuietUpdate then
+    begin
+      HandedOver := True;
+      PostMessage(WizardForm.Handle, $0010, 0, 0); { WM_CLOSE, once this page change is over (closing inside it is ignored) }
+    end
+    else
+      WizardForm.NextButton.OnClick(WizardForm.NextButton);
+    Exit;
+  end;
   if WasInstalled and (CurPageID = wpInstalling) then
   begin
     WizardForm.PageNameLabel.Caption := 'Updating Vireo';

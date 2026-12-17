@@ -402,6 +402,7 @@ public partial class MainWindow
         // Apps (the widget) and Downloads; never a fixed list of apps (what you use is in Apps, one click away).
         var quick = new List<(string Text, Action Do)?> { (Shortcuts.Tip("Apps", "apps"), PrismWidget.ShowWidget), null };
         quick.Add(("Downloads", ShowTrayWindow));
+        if (KeepInViewItem(AppsTrayId) is { } keep) quick.Add(keep);
         quick.Add(null);
         items.InsertRange(Math.Max(0, items.Count - 1), quick); // just above "Quit Vireo"
         return items;

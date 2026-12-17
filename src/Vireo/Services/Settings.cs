@@ -20,6 +20,13 @@ public sealed class Settings
     public int SideTabsWidth { get; set; } = 248;
     /// <summary>Vireo asked once whether to keep its tray icons next to the clock.</summary>
     public bool TrayKeepAsked { get; set; }
+    /// <summary>The person chose to keep Vireo's tray icons next to the clock (from the notification or a tray menu).</summary>
+    public bool TrayKeepInView { get; set; }
+    /// <summary>
+    /// Tray icons (ids) Vireo has already put next to the clock: each only once, so that moving one back into the ^ in
+    /// Windows' settings stays that way.
+    /// </summary>
+    public List<string> TrayPromoted { get; set; } = [];
     /// <summary>Extensions whose button is not shown next to the address bar (unpinned in the Extensions panel).</summary>
     public List<string> ExtensionsUnpinned { get; set; } = [];
     /// <summary>The Extensions panel shows ids, Reload and the folder on each row.</summary>

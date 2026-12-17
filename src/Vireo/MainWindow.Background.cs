@@ -221,6 +221,7 @@ public partial class MainWindow
             // (After the click's message is handled: the menu runs a loop of its own.)
             s_tray.Clicked += () => Application.Current.Dispatcher.BeginInvoke(OnTrayClicked);
             s_tray.RightClicked += () => Application.Current.Dispatcher.BeginInvoke(ShowTrayMenu);
+            KeepNewTrayIconInView(AppsTrayId);
             s_trayStates.Clear();
             foreach (var i in engine.Items) s_trayStates[i] = i.State;
             s_trayTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1.5) };
@@ -382,6 +383,7 @@ public partial class MainWindow
             s_dlTray.Clicked += () => Application.Current.Dispatcher.BeginInvoke(ShowTrayWindow);
             s_dlTray.RightClicked += () => Application.Current.Dispatcher.BeginInvoke(ShowDownloadsTrayMenu);
             AskToKeepTrayIcons();
+            KeepNewTrayIconInView(DownloadsTrayId);
             return;
         }
         if (key == s_dlMarkKey) return;
@@ -418,6 +420,7 @@ public partial class MainWindow
         if (waiting.Count > 0 && Schedule.At is null) items.Add(("Start paused downloads tonight", () => Schedule.Set(Schedule.Next(1))));
         if (items[^1] is not null) items.Add(null);
         items.Add(("Download settings", OpenDownloadSettings));
+        if (KeepInViewItem(DownloadsTrayId) is { } keep) items.Add(keep);
         items.Add(("Quit Vireo", QuitAll));
         return items;
     }
@@ -429,10 +432,55 @@ public partial class MainWindow
     /// </summary>
     private static void AskToKeepTrayIcons()
     {
-        if (SelfTesting || SettingsNow is not { TrayKeepAsked: false } s || s_dlTray is not { } tray) return;
+        if (SelfTesting || SettingsNow is not { TrayKeepAsked: false, TrayKeepInView: false } s || s_dlTray is not { } tray) return;
         s.TrayKeepAsked = true;
         s.Commit();
-        tray.Balloon("Keep Vireo's icons by the clock?", "Click here to keep Downloads and Apps in view, next to the clock.", () => TrayPromotion.Promote(Environment.ProcessPath));
+        tray.Balloon("Keep Vireo's icons by the clock?", "Click here to keep Downloads and Apps in view, next to the clock.", KeepTrayIconsInView);
+    }
+
+    /// <summary>The words of the tray menus' "keep in view" line; shown only while that icon is in the ^ on Windows 11.</summary>
+    private const string KeepInViewLabel = "Keep next to the clock";
+
+    private static readonly Guid[] OwnTrayIds = [AppsTrayId, DownloadsTrayId];
+
+    /// <summary>The menu line for this icon, or none (next to the clock already, not listed by Windows, or a self-test).</summary>
+    private static (string Text, Action Do)? KeepInViewItem(Guid id) =>
+        !SelfTesting && TrayPromotion.IsShown(Environment.ProcessPath, id) == false ? (KeepInViewLabel, KeepTrayIconsInView) : null;
+
+    /// <summary>
+    /// The person chose it (the notification or a tray menu): both icons go next to the clock now, and an icon Windows has
+    /// not listed yet follows once it has been shown (<see cref="KeepNewTrayIconInView"/>).
+    /// </summary>
+    private static void KeepTrayIconsInView()
+    {
+        if (SelfTesting || SettingsNow is not { } s) return;
+        s.TrayKeepInView = true;
+        s.TrayKeepAsked = true;
+        foreach (var id in TrayPromotion.Promote(Environment.ProcessPath, OwnTrayIds))
+            if (!s.TrayPromoted.Contains(id.ToString())) s.TrayPromoted.Add(id.ToString());
+        s.Commit();
+    }
+
+    /// <summary>
+    /// After an icon is added: when the person chose to keep the icons in view and this one was never put there, it goes
+    /// next to the clock. Windows lists an icon a moment after it appears, so this waits a little and tries a few times.
+    /// Each icon only once, so one moved back into the ^ in Windows' settings stays there.
+    /// </summary>
+    private static void KeepNewTrayIconInView(Guid id)
+    {
+        if (SelfTesting || SettingsNow is not { TrayKeepInView: true } s || s.TrayPromoted.Contains(id.ToString())) return;
+        var tries = 0;
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += (_, _) =>
+        {
+            if (TrayPromotion.Promote(Environment.ProcessPath, [id]).Contains(id))
+            {
+                timer.Stop();
+                if (SettingsNow is { } now && !now.TrayPromoted.Contains(id.ToString())) { now.TrayPromoted.Add(id.ToString()); now.Commit(); }
+            }
+            else if (++tries >= 5) timer.Stop();
+        };
+        timer.Start();
     }
 
     /// <summary>The tooltip when nothing is downloading: "Vireo", and what is playing.</summary>

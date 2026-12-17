@@ -11,7 +11,7 @@ namespace Vireo.Tests;
 /// <summary>An HLS site made of random bytes: the pieces do not need to be real video to prove they arrive intact and in order.</summary>
 public sealed class HlsServer : IDisposable
 {
-    private readonly HttpListener _listener = new();
+    private HttpListener _listener = new();
     private readonly Dictionary<string, int> _hits = [];
     public string Base { get; } = "";
     public int Pieces { get; }
@@ -40,8 +40,9 @@ public sealed class HlsServer : IDisposable
         PieceSize = pieceSize;
         for (var port = 25000 + Random.Shared.Next(20000); ; port++)
         {
+            // A port already taken makes Start fail, and a listener that failed to start is closed for good: a new one each try.
             try { _listener.Prefixes.Add($"http://127.0.0.1:{port}/"); _listener.Start(); Base = $"http://127.0.0.1:{port}"; break; }
-            catch (HttpListenerException) { _listener.Prefixes.Clear(); }
+            catch (HttpListenerException) { _listener.Close(); _listener = new HttpListener(); }
         }
         _ = Task.Run(async () =>
         {

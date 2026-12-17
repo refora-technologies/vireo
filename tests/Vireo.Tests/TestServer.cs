@@ -7,7 +7,7 @@ namespace Vireo.Tests;
 /// <summary>A small web server that behaves like the awkward servers real downloads meet.</summary>
 public sealed partial class TestServer : IDisposable
 {
-    private readonly HttpListener _listener = new();
+    private HttpListener _listener = new();
     private int _concurrent;
     private int _dropped;
 
@@ -58,7 +58,7 @@ public sealed partial class TestServer : IDisposable
                 BaseUrl = $"http://127.0.0.1:{port}";
                 break;
             }
-            catch (HttpListenerException) { /* port taken; try the next */ }
+            catch (HttpListenerException) { _listener.Close(); _listener = new HttpListener(); } // port taken; a listener that failed to start is closed for good
         }
         _ = Task.Run(AcceptLoop);
     }

@@ -118,7 +118,7 @@ public sealed class SignedRulesTests : IDisposable
 
     private sealed class Files : IDisposable
     {
-        private readonly HttpListener _listener = new();
+        private HttpListener _listener = new();
         public Dictionary<string, byte[]> Content { get; } = [];
         public string Base { get; }
         public Files()
@@ -126,7 +126,7 @@ public sealed class SignedRulesTests : IDisposable
             for (var port = 21000 + Random.Shared.Next(20000); ; port++)
             {
                 try { _listener.Prefixes.Clear(); _listener.Prefixes.Add($"http://127.0.0.1:{port}/"); _listener.Start(); Base = $"http://127.0.0.1:{port}"; break; }
-                catch (HttpListenerException) { /* taken */ }
+                catch (HttpListenerException) { _listener.Close(); _listener = new HttpListener(); } // taken; a listener that failed to start is closed for good
             }
             _ = Task.Run(async () =>
             {

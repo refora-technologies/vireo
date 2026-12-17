@@ -13,7 +13,7 @@ namespace Vireo.Tests;
 /// <summary>A web server that behaves the way awkward streaming sites do, serving real video made by ffmpeg.</summary>
 internal sealed class LabServer : IDisposable
 {
-    private readonly HttpListener _listener = new();
+    private HttpListener _listener = new();
     public string Base { get; } = "";
     public ConcurrentDictionary<string, byte[]> Files { get; } = new();
     public ConcurrentDictionary<string, string> Types { get; } = new();
@@ -27,7 +27,7 @@ internal sealed class LabServer : IDisposable
         for (var port = 30000 + Random.Shared.Next(10000); ; port++)
         {
             try { _listener.Prefixes.Add($"http://127.0.0.1:{port}/"); _listener.Start(); Base = $"http://127.0.0.1:{port}"; break; }
-            catch (HttpListenerException) { _listener.Prefixes.Clear(); }
+            catch (HttpListenerException) { _listener.Close(); _listener = new HttpListener(); } // a listener that failed to start is closed for good
         }
         _ = Task.Run(async () =>
         {

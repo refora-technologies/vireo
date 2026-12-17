@@ -31,7 +31,9 @@ internal sealed partial class SelfTest
         {
             browser.Topmost = topmost;
             foreach (var app in MainWindow.AppWindows.ToList()) app.Close();
-            PrismWidget.WindowForTest?.Hide();
+            // Closed for good, not hidden: a hidden Apps keeps its page engine running into the next steps.
+            PrismWidget.CloseForGood();
+            await WaitFor(() => !PrismWidget.IsAlive, 5000);
             await Task.Delay(500);
         }
     }

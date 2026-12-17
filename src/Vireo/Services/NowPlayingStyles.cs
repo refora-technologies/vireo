@@ -2,7 +2,7 @@ namespace Vireo.Services;
 
 /// <summary>
 /// The seven Now playing players Apps can show (design/prototype/players.html, made one to one; drawn by
-/// Assets/prism/nowplaying.js and nowplaying.css). F, the milky glass card, is the default (his pick, 2026-12-15).
+/// Assets/prism/nowplaying.js and nowplaying.css). A, the black island, is the default.
 /// </summary>
 public static class NowPlayingStyles
 {

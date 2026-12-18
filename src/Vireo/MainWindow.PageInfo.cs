@@ -44,6 +44,7 @@ public partial class MainWindow
     /// <summary>Something on the card was used (a switch, a button, a choice), or it closed.</summary>
     private void OnShellCard(string id, string action, System.Text.Json.JsonElement m)
     {
+        if (id.StartsWith("perm#", StringComparison.Ordinal)) { OnPermissionCard(id, action, m); return; }
         if (id != "page#" + _pageInfoRun) return;
         if (action == "closed") { _pageInfoOpen = false; _pageInfoClosedAt = Environment.TickCount64; return; }
         if (_pageInfoUse.TryGetValue(Str(m, "row"), out var use)) use(m);
@@ -318,6 +319,7 @@ public partial class MainWindow
     /// <summary>What a site asks to use: its remembered choice, else (notifications) no, else the engine asks.</summary>
     private void DecidePermission(BrowserTab tab, CoreWebView2 core, CoreWebView2PermissionRequestedEventArgs e)
     {
+        if (PermissionCardForTest) PermissionRequestsForTest.Add($"{e.PermissionKind} user:{e.IsUserInitiated}");
         var choice = PermissionOf(SiteSettings.For(_settings, e.Uri.Length > 0 ? e.Uri : core.Source), e.PermissionKind);
         // A call (camera or microphone not refused): "Save memory in mini mode" never puts this tab to sleep.
         if (choice != SitePermission.Block && e.PermissionKind is CoreWebView2PermissionKind.Camera or CoreWebView2PermissionKind.Microphone) tab.InCall = true;
@@ -326,7 +328,10 @@ public partial class MainWindow
         {
             e.State = CoreWebView2PermissionState.Deny;
             if (e.PermissionKind == CoreWebView2PermissionKind.Notifications) tab.NotificationsRefused++;
+            return;
         }
+        // Not decided yet: Vireo asks in its own card (MainWindow.PermissionPrompt.cs), not the engine's box.
+        AskPermission(tab, e);
     }
 
     /// <summary>Pop-ups a person allowed for a site open there (the rest follow the setting).</summary>

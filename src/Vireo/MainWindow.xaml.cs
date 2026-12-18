@@ -455,6 +455,7 @@ public partial class MainWindow : Vireo.Host.Surface
         using var _crumb = Breadcrumbs.Scope("switching tab");
         CloseExtensionPopup();
         if (Active == tab || !_tabs.Contains(tab)) return;
+        DropPermissionAsk(tab); // a site's question goes with its tab (refused this time)
         var previous = Active;
         var run = ++_activateRun;
         // Another tab while a page is full screen (a video): that ends, as in Chrome (F11's full screen stays).
@@ -831,6 +832,8 @@ public partial class MainWindow : Vireo.Host.Surface
     private void OnSource(BrowserTab tab, string source)
     {
         using var _crumb = Breadcrumbs.Scope("address changed");
+        if (_asking?.Tab == tab && (!Uri.TryCreate(source, UriKind.Absolute, out var now) || !_asking.Host.StartsWith(now.Host, StringComparison.OrdinalIgnoreCase)))
+            DropPermissionAsk(null); // the site that asked has gone
         var onStart = Uri.TryCreate(source, UriKind.Absolute, out var u) && u.Host == StartHost && !IsSettingsUrl(source) && !IsReaderUrl(source);
         // A page Vireo drew in place of a site keeps the site's address in the box; anything else ends that.
         if (tab.StandsInFor is { } standIn && (source == "about:blank" || source.StartsWith("data:", StringComparison.Ordinal))) source = standIn;

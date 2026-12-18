@@ -144,6 +144,7 @@ public partial class MainWindow : Vireo.Host.Surface
 
     private async Task StartAsync()
     {
+        Services.StartupTrace.Mark("window loaded, start");
         var data = Profile.Folder;
         Directory.CreateDirectory(data);
         ShowProfile();
@@ -158,22 +159,33 @@ public partial class MainWindow : Vireo.Host.Surface
             WindowState = WindowState.Maximized;
         if (!_private) SiteIcons.Use(data); // (was skipped on the welcome's start, so that session kept no site icons)
         ApplyTabSide(_settings.TabSide, animate: false);
+        // The toolbar's outline in the look's colours until the interface has drawn (the standard layout only: tabs on top, the
+        // bar showing, a solid frame): never a black, empty window while the engine starts.
+        if (!IsApp && !_private && !Mica && _settings.TabSide == TabSide.Top && !HidesTopBar
+            && Look("TabLayer") is SolidColorBrush band && Look("Line") is SolidColorBrush line && Look("OmniFill") is SolidColorBrush field)
+            _frame.ShowSkeleton(band.Color, line.Color, field.Color);
         StartLibrary(data);
+        Services.StartupTrace.Mark("library");
         // Menus and tips show the keys in effect, and follow them when they change in Settings.
         ApplyShortcutLabels();
         void KeysChanged() => Dispatcher.BeginInvoke(ApplyShortcutLabels);
         Shortcuts.Changed += KeysChanged;
         Closed += (_, _) => Shortcuts.Changed -= KeysChanged;
         StartDownloads();
+        Services.StartupTrace.Mark("downloads");
         if (!_private) ApplyDownloadManagerChoices(); // Vireo's Apps and Downloads icons by the clock
         StartBlocking();
+        Services.StartupTrace.Mark("blocking");
         StartYouTubeRules();
         StartMedia();
+        Services.StartupTrace.Mark("media");
         _lowEnd = SuspensionPolicy.ForMemory(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes) == SuspensionSettings.LowEnd;
         // Every window of a profile shares one engine (it allows one set of options per folder); private windows simply do not offer extensions.
         _env = await EnvironmentFor(data, _lowEnd);
+        Services.StartupTrace.Mark("engine ready");
         // The window's interface (the tabs, the toolbar, everything around the page) on the same engine as its pages.
         await _frame.StartAsync(_env);
+        Services.StartupTrace.Mark("interface page made");
         _sweep.Start();
 
         var args = Environment.GetCommandLineArgs();
@@ -195,6 +207,7 @@ public partial class MainWindow : Vireo.Host.Surface
             s_startLinkUsed = true;
             // The first pages wait (briefly) for the ad and tracker lists, so none of them loads before blocking is complete.
             await FiltersReady(TimeSpan.FromSeconds(3));
+            Services.StartupTrace.Mark("ad lists ready (or 3 s)");
             var realStart = !selfTest || SessionTest; // the crash test starts as Vireo does
             if (realStart) { crashed = CheckCrashMarker(); }
             var last = realStart ? LastSession() : null;
@@ -202,6 +215,13 @@ public partial class MainWindow : Vireo.Host.Surface
             // "Start fresh" (now, or when the session was saved): the tabs come back only by asking, after a crash.
             var resume = realStart && !_private && last is not null && _settings.RestoreTabs && !last.Fresh;
             var restored = resume && await RestoreSessionAsync(last);
+            Services.StartupTrace.Mark($"tabs restored: {restored}, {_tabs.Count} tabs");
+            if (Active?.View?.CoreWebView2 is { } shownCore)
+            {
+                void FirstPage(object? s, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e) { shownCore.NavigationCompleted -= FirstPage; Services.StartupTrace.Mark("the tab in front loaded"); }
+                shownCore.NavigationCompleted += FirstPage;
+            }
+            _ = Task.Delay(12000).ContinueWith(_ => Services.StartupTrace.Write(data), TaskScheduler.Default);
             // A link to open: the new tab brought back in front takes it (no empty new tab left behind it).
             if (first is not null && restored && Active is { IsStartPage: true, View: not null } blank && UrlInput.Resolve(first, _settings.SearchTemplate) is { } link)
                 Navigate(blank, link);

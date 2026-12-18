@@ -124,18 +124,24 @@ public partial class MainWindow
         var groups = (state.Groups ?? []).Select(SessionStore.CleanGroup).OfType<SessionGroup>().GroupBy(g => g.Id).Select(g => g.First())
             .ToDictionary(g => g.Id, g => new TabGroup { Name = TabGroup.CleanName(g.Name), Color = TabGroup.CleanColor(g.Color), Folded = g.Folded });
         // Smart order: the tab you were on loads now; the others wait asleep (no memory) and load when clicked.
+        // A tab opened by hand while they come back (the new tab button, a link) stays in front: the old tabs go behind it,
+        // instead of the last one taking the front again (the click looked as if it did nothing).
+        var before = _tabs.ToHashSet();
+        var restoring = new HashSet<BrowserTab>();
+        bool TakenOver() => Active is { } shown && !before.Contains(shown) && !restoring.Contains(shown);
         for (var i = 0; i < state.Tabs.Count; i++)
         {
-            if (i == startAt) await OpenTabAsync(null);
+            if (i == startAt && !TakenOver()) restoring.Add(await OpenTabAsync(null));
             var t = state.Tabs[i];
-            var current = startAt < 0 && i == state.Active;
-            await OpenTabAsync(t.Url, activate: current, lazy: !current, title: t.Title, pinned: t.Pinned, prepare: tab =>
+            var current = startAt < 0 && i == state.Active && !TakenOver();
+            restoring.Add(await OpenTabAsync(t.Url, activate: current, lazy: !current, title: t.Title, pinned: t.Pinned, prepare: tab =>
             {
+                restoring.Add(tab);
                 PrepareMemory(tab, t);
                 if (!t.Pinned && t.Group is { } gid && groups.TryGetValue(gid, out var group)) tab.Group = group;
-            });
+            }));
         }
-        if (startAt == state.Tabs.Count) await OpenTabAsync(null);
+        if (startAt == state.Tabs.Count && !TakenOver()) await OpenTabAsync(null);
         if (groups.Count > 0) KeepGroupsTogether();
         // The tab in front is never inside a folded group.
         if (Active?.Group is { Folded: true } shown) shown.Folded = false;

@@ -37,7 +37,66 @@ public sealed class BrowserFrame
         window.DpiChanged += (_, _) => Fit();
         window.StateChanged += (_, _) => Fit();
         Shell.LayoutChanged += OnLayout;
-        Shell.Ready += () => { Fit(); Window.Reveal(); };
+        Shell.Ready += () => { Fit(); Window.Reveal(); _ = DropSkeletonSoon(); };
+    }
+
+    // ---- The interface's outline while it is made ----
+    // The interface is a page: until the engine has started and drawn it (a second or more right after an update, when its
+    // caches are new), the window had only its own colour, a black frame nothing could be clicked in. Its outline (the
+    // toolbar's band and the address field) is drawn here by the compositor from the first frame, in the look's colours,
+    // under the interface, and goes once the interface has drawn itself over it.
+    private ContainerVisual? _skeleton;
+    private SpriteVisual? _skBand, _skLine, _skField;
+    private CompositionRoundedRectangleGeometry? _skFieldShape;
+
+    /// <summary>Shows the toolbar's outline (for the standard layout: tabs on top, the bar showing) until the interface is drawn.</summary>
+    public void ShowSkeleton(System.Windows.Media.Color band, System.Windows.Media.Color line, System.Windows.Media.Color field)
+    {
+        if (_skeleton is not null || Shell.IsLoaded) return;
+        var c = Window.Compositor;
+        _skeleton = c.CreateContainerVisual();
+        _skeleton.RelativeSizeAdjustment = System.Numerics.Vector2.One;
+        _skBand = c.CreateSpriteVisual();
+        _skBand.Brush = c.CreateColorBrush(Composition.Color(band));
+        _skLine = c.CreateSpriteVisual();
+        _skLine.Brush = c.CreateColorBrush(Composition.Color(line));
+        _skField = c.CreateSpriteVisual();
+        _skField.Brush = c.CreateColorBrush(Composition.Color(field));
+        _skFieldShape = c.CreateRoundedRectangleGeometry();
+        _skField.Clip = c.CreateGeometricClip(_skFieldShape);
+        _skeleton.Children.InsertAtTop(_skBand);
+        _skeleton.Children.InsertAtTop(_skLine);
+        _skeleton.Children.InsertAtTop(_skField);
+        Window.Root.Children.InsertAbove(_skeleton, Window.Backdrop); // under the interface
+        PlaceSkeleton();
+    }
+
+    /// <summary>Where the toolbar is drawn (browser.css: a 40 px tab row, a 48 px toolbar, the field 120 px in, 156 px short of the right).</summary>
+    private void PlaceSkeleton()
+    {
+        if (_skeleton is null || _skBand is null || _skLine is null || _skField is null || _skFieldShape is null) return;
+        var s = (float)Window.Scale;
+        float w = Window.ClientPixels.Width;
+        _skBand.Offset = new System.Numerics.Vector3(0, 40 * s, 0);
+        _skBand.Size = new System.Numerics.Vector2(w, 48 * s);
+        _skLine.Offset = new System.Numerics.Vector3(0, 88 * s - Math.Max(1, s), 0);
+        _skLine.Size = new System.Numerics.Vector2(w, Math.Max(1, s));
+        var fieldW = Math.Max(0, w - 276 * s);
+        _skField.Offset = new System.Numerics.Vector3(120 * s, 46 * s, 0);
+        _skField.Size = new System.Numerics.Vector2(fieldW, 36 * s);
+        _skFieldShape.Size = _skField.Size;
+        _skFieldShape.CornerRadius = new System.Numerics.Vector2(10 * s, 10 * s);
+    }
+
+    /// <summary>The interface is drawn: its outline goes (after a moment, so the interface's first picture is on screen).</summary>
+    private async Task DropSkeletonSoon()
+    {
+        if (_skeleton is not { } sk) return;
+        await Task.Delay(150);
+        _skeleton = null;
+        try { sk.Parent?.Children.Remove(sk); sk.Dispose(); } catch { /* the window went */ }
+        _skBand = _skLine = _skField = null;
+        _skFieldShape = null;
     }
 
     public Surface Window { get; }
@@ -209,6 +268,7 @@ public sealed class BrowserFrame
         var c = Window.ClientPixels;
         var all = new RECT(0, 0, c.Width, c.Height);
         if (!Shell.Bounds.Equals(all)) Shell.Bounds = all;
+        PlaceSkeleton();
         OnLayout();
     }
 

@@ -227,6 +227,15 @@ public partial class App : Application
 
         // Only one Vireo, whatever the profile: a second launch hands its request (and the profile it names) to the first and leaves.
         var instance = new SingleInstance(AppFolder());
+        // "Vireo.exe --quit" (the uninstaller, before it removes the files): the running Vireo saves everything and quits,
+        // as its own Quit does; with none running there is nothing to do.
+        if (e.Args.Contains("--quit"))
+        {
+            if (!instance.IsFirst) instance.Send(ForProfile("", QuitRequest));
+            instance.Dispose();
+            Shutdown(0);
+            return;
+        }
         if (!instance.IsFirst)
         {
             // Windows starting Vireo at sign-in (or after an update) while it already runs: nothing to do, and nothing comes forward.
@@ -243,6 +252,7 @@ public partial class App : Application
             instance.Received += request => Dispatcher.BeginInvoke(() =>
             {
                 var (profile, link) = ProfileOf(request);
+                if (link == QuitRequest) { Vireo.MainWindow.QuitAll(); return; }
                 if (link == DownloadsRequest) { Vireo.MainWindow.ShowDownloadsFromOutside(); return; }
                 // A magnet link or a .torrent file opened with Vireo: the Add torrent sheet in the Downloads window.
                 if (Vireo.MainWindow.OpenTorrentFromOutside(link)) return;
@@ -371,6 +381,9 @@ public partial class App : Application
     internal static string? AppArg(string[] args) =>
         args.FirstOrDefault(a => a.StartsWith("--app=", StringComparison.Ordinal))?[6..] is { Length: > 0 and <= 60 } id
         && System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-z0-9][a-z0-9-]*$") ? id : null;
+
+    /// <summary>What a second start sends to ask the running Vireo to save and quit ("Vireo.exe --quit").</summary>
+    internal const string QuitRequest = "vireo:quit";
 
     /// <summary>What a second start sends to ask for the Prism widget ("Vireo.exe --widget").</summary>
     internal const string WidgetRequest = "vireo:widget";

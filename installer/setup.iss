@@ -279,10 +279,53 @@ begin
 end;
 
 { The program goes; the person's browsing data stays unless they say otherwise (a reinstall then finds it all again). }
+{ Before the files go: a Vireo still running (often only as its icons by the clock) is asked to save everything and quit,
+  as its own Quit does, and given a few seconds; whatever still runs from the install folder is then ended. Without this
+  its files stayed locked: Vireo.exe and a few others were left behind, and Vireo went on running from a half-removed
+  folder. }
+procedure QuitVireoBeforeRemoving;
+var
+  Folder: String;
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{app}\Vireo.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Folder := ExpandConstant('{app}');
+  StringChangeEx(Folder, '''', '''''', True);
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$d = ''' + Folder + '\''; ' +
+    '$mine = { Get-Process Vireo, msedgewebview2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } }; ' +
+    'for ($i = 0; $i -lt 40 -and (& $mine); $i++) { Start-Sleep -Milliseconds 250 }; ' +
+    '& $mine | ForEach-Object { $_.Kill(); [void]$_.WaitForExit(5000) }"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+{ The shortcuts Vireo itself made outside the Start menu: on the desktop (sites installed as apps, profiles) and pinned to
+  the taskbar or Start. Only shortcuts that open this install of Vireo; nothing else is touched. }
+procedure RemoveVireoShortcuts;
+var
+  Folder: String;
+  Code: Integer;
+begin
+  Folder := ExpandConstant('{app}');
+  StringChangeEx(Folder, '''', '''''', True);
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$d = ''' + Folder + '\''; $ws = New-Object -ComObject WScript.Shell; ' +
+    '$pins = Join-Path $env:APPDATA ''Microsoft\Internet Explorer\Quick Launch\User Pinned''; ' +
+    'foreach ($f in @([Environment]::GetFolderPath(''Desktop''), (Join-Path $pins ''TaskBar''), (Join-Path $pins ''StartMenu''))) { ' +
+    'Get-ChildItem -LiteralPath $f -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object { $ws.CreateShortcut($_.FullName).TargetPath.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } | Remove-Item -Force -ErrorAction SilentlyContinue }"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Data: String;
 begin
+  if CurUninstallStep = usUninstall then
+  begin
+    QuitVireoBeforeRemoving;
+    RemoveVireoShortcuts;
+    Exit;
+  end;
   if CurUninstallStep <> usPostUninstall then Exit;
   Data := ExpandConstant('{localappdata}\Vireo');
   if UninstallSilent or not DirExists(Data) then Exit;

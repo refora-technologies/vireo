@@ -122,11 +122,19 @@ public partial class MainWindow
             view.IsVisible = true;
             view.Shown = false;
             // While it waits, its own movement (an animated background) stands still: drawn once, not every frame.
-            _ = core.ExecuteScriptAsync("document.documentElement.classList.add('parked')");
+            _ = HoldStill(core, true);
         }
         if (!tab.IsLoading) { Draw(); return; }
         void Loaded(object? s, CoreWebView2NavigationCompletedEventArgs e) { core.NavigationCompleted -= Loaded; Dispatcher.BeginInvoke(Draw, DispatcherPriority.ApplicationIdle); }
         core.NavigationCompleted += Loaded;
+    }
+
+    /// <summary>The page's own movement held still while it waits, or let go (said quietly: never counted as a click in it).</summary>
+    private static async Task HoldStill(CoreWebView2? core, bool on)
+    {
+        if (core is null) return;
+        try { await EvaluateQuietlyAsync(core, $"document.documentElement.classList.toggle('parked', {(on ? "true" : "false")})"); }
+        catch { /* the page went away */ }
     }
 
     /// <summary>The spare start page, taken for a new tab (null: none ready, or made with other settings: a new one is made).</summary>
@@ -146,7 +154,7 @@ public partial class MainWindow
         // Drawn ahead out of sight: it stays shown to the engine (no hiding and showing again, slow when the engine is busy);
         // the way a tab comes on screen (Swap, Glide) puts its visual on screen (WebLayer.IsVisible), and it moves again.
         if (spare.View is { IsVisible: true, Shown: false } ahead)
-            _ = ahead.CoreWebView2?.ExecuteScriptAsync("document.documentElement.classList.remove('parked')");
+            _ = HoldStill(ahead.CoreWebView2, false);
         if (spare.View?.CoreWebView2 is null || !spare.IsStartPage || _spareKey != SpareKey()) { DisposeView(spare); return null; }
         return spare;
     }

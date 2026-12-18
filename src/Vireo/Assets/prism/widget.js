@@ -513,7 +513,7 @@ function closeMenus() { $('#menu').hidden = true; togglePrefs(false); }
 let prefsWarmed = false;
 function warmPrefs() {
   const p = $('#prefs');
-  if (prefsWarmed || !p.hidden || document.hidden) return;
+  if (prefsWarmed || !p.hidden || document.hidden || document.documentElement.dataset.noPrefsWarm) return;
   prefsWarmed = true;
   document.documentElement.dataset.prefsWarm = 'drawing';
   p.classList.add('warming');

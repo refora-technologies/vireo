@@ -47,6 +47,7 @@ internal sealed partial class SelfTest
         PrismWidget.ShowWidget();
         await WaitFor(() => PrismWidget.IsShowing && PrismWidget.PageReadyForTest, 20000);
         Console.WriteLine($"SMOOTH  Apps ready, the first time: {appsClock.ElapsedMilliseconds} ms");
+        if (Environment.GetEnvironmentVariable("VIREO_NO_PREFS_WARM") == "1") await AppsEval("(() => { document.documentElement.dataset.noPrefsWarm = '1'; return 'ok'; })()");
         results.Add(new { name = "Apps ready, the first time", ms = appsClock.ElapsedMilliseconds });
         await Task.Delay(800);
 

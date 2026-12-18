@@ -35,6 +35,8 @@ public sealed class TorrentInfo
     internal long UploadedBefore;
     public DateTime? SharingSince { get; set; }
     public bool Sharing { get; internal set; }
+    /// <summary>Finished and being stopped (not shared): it reads as finished once its files are closed.</summary>
+    internal bool Finishing;
     public bool IsFolder { get; internal set; }
     public int Peers { get; internal set; }
     public int Seeds { get; internal set; }
@@ -359,11 +361,25 @@ public sealed partial class DownloadEngine
                     item.Speed = 0;
                     Interlocked.Exchange(ref item.StreamBytes, item.Total);
                     t.Size = torrent.Files.Sum(f => f.Length);
-                    string? note = null;
-                    if (t.Share == ShareRule.None) _ = m.StopAsync();
-                    else if (TorrentHost.NotOnMetered && TorrentHost.Metered()) { _ = m.StopAsync(); note = "Not shared: the connection is metered"; }
-                    else { t.SharingSince = DateTime.Now; t.Sharing = true; }
-                    lock (item.Lock) { item.Note = note; item.CompletedAt = DateTime.Now; item.State = DownloadState.Completed; }
+                    var metered = t.Share != ShareRule.None && TorrentHost.NotOnMetered && TorrentHost.Metered();
+                    if (t.Share == ShareRule.None || metered)
+                    {
+                        // Not shared: it reads as finished only once the torrent has stopped and closed its files. Marked at
+                        // once, the files were still open for writing for a moment, and opening or moving one right away
+                        // (Open on the notice, say) could fail with "in use".
+                        if (t.Finishing) return;
+                        t.Finishing = true;
+                        var note = metered ? "Not shared: the connection is metered" : null;
+                        _ = m.StopAsync().ContinueWith(_ =>
+                        {
+                            lock (item.Lock) { item.Note = note; item.CompletedAt = DateTime.Now; item.State = DownloadState.Completed; }
+                            Changed(item, save: true);
+                        }, TaskScheduler.Default);
+                        return;
+                    }
+                    t.SharingSince = DateTime.Now;
+                    t.Sharing = true;
+                    lock (item.Lock) { item.Note = null; item.CompletedAt = DateTime.Now; item.State = DownloadState.Completed; }
                     Changed(item, save: true);
                     return;
                 }

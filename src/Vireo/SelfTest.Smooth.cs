@@ -50,6 +50,26 @@ internal sealed partial class SelfTest
         results.Add(new { name = "Apps ready, the first time", ms = appsClock.ElapsedMilliseconds });
         await Task.Delay(800);
 
+        // ---- Apps' Options page sliding in (its style previews are small live players) ----
+        if (PrismWidget.WindowForTest is { } optApps)
+        {
+            var optHwnd = new System.Windows.Interop.WindowInteropHelper(optApps).Handle;
+            const string PageWatch = "(() => { const w = window.__ow = { raf: [], long: [] }; const end = performance.now() + 1000; const f = (n) => { w.raf.push(n); if (n < end) requestAnimationFrame(f); }; requestAnimationFrame(f); try { const o = new PerformanceObserver((l) => { for (const e of l.getEntries()) w.long.push(Math.round(e.startTime - w.raf[0]) + '+' + Math.round(e.duration)); }); o.observe({ type: 'longtask' }); w.o = o; } catch {} return 'ok'; })()";
+            const string PageRead = "(() => { const w = window.__ow; if (!w) return 'none'; w.o && w.o.disconnect(); const big = []; for (let i = 1; i < w.raf.length; i++) { const g = w.raf[i] - w.raf[i - 1]; if (g > 25) big.push([Math.round(w.raf[i - 1] - w.raf[0]), Math.round(g)]); } return 'page frames ' + w.raf.length + ', gaps over 25 ms ' + JSON.stringify(big) + ', long tasks ' + JSON.stringify(w.long); })()";
+            await Task.Delay(4000); // as a person would come to it: Apps has been up a moment
+            Console.WriteLine($"INFO    Options drawn ahead before the first opening: {await AppsEval("document.documentElement.dataset.prefsWarm || 'not run'")}, page visible: {await AppsEval("document.visibilityState")}");
+            for (var round = 1; round <= 2; round++)
+            {
+                await Task.Delay(800);
+                await AppsEval(PageWatch);
+                await Measure($"Apps options open ({round})", optHwnd, 700, async () => { await AppsEval("document.getElementById('btnPrefs').click()"); });
+                Console.WriteLine($"WHY     Apps options open ({round}): {JsonSerializer.Deserialize<string>(await AppsEval(PageRead))}");
+                await Task.Delay(600);
+                await AppsEval("document.getElementById('btnPrefsBack').click()");
+                await Task.Delay(700);
+            }
+        }
+
         // ---- The Island: something playing, the real pointer resting on the pill ----
         var tab = await w.OpenTabAsync(baseUrl + "/pages/file.html");
         await WaitFor(() => !tab.IsLoading && tab.Title.Length > 0);

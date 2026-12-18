@@ -579,6 +579,7 @@
       sec.append(lookAbout);
       row.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { useLook(b.dataset.v); api.savePrefs({ nowPlayingLook: look }); }));
       document.getElementById('btnPrefs')?.addEventListener('click', () => requestAnimationFrame(() => { placeNpThumb(); paintMinis(); }));
+      document.addEventListener('vireo:prefs-shown', () => { placeNpThumb(); paintMinis(); }); // drawn ahead (widget.js, warmPrefs)
     }
     // A tile's picture is the real player, as it looks in Apps (356 px wide), playing a sample song, made small: what
     // you see in the tile is what you get. Not live and not clickable.

@@ -157,6 +157,12 @@ body.no-names .app .dot { bottom: 4px; }
   background: rgb(14, 18, 17); animation: slideIn .24s cubic-bezier(.32, .72, 0, 1);
 }
 .prefs.closing { animation: slideOut .18s cubic-bezier(.4, 0, 1, 1) forwards; }
+/* The style previews (small live players with glass) wait while the page slides in, then fade in: drawing them in the
+   slide's frames held the screen still for a moment the first time. */
+.prefs .np-thumb > * { transition: opacity .15s ease-out; }
+.prefs.arriving .np-thumb > *, .prefs .np-thumb.waiting > * { opacity: 0; transition: none; }
+/* Drawn once before it is first opened (widget.js, warmPrefs): at 1%, not clickable, not moving. */
+.prefs.warming { opacity: .01 !important; pointer-events: none !important; animation: none !important; }
 @keyframes slideIn { from { transform: translateX(40%); opacity: 0; } }
 @keyframes slideOut { to { transform: translateX(30%); opacity: 0; } }
 .op-head { display: flex; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 2; margin: 0 -14px 6px; padding: 14px 10px 8px 8px;

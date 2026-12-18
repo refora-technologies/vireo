@@ -483,19 +483,55 @@ function setUi(k, v) {
 }
 function togglePrefs(force) {
   const p = $('#prefs');
-  const open = force ?? p.hidden;
+  const open = force ?? (p.hidden || p.classList.contains('warming')); // being drawn ahead counts as closed
   if (open) {
-    p.classList.remove('closing'); p.hidden = false; p.scrollTop = 0; $('#btnPrefs').classList.add('on');
+    p.classList.remove('closing', 'warming'); p.classList.add('arriving'); p.hidden = false; p.scrollTop = 0; $('#btnPrefs').classList.add('on');
+    // The previews come one after another once the page is in place (.24 s): drawn together, they held the screen still.
+    clearTimeout(p._arrived);
+    const thumbs = [...p.querySelectorAll('.np-thumb')];
+    thumbs.forEach((t) => t.classList.add('waiting'));
+    p._arrived = setTimeout(() => {
+      p.classList.remove('arriving');
+      thumbs.forEach((t, i) => setTimeout(() => t.classList.remove('waiting'), i * 50));
+    }, 250);
     requestAnimationFrame(() => { placeThumb($('#segSize')); placeThumb($('#segHome')); $('#btnPrefsBack').focus({ preventScroll: true }); });
     fitWindow();
     return;
   }
   if (p.hidden) return;
+  if (p.classList.contains('warming')) { p.hidden = true; p.classList.remove('warming'); return; } // drawn ahead, never shown
   $('#btnPrefs').classList.remove('on');
   p.classList.add('closing');
   setTimeout(() => { p.hidden = true; p.classList.remove('closing'); fitWindow(); }, 190);
 }
 function closeMenus() { $('#menu').hidden = true; togglePrefs(false); }
+
+/* Options drawn once before they are first opened: the first opening built and drew the page, with its seven small live
+   players, in the click's frames and stood still for almost half a second on a slow computer; later ones were smooth.
+   So once Apps is up and quiet, the page is laid out and drawn for a few frames at 1% (not seen, not clickable), then
+   hidden again. */
+let prefsWarmed = false;
+function warmPrefs() {
+  const p = $('#prefs');
+  if (prefsWarmed || !p.hidden || document.hidden) return;
+  prefsWarmed = true;
+  document.documentElement.dataset.prefsWarm = 'drawing';
+  p.classList.add('warming');
+  p.hidden = false;
+  document.dispatchEvent(new Event('vireo:prefs-shown'));
+  // Long enough for the drawing itself, which the graphics engine does apart from the page's frames (the glass in some
+  // previews is set up the first time it is drawn).
+  setTimeout(() => {
+    if (!p.classList.contains('warming')) return; // opened for real meanwhile
+    p.hidden = true;
+    p.classList.remove('warming');
+    document.documentElement.dataset.prefsWarm = 'done';
+  }, 600);
+}
+function warmPrefsSoon() {
+  const go = () => (window.requestIdleCallback ? requestIdleCallback(warmPrefs, { timeout: 2500 }) : warmPrefs());
+  setTimeout(go, 1200);
+}
 
 /* ---------- wiring ---------- */
 $('#btnMin').addEventListener('click', () => api.minimize());
@@ -608,6 +644,7 @@ api.onUserApps?.((list) => { useUserApps(list); refreshInstalled().then(() => { 
 // "Order by use": the order is brought up to date when the widget comes back, never while you look at it.
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) { backToFavs(); return; } // Apps opens on your favourites next time
+  warmPrefsSoon();
   if ($('#content').dataset.searching) return;
   const fresh = (await api.getPrefs()) || {};
   const was = shownFavs().join();
@@ -630,4 +667,5 @@ document.addEventListener('visibilitychange', async () => {
   useProfiles(await api.getProfiles?.().catch(() => null));
   showProfile(prefs.userProfile);
   render();
+  warmPrefsSoon(); // Options drawn once while nothing else is going on
 })();

@@ -255,22 +255,49 @@ end;
 
 { Closing Vireo first (CloseApplications above) asks it to close and waits for it. A Vireo that did not answer in time,
   such as one left only as the icon by the clock, would still hold its files and the copy would stop with "Access is
-  denied". Whatever still runs from the install folder (Vireo, and the processes of the engine the 1.3.0 test builds
-  shipped in it) is ended here, just before the files are replaced: by then it has saved its tabs, and unfinished
-  downloads carry on next time. Only what runs from this install, never another program (Windows' own WebView2 Runtime
-  lives elsewhere). }
+  denied". So just before the files are replaced, whatever still runs from the install folder (Vireo, and the processes
+  of the engine the 1.3.0 test builds shipped in it) is ended. Only what runs from this install, never another program
+  (Windows' own WebView2 Runtime lives elsewhere).
+  Vireo is first asked to close the way Windows asks when it shuts down (the Restart Manager): it saves its tabs, clears
+  its "running" mark and quits, in a fraction of a second. This step runs before Setup's own request, and ending Vireo
+  outright here, as it once did, left the mark behind: every update was then followed by "Vireo closed unexpectedly".
+  Only what has not quit within five seconds is ended. }
 procedure EndVireoStillRunning;
 var
-  Folder: String;
+  Script: String;
   Code: Integer;
 begin
-  Folder := ExpandConstant('{app}');
-  StringChangeEx(Folder, '''', '''''', True);
+  Script := ExpandConstant('{tmp}\end-vireo.ps1');
+  SaveStringToFile(Script,
+    'param([string]$d)' + #13#10 +
+    '$d = $d.TrimEnd(''\'') + ''\''' + #13#10 +
+    '$mine = { Get-Process Vireo, msedgewebview2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } }' + #13#10 +
+    '$vireo = { & $mine | Where-Object { $_.ProcessName -eq ''Vireo'' } }' + #13#10 +
+    'if (& $vireo) {' + #13#10 +
+    '  try {' + #13#10 +
+    '    Add-Type -TypeDefinition @"' + #13#10 +
+    'using System; using System.Runtime.InteropServices; using System.Text;' + #13#10 +
+    'public static class VireoRm {' + #13#10 +
+    '  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] public static extern int RmStartSession(out uint h, int f, StringBuilder key);' + #13#10 +
+    '  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] public static extern int RmRegisterResources(uint h, uint n, string[] files, uint a, IntPtr apps, uint s, string[] svcs);' + #13#10 +
+    '  [DllImport("rstrtmgr.dll")] public static extern int RmShutdown(uint h, uint flags, IntPtr cb);' + #13#10 +
+    '  [DllImport("rstrtmgr.dll")] public static extern int RmEndSession(uint h);' + #13#10 +
+    '}' + #13#10 +
+    '"@' + #13#10 +
+    '    $h = 0; $k = New-Object Text.StringBuilder 64' + #13#10 +
+    '    if ([VireoRm]::RmStartSession([ref]$h, 0, $k) -eq 0) {' + #13#10 +
+    '      [void][VireoRm]::RmRegisterResources($h, 1, @($d + ''Vireo.exe''), 0, [IntPtr]::Zero, 0, $null)' + #13#10 +
+    '      [void][VireoRm]::RmShutdown($h, 1, [IntPtr]::Zero)' + #13#10 +
+    '      [void][VireoRm]::RmEndSession($h)' + #13#10 +
+    '    }' + #13#10 +
+    '  } catch { }' + #13#10 +
+    '  for ($i = 0; $i -lt 20 -and (& $vireo); $i++) { Start-Sleep -Milliseconds 250 }' + #13#10 +
+    '}' + #13#10 +
+    '& $mine | ForEach-Object { try { $_.Kill(); [void]$_.WaitForExit(5000) } catch { } }' + #13#10, False);
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$d = ''' + Folder + '\''; ' +
-    'Get-Process Vireo, msedgewebview2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } | ' +
-    'ForEach-Object { $_.Kill(); [void]$_.WaitForExit(5000) }"',
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + Script + '" -d "' + ExpandConstant('{app}') + '"',
     '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Log(Format('Vireo asked to close before the copy (exit %d)', [Code]));
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -316,6 +343,24 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
+// The program folder, once empty: the engine's helper processes (not Vireo's own files, the shared runtime's) can still be
+// finishing with it as their working folder when the uninstaller gets there, which left an empty folder behind. Tried
+// again for a few seconds; only ever removed when empty.
+procedure RemoveEmptyProgramFolder;
+var
+  I: Integer;
+  Dir: String;
+begin
+  Dir := ExpandConstant('{app}');
+  for I := 1 to 20 do
+  begin
+    if not DirExists(Dir) then Exit;
+    if RemoveDir(Dir) then Exit;
+    Sleep(250);
+  end;
+  Log('The program folder is still there (not empty, or in use): ' + Dir);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Data: String;
@@ -327,6 +372,7 @@ begin
     Exit;
   end;
   if CurUninstallStep <> usPostUninstall then Exit;
+  RemoveEmptyProgramFolder;
   Data := ExpandConstant('{localappdata}\Vireo');
   if UninstallSilent or not DirExists(Data) then Exit;
   if MsgBox('Also delete your Vireo browsing data from this computer?' + #13#10 + #13#10 +

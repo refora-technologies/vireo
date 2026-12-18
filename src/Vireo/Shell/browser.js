@@ -193,9 +193,13 @@ $('#exit-full').addEventListener('click', () => send('cmd', { id: 'exit-fullscre
 /** The window saw the pointer reach the top edge (or Ctrl+L, or a menu key) while the bar is hidden. */
 on('reveal', d => {
   if (!root.classList.contains('bar-hidden')) return;
-  if (!d.on && busy()) return; // in use (typing in the address box, a menu open): it stays
+  // In use (typing in the address box, a menu open): it stays. The window sees where the pointer really is, so whether the
+  // pointer is over the bar is its call; and the box counts only while this page has the keyboard (the box stays the
+  // focused element after a click in the page, which takes the keyboard). A "no" is said back, so both agree it is down.
+  if (!d.on && inUse()) { send('reveal', { on: true }); return; }
   setReveal(!!d.on);
 });
+const inUse = () => menu.isOpen() || (document.hasFocus() && document.activeElement === $('#address'));
 
 // The bar is folded by the window, which sees the pointer everywhere: over the bar's top strip (which drags the window, so
 // Windows keeps the pointer there to itself) this page never sees it, and folding on its own would fold the bar under a

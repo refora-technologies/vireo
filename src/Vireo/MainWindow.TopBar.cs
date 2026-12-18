@@ -44,6 +44,18 @@ public partial class MainWindow
     private string? _revealedFor;
 
     private DispatcherTimer? _barWatch;
+    private DateTime _heldSince = DateTime.MaxValue; // the bar kept down for something in use while the pointer is off it
+    private bool _heldLogged;
+
+    /// <summary>The bar kept down a long time while the pointer is in the page: what keeps it is written down once, so a bar
+    /// that stays (it pushes the page's bottom off the window) can be traced.</summary>
+    private void NoteBarHeld(DateTime now, bool typing)
+    {
+        if (_heldSince == DateTime.MaxValue) { _heldSince = now; return; }
+        if (_heldLogged || (now - _heldSince).TotalSeconds < 20) return;
+        _heldLogged = true;
+        App.Log($"Top bar kept down 20 s with the pointer off it: address {Address.IsKeyboardFocused} (interface has keys {Input.Focused == Shell}), typing {typing}, menu {_menuOpen}, page info {_pageInfoOpen}, find {_findOpen}, held {now < _holdUntil}", null);
+    }
     private DateTime _holdUntil;            // kept shown until then (Alt, loading)
     private DateTime _inPageSince = DateTime.MaxValue;
     private DateTime _hotSince = DateTime.MaxValue;
@@ -113,6 +125,7 @@ public partial class MainWindow
         _barDown = on;
         _barWanted = on;
         if (!on) _holdUntil = default;
+        else _inPageSince = DateTime.MaxValue; // kept down by the interface (in use there): asked again after the grace, not at once
     }
 
     /// <summary>
@@ -179,8 +192,12 @@ public partial class MainWindow
         // On the bar: over it (its top strip included), or in the few pixels above a window lower on the screen, which bring it.
         var onBar = insideX && fromTop <= barBottom + LeaveMargin && c.Y <= bottom
             && (fromTop >= 0 ? mine : fromEdge >= -above - 2 && Host.Win32.GetForegroundWindow() == Handle);
-        var busy = Address.IsKeyboardFocused || _menuOpen || _pageInfoOpen || _findOpen || now < _holdUntil;
-        if (onBar || busy) { _inPageSince = DateTime.MaxValue; return; }
+        // The address box counts only while the interface really has the keyboard (not a page that took it).
+        var typing = Address.IsKeyboardFocused && Input.Focused == Shell;
+        var busy = typing || _menuOpen || _pageInfoOpen || _findOpen || now < _holdUntil;
+        if (onBar) { _inPageSince = DateTime.MaxValue; _heldSince = DateTime.MaxValue; return; }
+        if (busy) { _inPageSince = DateTime.MaxValue; NoteBarHeld(now, typing); return; }
+        _heldSince = DateTime.MaxValue;
         var below = fromTop - barBottom;
         var inPage = insideX && mine && c.Y <= bottom;
         if (inPage && below > LeaveMargin && BarIntent.MovingDown(_moves, _movesNow, BarIntent.DiveSpeed)) { AskBar(false); return; }

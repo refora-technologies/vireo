@@ -510,10 +510,27 @@ function closeMenus() { $('#menu').hidden = true; togglePrefs(false); }
    players, in the click's frames and stood still for almost half a second on a slow computer; later ones were smooth.
    So once Apps is up and quiet, the page is laid out and drawn for a few frames at 1% (not seen, not clickable), then
    hidden again. */
-let prefsWarmed = false;
+let prefsWarmed = false, prefsWarmTimer = 0, lastInput = 0;
+// The warm-up never runs while you use Apps: scrolling the list while the page was being drawn made the scroll stutter.
+// It waits for 1.5 s without wheel, click or key, and anything you do while it draws stops it; it tries again later.
+const QUIET_MS = 1500;
+function noteInput() {
+  lastInput = performance.now();
+  const p = $('#prefs');
+  if (p.classList.contains('warming')) {
+    p.hidden = true; p.classList.remove('warming');
+    clearTimeout(prefsWarmTimer);
+    prefsWarmed = false;
+    document.documentElement.dataset.prefsWarm = 'stopped';
+    warmPrefsSoon();
+  }
+}
+for (const ev of ['wheel', 'pointerdown', 'keydown', 'touchstart']) addEventListener(ev, noteInput, { capture: true, passive: true });
 function warmPrefs() {
   const p = $('#prefs');
   if (prefsWarmed || !p.hidden || document.hidden || document.documentElement.dataset.noPrefsWarm) return;
+  const quietFor = performance.now() - lastInput;
+  if (quietFor < QUIET_MS) { setTimeout(warmPrefsIdle, QUIET_MS - quietFor + 50); return; }
   prefsWarmed = true;
   document.documentElement.dataset.prefsWarm = 'drawing';
   p.classList.add('warming');
@@ -521,17 +538,16 @@ function warmPrefs() {
   document.dispatchEvent(new Event('vireo:prefs-shown'));
   // Long enough for the drawing itself, which the graphics engine does apart from the page's frames (the glass in some
   // previews is set up the first time it is drawn).
-  setTimeout(() => {
+  clearTimeout(prefsWarmTimer);
+  prefsWarmTimer = setTimeout(() => {
     if (!p.classList.contains('warming')) return; // opened for real meanwhile
     p.hidden = true;
     p.classList.remove('warming');
     document.documentElement.dataset.prefsWarm = 'done';
   }, 600);
 }
-function warmPrefsSoon() {
-  const go = () => (window.requestIdleCallback ? requestIdleCallback(warmPrefs, { timeout: 2500 }) : warmPrefs());
-  setTimeout(go, 1200);
-}
+function warmPrefsIdle() { window.requestIdleCallback ? requestIdleCallback(warmPrefs, { timeout: 2500 }) : warmPrefs(); }
+function warmPrefsSoon() { setTimeout(warmPrefsIdle, 1200); }
 
 /* ---------- wiring ---------- */
 $('#btnMin').addEventListener('click', () => api.minimize());

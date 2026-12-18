@@ -79,8 +79,22 @@ internal sealed class OmniboxModel(MainWindow window)
     /// </summary>
     public void KeyboardWentToPage()
     {
-        // A page's word that arrives just after the box was asked for (Ctrl+L right after a click in the page) is older news.
-        if (Environment.TickCount64 - _focusAskedAt < 500) return;
+        // A page's word that arrives just after the box was asked for (Ctrl+L right after a click in the page) is older news,
+        // but only if the box really has the keyboard once that moment is over: a page that takes it as it loads would
+        // otherwise leave the box counted as in use for good (it held the folded top bar down over the page).
+        var since = Environment.TickCount64 - _focusAskedAt;
+        if (since < 500)
+        {
+            var asked = _focusAskedAt;
+            var later = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(520 - since) };
+            later.Tick += (_, _) =>
+            {
+                later.Stop();
+                if (_focusAskedAt == asked && window.Input.Focused != window.Shell && IsKeyboardFocused) { IsKeyboardFocused = false; LostKeyboardFocus?.Invoke(); }
+            };
+            later.Start();
+            return;
+        }
         if (IsKeyboardFocused) { IsKeyboardFocused = false; LostKeyboardFocus?.Invoke(); }
     }
 

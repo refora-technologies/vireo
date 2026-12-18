@@ -204,6 +204,57 @@ internal sealed partial class SelfTest
             Check("with the page pushed down, a click lands where the page now is", tab.Title == "avatar clicked", tab.Title);
             win.RevealBarForTest(false);
 
+            // The bar the interface shows, not only what the window asked for: once the window asks it up, it goes up there too
+            // (a refusal there kept it down over a page whose bottom it pushed off the window).
+            async Task<bool> ShownInInterface() => await win.ShellQueryAsync<bool>("document.documentElement.classList.contains('bar-shown')");
+            async Task<double> FoldsInInterfaceWithin(int ms)
+            {
+                var c = Stopwatch.StartNew();
+                while (c.Elapsed.TotalMilliseconds < ms) { if (!await ShownInInterface()) return c.Elapsed.TotalMilliseconds; await Task.Delay(20); }
+                return -1;
+            }
+            async Task ClickPageAt(double x, double y)
+            {
+                PointerTo(x, y);
+                await Task.Delay(120);
+                SendMouse(2, [new MouseInput { Type = 0, Flags = 0x0002 }, new MouseInput { Type = 0, Flags = 0x0004 }], Marshal.SizeOf<MouseInput>());
+            }
+            // After the address box was used: a click in the page, then the pointer off the bar.
+            await Reset();
+            win.FocusAddressForTest();
+            await Task.Delay(500);
+            await ClickPageAt(searchX, Y(600));
+            await Task.Delay(400);
+            win.RevealBarForTest(false);
+            var afterAddress = await FoldsInInterfaceWithin(1500);
+            Check("after the address box was used and the page clicked, the bar folds away in the interface too", afterAddress >= 0,
+                afterAddress < 0 ? $"still shown (window wants it: {win.BarWantedForTest})" : $"{afterAddress:0} ms");
+            // The address box asked for, and the page taking the keyboard at once (a page that takes it as it loads).
+            await Reset();
+            win.FocusAddressForTest();
+            await Task.Delay(60);
+            await ClickPageAt(searchX, Y(600));
+            await Task.Delay(900);
+            win.RevealBarForTest(false);
+            var quick = await FoldsInInterfaceWithin(1500);
+            Check("the address box asked for and the page taking the keyboard at once: the bar still folds away", quick >= 0 && !win.Address.IsKeyboardFocused,
+                quick < 0 ? $"still shown (address counted as in use: {win.Address.IsKeyboardFocused})" : $"{quick:0} ms, address in use {win.Address.IsKeyboardFocused}");
+            // The pointer on a toolbar button, up onto the top strip, then straight down into the page.
+            await Reset();
+            await HandMove(searchX, Y(400), searchX, Y(5), 350);
+            await WaitFor(() => win.BarWantedForTest, 1000);
+            await Task.Delay(400);
+            var (stripTop, stripBar) = win.BarEdgesForTest();
+            PointerTo(searchX, stripBar - 20 * s); // on the toolbar (the address box row)
+            await Task.Delay(300);
+            PointerTo(searchX, stripTop + 4 * s); // the top strip (drags the window)
+            await Task.Delay(300);
+            await HandMove(searchX, stripTop + 4 * s, searchX, Y(500), 250);
+            var afterStrip = await FoldsInInterfaceWithin(1500);
+            Check("from the bar's top strip straight into the page, the bar folds away in the interface too", afterStrip >= 0,
+                afterStrip < 0 ? $"still shown (window wants it: {win.BarWantedForTest})" : $"{afterStrip:0} ms");
+            win.RevealBarForTest(false);
+
             // Resting at the very top (the edge, then the bar's top strip, which drags the window): it comes once and stays.
             async Task<(int Flips, bool Shown)> Rest(double x, double y, int ms)
             {

@@ -42,7 +42,7 @@ internal sealed partial class SelfTest
         await Task.Delay(300);
         Check("and the address box still shows the address asked for (it can be read and changed)", w.AddressText.Contains("no-such-host.vireo-test.invalid/page") && secure.Url.Contains("no-such-host"), $"'{w.AddressText}' / {secure.Url}");
         await Shot("16-not-secure");
-        await w.RunScriptAsync(secure, "document.querySelector('button').click()");
+        await w.RunScriptAsync(secure, "document.querySelector('[data-a=http]').click()"); // "Continue to ..." on Vireo's page
         await Task.Delay(1500);
         Check("choosing to continue is remembered for that site", w.HttpAllowedFor("no-such-host.vireo-test.invalid"));
         w.Settings.HttpsOnly = false;

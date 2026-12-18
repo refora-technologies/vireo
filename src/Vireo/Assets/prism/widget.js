@@ -485,6 +485,11 @@ function togglePrefs(force) {
   const p = $('#prefs');
   const open = force ?? (p.hidden || p.classList.contains('warming')); // being drawn ahead counts as closed
   if (open) {
+    // Opened while being drawn ahead: it is already laid out and drawn in its place, so it shows at once. Starting the
+    // slide from there left it stuck on the slide's first frame (off to the side, see-through) for a second or more.
+    const drawn = p.classList.contains('warming');
+    p.style.animation = drawn ? 'none' : '';
+    if (drawn) { clearTimeout(prefsWarmTimer); document.documentElement.dataset.prefsWarm = 'opened'; }
     p.classList.remove('closing', 'warming'); p.classList.add('arriving'); p.hidden = false; p.scrollTop = 0; $('#btnPrefs').classList.add('on');
     // The previews come one after another once the page is in place (.24 s): drawn together, they held the screen still.
     clearTimeout(p._arrived);
@@ -501,6 +506,7 @@ function togglePrefs(force) {
   if (p.hidden) return;
   if (p.classList.contains('warming')) { p.hidden = true; p.classList.remove('warming'); return; } // drawn ahead, never shown
   $('#btnPrefs').classList.remove('on');
+  p.style.animation = ''; // its own slide out (and the next opening slides in again)
   p.classList.add('closing');
   setTimeout(() => { p.hidden = true; p.classList.remove('closing'); fitWindow(); }, 190);
 }

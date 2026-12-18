@@ -46,7 +46,8 @@ internal sealed partial class SelfTest
             await Task.Delay(900);
             var page = (await AppsEval("(() => { const p = document.getElementById('prefs'), r = p.getBoundingClientRect(); return [p.hidden ? 'hidden' : 'shown', Math.round(r.left), Math.round(r.top), Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom), document.querySelector('.op-t')?.textContent].join(' | '); })()")).Trim('"');
             var sizeOpen = PrismWidget.WindowForTest is { } wo ? (wo.ActualWidth, wo.ActualHeight) : (0, 0);
-            Check("Options open as a page filling the window, with Back and its title", page == "shown | 0 | 0 | 0 | 0 | Options", page);
+            var why = page == "shown | 0 | 0 | 0 | 0 | Options" ? "" : (await AppsEval("(() => { const p = document.getElementById('prefs'); return 'warm ' + document.documentElement.dataset.prefsWarm + ', class ' + p.className + ', anim ' + p.getAnimations().map(a => a.animationName + ' ' + a.playState + ' ' + Math.round(a.currentTime)).join(',') + ', hidden-doc ' + document.hidden; })()")).Trim('"');
+            Check("Options open as a page filling the window, with Back and its title", page == "shown | 0 | 0 | 0 | 0 | Options", $"{page} {why}");
             Check("the window keeps its size while Options show", Math.Abs(sizeOpen.Item1 - sizeBefore.Item1) < 2 && Math.Abs(sizeOpen.Item2 - sizeBefore.Item2) < 2, $"{sizeBefore} -> {sizeOpen}");
             await AppsShot("96-apps-options");
             var spill = await AppsEval("""

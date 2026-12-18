@@ -121,7 +121,9 @@ public class WebLayer : IInputTarget, IDisposable
         get => _visible;
         set
         {
-            if (_visible == value) return;
+            // Already shown to the engine but kept out of sight (drawn ahead, Shown false): only its visual comes on screen,
+            // with no call to the engine (which can be slow to answer when it is busy).
+            if (_visible == value) { if (value && !Visual.IsVisible) Visual.IsVisible = true; return; }
             _visible = value;
             Visual.IsVisible = value;
             if (Composition is { } c)

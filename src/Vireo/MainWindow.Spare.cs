@@ -143,12 +143,10 @@ public partial class MainWindow
         }
         if (spare is null) return null;
         _spare = null;
-        // Drawn ahead out of sight: hidden again for a moment, so the way a tab comes on screen (Swap, Glide) shows it as usual.
+        // Drawn ahead out of sight: it stays shown to the engine (no hiding and showing again, slow when the engine is busy);
+        // the way a tab comes on screen (Swap, Glide) puts its visual on screen (WebLayer.IsVisible), and it moves again.
         if (spare.View is { IsVisible: true, Shown: false } ahead)
-        {
-            ahead.IsVisible = false;
             _ = ahead.CoreWebView2?.ExecuteScriptAsync("document.documentElement.classList.remove('parked')");
-        }
         if (spare.View?.CoreWebView2 is null || !spare.IsStartPage || _spareKey != SpareKey()) { DisposeView(spare); return null; }
         return spare;
     }

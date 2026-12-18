@@ -102,6 +102,15 @@ internal sealed partial class SelfTest
             await Task.Delay(300);
         }
 
+        // Checks only: the start page with a plain background (VIREO_ANIM_BG=plain), to see what its picture costs a new tab.
+        if (Environment.GetEnvironmentVariable("VIREO_ANIM_BG") is { Length: > 0 } bg)
+        {
+            w.Settings.StartPage.Background = bg;
+            w.Settings.Commit();
+            w.RemakeSpareForTest();
+            await WaitFor(() => w.HasSpareForTest, 8000);
+            await Task.Delay(1000);
+        }
         var rounds = int.TryParse(Environment.GetEnvironmentVariable("VIREO_ANIM_ROUNDS"), out var r) ? r : 5;
         for (var round = 0; round < rounds; round++)
         {
@@ -115,6 +124,7 @@ internal sealed partial class SelfTest
             await Measure("menu opens", () => w.ShowMenu(), 320, () => w.HideMenu());
             await Measure("notice appears", () => { w.ForegroundForTest = true; w.ShowToast("Download finished", "report.pdf"); }, 400, () => w.ForegroundForTest = null);
             Models.BrowserTab? added = null;
+            Console.WriteLine($"INFO  round {round + 1}: spare start page ready {w.HasSpareForTest}");
             await Measure("tab opens", () => { _ = w.OpenTabAsync(null).ContinueWith(t => added = t.Result, TaskScheduler.FromCurrentSynchronizationContext()); }, 400);
             if (added is not null) await Measure("tab closes", () => _ = w.CloseTabAsync(added), 380);
         }

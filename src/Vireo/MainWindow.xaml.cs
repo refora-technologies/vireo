@@ -246,7 +246,17 @@ public partial class MainWindow : Vireo.Host.Surface
         _settings.Changed += () => Dispatcher.BeginInvoke(ApplyEngineSettings);
         ApplyStartFullscreen();
         _ready.TrySetResult();
-        ScheduleSpare(4000); // the next new tab's start page, made ahead once the start has settled
+        // The next new tab's start page, made ahead at the first quiet moment after the start (as Firefox preloads its new-tab
+        // page): as soon as the tab in front has loaded, not seconds later. A new tab opened before it is ready made its page
+        // process on the click and held the window still for a moment (176 ms on the test laptop). The timer is idle-only,
+        // so it never comes before anything you do; the later one stays as a fallback for a page that never finishes.
+        ScheduleSpare(4000);
+        if (Active is { IsLoading: true, View.CoreWebView2: { } front })
+        {
+            void FrontLoaded(object? s, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e) { front.NavigationCompleted -= FrontLoaded; ScheduleSpare(500); }
+            front.NavigationCompleted += FrontLoaded;
+        }
+        else ScheduleSpare(500);
         if (IsFirstWindow && !selfTest) ReopenApps(); // the apps that were open when Vireo closed come back (Prism's memory)
         // Once per run: a browser opened again later (from the tray or Apps) is the first window again, but not a new test.
         if (selfTest && IsFirstWindow && !s_selfTestStarted) { s_selfTestStarted = true; _ = new SelfTest(this, outDir, baseUrl).RunAsync(); }

@@ -346,7 +346,7 @@ public sealed class BrowserFrame
         for (var i = _layers.Count - 1; i >= 0; i--)
         {
             var layer = _layers[i];
-            if (layer.IsVisible && layer.Bounds.Contains(x, y)) return layer;
+            if (layer.IsVisible && layer.Shown && layer.Bounds.Contains(x, y)) return layer; // a page drawn ahead out of sight is not clicked
         }
         return Shell;
     }

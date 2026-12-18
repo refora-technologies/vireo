@@ -49,11 +49,11 @@ public partial class MainWindow
             var key = SpareKey();
             await EnsureViewAsync(tab, quiet: true); // nobody asked for it: a failure says nothing
             Navigate(tab, null);
-            if (tab.View?.CoreWebView2 is { } core) TrySetMemory(core, CoreWebView2MemoryUsageTargetLevel.Low);
             // A closed start page became the spare meanwhile, or the window closed while it was made: not needed.
             if (_spare is not null || _spareComing is not null || IsClosed || !IsLoaded) { DisposeView(tab); return; }
             _spare = tab;
             _spareKey = key;
+            DrawAhead(tab);
         }
         catch { DisposeView(tab); }
         finally { _spareMaking = false; }
@@ -88,7 +88,7 @@ public partial class MainWindow
                 core.NavigationCompleted -= Loaded;
                 if (_spareComing != tab || run != _spareComingRun) return;
                 _spareComing = null;
-                if (_spare is null && e.IsSuccess && IsLoaded && !IsClosed) { _spare = tab; _spareKey = key; }
+                if (_spare is null && e.IsSuccess && IsLoaded && !IsClosed) { _spare = tab; _spareKey = key; DrawAhead(tab); }
                 else DisposeView(tab);
             }
             core.NavigationCompleted += Loaded;
@@ -107,6 +107,28 @@ public partial class MainWindow
         return true;
     }
 
+    /// <summary>
+    /// The spare is drawn once it has loaded, out of sight (the engine draws it; its visual is not on screen, and it takes no
+    /// clicks), so the first frame of a new tab is already made: the first new tab of a run held every page's frames still
+    /// for a third of a second (the page's first drawing, its picture included), later ones a tenth.
+    /// </summary>
+    private void DrawAhead(BrowserTab tab)
+    {
+        if (tab.View is not { } view || view.CoreWebView2 is not { } core || BatterySaverOn()) return; // nothing drawn ahead on battery saver
+        void Draw()
+        {
+            if (_spare != tab || view.IsDisposed) return;
+            view.Bounds = PageAreaPixels;
+            view.IsVisible = true;
+            view.Shown = false;
+            // While it waits, its own movement (an animated background) stands still: drawn once, not every frame.
+            _ = core.ExecuteScriptAsync("document.documentElement.classList.add('parked')");
+        }
+        if (!tab.IsLoading) { Draw(); return; }
+        void Loaded(object? s, CoreWebView2NavigationCompletedEventArgs e) { core.NavigationCompleted -= Loaded; Dispatcher.BeginInvoke(Draw, DispatcherPriority.ApplicationIdle); }
+        core.NavigationCompleted += Loaded;
+    }
+
     /// <summary>The spare start page, taken for a new tab (null: none ready, or made with other settings: a new one is made).</summary>
     private BrowserTab? TakeSpare()
     {
@@ -121,6 +143,12 @@ public partial class MainWindow
         }
         if (spare is null) return null;
         _spare = null;
+        // Drawn ahead out of sight: hidden again for a moment, so the way a tab comes on screen (Swap, Glide) shows it as usual.
+        if (spare.View is { IsVisible: true, Shown: false } ahead)
+        {
+            ahead.IsVisible = false;
+            _ = ahead.CoreWebView2?.ExecuteScriptAsync("document.documentElement.classList.remove('parked')");
+        }
         if (spare.View?.CoreWebView2 is null || !spare.IsStartPage || _spareKey != SpareKey()) { DisposeView(spare); return null; }
         return spare;
     }
@@ -143,5 +171,6 @@ public partial class MainWindow
     }
 
     internal bool HasSpareForTest => _spare is not null;
+    internal void RemakeSpareForTest() { DropSpare(); ScheduleSpare(300); }
     internal bool SpareMakingForTest => _spareMaking;
 }

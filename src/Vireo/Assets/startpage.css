@@ -240,3 +240,6 @@
   .sp-panel .sw i, .sp-panel .card-r { transition: none; }
   .sp-eq i { animation: none; transform: scaleY(.6); }
 }
+
+/* The next new tab's page, drawn ahead out of sight (MainWindow.Spare.cs): nothing moves until it is shown. */
+:root.parked *, :root.parked *::before, :root.parked *::after { animation-play-state: paused !important; }

@@ -591,6 +591,19 @@ public class Surface
                 Minimizing?.Invoke(this, EventArgs.Empty);
                 break;
 
+            // Windows is ending the session (shutting down, signing out) or an installer is closing Vireo through the Restart
+            // Manager: everything is saved at the first message, and Vireo ends properly at the second. Left to the default
+            // answer, Vireo said yes and went on running until it was ended by force: nothing saved at the last moment, and
+            // the next start said it had crashed.
+            case 0x0011: // WM_QUERYENDSESSION
+                handled = true;
+                SessionEndingAsked?.Invoke();
+                return (IntPtr)1;
+            case 0x0016 when wParam != IntPtr.Zero: // WM_ENDSESSION, and it does end
+                handled = true;
+                SessionEnded?.Invoke();
+                return IntPtr.Zero;
+
             case WM_CLOSE:
             {
                 handled = true;
@@ -799,6 +812,10 @@ public class Surface
     /// <summary>The surface for a window handle of Vireo's, if it is one.</summary>
     /// <summary>The last of Vireo's windows closed (after its own Closed handlers ran).</summary>
     public static event Action? AllClosed;
+    /// <summary>Windows asks whether the session may end (or an installer asks Vireo to close): save now.</summary>
+    public static event Action? SessionEndingAsked;
+    /// <summary>The session ends (or the installer closes Vireo): end now, properly.</summary>
+    public static event Action? SessionEnded;
 
     /// <summary>How many of Vireo's windows are open.</summary>
     public static int OpenCount => s_surfaces.Count;

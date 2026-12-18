@@ -201,6 +201,8 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Services.StartupTrace.Mark("app start");
+        HookSessionEnd();
         ShutdownMode = ShutdownMode.OnExplicitShutdown; // Vireo decides (EndWhen)
         // A self-test, or any copy started on a data folder of its own (VIREO_DATA: tests and developers), keeps to its own
         // list of profiles: the person's own profiles (their names, their folders) never show and cannot be changed from it.
@@ -328,6 +330,7 @@ public partial class App : Application
                 try { Vireo.MainWindow.StartMinimizedNow = Settings.Load(AppFolder()).StartMinimized; } catch { /* the default */ }
             // What was open when Vireo last ended, read before this window (which writes the list again) is made.
             Vireo.MainWindow.ReadOpenProfilesAtStart();
+            Services.StartupTrace.Mark("making the window");
             var browser = new Vireo.MainWindow();
             // A plain start (no profile named, no link): the profile used last, in front; the others open at the last quit come
             // back behind it (below).
@@ -339,7 +342,12 @@ public partial class App : Application
                 && Vireo.MainWindow.RouteLink(firstLink, canAsk: false) is (_, { } routed) && routed != browser.Profile.Id)
                 browser.Profile = Core.ProfileContext.Get(routed);
             if (quiet) browser.ShowActivated = false;
+            Services.StartupTrace.Mark("window made");
+            // The engine starts now, for the profile this window opens with: its processes start while the window does its own
+            // first work (history, downloads, the ad lists), instead of after it.
+            _ = Vireo.MainWindow.EnvironmentOf(browser.Profile);
             browser.Show();
+            Services.StartupTrace.Mark("window shown");
             // Started from the taskbar's "New private window": a private window comes with it.
             if (e.Args.Contains("--private")) _ = browser.Ready.ContinueWith(_ => browser.Dispatcher.BeginInvoke(browser.OpenPrivateWindow), TaskScheduler.Default);
             // The other profiles open at the last quit come back with it (not when this start named a profile or a link).
@@ -387,6 +395,30 @@ public partial class App : Application
 
     /// <summary>What a second start sends to ask for the Prism widget ("Vireo.exe --widget").</summary>
     internal const string WidgetRequest = "vireo:widget";
+
+    private static int s_sessionSaved, s_sessionEnded;
+
+    /// <summary>Vireo's own windows say the session is ending (they are not WPF windows, so OnSessionEnding is not raised for them).</summary>
+    private static void HookSessionEnd()
+    {
+        Host.Surface.SessionEndingAsked += () =>
+        {
+            if (Interlocked.Exchange(ref s_sessionSaved, 1) == 1) return;
+            Vireo.MainWindow.EndingSession = true;
+            Vireo.MainWindow.SaveEverythingNow();
+        };
+        Host.Surface.SessionEnded += () =>
+        {
+            if (Interlocked.Exchange(ref s_sessionEnded, 1) == 1) return;
+            Vireo.MainWindow.EndingSession = true;
+            if (Interlocked.Exchange(ref s_sessionSaved, 1) == 0) Vireo.MainWindow.SaveEverythingNow();
+            // What OnExit does, now: Windows may end the process as soon as this message is answered.
+            Services.Settings.WaitForWrites();
+            Vireo.MainWindow.ClearCrashMarker();
+            Services.TrayIcon.RemoveAll();
+            Current.Shutdown();
+        };
+    }
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {

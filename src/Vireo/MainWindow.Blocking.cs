@@ -394,9 +394,10 @@ public partial class MainWindow
                 if (frame is null) TryAgain(tab, core);
                 return;
             }
-            if (type == "http-continue")
+            // Vireo's error page (MainWindow.ErrorPages.cs): its buttons, heard only from the page itself with its token.
+            if (type == "err")
             {
-                HandleContinueHttp(core, root.GetProperty("u").GetString() ?? "");
+                if (frame is null) OnErrorPageAction(tab, core, root.TryGetProperty("a", out var a) ? a.GetString() ?? "" : "", root.TryGetProperty("k", out var k) ? k.GetString() : null);
                 return;
             }
             // The welcome page's buttons change settings: only Vireo's own welcome document, in the top frame, is heard.

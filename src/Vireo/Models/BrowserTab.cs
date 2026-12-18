@@ -67,6 +67,12 @@ public sealed class BrowserTab : INotifyPropertyChanged
     /// box shows it, so it can be read and changed, and the tab is remembered at it.
     /// </summary>
     public string? StandsInFor { get; set; }
+    /// <summary>The token Vireo's error page standing in now carries: only that page's buttons are heard.</summary>
+    public string? StandInToken { get; set; }
+    /// <summary>What the error page standing in now is about.</summary>
+    internal ErrorKind StandInKind { get; set; }
+    /// <summary>The address the tab's page is going to (from the latest start of a navigation, redirects included).</summary>
+    internal string? Opening { get; set; }
 
     // Videos and audio found on the current page.
     /// <summary>The tab was opened by a page (a pop-up or a link opening a new tab), so it loads by itself and the page, not the address bar, gets the keyboard.</summary>

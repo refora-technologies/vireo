@@ -225,6 +225,7 @@ internal sealed partial class SelfTest(MainWindow w, string outDir, string baseU
         await Step("hidden", RunHiddenStreamStepsAsync);
         await Step("gestures", RunGestureStepsAsync);
         await Step("smoothscroll", RunSmoothScrollStepsAsync);
+        await Step("errorpages", RunErrorPageStepsAsync);
         await Step("popupscroll", RunPopupScrollStepsAsync);
         await Step("appsmooth", RunAppSmoothStepsAsync);
         await Step("wheelfeel", RunWheelFeelAsync);

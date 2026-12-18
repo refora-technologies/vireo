@@ -49,6 +49,8 @@
     <Content Include="Fonts\VireoIcons.ttf" Link="Assets\ui\fonts\VireoIcons.ttf" CopyToOutputDirectory="PreserveNewest" />
     <!-- Geist and Geist Mono (SIL Open Font License, Fonts\Geist-OFL.txt) and Vireo Icons (Material Symbols, Apache 2.0), built in. -->
     <Resource Include="Fonts\*.ttf" />
+    <!-- Its licence goes with the fonts it covers (Geist files are also in Assets\fonts, served to Vireo's pages). -->
+    <Content Include="Fonts\Geist-OFL.txt" Link="Assets\fonts\Geist-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Refora's rules key (the public half), made with tools/vireo-sign. Until it exists, Vireo uses its built-in rules only. -->
     <EmbeddedResource Include="rules-key.pub" LogicalName="rules-key.pub" Condition="Exists('rules-key.pub')" />
     <!-- This version's release notes, for "What's new" after an update (read offline). -->

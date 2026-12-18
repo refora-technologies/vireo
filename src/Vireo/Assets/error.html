@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Can't open the page</title>
+<!-- Vireo's own error page (MainWindow.ErrorPages.cs writes it into the tab in place of the engine's page, with the facts in
+     window.ERR and the fonts inside it). Design: design/prototype/errors2.html, direction A "Bird" (his pick, 2026-12-18).
+     Every address and name is put in as text, never as markup. -->
+<style>
+/*FONTS*/
+
+
+  :root {
+    --bg: #0A0D0C; --s1: #151918; --s2: #1E2321; --s3: #283029; --s4: #2E3634;
+    --line: rgba(238,243,241,.08); --line2: rgba(238,243,241,.17);
+    --text: #EEF3F1; --text2: #9FAAA6; --text3: #808A86;
+    --sig: #3DDBB9; --sig-hover: #5FE6C8; --ink: #04241D; --sig-text: #3DDBB9; --sig-soft: rgba(61,219,185,.14);
+    --warn: #F5B83D; --danger: #FF5C7A; --danger-soft: rgba(255,92,122,.12); --warn-soft: rgba(245,184,61,.12);
+    --tone: rgba(238,243,241,.09); --tone-h: rgba(238,243,241,.14); --tone-p: rgba(238,243,241,.19);
+    --bird: #D5DEDA; --wing: #3DDBB9; --disc: #151918; --ill: #232927; --ill2: #2E3634; --ill-line: #6B7572;
+    --out: cubic-bezier(.23,1,.32,1);
+    color-scheme: dark;
+  }
+  :root.light {
+    --bg: #F1F4F2; --s1: #FFFFFF; --s2: #E4EAE7; --s3: #D6DEDA; --s4: #C9D3CE;
+    --line: rgba(16,22,20,.10); --line2: rgba(16,22,20,.20);
+    --text: #101614; --text2: #56625D; --text3: #5E6965;
+    --sig-text: #08705C; --sig-soft: rgba(8,112,92,.12);
+    --warn: #8A5A00; --danger: #C21A3A; --danger-soft: rgba(194,26,58,.09); --warn-soft: rgba(138,90,0,.10);
+    --tone: rgba(16,22,20,.07); --tone-h: rgba(16,22,20,.11); --tone-p: rgba(16,22,20,.16);
+    --bird: #1B2421; --wing: #23B894; --disc: #E4EAE7; --ill: #FFFFFF; --ill2: #D6DEDA; --ill-line: #84908B;
+    color-scheme: light;
+  }
+  :root.private {
+    --bg: #0B0F1A; --s1: #141B2B; --s2: #1C2538; --s3: #26304A; --s4: #2C3650;
+    --line: rgba(238,241,248,.08); --line2: rgba(238,241,248,.17);
+    --text: #EEF1F8; --text2: #A3ACC2; --text3: #8790A8;
+    --tone: rgba(238,241,248,.09); --tone-h: rgba(238,241,248,.14); --tone-p: rgba(238,241,248,.19);
+    --bird: #D7DDEB; --wing: #3DDBB9; --disc: #141B2B; --ill: #1C2538; --ill2: #26304A; --ill-line: #6E7A96;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/20px Geist, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  .mono { font-family: "Geist Mono", Consolas, monospace; }
+
+  /* ---- Shared: Vireo's buttons (Shell/kit.css .pbtn: 32 tall, 6 px corners, 13 px) ---- */
+  .btn { font: 500 13px/20px Geist, sans-serif; height: 32px; padding: 0 14px; border-radius: 6px; border: 0; cursor: pointer; color: var(--text); background: var(--tone); transition: background-color 120ms ease, transform 120ms var(--out); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .btn:hover { background: var(--tone-h); }
+  .btn:active { transform: scale(.97); background: var(--tone-p); }
+  .btn.primary { background: var(--sig); color: var(--ink); font-weight: 600; }
+  .btn.primary:hover { background: var(--sig-hover); }
+  .btn.link { background: none; color: var(--text2); padding: 0 6px; }
+  .btn.link:hover { color: var(--text); background: var(--tone); }
+  .btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  .btn kbd { font: 500 11px/16px "Geist Mono", monospace; color: var(--text3); }
+  .btn.primary kbd { color: rgba(4,36,29,.7); }
+
+  /* =========================================================== A: Bird =========================================================== */
+  /* One drawing system for every state: a 400 x 296 stage (scene drawn at 400 x 260, moved down 36 for the bird), a flat disc (r112) behind one object, a ground line at y228,
+     fills in two tones, 3 px lines (2 px for details), one red or amber detail at most, and the bird always 92 wide,
+     perched on or beside the object. Text: 28/36 title, 16/24 sentence (max 520), kit buttons, 12/16 footer. */
+  .A { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 32px 32px; text-align: center; }
+  .A .ill { width: min(400px, 100%, 54vh); height: auto; aspect-ratio: 400 / 296; margin-bottom: 24px; flex: none; }
+  .A h1 { font: 600 28px/36px Geist, sans-serif; letter-spacing: -.015em; margin: 0 0 8px; max-width: 640px; text-wrap: balance; overflow-wrap: anywhere; }
+  .A p { margin: 0; font-size: 16px; line-height: 24px; color: var(--text2); max-width: 520px; text-wrap: pretty; overflow-wrap: anywhere; }
+  .A .acts { margin-top: 24px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .A .foot { margin-top: 24px; display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; font-size: 12px; line-height: 16px; color: var(--text3); }
+  .A .foot .mono { font-size: 12px; }
+  .A .foot i { width: 3px; height: 3px; border-radius: 50%; background: var(--text3); }
+  .A .note { margin-top: 12px; font-size: 12px; line-height: 16px; color: var(--text3); }
+  .A .btn.link { font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
+  .A .more { font: inherit; color: var(--text2); background: none; border: 0; padding: 0; border-bottom: 1px solid var(--line2); cursor: pointer; }
+  .A .more:hover { color: var(--text); }
+  .A .more:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 2px; }
+  .A .tips[hidden] { display: none; }
+  .A .tips { margin: 16px auto 0; padding: 0; max-width: 440px; list-style: none; display: grid; gap: 8px; text-align: left; }
+  .A .tips li { display: grid; grid-template-columns: 16px 1fr; gap: 8px; font-size: 13px; line-height: 20px; color: var(--text2); }
+  .A .tips li::before { content: ""; width: 4px; height: 4px; margin: 8px 0 0 6px; border-radius: 50%; background: var(--text3); }
+  .A .tips a { color: var(--text); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); cursor: pointer; }
+  .A .wait { margin-top: 16px; display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text2); }
+  .A .wait b { width: 6px; height: 6px; border-radius: 50%; background: var(--sig); animation: blink 1.6s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .3; } }
+  .ill .disc { fill: var(--disc); }
+  .ill .tube { fill: none; stroke: var(--ill-line); stroke-width: 15; stroke-linecap: round; }
+  .ill .tube2 { fill: none; stroke: var(--ill2); stroke-width: 9; stroke-linecap: round; }
+  .ill .mono { font: 600 22px 'Geist Mono', Consolas, monospace; fill: var(--ill-line); }
+  .ill .g { fill: var(--ill); stroke: var(--ill-line); stroke-width: 3; stroke-linejoin: round; }
+  .ill .g2 { fill: var(--ill2); stroke: var(--ill-line); stroke-width: 3; stroke-linejoin: round; }
+  .ill .l { fill: none; stroke: var(--ill-line); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .ill .lt { fill: none; stroke: var(--ill-line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ill .dash { fill: none; stroke: var(--ill-line); stroke-width: 2; stroke-dasharray: 6 6; stroke-linecap: round; }
+  .ill .dot { fill: var(--ill-line); }
+  .ill .ground { stroke: var(--ill-line); stroke-width: 3; stroke-linecap: round; }
+  .ill .bad { fill: none; stroke: var(--danger); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .ill .badf { fill: var(--danger); }
+  .ill .warnf { fill: var(--warn); }
+  @media (prefers-reduced-motion: no-preference) {
+    .A .ill .bob { animation: bob 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+  }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+
+  @media (prefers-reduced-motion: reduce) { .A .wait b, .A .ill .bob { animation: none; } }
+  html, body { min-height: 100%; height: 100%; }
+  body { overflow: auto; scrollbar-width: none; }
+  body::-webkit-scrollbar { display: none; }
+  :root.reduced * { animation: none !important; transition: none !important; }
+</style>
+<body>
+<div id="page"></div>
+<script>/*MODEL*/</script>
+<script>
+(() => {
+const E = window.ERR || { kind: 'refused', host: '', asked: '', code: '', token: '', theme: 'dark', facts: null };
+const F = E.facts || {};
+if (E.theme !== 'dark') document.documentElement.classList.add(E.theme);
+if (E.reduced) document.documentElement.classList.add('reduced');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const h = esc(E.host);
+
+/* Vireo's bird, posable: BIRDP({ fx, fy, tilt, flip, wing, eye, legs }) returns SVG for a drawing's 400 x 260 scene. */
+
+// The bird, posed for each situation (his ask, 2026-12-18: not the same bird pasted in everywhere). Drawn from Vireo's mark,
+// in its own 52 x 43 space (feet at 27,52; beak tip at 54,14.5), then placed: feet at (fx, fy), tilted, flipped (facing left).
+const BS = 92 / 52;
+const BODY = 'M6.5 47.5Q10.8 40.4 12 36C15 25 25 18 37 19.5C41 14.5 48 12.5 54 14.5C50.5 17.5 49 20.5 49 24C49 37 39 47 25 47C22.18 47 19.57 46.11 17.4 44.45Z';
+// The wings never cross the eye (his note: the eye and the wing, both teal, ran into each other).
+const WING = {
+  rest: 'M22 37C27 29.5 36 27.5 43 29.5C40 38 32 43 22 37Z',
+  up: 'M18 36C14 25 17 13 25 5C28 15 28 27 27 38Z',                // raised high, over its back: flapping, startled
+  head: 'M22 37C26 29 31 22 37 16C39 23 35 32 27 39Z',             // up behind its head: scratching it, thinking
+  out: 'M26 34C36 29 50 26 64 28C58 35 43 40 27 39Z',              // reached out past the beak: knocking, holding
+  halt: 'M28 36C38 31 50 23 63 17C62 26 51 35 30 40Z',             // raised in front of it, like a hand: "stop, wait"
+  down: 'M21 38C25 33 32 31 38 33C35 40 29 43 21 38Z',             // folded small: sad, asleep
+};
+// The eye is the page's own colour (dark on the light bird, light on the dark one), so it never runs into the teal wing.
+const EYE = {
+  open: '<circle fill="var(--bg)" cx="44" cy="21" r="2.4"/>',
+  down: '<circle fill="var(--bg)" cx="44.6" cy="22.4" r="2.4"/>',
+  shut: '<path fill="none" stroke="var(--bg)" stroke-width="1.9" stroke-linecap="round" d="M41.6 21.4q2.4 2.2 4.8 0"/>',
+  sad: '<path fill="none" stroke="var(--bg)" stroke-width="1.9" stroke-linecap="round" d="M41.8 22.6q2.2-1.8 4.4 0"/>',
+  wide: '<circle fill="var(--bg)" cx="44" cy="20.6" r="3.6"/><circle fill="var(--bird)" cx="45" cy="19.7" r="1.1"/>',
+};
+const LEGS = {
+  stand: '<path fill="none" stroke="var(--bird)" stroke-width="1.6" stroke-linecap="round" d="M24.5 46.5v5.5M30 45.5v6.5M22.5 52h4M28 52h4"/>',
+  air: '<path fill="none" stroke="var(--bird)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M24 46.5l-2 4.5l-2.5 .5M29.5 45.5l-1 5l-2.5 1"/>',
+  none: '',
+};
+// Where a point of the bird lands in the scene (for things it holds or does).
+const at = (o, px, py) => {
+  const k = BS * (o.flip ? -1 : 1), r = (o.tilt || 0) * Math.PI / 180;
+  const x = (px - 27) * k, y = (py - 52) * BS;
+  return [o.fx + x * Math.cos(r) - y * Math.sin(r), o.fy + x * Math.sin(r) + y * Math.cos(r)];
+};
+const BIRDP = o => {
+  const t = `translate(${o.fx} ${o.fy}) rotate(${o.tilt || 0}) scale(${o.flip ? -BS : BS} ${BS}) translate(-27 -52)`;
+  return `<g class="${o.still ? '' : 'bob'}"><g transform="${t}">${LEGS[o.legs || 'stand']}<path fill="var(--bird)" d="${BODY}"/><path fill="var(--wing)" d="${WING[o.wing || 'rest']}"/>${EYE[o.eye || 'open']}</g></g>`;
+};
+
+/* One drawing per situation (needs bird.js). Each is SVG for a 400 x 260 scene; pages show it in a 400 x 296 box, moved down 36. */
+
+const STAGE = '<circle class="disc" cx="200" cy="134" r="112"/><line class="ground" x1="56" y1="228" x2="344" y2="228"/>';
+// Small marks of action, in the scene's line colour: taps, a sweat drop, sleep letters, motion lines, a thought.
+const TAPS = (x, y, dir = 1) => `<path class="lt" d="M${x} ${y - 9}l${6 * dir} -5M${x + 2 * dir} ${y}h${8 * dir}M${x} ${y + 9}l${6 * dir} 5"/>`;
+const KNOCK = (x, y, dir = -1) => `<path class="lt" d="M${x + 8 * dir} ${y - 10}q${5 * dir} 10 0 20M${x + 15 * dir} ${y - 15}q${7 * dir} 15 0 30"/>`;
+const DROP = (x, y) => `<path fill="var(--ill-line)" d="M${x} ${y}c-3 4-4.5 6.5-4.5 8.5a4.5 4.5 0 0 0 9 0c0-2-1.5-4.5-4.5-8.5z"/>`;
+const ZZ = (x, y) => `<text x="${x}" y="${y}" font-family="Geist" font-weight="600" font-size="18" fill="var(--ill-line)">z</text><text x="${x + 13}" y="${y - 14}" font-family="Geist" font-weight="600" font-size="24" fill="var(--ill-line)">z</text>`;
+const QM = (x, y, size = 22) => `<text x="${x}" y="${y}" font-family="Geist" font-weight="600" font-size="${size}" fill="var(--ill-line)">?</text>`;
+const ILL = {
+  // 403: on the gate's lower rail, leaning in, pecking at the padlock's keyhole.
+  forbidden: (() => { const b = { fx: 274, fy: 210, tilt: -18, flip: true, eye: 'down', wing: 'rest' }; const [bx, by] = at(b, 54, 14.5); return `${STAGE}
+    <path class="l" d="M132 84h136M132 210h136"/>
+    <path class="l" d="M154 84v126M176 84v126M224 84v126M246 84v126"/>
+    <rect class="g" x="112" y="64" width="20" height="164" rx="3"/><rect class="g" x="268" y="64" width="20" height="164" rx="3"/>
+    <circle class="g2" cx="122" cy="56" r="9"/><circle class="g2" cx="278" cy="56" r="9"/>
+    <path class="l" d="M184 150v-14a16 16 0 0 1 32 0v14" style="stroke-width:5"/>
+    <rect class="g2" x="170" y="146" width="60" height="48" rx="8"/>
+    <circle class="badf" cx="200" cy="164" r="5"/><rect class="badf" x="198" y="166" width="4" height="12" rx="2"/>
+    ${BIRDP(b)}${TAPS(bx - 10, by - 4, -1)}`; })(),
+  // Offline: flapping between the poles, the cut wire's end in its beak, bringing it back to join it.
+  offline: (() => { const b = { fx: 214, fy: 160, tilt: -6, wing: 'up', legs: 'air', still: true }; const [bx, by] = at(b, 54, 14.5); return `${STAGE}
+    <rect class="g" x="90" y="56" width="14" height="172" rx="3"/><rect class="g" x="296" y="56" width="14" height="172" rx="3"/>
+    <rect class="g2" x="72" y="66" width="50" height="9" rx="3"/><rect class="g2" x="278" y="66" width="50" height="9" rx="3"/>
+    <path class="l" d="M110 75Q144 106 166 120q8 6 6 22"/>
+    <path class="bad" d="M160 152l-7 6M172 156l0 9M182 152l7 6"/>
+    <path class="l" d="M290 75Q266 92 ${bx.toFixed(0)} ${by.toFixed(0)}"/>
+    <path class="lt" d="M180 96l-9-6M176 110l-11-2"/>
+    ${BIRDP(b)}`; })(),
+  // Can't find the site: on the sign, head tilted, wing to its head: puzzled.
+  dns: `${STAGE}
+    <rect class="g" x="192" y="96" width="16" height="132" rx="3"/>
+    <path class="g" d="M108 58h160l28 28-28 28H108a8 8 0 0 1-8-8V66a8 8 0 0 1 8-8z"/>
+    <text x="192" y="100" text-anchor="middle" font-family="Geist" font-weight="600" font-size="40" fill="var(--ill-line)">?</text>
+    <path class="g2" d="M286 136H140l-20 18 20 18h146a6 6 0 0 0 6-6v-24a6 6 0 0 0-6-6z"/>
+    <path class="dash" d="M150 154h124"/>
+    ${(() => { const b = { fx: 146, fy: 58, tilt: -14, wing: 'head' }; const [hx, hy] = at(b, 40, 12); return BIRDP(b) + QM(hx + 30, hy + 10, 22); })()}`,
+  // 404: on the branch by the nest, looking into it, sad that it is empty.
+  notfound: `${STAGE}
+    <path class="lt" d="M304 172l22-26M96 186l-16-22"/>
+    <path class="g2" d="M326 146c10-12 24-14 32-10-4 10-18 18-32 10zM80 164c-12-8-14-20-10-28 10 2 16 14 10 28z"/>
+    <path class="g" d="M48 184c80-10 190-6 304-20l2 9c-112 16-224 12-304 22z"/>
+    <path class="dash" d="M228 122a14 18 0 1 1 0 .1"/>
+    <path class="g" d="M170 146q2 46 58 46t58-46z"/>
+    <ellipse class="g2" cx="228" cy="146" rx="60" ry="10"/>
+    <path class="lt" d="M180 162q48 14 96 0M190 176q38 10 76 0"/>
+    ${BIRDP({ fx: 132, fy: 183, tilt: 22, wing: 'down', eye: 'sad' })}`,
+  // Site trouble: on the ground by the rack, looking up at its red light, a drop of worry.
+  server: (() => { const b = { fx: 304, fy: 228, tilt: 6, flip: true, wing: 'head' }; const [hx, hy] = at(b, 40, 14); return `${STAGE}
+    <rect class="g" x="140" y="64" width="120" height="164" rx="8"/>
+    <rect class="g2" x="154" y="80" width="92" height="38" rx="4"/><rect class="g2" x="154" y="126" width="92" height="38" rx="4"/><rect class="g2" x="154" y="172" width="92" height="38" rx="4"/>
+    <path class="lt" d="M166 93h40M166 105h26M166 139h40M166 151h26M166 185h40M166 197h26"/>
+    <circle class="dot" cx="230" cy="99" r="5"/><circle class="badf" cx="230" cy="145" r="5"/><circle class="dot" cx="230" cy="191" r="5"/>
+    ${BIRDP(b)}${DROP(hx + 14, hy - 22)}`; })(),
+  // Took too long: asleep on the clock, waiting.
+  timeout: `${STAGE}
+    <path class="l" d="M162 200l-14 26M238 200l14 26"/>
+    <path class="g2" d="M134 88a26 26 0 0 1 44-26z"/><path class="g2" d="M266 88a26 26 0 0 0-44-26z"/>
+    <circle class="g" cx="200" cy="142" r="68"/>
+    <path class="lt" d="M200 84v8M258 142h-8M200 200v-8M142 142h8"/>
+    <path class="l" d="M200 142V104M200 142l26 16" style="stroke-width:4"/><circle class="dot" cx="200" cy="142" r="5"/>
+    ${BIRDP({ fx: 236, fy: 62, tilt: 12, flip: true, eye: 'shut', wing: 'down', still: true })}${ZZ(268, 30)}`,
+  // Crash: jumped back in fright from the cracked window, a feather flying.
+  crash: `${STAGE}
+    <rect class="g" x="104" y="66" width="192" height="140" rx="12"/>
+    <path class="l" d="M104 96h192"/><circle class="dot" cx="122" cy="81" r="4"/><circle class="dot" cx="136" cy="81" r="4"/><circle class="dot" cx="150" cy="81" r="4"/>
+    <path class="bad" d="M214 96l-16 32 20 14-18 34 12 30M218 142l22 10"/>
+    <path class="g2" d="M286 228l20-20 14 20z"/>
+    ${BIRDP({ fx: 108, fy: 52, tilt: -18, wing: 'up', eye: 'wide', legs: 'air', still: true })}
+    <path class="lt" d="M70 52l-10-4M72 64l-12 2M76 40l-8-8"/>
+    <path fill="var(--bird)" opacity=".8" d="M150 30c6-6 14-6 18-2-6 2-12 4-18 2z"/><path class="lt" d="M150 30l20-2"/>`,
+  // Certificate: standing in front of the shield, wing out: "stop, wait".
+  cert: `${STAGE}
+    <path class="g" d="M200 38l62 24v56c0 50-26 82-62 98-36-16-62-48-62-98V62z"/>
+    <path class="lt" d="M200 56l46 18v44c0 38-18 64-46 78-28-14-46-40-46-78V74z"/>
+    <rect class="warnf" x="194" y="86" width="12" height="62" rx="6"/><circle class="warnf" cx="200" cy="170" r="7"/>
+    ${BIRDP({ fx: 306, fy: 228, flip: true, wing: 'halt', eye: 'wide' })}`,
+  // Nothing answering: knocking on the side of the screen.
+  refused: (() => { const b = { fx: 330, fy: 228, flip: true, wing: 'out', tilt: -4 }; const [wx, wy] = at(b, 52, 31); return `${STAGE}
+    <rect class="g2" x="160" y="208" width="80" height="12" rx="4"/><path class="l" d="M200 190v18"/>
+    <rect class="g" x="104" y="62" width="192" height="130" rx="10"/>
+    <rect class="g2" x="118" y="76" width="164" height="96" rx="4"/>
+    <text class="mono" x="134" y="104">&gt;_</text>
+    <path class="l" d="M200 112v16" style="stroke-width:4"/><path class="l" d="M186 118a20 20 0 1 0 28 0" style="stroke-width:4"/>
+    <circle class="badf" cx="280" cy="182" r="4"/>
+    ${BIRDP(b)}${KNOCK(wx, wy, -1)}`; })(),
+  // No encryption: standing on the open end of the shackle, leaning in, pushing it down to lock it.
+  insecure: `${STAGE}
+    <path class="tube" d="M166 118V84a34 34 0 0 1 68 0v6"/><path class="tube2" d="M166 118V84a34 34 0 0 1 68 0v6"/>
+    <rect class="g" x="136" y="112" width="128" height="104" rx="14"/>
+    <circle class="warnf" cx="200" cy="152" r="9"/><rect class="warnf" x="195" y="156" width="10" height="28" rx="5"/>
+    <path class="lt" d="M228 98v8M240 98v8"/>
+    ${BIRDP({ fx: 236, fy: 82, tilt: -18, flip: true, wing: 'rest', eye: 'down' })}`,
+  // File: on the folder's edge, holding a magnifying glass over the place the file was.
+  file: (() => { const b = { fx: 124, fy: 94, tilt: 30, eye: 'down' }; const [bx, by] = at(b, 54, 14.5); const cx = 196, cy = 140, r = 20; return `${STAGE}
+    <path class="g2" d="M96 86a8 8 0 0 1 8-8h64l16 16h112a8 8 0 0 1 8 8v110a8 8 0 0 1-8 8H104a8 8 0 0 1-8-8z"/>
+    <rect class="dash" x="166" y="100" width="68" height="84" rx="6"/>
+    <path class="g" d="M96 138h208v74a8 8 0 0 1-8 8H104a8 8 0 0 1-8-8z"/>
+    <path class="lt" d="M180 178h40"/>
+    ${BIRDP(b)}
+    <path class="l" d="M${bx.toFixed(0)} ${by.toFixed(0)}L${(cx - r * .7).toFixed(0)} ${(cy - r * .7).toFixed(0)}"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--disc)" stroke="var(--ill-line)" stroke-width="3"/>
+    <path class="lt" d="M${cx - 9} ${cy - 6}a11 11 0 0 1 8-7"/>`; })(),
+};
+
+// The words for each kind of failure, from what Vireo knows (the host, the code, and per kind: the certificate's problem,
+// the file's name and folder). [title, sentence, tips, buttons, drawing]
+const cert = {
+  expired: `${h}'s security certificate ${F.ends ? `expired on ${esc(F.ends)}` : 'has expired'}.`,
+  name: `The security certificate is for another site, not ${h}.`,
+  revoked: `The site's security certificate was withdrawn by whoever issued it.`,
+  untrusted: `The site's security certificate wasn't issued by anyone Vireo trusts.`,
+}[F.reason] || `The site's security certificate has a problem.`;
+const status = F.status ? `HTTP ${F.status}` : 'an error';
+const W = {
+  forbidden: ['Access denied', "You don't have access to this page", `${h} answered, but won't show this page to you. You may need to sign in with another account, or the link may have expired.`,
+    ['Sign in to the site with the account that has access', 'Ask whoever sent the link for a new one: download links often expire', "Open the site's home page and find it from there"],
+    [['back', 'Go back', 'primary'], ['retry', 'Try again', '', 'Ctrl+R']]],
+  offline: ['No connection', "You're offline", "This computer isn't connected to the internet. Vireo will open the page as soon as the connection is back.",
+    ['Check that Wi-Fi is on, or that the cable is plugged in', 'If other devices are offline too, restart the router', '<a data-a="network">Open network settings</a>'],
+    [['retry', 'Try again', 'primary', 'Ctrl+R']]],
+  dns: ["Can't find the site", "Vireo can't find this site", `No site answers to ${h}. The address may be misspelled, or the site may no longer exist.`,
+    ['Check the spelling of the address', 'If it is right, check the internet connection', 'Search for the site instead'],
+    [['retry', 'Try again', 'primary', 'Ctrl+R'], ['search', 'Search the web']]],
+  notfound: ['Page not found', "This page isn't here", `${h} has no page at this address. It may have been moved or removed.`,
+    ['Check the address for a typo', "Go to the site's home page and search there"],
+    [['home', `Go to ${h}`, 'primary'], ['back', 'Go back']]],
+  server: ['Site having trouble', 'This site is having trouble', `${h} answered with an error of its own. This is on the site's side, not yours.`,
+    ['Wait a minute, then try again', 'If it keeps happening, the site may be down for everyone'],
+    [['retry', 'Try again', 'primary', 'Ctrl+R'], ['back', 'Go back']]],
+  httpother: ["Can't open the page", "This site couldn't show the page", `${h} answered with ${status} and nothing to show.`,
+    ['Try again in a moment', "Go to the site's home page and find it from there"],
+    [['retry', 'Try again', 'primary', 'Ctrl+R'], ['back', 'Go back']], 'server'],
+  badanswer: ["Can't open the page", "This site sent an answer Vireo couldn't read", `${h} may be having trouble. This is on the site's side, not yours.`,
+    ['Try again in a moment', 'If it keeps happening, the site may be down for everyone'],
+    [['retry', 'Try again', 'primary', 'Ctrl+R'], ['back', 'Go back']], 'server'],
+  timeout: ['Took too long', 'This site took too long to answer', `Vireo waited, but ${h} never answered. It may be busy, or down for a while.`,
+    ['Try again in a moment', "If other sites open, the problem is on this site's side"],
+    [['retry', 'Try again', 'primary', 'Ctrl+R'], ['back', 'Go back']]],
+  refused: E.local
+    ? ["Can't reach the page", `Nothing is answering at ${h}`, 'The program that serves this address on this computer or network may not be running. Start it, then try again.',
+      ['Start the program or server for this address', 'Check the port number in the address', "If it runs on another computer, use that computer's address"],
+      [['retry', 'Try again', 'primary', 'Ctrl+R']]]
+    : ["Can't reach the page", `${h} can't be reached`, "The site may be down, or it may not accept connections from here. Try again in a moment.",
+      ['Try again in a moment', 'Check that other sites open', 'A firewall or VPN can block some sites'],
+      [['retry', 'Try again', 'primary', 'Ctrl+R'], ['back', 'Go back']], 'server'],
+  crash: ['Page stopped', 'This page stopped working', 'Something in the page made it stop. Your other tabs are fine, and reloading usually brings it back.',
+    ['Reload the page', "If it keeps stopping, close tabs you aren't using to free memory"],
+    [['retry', 'Reload', 'primary', 'Ctrl+R'], ['back', 'Go back']]],
+  cert: ['Not private', "Vireo can't confirm this is the real site", `${cert} Someone could be pretending to be the site. Vireo stopped before anything was sent.`,
+    ["Check that this computer's date and time are right", 'On a company network, tell your IT team', "Don't sign in or pay here until it's fixed"],
+    [['back', 'Go back', 'primary'], ['continue', 'Continue anyway', 'link']]],
+  insecure: ['Not secure', `${h} isn't available securely`, "The site doesn't offer an encrypted connection. Others on this network could see what you send and receive there.",
+    ['Devices on your own network (routers, printers) often work this way', "Don't type passwords or card numbers here on a public network"],
+    [['back', 'Go back', 'primary'], ['http', `Continue to ${h}`]]],
+  file: ['File not found', "Vireo can't find this file", `${esc(F.name || E.host)} is no longer ${F.folder ? `in ${esc(F.folder)}` : 'where it was'}. It may have been moved, renamed or deleted.`,
+    ["Look for it in Vireo's Downloads", 'Open the folder and look for it by name'],
+    [['folder', F.folderThere === false ? 'Open the nearest folder' : 'Open the folder', 'primary'], ['back', 'Go back']]],
+};
+const [tab, title, why, tips, acts, drawing] = W[E.kind] || W.refused;
+document.title = tab;
+const btn = ([a, t, c, k]) => `<button class="btn ${c || ''}" data-a="${a}">${t}${k ? `<kbd>${k}</kbd>` : ''}</button>`;
+document.getElementById('page').innerHTML = `<div class="A">
+  <svg class="ill" viewBox="0 0 400 296" aria-hidden="true"><g transform="translate(0 36)">${ILL[drawing || E.kind] || ILL.refused}</g></svg>
+  <h1>${title}</h1>
+  <p>${why}</p>
+  <div class="acts">${acts.map(btn).join('')}</div>
+  ${E.kind === 'cert' ? '<div class="note">Vireo will allow this site until you close Vireo.</div>' : ''}
+  ${E.kind === 'offline' ? '<div class="wait"><b></b>Opens by itself when you\'re back online</div>' : ''}
+  <div class="foot"><span class="mono">${esc(E.code)}</span><i></i><button class="more" aria-expanded="false" aria-controls="tips">What can I try?</button></div>
+  <ul class="tips" id="tips" hidden>${tips.map(t => `<li>${t}</li>`).join('')}</ul>
+</div>`;
+const send = a => { try { chrome.webview.postMessage({ t: 'err', a, k: E.token }); } catch { /* not in Vireo */ } };
+document.addEventListener('click', ev => {
+  const more = ev.target.closest('.more');
+  if (more) { const open = more.getAttribute('aria-expanded') !== 'true'; more.setAttribute('aria-expanded', open); document.getElementById('tips').hidden = !open; return; }
+  const b = ev.target.closest('[data-a]');
+  if (b) { ev.preventDefault(); send(b.dataset.a); }
+});
+// Offline: the page opens by itself when the connection is back.
+if (E.kind === 'offline') addEventListener('online', () => setTimeout(() => send('retry'), 600));
+})();
+</script>
+</body>
+</html>

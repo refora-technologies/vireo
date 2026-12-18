@@ -49,6 +49,7 @@ public partial class MainWindow
     internal void ClearRecentlyClosedForTest() => _recentlyClosed.Clear();
 
     /// <summary>Runs a script in the interface and reads its answer (JSON) as <typeparamref name="T"/>.</summary>
+    internal void ShowErrorPageForTest(Models.BrowserTab tab, ErrorKind kind, string asked) { if (tab.View?.CoreWebView2 is { } core) ShowErrorPage(tab, core, kind, asked, kind == ErrorKind.Offline ? "ERR_INTERNET_DISCONNECTED" : "HTTPS not offered"); }
     internal async Task<T?> ShellQueryAsync<T>(string script)
     {
         if (Shell.CoreWebView2 is not { } core) { Console.WriteLine("SHELL  query: the interface has no engine"); return default; }

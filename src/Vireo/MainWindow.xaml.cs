@@ -745,6 +745,8 @@ public partial class MainWindow : Vireo.Host.Surface
         core.NavigationStarting += (_, e) => { GuardOwnPages(tab, core, e); NoteHow(tab, e); };
         core.NavigationStarting += (_, e) => O().OnPrivacyNavigation(tab, core, e);
         core.NavigationCompleted += (_, e) => O().OnPrivacyNavigated(tab, core, e);
+        // Certificate problems get Vireo's own page (MainWindow.ErrorPages.cs), not the engine's.
+        try { core.ServerCertificateErrorDetected += (_, e) => O().OnCertificateError(tab, core, e); } catch (NotImplementedException) { /* older runtime: the engine's page */ }
         core.NavigationStarting += (_, _) => { if (tab.Installable) { tab.Installable = false; if (tab == O().Active) O().UpdateInstallOffer(); } };
         core.NavigationCompleted += (_, e) => { if (e.IsSuccess) _ = O().CheckInstallableAsync(tab, core); };
         ApplyEngineSettings();

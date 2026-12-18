@@ -87,6 +87,7 @@ public partial class MainWindow
     /// <summary>Called as a page starts to load: cleans the link and upgrades plain http where asked.</summary>
     private void OnPrivacyNavigation(BrowserTab tab, CoreWebView2 core, CoreWebView2NavigationStartingEventArgs e)
     {
+        tab.Opening = e.Uri;
         if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) return;
 
         if (_settings.StripTrackingParams)
@@ -117,90 +118,53 @@ public partial class MainWindow
         if (e.IsSuccess) { tab.UpgradedFrom = null; return; }
         if (e.WebErrorStatus is CoreWebView2WebErrorStatus.OperationCanceled) return;
         tab.UpgradedFrom = null;
-        var safe = WebUtility.HtmlEncode(from);
-        // The address goes into an HTML attribute, so its quotes must be encoded too.
-        var json = WebUtility.HtmlEncode(System.Text.Json.JsonSerializer.Serialize(from));
-        tab.StandsInFor = from; // the address box keeps showing what was asked for (the page itself has no address)
-        // Vireo's own look, light or dark.
-        var (bg, fg, dim, line, hover, bar) = App.LightLook
-            ? ("#F6F8F7", "#17201E", "#55635F", "rgba(0,0,0,.18)", "rgba(0,0,0,.05)", "#C98A1B")
-            : ("#161D1C", "#EAF2F0", "#A9BAB6", "rgba(255,255,255,.2)", "rgba(255,255,255,.07)", "#F2C46D");
-        core.NavigateToString($$"""
-            <!doctype html><meta charset="utf-8"><title>Not secure</title>
-            <style>
-              html,body{height:100%;margin:0;background:{{bg}};color:{{fg}};font:15px/1.55 "Segoe UI Variable Text","Segoe UI",sans-serif}
-              main{max-width:540px;margin:0 auto;padding-top:18vh;padding-inline:24px}
-              main:before{content:"";display:block;width:36px;height:3px;background:{{bar}};margin-bottom:22px}
-              h1{font-size:22px;font-weight:600;margin:0 0 10px} p{color:{{dim}}} code{color:{{fg}};word-break:break-all;font-family:Consolas,monospace;font-size:13.5px}
-              button{margin-top:18px;font:inherit;font-size:13.5px;border:1px solid {{line}};border-radius:10px;padding:9px 18px;background:transparent;color:{{fg}};cursor:pointer}
-              button:hover{background:{{hover}}}
-            </style>
-            <main>
-              <h1>This site isn't available securely</h1>
-              <p>Vireo tried <code>{{safe.Replace("http://", "https://")}}</code> and could not connect. The site may only offer an unencrypted connection, which means others on the network could read what you send and receive.</p>
-              <button onclick="chrome.webview.postMessage({t:'http-continue',u:{{json}}})">Continue to the unsecured site</button>
-            </main>
-            """);
+        ShowErrorPage(tab, core, ErrorKind.Insecure, from, "HTTPS not offered");
     }
 
-    // Certificate problems keep the engine's own warning: only there can it be passed, on purpose.
-    private static bool IsCertificateError(CoreWebView2WebErrorStatus s) => s is CoreWebView2WebErrorStatus.CertificateCommonNameIsIncorrect
-        or CoreWebView2WebErrorStatus.CertificateExpired or CoreWebView2WebErrorStatus.ClientCertificateContainsErrors
-        or CoreWebView2WebErrorStatus.CertificateRevoked or CoreWebView2WebErrorStatus.CertificateIsInvalid;
-
-
     /// <summary>
-    /// A site that cannot be reached gets Vireo's own page in its look (as "isn't available securely"), not the engine's,
-    /// which wears another browser's name and logo. Certificate problems keep the engine's own warning (it can be overridden
-    /// only there, on purpose). Reload and "Try again" go back to the address asked for.
+    /// A page that cannot be shown gets Vireo's own page in its look (MainWindow.ErrorPages.cs), not the engine's, which wears
+    /// another browser's name and logo: a site that cannot be reached, a site that answers with an error and no page of its own
+    /// (a bare 403, 404 or 500), and a file that is not there. A site's own error page (with something in it) is left as it is.
     /// </summary>
     private async void ShowCannotReach(BrowserTab tab, CoreWebView2 core, CoreWebView2NavigationCompletedEventArgs e)
     {
-        if (e.IsSuccess || e.HttpStatusCode != 0 || e.WebErrorStatus is CoreWebView2WebErrorStatus.OperationCanceled || IsCertificateError(e.WebErrorStatus)) return;
+        if (e.IsSuccess || e.WebErrorStatus is CoreWebView2WebErrorStatus.OperationCanceled || IsCertificateError(e.WebErrorStatus)) return;
         if (e.NavigationId != tab.LastNavigationId) return; // a newer navigation has begun: it decides what shows
         var status = e.WebErrorStatus;
+        var http = e.HttpStatusCode;
         var asked = core.Source;
-        if (!Uri.TryCreate(asked, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https") || u.Host == StartHost) return;
+        if (!Uri.TryCreate(asked, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https" or "file") || u.Host == StartHost) return;
         // A navigation cut short (a site moving on, a link that became a download) ends with an error too, but leaves the
         // page as it was: only when the engine really shows its own error page does Vireo's take its place.
         string where;
         try { where = await EvaluateQuietlyAsync(core, "location.href"); } catch { return; }
         if (!where.Contains("chrome-error://", StringComparison.Ordinal) || tab.LastNavigationId != e.NavigationId || core.Source != asked) return;
-        var host = WebUtility.HtmlEncode(u.IsDefaultPort ? u.Host : $"{u.Host}:{u.Port}");
-        var (title, heading, text) = status switch
+        var offline = false;
+        try { offline = !System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable(); } catch { /* unknown */ }
+        var kind = u.IsFile ? ErrorKind.File
+            : http is 401 or 403 or 407 or 451 ? ErrorKind.Forbidden
+            : http is 404 or 410 ? ErrorKind.NotFound
+            : http >= 500 ? ErrorKind.Server
+            : http >= 400 ? ErrorKind.HttpOther
+            : status == CoreWebView2WebErrorStatus.Disconnected || (offline && !IsLocalAddress(u)) ? ErrorKind.Offline
+            : status == CoreWebView2WebErrorStatus.HostNameNotResolved ? ErrorKind.Dns
+            : status == CoreWebView2WebErrorStatus.Timeout ? ErrorKind.Timeout
+            : status == CoreWebView2WebErrorStatus.ErrorHttpInvalidServerResponse ? ErrorKind.BadAnswer
+            : ErrorKind.Refused;
+        object? facts = null;
+        if (u.IsFile)
         {
-            CoreWebView2WebErrorStatus.HostNameNotResolved => ("Can't find the site", $"Vireo can't find {host}", "Check the spelling of the address. If it is right, check the internet connection."),
-            CoreWebView2WebErrorStatus.Disconnected => ("No connection", "You're not connected to the internet", "Check the network or Wi-Fi, then try again."),
-            CoreWebView2WebErrorStatus.Timeout => ("Took too long", $"{host} took too long to answer", "The site may be busy or down. Try again in a moment."),
-            CoreWebView2WebErrorStatus.ErrorHttpInvalidServerResponse => ("Can't open the page", $"{host} sent an answer Vireo couldn't read", "The site may be having trouble. Try again in a moment."),
-            _ when IsLocalAddress(u) => ("Can't reach the page", $"Nothing is answering at {host}", "The program that serves this address on this computer or network may not be running."),
-            _ => ("Can't reach the page", $"{host} can't be reached", "The site may be down, or it may not accept connections from here. Try again in a moment."),
-        };
-        tab.StandsInFor = asked; // the address box keeps showing what was asked for; Reload tries it again
-        var (bg, fg, dim, line, hover, bar) = App.LightLook
-            ? ("#F6F8F7", "#17201E", "#55635F", "rgba(0,0,0,.18)", "rgba(0,0,0,.05)", "#8A9A95")
-            : ("#161D1C", "#EAF2F0", "#A9BAB6", "rgba(255,255,255,.2)", "rgba(255,255,255,.07)", "#5E6E6A");
-        try
-        {
-            core.NavigateToString($$"""
-            <!doctype html><meta charset="utf-8"><title>{{title}}</title>
-            <style>
-              html,body{height:100%;margin:0;background:{{bg}};color:{{fg}};font:15px/1.55 "Segoe UI Variable Text","Segoe UI",sans-serif}
-              main{max-width:540px;margin:0 auto;padding-top:18vh;padding-inline:24px}
-              main:before{content:"";display:block;width:36px;height:3px;background:{{bar}};margin-bottom:22px}
-              h1{font-size:22px;font-weight:600;margin:0 0 10px;overflow-wrap:anywhere} p{color:{{dim}}}
-              button{margin-top:18px;font:inherit;font-size:13.5px;border:1px solid {{line}};border-radius:10px;padding:9px 18px;background:transparent;color:{{fg}};cursor:pointer}
-              button:hover{background:{{hover}}}
-            </style>
-            <main>
-              <h1>{{heading}}</h1>
-              <p>{{text}}</p>
-              <button autofocus onclick="chrome.webview.postMessage({t:'try-again'})">Try again</button>
-            </main>
-            """);
+            var path = u.LocalPath;
+            var folder = System.IO.Path.GetDirectoryName(path) ?? "";
+            facts = new { name = System.IO.Path.GetFileName(path), folder = System.IO.Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } f ? f : folder, folderThere = System.IO.Directory.Exists(folder) };
         }
-        catch (Exception x) when (x is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { /* the tab closed */ }
+        else if (http >= 400) facts = new { status = http };
+        ShowErrorPage(tab, core, kind, asked, u.IsFile ? "ERR_FILE_NOT_FOUND" : ErrorCode(status, http), facts);
     }
+
+    private static bool IsCertificateError(CoreWebView2WebErrorStatus s) => s is CoreWebView2WebErrorStatus.CertificateCommonNameIsIncorrect
+        or CoreWebView2WebErrorStatus.CertificateExpired or CoreWebView2WebErrorStatus.ClientCertificateContainsErrors
+        or CoreWebView2WebErrorStatus.CertificateRevoked or CoreWebView2WebErrorStatus.CertificateIsInvalid;
 
     /// <summary>Back to the address a stand-in page (cannot reach, not secure) stands for.</summary>
     private static bool TryAgain(BrowserTab tab, CoreWebView2 core)

@@ -227,21 +227,26 @@ public partial class MainWindow
                 _ = Dispatcher.InvokeAsync(RecoverBrowserAsync);
                 break;
             case CoreWebView2ProcessFailedKind.RenderProcessExited:
-                _ = Dispatcher.InvokeAsync(() => RecoverPage(tab, core));
+                string code;
+                try { code = $"Render process exited ({e.ExitCode})"; } catch { code = "Render process exited"; }
+                _ = Dispatcher.InvokeAsync(() => RecoverPage(tab, core, code));
                 break;
             // Frames of a page, helper processes and a page that is merely slow are left alone: the engine restarts what it can.
         }
     }
 
     /// <summary>The page's process died: load it again once. A page that crashes again right away is left for the person to decide.</summary>
-    private void RecoverPage(BrowserTab tab, CoreWebView2 core)
+    private void RecoverPage(BrowserTab tab, CoreWebView2 core, string code)
     {
         if (tab.View?.CoreWebView2 != core) return;
         var again = DateTime.UtcNow - tab.LastCrash < TimeSpan.FromSeconds(20);
         tab.LastCrash = DateTime.UtcNow;
         if (again)
         {
-            ShowToast("This page keeps crashing", "", null, isError: true, actions: [("Reload", () => { try { core.Reload(); } catch { /* gone */ } })]);
+            // Vireo's own page in place of the engine's (MainWindow.ErrorPages.cs): Reload there tries the page again.
+            var asked = tab.StandsInFor ?? tab.Url;
+            if (Uri.TryCreate(asked, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" or "file") ShowErrorPage(tab, core, ErrorKind.Crash, asked, code, new { twice = true });
+            else ShowToast("This page keeps crashing", "", null, isError: true, actions: [("Reload", () => { try { core.Reload(); } catch { /* gone */ } })]);
             return;
         }
         _renderRecoveries++;

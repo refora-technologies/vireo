@@ -304,9 +304,6 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Checks only (VIREO_KEEP_ENGINE=1): the engine stays while Vireo waits by the clock, to measure reopening.</summary>
-    private static readonly bool KeepEngineForCheck = Environment.GetEnvironmentVariable("VIREO_KEEP_ENGINE") == "1";
-
     /// <summary>
     /// Nothing uses the page engine any more (no browser or app window, the Apps popup closed): it is let go, so its
     /// processes end and their memory goes back to Windows. The next window or the popup starts it again.
@@ -321,7 +318,6 @@ public partial class MainWindow
     {
         if (ProfileInUse(p) || (Controls.PrismWidget.IsAlive && (Controls.PrismWidget.Shown == p || Controls.PrismWidget.PageProfile == p))) return;
         if (p.Env is null) return;
-        if (KeepEngineForCheck) return; // checks only: what keeping the engine while by the clock would gain (and cost)
         p.Env = null;
         // Its processes take a moment to end. Until they have, a new start in the same folder would join the old engine as
         // it closes (and that page would die with it): the next start waits for it (see EnvironmentOf).
